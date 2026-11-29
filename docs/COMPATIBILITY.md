@@ -466,7 +466,7 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   `experimental_standalone` is on. With the option it tries its own local
   session for snapshot and live view, see the standalone cameras below. Its
   recordings on that route show as not available with
-  `standalone_recordings_unverified`, and it has no events. Behind a HomeBase 3,
+  `standalone_recordings_unverified`, and it gets no events on that route. Behind a HomeBase 3,
   snapshot, live view and recordings use the HomeBase 3 owner and firmware
   checks. Neither route is tested on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
