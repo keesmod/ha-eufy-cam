@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.50 - Unreleased
+## 0.8.50 - 2026-11-29
 
 - Added the Indoor Cam C210 `T8419`, which needs the `experimental_standalone` option when no HomeBase controls it ([#319](https://github.com/keesmod/ha-eufy-cam/issues/319)), not yet confirmed on hardware.
 - Updated the client to 0.31.6 ([#319](https://github.com/keesmod/ha-eufy-cam/issues/319)).
