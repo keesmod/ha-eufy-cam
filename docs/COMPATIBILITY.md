@@ -464,9 +464,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   is its own parent in the Eufy inventory, as in that report, appears as a
   camera whose snapshot, live view and recordings are unsupported, until
   `experimental_standalone` is on. With the option it tries its own local
-  session, see the standalone cameras below. Behind a HomeBase 3, snapshot, live
-  view and recordings use the HomeBase 3 owner and firmware checks. Neither
-  route is tested on hardware yet.
+  session for snapshot and live view, see the standalone cameras below. Its
+  recordings on that route show as not available with
+  `standalone_recordings_unverified`, and it has no events. Behind a HomeBase 3,
+  snapshot, live view and recordings use the HomeBase 3 owner and firmware
+  checks. Neither route is tested on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor

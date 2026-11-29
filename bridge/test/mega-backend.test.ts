@@ -1735,7 +1735,7 @@ for (const enabled of [false, true])
     // plus a synthetic T8419 under that HomeBase 3 and two wrong pairs.
     const rows = [
       row('BASE', '', 'T8030', 18, '3.8.9.4'),
-      row('SOLO', '', 'T8419', 10009, '4.0.9.4'),
+      row('SOLO', 'SOLO', 'T8419', 10009, '4.0.9.4'),
       row('H3_C210', 'BASE', 'T8419', 10009, '4.0.9.4'),
       row('H3_N', 'BASE', 'T8419N', 10011, '4.0.9.4'),
       row('H3_OTHER_TYPE', 'BASE', 'T8419', 10011, '4.0.9.4'),

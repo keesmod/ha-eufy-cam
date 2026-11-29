@@ -331,9 +331,9 @@ encryption
 These results are reported, not independently reproduced.
 Recordings that would need a cloud key cannot be downloaded. From bridge 0.8.39
 with client 0.30.1 a standalone T84A1 delivers motion and person events, see
-[standalone T84A1 events](#standalone-t84a1-events). The T8410, T8410C and T8424
-still have no events, and guard mode and alarm state are not part of this route
-for any of the four.
+[standalone T84A1 events](#standalone-t84a1-events). The T8410, T8410C, T8419
+and T8424 still have no events, and guard mode and alarm state are not part of
+this route for any of the five.
 
 Recordings on a standalone camera are not confirmed to work. On 2026-10-15 the
 issue #152 reporter's standalone T8410 on firmware 2.3.2.4 showed live view,
@@ -373,7 +373,7 @@ Neither reading is proven.
 
 From integration 0.8.48 with bridge 0.8.39 and client 0.30.1
 ([issue #175](https://github.com/keesmod/ha-eufy-cam/issues/175)), the
-recordings of a standalone T84A1, T8410, T8410C or T8424 on the experimental route
+recordings of a standalone T84A1, T8410, T8410C, T8419 or T8424 on the experimental route
 show as not available, with reason `standalone_recordings_unverified`. The
 card disables its Recordings button and shows "Recordings: not available on
 the standalone camera connection", in Dutch "Opnames: niet beschikbaar via de
@@ -459,7 +459,7 @@ needed for the events, only for the push counts in **Download diagnostics**.
 - An event opens no camera connection and loads no image. It brings no new
   event image, and it does not refresh the camera's snapshot. Use **Refresh
   snapshot** or live view for a new picture.
-- A standalone `T8410`, `T8410C` or `T8424` has no events. Its pushes are
+- A standalone `T8410`, `T8410C`, `T8419` or `T8424` has no events. Its pushes are
   refused and counted with `events_not_enabled`.
 - HomeBase cameras and their events are unchanged.
 
