@@ -275,11 +275,13 @@ Cameras that are not connected to a HomeBase normally show their snapshot, live
 and recording features as unsupported with `standalone_transport_unverified`.
 From bridge 0.8.34 the app option `experimental_standalone: true` (Docker:
 `EUFY_EXPERIMENTAL_STANDALONE=true`) lets a standalone Wall Light Cam S100
-`T84A1`, Indoor Cam 2K Pan & Tilt `T8410`, Indoor Cam Pan&Tilt 2K `T8410C` or
-Floodlight Cam 2K `T8424` try its own local session. The T8410 needs bridge
-0.8.35 or newer, the T8410C bridge 0.8.38 or newer and the T8424 bridge 0.8.40
-or newer. The option is off by default. Only these four models are included, and
-no other camera or HomeBase changes. Update the integration to 0.8.43 or newer
+`T84A1`, Indoor Cam 2K Pan & Tilt `T8410`, Indoor Cam Pan&Tilt 2K `T8410C`,
+Indoor Cam C210 `T8419` or Floodlight Cam 2K `T8424` try its own local session.
+The T8410 needs bridge 0.8.35 or newer, the T8410C bridge 0.8.38 or newer, the
+T8424 bridge 0.8.40 or newer and the T8419 bridge 0.8.50 or newer
+([issue #319](https://github.com/keesmod/ha-eufy-cam/issues/319), not yet
+confirmed on hardware). The option is off by default. Only these five models
+are included, and no other camera or HomeBase changes. Update the integration to 0.8.43 or newer
 before turning it on.
 
 Any other standalone camera that the bundled library keeps at
