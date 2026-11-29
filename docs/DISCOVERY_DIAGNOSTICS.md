@@ -403,7 +403,10 @@ and `relationship_transport=experimental` with the
 [opt-in](USAGE.md#experimental-standalone-cameras). Behind a HomeBase 3 it uses
 the H3 media policy. `T8419N`, `T8W11P` and `T8419` with another type stay
 `unsupported_device`. The client's [model matrix][319-matrix] records the
-reported tuple. Not tested on hardware with this integration.
+reported tuple. After the release of integration 0.8.59 with bridge 0.8.50 the
+reporter wrote that the camera now works, without saying which features, as
+[COMPATIBILITY.md](COMPATIBILITY.md) describes. Reported, not independently
+reproduced.
 
 [152]: https://github.com/keesmod/ha-eufy-cam/issues/152
 [152-records]: https://github.com/keesmod/ha-eufy-cam/issues/152#issuecomment-6208097780

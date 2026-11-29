@@ -468,7 +468,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   recordings on that route show as not available with
   `standalone_recordings_unverified`, and it gets no events on that route. Behind a HomeBase 3,
   snapshot, live view and recordings use the HomeBase 3 owner and firmware
-  checks. Neither route is tested on hardware yet.
+  checks, not yet tested on hardware. On 2026-11-29, in reply to the steps to
+  update to integration 0.8.59 and turn on `experimental_standalone`, the owner
+  [wrote](https://github.com/keesmod/ha-eufy-cam/issues/319#issuecomment-7254672558) that the standalone
+  camera now works, without saying which features were tested. Reported, not
+  independently reproduced.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor
@@ -555,7 +559,9 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   2K `T8424`** can try their own local session with the opt-in
   `experimental_standalone` option, the T84A1 from bridge 0.8.34, the T8410
   from bridge 0.8.35, the T8410C from bridge 0.8.38, the T8424 from bridge
-  0.8.40 and the T8419 from bridge 0.8.50. No T8419 result is recorded yet. A reporter had a snapshot and live video working on a
+  0.8.40 and the T8419 from bridge 0.8.50. The T8419 owner reported the camera
+  working without details, see the C210 entry above. A reporter had a snapshot
+  and live video working on a
   standalone T8410 with firmware 2.3.2.4 on 2026-10-13, and live video on one
   with firmware 2.3.1.6 on 2026-10-15, after that camera had first ended its
   connection at the lookup
