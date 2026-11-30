@@ -1481,3 +1481,140 @@ test('the battery level shows an icon whose fill and colour follow the level, up
   await expect(page.locator('.battery-level')).toHaveText('40%');
   expect(await page.evaluate(() => calls.length)).toBe(0);
 });
+
+// The start indicator covers the dark video area until the first painted frame (#329). It repeats the status, which stays
+// the accessible announcement: the status lines are only hidden visually while the indicator shows.
+const startIndicator = page => page.evaluate(() => {
+  const root = card.shadowRoot, loader = root.querySelector('.loader');
+  const rect = element => { const r = element.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; };
+  const media = card._video.hidden ? card._live : card._video;
+  return { loader: loader.hidden ? null : rect(loader), media: loader.hidden ? null : rect(media), bar: loader.hidden ? null : rect(root.querySelector('.stage .bar')), covered: [...root.querySelectorAll('.status,.live-status')].map(status => status.classList.contains('covered')) };
+});
+
+for (const mode of ['dialog', 'inline']) test(`a ${mode} start shows an indicator over the dark video until the first JPEG frame, and on every new start`, async ({ page }) => {
+  if (mode === 'inline') await inlineFixture(page);
+  else await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16; window.jpeg = canvas.toDataURL('image/jpeg').split(',')[1]; });
+  await expect(page.locator('.loader')).toBeHidden();
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect(page.locator('.loader')).toBeVisible();
+  await expect(page.locator('.spinner')).toBeVisible();
+  await expect(page.locator('.loader')).toHaveText('Connecting…');
+  await expect(page.locator('.loader')).toHaveAttribute('aria-hidden', 'true');
+  // It fills the video area and leaves the controls free: the popup bar sits above the video, the inline toolbar below.
+  const seen = await startIndicator(page);
+  expect(seen.loader).toEqual(seen.media);
+  expect(seen.loader.height).toBeGreaterThan(0);
+  if (mode === 'inline') expect(seen.bar.top).toBeGreaterThanOrEqual(seen.loader.bottom);
+  else expect(seen.loader.top).toBeGreaterThanOrEqual(seen.bar.bottom);
+  expect(seen.covered).toEqual([true, true]);
+  await expect(page.locator(mode === 'inline' ? '.status' : 'dialog .live-status')).toHaveText('Connecting…');
+  await page.evaluate(() => receive({ type: 'frame', subscription: 9, sequence: 1, jpeg }));
+  await expect.poll(() => page.evaluate(() => acks.length)).toBe(1);
+  await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.locator('img.live')).toBeVisible();
+  expect((await startIndicator(page)).covered).toEqual([false, false]);
+  // Close, the bridge ending the session and a failed frame all remove it. Every new start shows it again.
+  await page.getByRole('button', { name: 'Close live view' }).click();
+  await expect(page.locator('.loader')).toBeHidden();
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.evaluate(() => receive({ type: 'ended' }));
+  await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.locator('.status')).toHaveText('Live view ended. Tap again to watch.');
+  expect((await startIndicator(page)).covered).toEqual([false, false]);
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.evaluate(() => receive({ type: 'frame', subscription: 9, sequence: 1, jpeg: btoa('not a JPEG') }));
+  await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.locator('.status')).toHaveText('Live view failed. Tap again to retry.');
+  expect(await page.evaluate(() => closeCount)).toBe(3);
+  await page.evaluate(() => { card.hass = { ...card._hass, language: 'nl' }; });
+  await page.getByRole('button', { name: 'Live bekijken' }).click();
+  await expect(page.locator('.loader')).toHaveText('Verbinden…');
+});
+
+test('a WebRTC start keeps the indicator until the first painted frame, and a switch to the JPEG fallback shows it until the first JPEG frame', async ({ page }) => {
+  await installLateAudioFixture(page);
+  await page.evaluate(() => {
+    // A changing canvas keeps the captured track producing frames, as a camera does.
+    const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
+    const context = canvas.getContext('2d');
+    setInterval(() => { context.fillStyle = `hsl(${Date.now() % 360} 50% 50%)`; context.fillRect(0, 0, 16, 16); }, 40);
+    window.videoTrack = canvas.captureStream(5).getVideoTracks()[0];
+    const still = document.createElement('canvas'); still.width = 16; still.height = 16;
+    window.jpeg = still.toDataURL('image/jpeg').split(',')[1];
+  });
+  await page.getByRole('button', { name: 'Watch live', exact: true }).click();
+  await expect(page.locator('.loader')).toBeVisible();
+  const seen = await startIndicator(page);
+  expect(seen.loader).toEqual(seen.media);
+  await page.evaluate(() => receive({ type: 'ready', subscription: 9, fallback: true }));
+  await expect.poll(() => page.evaluate(() => signals())).toEqual([{ audio: false, offer: true, stop: false }]);
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.evaluate(() => { receive({ type: 'answer', sdp: 'PRIVATE' }); peers[0].deliver(videoTrack); });
+  await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.locator('dialog .live-status')).toHaveText('');
+  // A failed connection switches the same subscription to JPEG. The video stops, so the indicator returns with the notice.
+  await page.evaluate(() => { card._rtc.connectionState = 'failed'; card._rtc.onconnectionstatechange(); });
+  await expect(page.locator('.loader')).toBeVisible();
+  await expect(page.locator('.loader')).toHaveText('Switching to live video without sound…');
+  await expect.poll(() => page.evaluate(() => acks.filter(m => m.type === 'eufy_viewer/fallback').length)).toBe(1);
+  await page.evaluate(() => receive({ type: 'fallback' }));
+  await expect(page.locator('.loader')).toHaveText('Live video without sound');
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.evaluate(() => receive({ type: 'frame', subscription: 9, sequence: 2, jpeg }));
+  await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.locator('dialog .live-status')).toHaveText('Live video without sound');
+  await expect(page.locator('dialog .live-status')).toBeVisible();
+  await page.getByRole('button', { name: 'Close live view', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => closeCount)).toBe(1);
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+});
+
+test('pause, stop and a camera change remove the indicator, and resume shows it again until the first frame', async ({ page }) => {
+  await attachAutostart(page);
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(1);
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.locator('.status')).toHaveText('Paused. Tap Resume to watch.');
+  expect((await startIndicator(page)).covered).toEqual([false, false]);
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(2);
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.evaluate(() => receive({ type: 'frame', subscription: 10, sequence: 1, jpeg }));
+  await expect(page.locator('.loader')).toBeHidden();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(3);
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.locator('.status')).toHaveText('Stopped until you open this view again. Tap to watch.');
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(4);
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.evaluate(() => card.setConfig({ entity: 'camera.side', live_mode: 'inline', live_autostart: true }));
+  await expect(page.locator('.loader')).toBeHidden();
+  expect(await page.evaluate(() => closeCount)).toBe(4);
+});
+
+test('the startup timeout ends a start that never shows a frame and removes the indicator', async ({ page }) => {
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.clock.runFor(25_000);
+  await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.locator('.status')).toHaveText('Live view failed. Tap again to retry.');
+  expect(await page.evaluate(() => closeCount)).toBe(1);
+});
+
+test('the spinner turns only without a reduced-motion preference', async ({ page }) => {
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect(page.locator('.spinner')).toBeVisible();
+  const animation = () => page.locator('.spinner').evaluate(spinner => getComputedStyle(spinner).animationName);
+  expect(await animation()).toBe('eufy-spin');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await animation()).toBe('none');
+  await expect(page.locator('.loader')).toHaveText('Connecting…');
+});

@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.60-beta.1";
+const EUFY_VIEWER_CARD_VERSION = "0.8.60-beta.2";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -353,6 +353,8 @@ export class EufyViewerCard extends HTMLElement {
     _snapshot;
     _live;
     _video;
+    /** Covers the dark video area while a start or a switch to the JPEG fallback waits for its first frame. */
+    _loader;
     _sound;
     _recordDialog;
     _recordVideo;
@@ -443,13 +445,16 @@ export class EufyViewerCard extends HTMLElement {
         .live-status:not(:empty){padding:0 16px 12px;font-size:14px}
         .record-open{margin-top:12px}.record-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;padding:0 16px 12px}.record-filters label{display:grid;gap:5px;font-size:13px}input{font:inherit;padding:8px;border:1px solid var(--divider-color,#aaa);border-radius:8px;background:transparent;color:inherit}
         .record-status{padding:0 16px 12px;font-size:14px}.record-list{max-height:40vh;overflow:auto;padding:0 16px 16px;display:grid;gap:8px}.record-row{text-align:left;min-height:44px}.record-video{width:100%;max-height:45vh;background:#10161e;display:block}.record-dialog{max-height:90vh;overflow:auto}
+        .frame{position:relative}.loader{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;color:#fff;font-size:14px;line-height:20px;text-align:center;pointer-events:none}.loader[hidden]{display:none}
+        .spinner{width:36px;height:36px;border-radius:50%;border:3px solid #ffffff40;border-top-color:#fff;animation:eufy-spin 1s linear infinite}@keyframes eufy-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation:none}}
+        .status.covered,.live-status.covered:not(:empty){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
       </style>
       <ha-card>
         <button class="preview" type="button"><img class="snapshot" alt="" hidden><span class="empty"></span><span class="play" aria-hidden="true">▶</span></button>
         <div class="bar paused" hidden><button class="close resume" type="button"></button><button class="close halt" type="button"></button></div>
         <div class="capability" role="note"></div><div class="meta"><div class="head"><div class="name"></div><span class="battery" role="img" hidden><svg viewBox="0 0 28 14" aria-hidden="true" focusable="false"><rect class="battery-body" x="1" y="1" width="23" height="12" rx="2.5"/><rect class="battery-cap" x="25" y="4.5" width="2.5" height="5" rx="1"/><rect class="battery-fill" x="3" y="3" width="0" height="8" rx="1"/></svg><span class="battery-level"></span></span></div><div class="status" role="status" aria-live="polite"></div><button class="close record-open" type="button"></button></div>
       </ha-card>
-      <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video></div></dialog>
+      <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><div class="frame"><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video><div class="loader" aria-hidden="true" hidden><span class="spinner"></span><span class="loader-text"></span></div></div></div></dialog>
       <dialog class="record-dialog" aria-labelledby="record-title"><div class="bar"><span id="record-title"></span><button class="close record-close" type="button"></button></div><div class="record-filters"><label><span class="date-label"></span><input type="date" class="record-date"></label><button class="close record-load" type="button"></button></div><div class="record-status" role="status" aria-live="polite"></div><video class="record-video" playsinline controls hidden></video><div class="record-list"></div></dialog>`;
         this._recordDialog = this.shadowRoot.querySelector(".record-dialog");
         this._recordVideo = this.shadowRoot.querySelector(".record-video");
@@ -469,6 +474,7 @@ export class EufyViewerCard extends HTMLElement {
         this._snapshot = this.shadowRoot.querySelector(".snapshot");
         this._live = this.shadowRoot.querySelector(".live");
         this._video = this.shadowRoot.querySelector(".video");
+        this._loader = this.shadowRoot.querySelector(".loader");
         this._sound = this.shadowRoot.querySelector(".sound");
         this._sound.addEventListener("click", () => {
             this._video.muted = !this._video.muted;
@@ -785,6 +791,13 @@ export class EufyViewerCard extends HTMLElement {
     _status(message) {
         this.shadowRoot.querySelector(".status").textContent = message;
         this.shadowRoot.querySelector(".live-status").textContent = message;
+        this.shadowRoot.querySelector(".loader-text").textContent = message;
+    }
+    /** The indicator repeats the status over the video. The status lines stay the accessible announcement, so they are only hidden visually while it shows. */
+    _loading(on) {
+        this._loader.hidden = !on;
+        for (const status of this.shadowRoot.querySelectorAll(".status,.live-status"))
+            status.classList.toggle("covered", on);
     }
     /** An inline card with autostart keeps its session and its acknowledgement loop while it is scrolled out of view. Every other card stops on intersection loss. */
     _keepsOutOfView() { return this._inline && this._config?.live_autostart === true; }
@@ -827,6 +840,7 @@ export class EufyViewerCard extends HTMLElement {
         else
             this._dialog.showModal();
         this._status(this._text().connecting);
+        this._loading(true);
         this._startup = setTimeout(() => { if (this._watching(generation))
             this._stop("error"); }, 25_000);
         try {
@@ -857,7 +871,9 @@ export class EufyViewerCard extends HTMLElement {
             this._live.hidden = false;
             this._video.hidden = true;
             this._sound.hidden = true;
+            // The video stopped with WebRTC. The indicator stays until the first JPEG frame.
             this._status(this._text().videoOnly);
+            this._loading(true);
             return;
         }
         if (event.type === "audio_ready" || event.type === "audio_answer" || event.type === "audio_candidate" || event.type === "audio_ended") {
@@ -904,6 +920,7 @@ export class EufyViewerCard extends HTMLElement {
             if (old)
                 URL.revokeObjectURL(old);
             this._status(this._jpegFallback ? this._text().videoOnly : "");
+            this._loading(false);
             // A hidden/suspended page does not paint or acknowledge frames.
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
             if (!this._watching(generation) || !this._hass)
@@ -1102,6 +1119,7 @@ export class EufyViewerCard extends HTMLElement {
         this._fallbackPending = true;
         this._closeRTC();
         this._status(this._text().switching);
+        this._loading(true);
         try {
             const result = await this._hass.callWS({ type: "eufy_viewer/fallback", subscription: this._rtcSubscription, reason });
             if (!result.accepted && this._watching(generation) && !this._jpegFallback)
@@ -1178,6 +1196,7 @@ export class EufyViewerCard extends HTMLElement {
             this._scheduleSoundReport();
             clearTimeout(this._startup);
             this._status("");
+            this._loading(false);
             const tick = this._tick;
             this._tick = undefined;
             if (tick)
@@ -1392,6 +1411,7 @@ export class EufyViewerCard extends HTMLElement {
         if (this._frameUrl)
             URL.revokeObjectURL(this._frameUrl);
         this._frameUrl = null;
+        this._loading(false);
         if (reason)
             this._status(this._text()[reason]);
     }

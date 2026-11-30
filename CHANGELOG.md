@@ -3,6 +3,7 @@
 ## 0.8.60 - Unreleased
 
 - Added the bridge option `local_p2p_ports` for a HomeBase behind a firewall or NAT ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), reported working.
+- Live view shows a spinner over the video until the first frame arrives ([#329](https://github.com/keesmod/ha-eufy-cam/issues/329)), not yet confirmed on hardware.
 - Updated the client to 0.31.7 ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)).
 
 Upgrade: update the bridge to 0.8.51 first, then the integration. Rollback: 0.8.59 with bridge 0.8.50.
