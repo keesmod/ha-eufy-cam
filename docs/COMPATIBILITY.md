@@ -415,7 +415,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   bridge 0.8.51 with client 0.31.7, after
   [issue #327](https://github.com/keesmod/ha-eufy-cam/issues/327). Snapshot,
   live view and recordings use the HomeBase 3 owner and firmware checks, as for
-  `T8140`. The reporter has not yet tested a bridge with this change.
+  `T8140`. The owner reported both cameras, snapshots, live video and audio,
+  recording playback and person events working behind a HomeBase 3 on
+  integration 0.8.60 with bridge 0.8.51. Standalone motion events were not
+  tested. Reported, not independently reproduced.
 - **Video Doorbell S4 `T8215`, type 97**, recognized behind a HomeBase 3 from
   bridge 0.8.42 with client 0.30.4, after
   [issue #252](https://github.com/keesmod/ha-eufy-cam/issues/252). Snapshot,
