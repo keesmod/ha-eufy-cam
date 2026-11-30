@@ -1483,17 +1483,27 @@ test('the battery level shows an icon whose fill and colour follow the level, up
 });
 
 // The start indicator covers the dark video area until the first painted frame (#329). It repeats the status, which stays
-// the accessible announcement: the status lines are only hidden visually while the indicator shows.
+// the accessible announcement: the status lines keep their place and only their text turns transparent while it shows.
 const startIndicator = page => page.evaluate(() => {
   const root = card.shadowRoot, loader = root.querySelector('.loader');
   const rect = element => { const r = element.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; };
   const media = card._video.hidden ? card._live : card._video;
-  return { loader: loader.hidden ? null : rect(loader), media: loader.hidden ? null : rect(media), bar: loader.hidden ? null : rect(root.querySelector('.stage .bar')), covered: [...root.querySelectorAll('.status,.live-status')].map(status => status.classList.contains('covered')) };
+  return {
+    loader: loader.hidden ? null : rect(loader), media: loader.hidden ? null : rect(media), spinner: loader.hidden ? null : rect(root.querySelector('.spinner')),
+    bar: loader.hidden ? null : rect(root.querySelector('.stage .bar')),
+    transparent: [...root.querySelectorAll('.status,.live-status')].map(status => getComputedStyle(status).color === 'rgba(0, 0, 0, 0)'),
+  };
+});
+// The place of the video and the height of the stage and the card, which must not change when the first frame replaces the indicator.
+const liveLayout = page => page.evaluate(() => {
+  const r = element => element.getBoundingClientRect();
+  return { offset: Math.round(r(card._live).top - r(card._stage).top), stage: Math.round(r(card._stage).height), card: Math.round(r(card.shadowRoot.querySelector('ha-card')).height) };
 });
 
 for (const mode of ['dialog', 'inline']) test(`a ${mode} start shows an indicator over the dark video until the first JPEG frame, and on every new start`, async ({ page }) => {
   if (mode === 'inline') await inlineFixture(page);
   else await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16; window.jpeg = canvas.toDataURL('image/jpeg').split(',')[1]; });
+  const statusLine = mode === 'inline' ? '.status' : 'dialog .live-status';
   await expect(page.locator('.loader')).toBeHidden();
   await page.getByRole('button', { name: 'Watch live' }).click();
   await expect(page.locator('.loader')).toBeVisible();
@@ -1504,15 +1514,21 @@ for (const mode of ['dialog', 'inline']) test(`a ${mode} start shows an indicato
   const seen = await startIndicator(page);
   expect(seen.loader).toEqual(seen.media);
   expect(seen.loader.height).toBeGreaterThan(0);
+  expect(seen.spinner).toMatchObject({ width: 36, height: 36 });
   if (mode === 'inline') expect(seen.bar.top).toBeGreaterThanOrEqual(seen.loader.bottom);
   else expect(seen.loader.top).toBeGreaterThanOrEqual(seen.bar.bottom);
-  expect(seen.covered).toEqual([true, true]);
-  await expect(page.locator(mode === 'inline' ? '.status' : 'dialog .live-status')).toHaveText('Connecting…');
+  expect(seen.transparent).toEqual([true, true]);
+  await expect(page.locator(statusLine)).toHaveText('Connecting…');
+  // Without WebRTC the first frame brings the no-sound notice into the same status line, so nothing moves.
+  const before = await liveLayout(page);
   await page.evaluate(() => receive({ type: 'frame', subscription: 9, sequence: 1, jpeg }));
   await expect.poll(() => page.evaluate(() => acks.length)).toBe(1);
   await expect(page.locator('.loader')).toBeHidden();
   await expect(page.locator('img.live')).toBeVisible();
-  expect((await startIndicator(page)).covered).toEqual([false, false]);
+  await expect(page.locator(statusLine)).toHaveText('Live video without sound');
+  await expect(page.locator(statusLine)).toBeVisible();
+  expect((await startIndicator(page)).transparent).toEqual([false, false]);
+  expect(await liveLayout(page)).toEqual(before);
   // Close, the bridge ending the session and a failed frame all remove it. Every new start shows it again.
   await page.getByRole('button', { name: 'Close live view' }).click();
   await expect(page.locator('.loader')).toBeHidden();
@@ -1521,54 +1537,86 @@ for (const mode of ['dialog', 'inline']) test(`a ${mode} start shows an indicato
   await page.evaluate(() => receive({ type: 'ended' }));
   await expect(page.locator('.loader')).toBeHidden();
   await expect(page.locator('.status')).toHaveText('Live view ended. Tap again to watch.');
-  expect((await startIndicator(page)).covered).toEqual([false, false]);
+  expect((await startIndicator(page)).transparent).toEqual([false, false]);
   await page.getByRole('button', { name: 'Watch live' }).click();
   await expect(page.locator('.loader')).toBeVisible();
   await page.evaluate(() => receive({ type: 'frame', subscription: 9, sequence: 1, jpeg: btoa('not a JPEG') }));
   await expect(page.locator('.loader')).toBeHidden();
   await expect(page.locator('.status')).toHaveText('Live view failed. Tap again to retry.');
+  expect((await startIndicator(page)).transparent).toEqual([false, false]);
   expect(await page.evaluate(() => closeCount)).toBe(3);
   await page.evaluate(() => { card.hass = { ...card._hass, language: 'nl' }; });
   await page.getByRole('button', { name: 'Live bekijken' }).click();
   await expect(page.locator('.loader')).toHaveText('Verbinden…');
 });
 
-test('a WebRTC start keeps the indicator until the first painted frame, and a switch to the JPEG fallback shows it until the first JPEG frame', async ({ page }) => {
-  await installLateAudioFixture(page);
-  await page.evaluate(() => {
-    // A changing canvas keeps the captured track producing frames, as a camera does.
-    const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
-    const context = canvas.getContext('2d');
-    setInterval(() => { context.fillStyle = `hsl(${Date.now() % 360} 50% 50%)`; context.fillRect(0, 0, 16, 16); }, 40);
-    window.videoTrack = canvas.captureStream(5).getVideoTracks()[0];
-    const still = document.createElement('canvas'); still.width = 16; still.height = 16;
-    window.jpeg = still.toDataURL('image/jpeg').split(',')[1];
-  });
+const indicatorWebrtcFixture = (page, mode) => installLateAudioFixture(page).then(() => page.evaluate(mode => {
+  if (mode === 'inline') card.setConfig({ entity: 'camera.front', live_mode: 'inline' });
+  // A changing canvas keeps the captured track producing frames, as a camera does.
+  const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
+  const context = canvas.getContext('2d');
+  setInterval(() => { context.fillStyle = `hsl(${Date.now() % 360} 50% 50%)`; context.fillRect(0, 0, 16, 16); }, 40);
+  window.videoTrack = canvas.captureStream(5).getVideoTracks()[0];
+  const still = document.createElement('canvas'); still.width = 16; still.height = 16;
+  window.jpeg = still.toDataURL('image/jpeg').split(',')[1];
+}, mode));
+
+for (const mode of ['dialog', 'inline']) for (const trigger of ['card', 'bridge']) test(`a ${mode} WebRTC start keeps the indicator until the first painted frame, and a switch to JPEG by the ${trigger} shows it until the first JPEG frame`, async ({ page }) => {
+  await indicatorWebrtcFixture(page, mode);
+  const statusLine = mode === 'inline' ? '.status' : 'dialog .live-status';
   await page.getByRole('button', { name: 'Watch live', exact: true }).click();
   await expect(page.locator('.loader')).toBeVisible();
   const seen = await startIndicator(page);
   expect(seen.loader).toEqual(seen.media);
+  if (mode === 'inline') expect(seen.bar.top).toBeGreaterThanOrEqual(seen.loader.bottom);
+  else expect(seen.loader.top).toBeGreaterThanOrEqual(seen.bar.bottom);
   await page.evaluate(() => receive({ type: 'ready', subscription: 9, fallback: true }));
   await expect.poll(() => page.evaluate(() => signals())).toEqual([{ audio: false, offer: true, stop: false }]);
   await expect(page.locator('.loader')).toBeVisible();
   await page.evaluate(() => { receive({ type: 'answer', sdp: 'PRIVATE' }); peers[0].deliver(videoTrack); });
   await expect(page.locator('.loader')).toBeHidden();
-  await expect(page.locator('dialog .live-status')).toHaveText('');
-  // A failed connection switches the same subscription to JPEG. The video stops, so the indicator returns with the notice.
-  await page.evaluate(() => { card._rtc.connectionState = 'failed'; card._rtc.onconnectionstatechange(); });
-  await expect(page.locator('.loader')).toBeVisible();
-  await expect(page.locator('.loader')).toHaveText('Switching to live video without sound…');
-  await expect.poll(() => page.evaluate(() => acks.filter(m => m.type === 'eufy_viewer/fallback').length)).toBe(1);
+  await expect(page.locator(statusLine)).toHaveText('');
+  if (trigger === 'card') {
+    // A failed connection makes the card ask for JPEG on the same subscription. The video stops, so the indicator returns.
+    await page.evaluate(() => { card._rtc.connectionState = 'failed'; card._rtc.onconnectionstatechange(); });
+    await expect(page.locator('.loader')).toBeVisible();
+    await expect(page.locator('.loader')).toHaveText('Switching to live video without sound…');
+    await expect.poll(() => page.evaluate(() => acks.filter(m => m.type === 'eufy_viewer/fallback').length)).toBe(1);
+  }
+  // The bridge also switches by itself, for example after a playback timeout. Its event alone brings the indicator back.
   await page.evaluate(() => receive({ type: 'fallback' }));
-  await expect(page.locator('.loader')).toHaveText('Live video without sound');
   await expect(page.locator('.loader')).toBeVisible();
+  await expect(page.locator('.loader')).toHaveText('Live video without sound');
+  expect((await startIndicator(page)).transparent).toEqual([true, true]);
   await page.evaluate(() => receive({ type: 'frame', subscription: 9, sequence: 2, jpeg }));
   await expect(page.locator('.loader')).toBeHidden();
-  await expect(page.locator('dialog .live-status')).toHaveText('Live video without sound');
-  await expect(page.locator('dialog .live-status')).toBeVisible();
+  await expect(page.locator(statusLine)).toHaveText('Live video without sound');
+  await expect(page.locator(statusLine)).toBeVisible();
+  expect((await startIndicator(page)).transparent).toEqual([false, false]);
   await page.getByRole('button', { name: 'Close live view', exact: true }).click();
   await expect.poll(() => page.evaluate(() => closeCount)).toBe(1);
   expect(await page.evaluate(() => calls.length)).toBe(1);
+});
+
+test('on a narrow inline card the spinner keeps its shape and the longest status stays inside the video area', async ({ page }) => {
+  await indicatorWebrtcFixture(page, 'inline');
+  await page.evaluate(() => { document.body.style.cssText = 'margin:0;width:160px;font:14px sans-serif'; });
+  await page.getByRole('button', { name: 'Watch live', exact: true }).click();
+  await page.evaluate(() => receive({ type: 'ready', subscription: 9, fallback: true }));
+  await expect.poll(() => page.evaluate(() => signals().length)).toBe(1);
+  await page.evaluate(() => { card._rtc.connectionState = 'failed'; card._rtc.onconnectionstatechange(); });
+  await expect(page.locator('.loader')).toHaveText('Switching to live video without sound…');
+  const box = await page.evaluate(() => {
+    const r = element => { const b = element.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, width: Math.round(b.width), height: Math.round(b.height) }; };
+    const root = card.shadowRoot;
+    return { frame: r(root.querySelector('.frame')), spinner: r(root.querySelector('.spinner')), text: r(root.querySelector('.loader-text')), bar: r(root.querySelector('.stage .bar')) };
+  });
+  expect(box.frame.width).toBe(160);
+  expect(box.spinner).toMatchObject({ width: 24, height: 24 });
+  expect(box.spinner.top).toBeGreaterThanOrEqual(box.frame.top);
+  expect(box.text.height).toBeGreaterThan(0);
+  expect(box.text.bottom).toBeLessThanOrEqual(box.frame.bottom);
+  expect(box.bar.top).toBeGreaterThanOrEqual(box.frame.bottom);
 });
 
 test('pause, stop and a camera change remove the indicator, and resume shows it again until the first frame', async ({ page }) => {
@@ -1578,7 +1626,7 @@ test('pause, stop and a camera change remove the indicator, and resume shows it 
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.locator('.loader')).toBeHidden();
   await expect(page.locator('.status')).toHaveText('Paused. Tap Resume to watch.');
-  expect((await startIndicator(page)).covered).toEqual([false, false]);
+  expect((await startIndicator(page)).transparent).toEqual([false, false]);
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect.poll(() => page.evaluate(() => calls.length)).toBe(2);
   await expect(page.locator('.loader')).toBeVisible();
@@ -1591,11 +1639,13 @@ test('pause, stop and a camera change remove the indicator, and resume shows it 
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(page.locator('.loader')).toBeHidden();
   await expect(page.locator('.status')).toHaveText('Stopped until you open this view again. Tap to watch.');
+  expect((await startIndicator(page)).transparent).toEqual([false, false]);
   await page.getByRole('button', { name: 'Watch live' }).click();
   await expect.poll(() => page.evaluate(() => calls.length)).toBe(4);
   await expect(page.locator('.loader')).toBeVisible();
   await page.evaluate(() => card.setConfig({ entity: 'camera.side', live_mode: 'inline', live_autostart: true }));
   await expect(page.locator('.loader')).toBeHidden();
+  expect((await startIndicator(page)).transparent).toEqual([false, false]);
   expect(await page.evaluate(() => closeCount)).toBe(4);
 });
 
@@ -1603,9 +1653,11 @@ test('the startup timeout ends a start that never shows a frame and removes the 
   await page.clock.install();
   await page.getByRole('button', { name: 'Watch live' }).click();
   await expect(page.locator('.loader')).toBeVisible();
+  expect((await startIndicator(page)).transparent).toEqual([true, true]);
   await page.clock.runFor(25_000);
   await expect(page.locator('.loader')).toBeHidden();
   await expect(page.locator('.status')).toHaveText('Live view failed. Tap again to retry.');
+  expect((await startIndicator(page)).transparent).toEqual([false, false]);
   expect(await page.evaluate(() => closeCount)).toBe(1);
 });
 

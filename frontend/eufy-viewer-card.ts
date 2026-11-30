@@ -129,9 +129,10 @@ export class EufyViewerCard extends HTMLElement {
         .live-status:not(:empty){padding:0 16px 12px;font-size:14px}
         .record-open{margin-top:12px}.record-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;padding:0 16px 12px}.record-filters label{display:grid;gap:5px;font-size:13px}input{font:inherit;padding:8px;border:1px solid var(--divider-color,#aaa);border-radius:8px;background:transparent;color:inherit}
         .record-status{padding:0 16px 12px;font-size:14px}.record-list{max-height:40vh;overflow:auto;padding:0 16px 16px;display:grid;gap:8px}.record-row{text-align:left;min-height:44px}.record-video{width:100%;max-height:45vh;background:#10161e;display:block}.record-dialog{max-height:90vh;overflow:auto}
-        .frame{position:relative}.loader{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;color:#fff;font-size:14px;line-height:20px;text-align:center;pointer-events:none}.loader[hidden]{display:none}
-        .spinner{width:36px;height:36px;border-radius:50%;border:3px solid #ffffff40;border-top-color:#fff;animation:eufy-spin 1s linear infinite}@keyframes eufy-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation:none}}
-        .status.covered,.live-status.covered:not(:empty){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+        .frame{position:relative;container-type:inline-size}.loader{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;overflow:hidden;color:#fff;font-size:14px;line-height:20px;text-align:center;pointer-events:none}.loader[hidden]{display:none}
+        .spinner{flex:none;width:36px;height:36px;border-radius:50%;border:3px solid #ffffff40;border-top-color:#fff;animation:eufy-spin 1s linear infinite}@keyframes eufy-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation:none}}
+        .loader-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}@container (max-width:320px){.loader{gap:6px;padding:6px;font-size:12px;line-height:16px}.spinner{width:24px;height:24px}.loader-text{-webkit-line-clamp:2}}
+        .status.covered,.live-status.covered{color:transparent}
       </style>
       <ha-card>
         <button class="preview" type="button"><img class="snapshot" alt="" hidden><span class="empty"></span><span class="play" aria-hidden="true">▶</span></button>
@@ -373,7 +374,7 @@ export class EufyViewerCard extends HTMLElement {
     this.shadowRoot!.querySelector<HTMLElement>(".live-status")!.textContent = message;
     this.shadowRoot!.querySelector<HTMLElement>(".loader-text")!.textContent = message;
   }
-  /** The indicator repeats the status over the video. The status lines stay the accessible announcement, so they are only hidden visually while it shows. */
+  /** The indicator repeats the status over the video. The status lines stay the accessible announcement and keep their space, so only their text turns transparent while it shows. */
   _loading(on: boolean) {
     this._loader.hidden = !on;
     for (const status of this.shadowRoot!.querySelectorAll<HTMLElement>(".status,.live-status")) status.classList.toggle("covered", on);
