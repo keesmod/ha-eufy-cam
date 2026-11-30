@@ -184,10 +184,19 @@ async def test_challenge_bridge_error_keeps_step(hass, bridge, state):
         )
         assert result["step_id"] == state
         assert result["errors"] == {"base": "cannot_connect"}
+        if state == "captcha":
+            # The retry keeps the stored challenge and its image.
+            placeholders = result["description_placeholders"]
+            assert placeholders["captcha_image"] == challenge["captcha"]
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], answer
         )
         assert result["type"] is FlowResultType.CREATE_ENTRY
+        bridge[1].assert_called_with(
+            {"verifyCode": "123456"}
+            if state == "verify"
+            else {"captchaId": "c", "captcha": "abc"}
+        )
 
 
 async def test_reconfigure_identity(hass, bridge):
