@@ -1598,25 +1598,48 @@ for (const mode of ['dialog', 'inline']) for (const trigger of ['card', 'bridge'
   expect(await page.evaluate(() => calls.length)).toBe(1);
 });
 
-test('on a narrow inline card the spinner keeps its shape and the longest status stays inside the video area', async ({ page }) => {
+// The compact indicator keeps the spinner square and shows only whole lines of the status: two, one, or none as the video area gets lower.
+for (const [width, lines] of [[160, 2], [110, 1], [90, 0]]) test(`on a ${width} px inline card the spinner keeps its shape and the longest status shows ${lines} whole lines inside the video area`, async ({ page }) => {
   await indicatorWebrtcFixture(page, 'inline');
-  await page.evaluate(() => { document.body.style.cssText = 'margin:0;width:160px;font:14px sans-serif'; });
-  await page.getByRole('button', { name: 'Watch live', exact: true }).click();
+  await page.evaluate(width => { document.body.style.cssText = `margin:0;width:${width}px;font:14px sans-serif`; card.hass = { ...card._hass, language: 'nl' }; }, width);
+  await page.getByRole('button', { name: 'Live bekijken', exact: true }).click();
   await page.evaluate(() => receive({ type: 'ready', subscription: 9, fallback: true }));
   await expect.poll(() => page.evaluate(() => signals().length)).toBe(1);
   await page.evaluate(() => { card._rtc.connectionState = 'failed'; card._rtc.onconnectionstatechange(); });
-  await expect(page.locator('.loader')).toHaveText('Switching to live video without sound…');
+  await expect(page.locator('.loader')).toHaveText('Omschakelen naar livebeeld zonder geluid…');
   const box = await page.evaluate(() => {
     const r = element => { const b = element.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, width: Math.round(b.width), height: Math.round(b.height) }; };
     const root = card.shadowRoot;
-    return { frame: r(root.querySelector('.frame')), spinner: r(root.querySelector('.spinner')), text: r(root.querySelector('.loader-text')), bar: r(root.querySelector('.stage .bar')) };
+    return { loader: r(root.querySelector('.loader')), spinner: r(root.querySelector('.spinner')), text: r(root.querySelector('.loader-text')), bar: r(root.querySelector('.stage .bar')) };
   });
-  expect(box.frame.width).toBe(160);
+  expect(box.loader.width).toBe(width);
   expect(box.spinner).toMatchObject({ width: 24, height: 24 });
-  expect(box.spinner.top).toBeGreaterThanOrEqual(box.frame.top);
-  expect(box.text.height).toBeGreaterThan(0);
-  expect(box.text.bottom).toBeLessThanOrEqual(box.frame.bottom);
-  expect(box.bar.top).toBeGreaterThanOrEqual(box.frame.bottom);
+  expect(box.spinner.top).toBeGreaterThanOrEqual(box.loader.top);
+  expect(box.text.height).toBe(lines * 16);
+  if (lines) expect(box.text.bottom).toBeLessThanOrEqual(box.loader.bottom);
+  expect(box.bar.top).toBeGreaterThanOrEqual(box.loader.bottom);
+});
+
+test('an inline card in a host that sizes it to its content still shows the live image as wide as the host allows', async ({ page }) => {
+  await inlineFixture(page);
+  await page.evaluate(() => {
+    const host = document.createElement('div'); host.style.cssText = 'display:inline-block;max-width:600px'; document.body.append(host); host.append(card);
+    const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 360; window.wide = canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect(page.locator('.loader')).toBeVisible();
+  await page.evaluate(() => receive({ type: 'frame', subscription: 9, sequence: 1, jpeg: wide }));
+  await expect(page.locator('.loader')).toBeHidden();
+  expect(await page.evaluate(() => Math.round(card._live.getBoundingClientRect().width))).toBe(600);
+});
+
+test('in forced colors the covered status stays transparent and the spinner keeps a distinct moving segment', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect(page.locator('.loader')).toBeVisible();
+  expect((await startIndicator(page)).transparent).toEqual([true, true]);
+  const border = await page.locator('.spinner').evaluate(spinner => { const style = getComputedStyle(spinner); return { top: style.borderTopColor, left: style.borderLeftColor }; });
+  expect(border.top).not.toBe(border.left);
 });
 
 test('pause, stop and a camera change remove the indicator, and resume shows it again until the first frame', async ({ page }) => {
