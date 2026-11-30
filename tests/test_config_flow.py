@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import SOURCE_USER
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.eufy_viewer.api import (
@@ -148,11 +148,46 @@ async def test_challenge_refusal_returns_to_account(hass, bridge, challenge, ans
         assert result["type"] is FlowResultType.FORM
         assert result["step_id"] == "account"
         assert result["errors"] == {"base": "no_supported_cameras"}
+        # The account form after a refusal keeps the two-letter country check.
+        with pytest.raises(InvalidData):
+            await hass.config_entries.flow.async_configure(
+                result["flow_id"], {**account, "country": "NLD"}
+            )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], account
         )
         assert result["type"] is FlowResultType.CREATE_ENTRY
         bridge[1].assert_called_with(account)
+
+
+# Any other bridge failure keeps the challenge step, whose answer can still succeed.
+@pytest.mark.parametrize("state", ["verify", "captcha"])
+async def test_challenge_bridge_error_keeps_step(hass, bridge, state):
+    bridge[0].return_value = BridgeState.parse({**STATE, "auth": "unconfigured"})
+    challenge = {
+        "state": state,
+        "captchaId": "c",
+        "captcha": "data:image/png;base64,AA==",
+    }
+    answer = {"code": "123456"} if state == "verify" else {"captcha": "abc"}
+    bridge[1].side_effect = [challenge, BridgeError(), {"state": "connected"}]
+    account = {"username": "test@example.com", "password": "secret", "country": "NL"}
+    with patch("custom_components.eufy_viewer.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}, data=DATA
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], account
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], answer
+        )
+        assert result["step_id"] == state
+        assert result["errors"] == {"base": "cannot_connect"}
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], answer
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
 async def test_reconfigure_identity(hass, bridge):

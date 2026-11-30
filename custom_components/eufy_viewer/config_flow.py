@@ -90,17 +90,7 @@ class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             return await self._login(user_input, "account")
         return self.async_show_form(
-            step_id="account",
-            data_schema=vol.Schema(
-                {
-                    vol.Required("username"): str,
-                    vol.Required("password"): PASSWORD,
-                    vol.Required("country", default="NL"): vol.All(
-                        str, vol.Length(min=2, max=2)
-                    ),
-                }
-            ),
-            errors=errors,
+            step_id="account", data_schema=self._schema("account"), errors=errors
         )
 
     async def _login(self, data: dict[str, Any], step: str) -> ConfigFlowResult:
@@ -146,7 +136,9 @@ class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
             {
                 vol.Required("username"): str,
                 vol.Required("password"): PASSWORD,
-                vol.Required("country", default="NL"): str,
+                vol.Required("country", default="NL"): vol.All(
+                    str, vol.Length(min=2, max=2)
+                ),
             }
         )
 
