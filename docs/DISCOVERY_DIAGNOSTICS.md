@@ -422,8 +422,11 @@ form showed a bridge connection error. Client 0.31.7, included in bridge
 `unsupported_device`. From integration 0.8.60 the sign-in form says that Eufy
 accepted the account but the bridge found no supported camera, so the bridge
 log with its `unsupported_device` lines is the next place to look. The client's
-[model matrix][327-matrix] records the reported tuple. Not tested on hardware
-with this integration.
+[model matrix][327-matrix] records the reported tuple. After the release of
+integration 0.8.60 with bridge 0.8.51 the reporter saw both cameras recognized,
+with snapshots, live view, recordings and person events, as
+[COMPATIBILITY.md](COMPATIBILITY.md) describes. Reported, not independently
+reproduced.
 
 [152]: https://github.com/keesmod/ha-eufy-cam/issues/152
 [152-records]: https://github.com/keesmod/ha-eufy-cam/issues/152#issuecomment-6208097780
