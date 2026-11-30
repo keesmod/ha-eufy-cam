@@ -125,7 +125,8 @@ drops it. The connection then ends in `device_request_timeout` at
 
 From bridge 0.8.51 the `local_p2p_ports` option makes the bridge's side of every
 HomeBase and camera connection use a fixed range of UDP ports. Without the
-option nothing changes. It is not yet confirmed on hardware.
+option nothing changes. It is reported working behind pfSense, see the example
+after the steps.
 
 1. Choose a range of free UDP ports on the bridge host, at least two, from 1024
    to 65535, for example `40100-40109`.
@@ -142,6 +143,14 @@ option nothing changes. It is not yet confirmed on hardware.
 4. When NAT sits between them, keep the source port of the bridge's outgoing
    UDP (static-port outbound NAT in pfSense), and forward the range to the
    bridge host.
+
+On 2026-11-30 a reporter had a HomeBase 3 on firmware 3.8.8.0 with two cameras
+connect this way behind pfSense, with bridge 0.8.51-beta.1
+([report](https://github.com/keesmod/ha-eufy-cam/issues/323#issuecomment-7280562912)).
+pfSense used hybrid outbound NAT with static port for UDP from the Home
+Assistant host to the HomeBase, and a port forward of UDP `40100-40109` to the
+Home Assistant host, restricted to the HomeBase's address as source. It needed
+no virtual IP or 1:1 NAT. Live view was not yet reported.
 
 Count one port for each HomeBase, and for each standalone camera when
 `experimental_standalone` is on. With `live_max_streams_per_station` above 1,
