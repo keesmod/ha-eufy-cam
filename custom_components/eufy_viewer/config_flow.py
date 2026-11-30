@@ -109,12 +109,19 @@ class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
             result = self._challenge = await self._api.login(data)
         except BridgeAuthError:
             return self.async_abort(reason="invalid_bridge_auth")
-        except BridgeError as err:
-            code = err.code if isinstance(err, BridgeLoginError) else ""
+        except BridgeLoginError as err:
+            # The bridge closed the attempted session and kept no credentials, so
+            # a verification code or captcha cannot follow. Start at the account.
+            return self.async_show_form(
+                step_id="account",
+                data_schema=self._schema("account"),
+                errors={"base": LOGIN_FORM_ERRORS.get(err.code, "cannot_connect")},
+            )
+        except BridgeError:
             return self.async_show_form(
                 step_id=step,
                 data_schema=self._schema(step),
-                errors={"base": LOGIN_FORM_ERRORS.get(code, "cannot_connect")},
+                errors={"base": "cannot_connect"},
                 description_placeholders=self._placeholders(step),
             )
         if result["state"] == "connected":

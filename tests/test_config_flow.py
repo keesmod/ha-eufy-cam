@@ -110,6 +110,51 @@ async def test_account_login_refusals(hass, bridge, error, expected):
         assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
+# Issue #327: after this refusal the bridge keeps no session, so a code or captcha
+# cannot follow. The flow returns to the account step, where a retry succeeds.
+@pytest.mark.parametrize(
+    ("challenge", "answer"),
+    [
+        ({"state": "verify"}, {"code": "123456"}),
+        (
+            {
+                "state": "captcha",
+                "captchaId": "challenge",
+                "captcha": "data:image/png;base64,AA==",
+            },
+            {"captcha": "abc"},
+        ),
+    ],
+)
+async def test_challenge_refusal_returns_to_account(hass, bridge, challenge, answer):
+    bridge[0].return_value = BridgeState.parse({**STATE, "auth": "unconfigured"})
+    bridge[1].side_effect = [
+        challenge,
+        BridgeLoginError("camera_inventory_empty", 409),
+        {"state": "connected"},
+    ]
+    account = {"username": "test@example.com", "password": "secret", "country": "NL"}
+    with patch("custom_components.eufy_viewer.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}, data=DATA
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], account
+        )
+        assert result["step_id"] == challenge["state"]
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], answer
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "account"
+        assert result["errors"] == {"base": "no_supported_cameras"}
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], account
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        bridge[1].assert_called_with(account)
+
+
 async def test_reconfigure_identity(hass, bridge):
     entry = MockConfigEntry(domain=DOMAIN, unique_id="other-bridge", data=DATA)
     entry.add_to_hass(hass)
