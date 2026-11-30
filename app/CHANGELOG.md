@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.51 - Unreleased
+## 0.8.51 - 2026-11-30
 
 - Added the option `local_p2p_ports` for a HomeBase behind a firewall or NAT ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), reported working.
 - Added the eufyCam 2 Pro `T8140-Z` on a HomeBase 3 ([#327](https://github.com/keesmod/ha-eufy-cam/issues/327)), not yet confirmed on hardware.
