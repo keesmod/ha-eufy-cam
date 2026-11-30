@@ -167,6 +167,32 @@ async def check_preset_error(response: aiohttp.ClientResponse) -> None:
         raise BridgePresetError(code, response.status)
 
 
+class BridgeLoginError(BridgeError):
+    """An allowlisted login refusal safe to display in the setup form."""
+
+    def __init__(self, code: str, status: int) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+# Codes the bridge sends after Eufy accepted the account, so the setup form can
+# say what to check instead of pointing at the bridge connection (#327).
+LOGIN_ERRORS = {
+    "camera_inventory_empty": 409,
+}
+
+
+async def check_login_error(response: aiohttp.ClientResponse) -> None:
+    """Forward only known codes, never arbitrary bridge error details."""
+    if response.status not in LOGIN_ERRORS.values():
+        return
+    data = json.loads(await read_bounded(response.content, 4096))
+    code = data.get("error") if isinstance(data, dict) else None
+    if isinstance(code, str) and LOGIN_ERRORS.get(code) == response.status:
+        raise BridgeLoginError(code, response.status)
+
+
 class BridgeAuthError(BridgeError):
     """Bridge rejected its access token."""
 
@@ -677,6 +703,8 @@ class BridgeClient:
                             await check_snapshot_error(response)
                         if re.fullmatch(r"/v1/cameras/[^/]+/preset", path):
                             await check_preset_error(response)
+                        if path == "/v1/login":
+                            await check_login_error(response)
                         raise BridgeError("Bridge request failed")
                     raw = await read_bounded(
                         response.content,

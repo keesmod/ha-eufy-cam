@@ -35,6 +35,7 @@
     },
     "error": {
       "cannot_connect": "Kan de bridge niet bereiken. Controleer het adres en de verbinding.",
+      "no_supported_cameras": "Aangemeld bij Eufy, maar de bridge vond geen ondersteunde camera op dit account. Het bridge-log noemt elke overgeslagen camera met model en type. Controleer of de camera's met dit account gedeeld zijn, of meld het model in een issue.",
       "invalid_auth": "Aanmelden mislukt. Controleer de inloggegevens of verificatiecode."
     },
     "abort": {

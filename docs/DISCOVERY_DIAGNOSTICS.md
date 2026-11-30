@@ -408,6 +408,23 @@ reporter wrote that the camera now works, without saying which features, as
 [COMPATIBILITY.md](COMPATIBILITY.md) describes. Reported, not independently
 reproduced.
 
+On 2026-11-30 the reporter of [issue #327][327] ran integration 0.8.59 and
+bridge 0.8.50 with client 0.31.6 on Home Assistant OS. The bridge logged
+`Eufy backend: unsupported_device device_model=T8140-Z device_type=14` for two
+cameras, and the discovery report shows both rejected rows with
+`code=unsupported_device` and `parent_status=present`, camera firmware 4.6.9
+under a T8030 on firmware 3.8.9.4. The report form names them eufyCam 2 Pro.
+With no other camera on the account, the bridge then logged
+`Eufy backend: camera_inventory_empty` and refused the login, and the sign-in
+form showed a bridge connection error. Client 0.31.7, included in bridge
+0.8.51, admits exactly `T8140-Z` with type 14 under the H3 media policy of
+`T8140`. `T8140Z` without the hyphen, longer suffixes and other types stay
+`unsupported_device`. From integration 0.8.60 the sign-in form says that Eufy
+accepted the account but the bridge found no supported camera, so the bridge
+log with its `unsupported_device` lines is the next place to look. The client's
+[model matrix][327-matrix] records the reported tuple. Not tested on hardware
+with this integration.
+
 [152]: https://github.com/keesmod/ha-eufy-cam/issues/152
 [152-records]: https://github.com/keesmod/ha-eufy-cam/issues/152#issuecomment-6208097780
 [168]: https://github.com/keesmod/ha-eufy-cam/issues/168
@@ -437,6 +454,8 @@ reproduced.
 [315-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8142-r-0315
 [319]: https://github.com/keesmod/ha-eufy-cam/issues/319
 [319-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8419-indoor-cam-c210-0316
+[327]: https://github.com/keesmod/ha-eufy-cam/issues/327
+[327-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8140-z-0317
 
 `ref`, `owner_ref` and `device_ref` are anonymous references within a report.
 `inventory_row` is a separate zero-based source position. Use the `report` number

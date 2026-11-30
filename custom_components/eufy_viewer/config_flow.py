@@ -13,10 +13,18 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .api import BridgeAuthError, BridgeClient, BridgeError, normalize_url
+from .api import (
+    BridgeAuthError,
+    BridgeClient,
+    BridgeError,
+    BridgeLoginError,
+    normalize_url,
+)
 from .const import CONF_TOKEN, CONF_URL, DOMAIN
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+# Allowlisted bridge login refusals and the form error each one shows.
+LOGIN_FORM_ERRORS = {"camera_inventory_empty": "no_supported_cameras"}
 
 
 class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -82,17 +90,7 @@ class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             return await self._login(user_input, "account")
         return self.async_show_form(
-            step_id="account",
-            data_schema=vol.Schema(
-                {
-                    vol.Required("username"): str,
-                    vol.Required("password"): PASSWORD,
-                    vol.Required("country", default="NL"): vol.All(
-                        str, vol.Length(min=2, max=2)
-                    ),
-                }
-            ),
-            errors=errors,
+            step_id="account", data_schema=self._schema("account"), errors=errors
         )
 
     async def _login(self, data: dict[str, Any], step: str) -> ConfigFlowResult:
@@ -101,6 +99,14 @@ class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
             result = self._challenge = await self._api.login(data)
         except BridgeAuthError:
             return self.async_abort(reason="invalid_bridge_auth")
+        except BridgeLoginError as err:
+            # The bridge closed the attempted session and kept no credentials, so
+            # a verification code or captcha cannot follow. Start at the account.
+            return self.async_show_form(
+                step_id="account",
+                data_schema=self._schema("account"),
+                errors={"base": LOGIN_FORM_ERRORS.get(err.code, "cannot_connect")},
+            )
         except BridgeError:
             return self.async_show_form(
                 step_id=step,
@@ -130,7 +136,9 @@ class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
             {
                 vol.Required("username"): str,
                 vol.Required("password"): PASSWORD,
-                vol.Required("country", default="NL"): str,
+                vol.Required("country", default="NL"): vol.All(
+                    str, vol.Length(min=2, max=2)
+                ),
             }
         )
 
