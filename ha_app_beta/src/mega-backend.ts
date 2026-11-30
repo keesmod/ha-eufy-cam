@@ -108,6 +108,33 @@ export function standaloneRecordingProbe(value?: string): boolean {
   if (text === 'true') return true;
   throw new Error('EUFY_STANDALONE_RECORDING_PROBE must be true or false');
 }
+/** A range of local UDP ports, both ends included (#323). */
+export interface LocalP2pPorts {
+  first: number;
+  last: number;
+}
+/**
+ * Parse EUFY_LOCAL_P2P_PORTS, a range such as 40100-40109 of whole ports from
+ * 1024 to 65535 with at least two ports. Unset keeps a port the system picks
+ * for every P2P session. With it, every session binds a port of the range, so a
+ * firewall or NAT between the bridge host and the HomeBase can let its answers
+ * through (#323).
+ */
+export function localP2pPorts(value?: string): LocalP2pPorts | undefined {
+  const text = value?.trim() ?? '';
+  if (text === '') return undefined;
+  const match = /^([1-9]\d{3,4})\s*-\s*([1-9]\d{3,4})$/.exec(text);
+  const first = match ? Number(match[1]) : 0;
+  const last = match ? Number(match[2]) : 0;
+  if (first < 1024 || last > 65535 || first >= last)
+    throw new Error('EUFY_LOCAL_P2P_PORTS must be a range of at least two ports from 1024 to 65535, such as 40100-40109');
+  return { first, last };
+}
+/** The startup line for the local P2P ports option, none while it is off (#323). */
+export function localP2pPortsNotice(ports: LocalP2pPorts | undefined): string | undefined {
+  if (!ports) return undefined;
+  return `Eufy local P2P ports: ${ports.first}-${ports.last}. Each HomeBase or camera session binds a free port of this range, so a firewall or NAT can let the HomeBase answer through (not yet confirmed on hardware, see docs/INSTALLATION.md)`;
+}
 /** The startup line for the recording probe option, none while it is off (#178). */
 export function recordingProbeNotice(probe: boolean, standalone: boolean): string | undefined {
   if (probe !== true) return undefined;
@@ -368,6 +395,8 @@ export class MegaBackend extends EventEmitter implements Backend {
     readonly standaloneRecordingProbe = false,
     /** Release live frames on the camera's clock (#231). */
     readonly liveSmoothing = true,
+    /** Forwarded to the client as its localP2pPorts range (#323). */
+    readonly localP2pPorts?: LocalP2pPorts,
   ) {
     super();
     if (!Number.isInteger(liveStreamsPerStation) || liveStreamsPerStation < 1 || liveStreamsPerStation > 4)
@@ -491,6 +520,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         maxLiveStreamsPerStation: this.liveStreamsPerStation,
         liveUpperBoundMs: this.liveMaxSecondsMains * 1000,
         experimentalStandalone: this.experimentalStandalone,
+        ...(this.localP2pPorts ? { localP2pPorts: { ...this.localP2pPorts } } : {}),
         credentials: {
           email: credentials.username,
           password: credentials.password,
