@@ -1489,7 +1489,8 @@ const startIndicator = page => page.evaluate(() => {
   const rect = element => { const r = element.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; };
   const media = card._video.hidden ? card._live : card._video;
   return {
-    loader: loader.hidden ? null : rect(loader), media: loader.hidden ? null : rect(media), spinner: loader.hidden ? null : rect(root.querySelector('.spinner')),
+    // The spinner turns, so its layout size comes from offsetWidth and offsetHeight, which a transform does not change.
+    loader: loader.hidden ? null : rect(loader), media: loader.hidden ? null : rect(media), spinner: loader.hidden ? null : { width: root.querySelector('.spinner').offsetWidth, height: root.querySelector('.spinner').offsetHeight },
     bar: loader.hidden ? null : rect(root.querySelector('.stage .bar')),
     transparent: [...root.querySelectorAll('.status,.live-status')].map(status => getComputedStyle(status).color === 'rgba(0, 0, 0, 0)'),
   };
@@ -1601,6 +1602,8 @@ for (const mode of ['dialog', 'inline']) for (const trigger of ['card', 'bridge'
 // The compact indicator keeps the spinner square and shows only whole lines of the status: two, one, or none as the video area gets lower.
 for (const [width, lines] of [[160, 2], [110, 1], [90, 0]]) test(`on a ${width} px inline card the spinner keeps its shape and the longest status shows ${lines} whole lines inside the video area`, async ({ page }) => {
   await indicatorWebrtcFixture(page, 'inline');
+  // A still spinner keeps its box free of rotation, so its position can be compared with the video area.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(width => { document.body.style.cssText = `margin:0;width:${width}px;font:14px sans-serif`; card.hass = { ...card._hass, language: 'nl' }; }, width);
   await page.getByRole('button', { name: 'Live bekijken', exact: true }).click();
   await page.evaluate(() => receive({ type: 'ready', subscription: 9, fallback: true }));
