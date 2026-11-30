@@ -103,7 +103,7 @@ Live WebRTC video uses Home Assistant's [go2rtc integration](https://www.home-as
 | Integration setup cannot connect | Start the bridge first. The current HAOS app uses `http://127.0.0.1:8063`, older apps use their hostname on port 8080. For Docker, use the configured address reachable from HA. |
 | Integration setup rejects the bridge token | Copy the same token configured in the app or in Docker's `bridge.env`. Do not enter the Eufy password in this field. |
 | Eufy login succeeds but cameras are missing | Check device-sharing access in the Eufy app with the dedicated account, then collect a [complete discovery report](DISCOVERY_DIAGNOSTICS.md). |
-| The bridge log keeps showing `Eufy backend: device_request_timeout` | The bridge could not finish its local connection to a HomeBase or camera within 20 seconds. The bridge token is not involved, so changing it does not help. Check that the HomeBase is online in the Eufy app, then restart the HomeBase. Home Assistant, or the Docker host of the bridge, should be on the same LAN and subnet as the HomeBase, and the network must pass UDP broadcasts on port 32108, which a VLAN, guest network or firewall can block. Docker needs host networking. A HomeBase on another subnet, behind a firewall or NAT, needs [fixed local ports](#homebase-behind-a-firewall-or-on-another-subnet). If it persists, add **Download diagnostics** to your report. Its `stage` field says how far the connection got, see [HomeBase connection timeouts](DISCOVERY_DIAGNOSTICS.md#homebase-connection-timeouts). An occasional timeout that recovers within a minute needs no action. |
+| The bridge log keeps showing `Eufy backend: device_request_timeout` | The bridge could not finish its local connection to a HomeBase or camera within 20 seconds. The bridge token is not involved, so changing it does not help. Check that the HomeBase is online in the Eufy app, then restart the HomeBase. Home Assistant, or the Docker host of the bridge, should be on the same LAN and subnet as the HomeBase. There the network must pass UDP broadcasts on port 32108, which a VLAN, guest network or firewall can block. Docker needs host networking. A HomeBase on another subnet, behind a firewall or NAT, needs [fixed local ports](#homebase-behind-a-firewall-or-on-another-subnet). If it persists, add **Download diagnostics** to your report. Its `stage` field says how far the connection got, see [HomeBase connection timeouts](DISCOVERY_DIAGNOSTICS.md#homebase-connection-timeouts). An occasional timeout that recovers within a minute needs no action. |
 | The bridge log shows `Eufy backend: local_port_unavailable` | Every port of `local_p2p_ports` is in use, by other connections of the bridge or by another program on the host. Choose a larger range or another one, see [HomeBase behind a firewall](#homebase-behind-a-firewall-or-on-another-subnet). |
 | Live view fails immediately in the macOS app | Update the integration, restart Home Assistant and refresh the dashboard in the app. Live video uses JPEG without audio. Use Safari for live audio. |
 | Recordings stay black in the macOS app | Update the integration, restart Home Assistant and refresh the app. Open Events, load the date and select a recording. Follow the upgrade guide when updating the bridge. |
@@ -133,8 +133,11 @@ option nothing changes. It is not yet confirmed on hardware.
    range and restart the app. In Docker, add `-e EUFY_LOCAL_P2P_PORTS=40100-40109`.
    The log then shows `Eufy local P2P ports: 40100-40109`.
 3. In the firewall, allow UDP from the HomeBase's address, from any source
-   port, to that port range on the bridge host. The bridge also needs to reach
-   the HomeBase on UDP, port 32108 for the lookup and the port it answers from.
+   port, to that port range on the bridge host. With `experimental_standalone`
+   on, add the same rule for each standalone camera behind the firewall. The
+   bridge also needs to send UDP to port 32108 of the HomeBase. A stateful
+   firewall such as pfSense passes the rest of the connection on the state
+   that the allowed answer created.
 4. When NAT sits between them, keep the source port of the bridge's outgoing
    UDP (static-port outbound NAT in pfSense), and forward the range to the
    bridge host.
@@ -143,10 +146,11 @@ Count one port for each HomeBase, and for each standalone camera when
 `experimental_standalone` is on. With `live_max_streams_per_station` above 1,
 add one for each live camera on a HomeBase. A new connection moves to the next
 free port, so give the range at least one port more than that. Ten ports leave
-room for a few HomeBases. When no port of the range is free, a HomeBase or
-camera connection fails at once and the log shows
-`Eufy backend: local_port_unavailable`. A further live camera on a HomeBase
-then fails to start without that log line.
+room for a few HomeBases. When no port of the range is free, a connection that
+the bridge starts to a HomeBase or camera fails at once and the log shows
+`Eufy backend: local_port_unavailable`. A reconnect that starts on its own logs
+`Eufy backend: device_connection_failed` instead, and a further live camera on
+a HomeBase fails to start without either line.
 
 UDP broadcasts do not cross a router, so the bridge uses the HomeBase's LAN
 address from the Eufy account. That address must be private and reachable from
