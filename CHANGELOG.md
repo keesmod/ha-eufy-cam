@@ -5,7 +5,7 @@
 - Added the bridge option `local_p2p_ports` for a HomeBase behind a firewall or NAT ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), reported working.
 - Live view shows a spinner over the video until the first frame arrives ([#329](https://github.com/keesmod/ha-eufy-cam/issues/329)), not yet confirmed on hardware.
 - Added the eufyCam 2 Pro `T8140-Z` on a HomeBase 3 ([#327](https://github.com/keesmod/ha-eufy-cam/issues/327)), not yet confirmed on hardware.
-- The Eufy sign-in form says when the account works but the bridge found no supported camera, instead of a connection error ([#327](https://github.com/keesmod/ha-eufy-cam/issues/327)).
+- The Eufy sign-in form says when the account works but the bridge found no supported camera, instead of a connection error ([#327](https://github.com/keesmod/ha-eufy-cam/issues/327)), not yet confirmed on hardware.
 - Updated the client to 0.31.7 ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323), [#327](https://github.com/keesmod/ha-eufy-cam/issues/327)).
 
 Upgrade: update the bridge to 0.8.51 first, then the integration. Rollback: 0.8.59 with bridge 0.8.50.
