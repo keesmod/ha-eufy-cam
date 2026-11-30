@@ -1,5 +1,5 @@
 import { RecordingTranscoder, recordingAcceleration, logRecordingDiagnostic } from './recording-media.js';
-import { MegaBackend, liveStreamsPerStation, liveMaxSecondsMains, experimentalStandalone, standaloneRecordingProbe, recordingProbeNotice } from './mega-backend.js';
+import { MegaBackend, liveStreamsPerStation, liveMaxSecondsMains, experimentalStandalone, standaloneRecordingProbe, recordingProbeNotice, localP2pPorts, localP2pPortsNotice } from './mega-backend.js';
 import { liveAcceleration, liveRateControl } from './live-transcoder.js';
 import { liveSmoothing } from './camera-clock.js';
 import { randomUUID } from "node:crypto";
@@ -18,6 +18,7 @@ const mainsSeconds = liveMaxSecondsMains(process.env.EUFY_LIVE_MAX_SECONDS_MAINS
 const smoothing = liveSmoothing(process.env.EUFY_LIVE_SMOOTHING);
 const standalone = experimentalStandalone(process.env.EUFY_EXPERIMENTAL_STANDALONE);
 const recordingProbe = standaloneRecordingProbe(process.env.EUFY_STANDALONE_RECORDING_PROBE);
+const localPorts = localP2pPorts(process.env.EUFY_LOCAL_P2P_PORTS);
 const recordingMode = recordingAcceleration(process.env.EUFY_RECORDING_ACCELERATION);
 const recordingMedia = new RecordingTranscoder(recordingMode, event => {
   logRecordingDiagnostic(event, process.env.EUFY_DIAGNOSTICS === "true");
@@ -27,7 +28,7 @@ const storage = new Storage(process.env.EUFY_DATA_DIR ?? "/data");
 let id = await storage.read("bridge-id");
 if (!id) { id = randomUUID(); await storage.write("bridge-id", id); }
 const eufy = new Eufy(storage,selectedBackend, process.env.EUFY_DIAGNOSTICS === "true",
-  (storage, busy) => new MegaBackend(storage, busy, undefined, recordingMedia, stationLimit, mainsSeconds, standalone, recordingProbe, smoothing));
+  (storage, busy) => new MegaBackend(storage, busy, undefined, recordingMedia, stationLimit, mainsSeconds, standalone, recordingProbe, smoothing, localPorts));
 eufy.media.acceleration = acceleration;
 eufy.media.rateControl = rateControl;
 eufy.liveStreamsPerStation = stationLimit;
@@ -38,6 +39,8 @@ if (stationLimit > 1) console.info(`Eufy live limit: up to ${stationLimit} concu
 if (standalone) console.info("Eufy experimental standalone cameras enabled: a standalone T84A1, T8410, T8410C, T8419 or T8424 opens its own local session. Live view and snapshot are reported working on all but the T8419, not independently reproduced. T84A1 motion and person events are experimental, see docs/USAGE.md");
 const probeNotice = recordingProbeNotice(recordingProbe, standalone);
 if (probeNotice) console.info(probeNotice);
+const portsNotice = localP2pPortsNotice(localPorts);
+if (portsNotice) console.info(portsNotice);
 if (eufy.diagnostics.enabled) console.info("Eufy media diagnostics enabled. Disable after troubleshooting.");
 eufy.on("backend_fault", logBackendFault);
 eufy.on("discovery_diagnostic", logDiscoveryDiagnostic);
