@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.60 - Unreleased
+
+- Added the bridge option `local_p2p_ports` for a HomeBase behind a firewall or NAT ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), not yet confirmed on hardware.
+- Updated the client to 0.31.7 ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)).
+
+Upgrade: update the bridge to 0.8.51 first, then the integration. Rollback: 0.8.59 with bridge 0.8.50.
+
 ## 0.8.59 - 2026-11-29
 
 - Added the Indoor Cam C210 `T8419`, which needs the `experimental_standalone` option when no HomeBase controls it ([#319](https://github.com/keesmod/ha-eufy-cam/issues/319)), not yet confirmed on hardware.

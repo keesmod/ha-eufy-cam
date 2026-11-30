@@ -25,6 +25,9 @@ import {
   experimentalStandalone,
   standaloneRecordingProbe,
   recordingProbeNotice,
+  localP2pPorts,
+  localP2pPortsNotice,
+  type LocalP2pPorts,
 } from '../src/mega-backend.js';
 import { Storage } from '../src/storage.js';
 import { backendName, type LiveMedia } from '../src/backend.js';
@@ -99,7 +102,7 @@ test('recording cancellation before the media handle arrives is counted and rele
   assert.equal(recordings.busy, false);
   assert.equal(recordings.metrics.cancelled, 1);
 });
-function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean) {
+function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts) {
   const calls: string[] = [];
   // Each standalone recording probe the backend asks the client for (#178).
   const probes: { id: string; options: unknown }[] = [];
@@ -221,6 +224,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     standalone,
     probe,
     smoothing,
+    ports,
   );
   return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves };
 }
@@ -898,7 +902,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.6');
+      assert.equal(summary.software.library,'0.31.7-beta.1');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -1105,6 +1109,31 @@ for (const failed of [false, true])
       assert.deepEqual(bridge.supportReport().standalone_pushes, failed ? pushReport : null);
     } finally {
       await bridge.close();
+    }
+  });
+test('EUFY_LOCAL_P2P_PORTS accepts a range of at least two ports from 1024 to 65535 and defaults to none (#323)', () => {
+  assert.equal(localP2pPorts(undefined), undefined);
+  assert.equal(localP2pPorts(''), undefined);
+  assert.equal(localP2pPorts('  '), undefined);
+  assert.deepEqual(localP2pPorts('40100-40109'), { first: 40100, last: 40109 });
+  assert.deepEqual(localP2pPorts(' 40100 - 40101 '), { first: 40100, last: 40101 });
+  assert.deepEqual(localP2pPorts('1024-65535'), { first: 1024, last: 65535 });
+  for (const bad of ['40100', '40100-40100', '40109-40100', '1023-1030', '65535-65536', '040100-40109', '40100-40109-40110', '40100:40109', '40100,40101', 'a-b', '-40100', '40100.5-40109', '99999-100000'])
+    assert.throws(() => localP2pPorts(bad), /EUFY_LOCAL_P2P_PORTS/, bad);
+});
+test('the local P2P ports notice names the range and is absent without one (#323)', () => {
+  assert.equal(localP2pPortsNotice(undefined), undefined);
+  assert.match(localP2pPortsNotice({ first: 40100, last: 40109 })!, /^Eufy local P2P ports: 40100-40109\. /);
+});
+for (const ports of [undefined, { first: 40100, last: 40109 }])
+  test(`the local P2P ports ${ports ? 'reach' : 'stay unset in'} the client (#323)`, async () => {
+    const f = fixture(undefined, undefined, undefined, undefined, undefined, ports);
+    try {
+      await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+      assert.deepEqual(f.options[0]?.localP2pPorts, ports);
+      assert.equal('localP2pPorts' in f.options[0]!, ports !== undefined);
+    } finally {
+      await f.backend.close();
     }
   });
 test('EUFY_EXPERIMENTAL_STANDALONE accepts only true or false and defaults to off', () => {

@@ -604,7 +604,10 @@ assessment says that this HomeBase did not answer instead of that no HomeBase
 answered.
 `inventory_address_on_subnet=false` says the inventory address lies outside
 every local subnet of the bridge host. None of these values proves a cause on
-its own. A connected attempt carries the same fields, on the `connect` record of
+its own. With a firewall or NAT between the bridge host and that subnet,
+`lookup_datagrams=0` fits a dropped answer, see
+[HomeBase behind a firewall](INSTALLATION.md#homebase-behind-a-firewall-or-on-another-subnet).
+A connected attempt carries the same fields, on the `connect` record of
 a standalone camera and on the `refresh_state` record that follows a HomeBase's
 connect. Within one report, a later failed attempt of the same HomeBase with the
 same stage, reason and coarse lookup outcome adds no record. The coarse outcome

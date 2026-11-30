@@ -25,6 +25,7 @@
     "live_max_seconds_mains": "int(120,3600)?",
     "live_smoothing": "bool?",
     "experimental_standalone": "bool?",
-    "standalone_recording_probe": "bool?"
+    "standalone_recording_probe": "bool?",
+    "local_p2p_ports": "str?"
   }
 }
