@@ -150,7 +150,9 @@ connect this way behind pfSense, with bridge 0.8.51-beta.1
 pfSense used hybrid outbound NAT with static port for UDP from the Home
 Assistant host to the HomeBase, and a port forward of UDP `40100-40109` to the
 Home Assistant host, restricted to the HomeBase's address as source. It needed
-no virtual IP or 1:1 NAT. Live view was not yet reported.
+no virtual IP or 1:1 NAT. Live view took 10 to 15 seconds to start, about as long
+as in the eufy app, and the recordings view worked
+([second report](https://github.com/keesmod/ha-eufy-cam/issues/323#issuecomment-7282380931)).
 
 Count one port for each HomeBase, and for each standalone camera when
 `experimental_standalone` is on. With `live_max_streams_per_station` above 1,
