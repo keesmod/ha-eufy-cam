@@ -16,7 +16,7 @@ On the tested HB3, increasing the SDK's existing query limit retrieved 105 datab
 
 - UI-only integration setup, reauthentication, endpoint reconfiguration, verification-code and captcha flows.
 - Camera entities show Eufy's latest received snapshot, image requests never start a camera.
-- A visual-editor Lovelace card starts live video after a click or keyboard activation. Supported clients use WebRTC with optional listen-only audio, clients without WebRTC use JPEG video. The live view opens as a popup dialog, or inside the card with `live_mode: inline`, see [card options](#card-options).
+- A visual-editor Lovelace card starts live video after a click or keyboard activation. Supported clients use WebRTC with optional listen-only audio, clients without WebRTC use JPEG video. The live view opens as a popup dialog, or inside the card with `live_mode: inline`, see [card options](#card-options). Until the first frame arrives, a spinner with the status, such as **Connecting…**, covers the video area.
 - Choose **Recordings → Date → Show recordings** to play an existing HomeBase event in Home Assistant. This reads stored events, it does not record a new live stream.
 - Closing the live view, leaving the dashboard, hiding the tab, disconnecting or failing to process frames releases the viewer.
 - Multiple viewers of a camera share one upstream stream. Closing one viewer does not interrupt the others.
