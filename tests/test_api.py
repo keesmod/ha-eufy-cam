@@ -125,6 +125,50 @@ async def test_fragmented_http_and_auth_errors(aiohttp_server, socket_enabled):
                 await api.snapshot("CAM123")
 
 
+async def test_login_refusal_codes(aiohttp_server, socket_enabled):
+    """Issue #327: only the allowlisted login refusal keeps its code."""
+    from custom_components.eufy_viewer.api import BridgeLoginError
+
+    reply = web.json_response({"error": "camera_inventory_empty"}, status=409)
+
+    async def login(request):
+        return reply
+
+    app = web.Application()
+    app.router.add_post("/v1/login", login)
+    app.router.add_get("/v1/state", login)
+    server = await aiohttp_server(app)
+    async with ClientSession() as session:
+        api = BridgeClient(session, str(server.make_url("")), "test")
+        with pytest.raises(BridgeLoginError) as error:
+            await api.login({"username": "u", "password": "p", "country": "NL"})
+        assert (error.value.code, error.value.status) == (
+            "camera_inventory_empty",
+            409,
+        )
+        for body, status in (
+            ({"error": "camera_inventory_empty"}, 400),
+            ({"error": "camera_inventory_empty"}, 500),
+            ({"error": "expected_devices_missing"}, 409),
+            ({"error": "bridge_busy"}, 409),
+            ({"error": ["camera_inventory_empty"]}, 409),
+            (["camera_inventory_empty"], 409),
+        ):
+            reply = web.json_response(body, status=status)
+            with pytest.raises(BridgeError) as error:
+                await api.login({})
+            assert not isinstance(error.value, BridgeLoginError), (body, status)
+        reply = web.Response(status=409, body=b"not json")
+        with pytest.raises(BridgeError) as error:
+            await api.login({})
+        assert not isinstance(error.value, BridgeLoginError)
+        # The code is a login refusal only on the login route.
+        reply = web.json_response({"error": "camera_inventory_empty"}, status=409)
+        with pytest.raises(BridgeError) as error:
+            await api.state()
+        assert not isinstance(error.value, BridgeLoginError)
+
+
 async def test_local_websocket_protocol(aiohttp_server, socket_enabled):
     from custom_components.eufy_viewer.api import BridgeAuthError
 

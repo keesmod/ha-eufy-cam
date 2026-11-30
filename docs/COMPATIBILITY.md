@@ -411,6 +411,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   HomeBase 3 on integration 0.8.58. Events arrived after push was enabled for
   the cameras in the Eufy security modes, as [NOTIFICATIONS.md](NOTIFICATIONS.md)
   describes. Reported, not independently reproduced.
+- **eufyCam 2 Pro `T8140-Z`, type 14**, recognized behind a HomeBase 3 from
+  bridge 0.8.51 with client 0.31.7, after
+  [issue #327](https://github.com/keesmod/ha-eufy-cam/issues/327). Snapshot,
+  live view and recordings use the HomeBase 3 owner and firmware checks, as for
+  `T8140`. The reporter has not yet tested a bridge with this change.
 - **Video Doorbell S4 `T8215`, type 97**, recognized behind a HomeBase 3 from
   bridge 0.8.42 with client 0.30.4, after
   [issue #252](https://github.com/keesmod/ha-eufy-cam/issues/252). Snapshot,

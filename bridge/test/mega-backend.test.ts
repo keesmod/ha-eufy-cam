@@ -902,7 +902,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.7-beta.1');
+      assert.equal(summary.software.library,'0.31.7');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -1804,6 +1804,62 @@ for (const enabled of [false, true])
       await f.backend.close();
     }
   });
+
+// #327: raw T8140-Z rows go through the installed client, so a pin without the
+// T8140-Z admission fails here even when its version string matches the notes.
+test('raw T8140-Z rows through the shipped client become HomeBase 3 cameras (#327)', async () => {
+  const f = fixture();
+  const faults: unknown[][] = [];
+  f.backend.on('backend_fault', (...args) => faults.push(args));
+  const row = (device_sn: string, parent_sn: string, device_model: string, device_type: number, main_sw_version: string) => ({
+    category: 'eufy_security',
+    device_sn,
+    parent_sn,
+    device_model,
+    device_type,
+    main_sw_version,
+    device_name: 'PRIVATE_NAME',
+    p2p_did: 'PRIVATE_DID',
+    p2p_license: 'PRIVATE_LICENSE',
+    member: { admin_user_id: 'PRIVATE_ADMIN' },
+    params: [{ param_type: 1176, param_value: '192.168.1.42' }],
+  });
+  // The reported pair: two T8140-Z on one HomeBase 3, which were its only cameras.
+  const rows = [
+    row('BASE', '', 'T8030', 18, '3.8.9.4'),
+    row('H3_PRO_1', 'BASE', 'T8140-Z', 14, '4.6.9'),
+    row('H3_PRO_2', 'BASE', 'T8140-Z', 14, '4.6.9'),
+    row('H3_NO_HYPHEN', 'BASE', 'T8140Z', 14, '4.6.9'),
+    row('H3_OTHER_TYPE', 'BASE', 'T8140-Z', 15, '4.6.9'),
+  ];
+  // The installed library's discovery, with only the cloud boundary synthetic.
+  const actual = Object.assign(Object.create(EufyMegaClient.prototype), {
+    experimentalStandalone: false,
+    cloud: { call: async () => ({ devices: rows }) },
+  }) as EufyMegaClient;
+  f.client.discoverDevices = () => actual.discoverDevices();
+  try {
+    assert.equal((await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' })).state, 'connected');
+    // Only the exact pair is admitted. The form without a hyphen and another type keep their logged rejection.
+    assert.deepEqual(faults, [
+      ['unsupported_device', 'device_model=T8140Z device_type=14'],
+      ['unsupported_device', 'device_model=T8140-Z device_type=15'],
+    ]);
+    const report = f.backend.supportReport();
+    const cameras = report.last_discovery
+      .filter((r) => r.event === 'device' && r.model !== 'T8030')
+      .map((r) => [r.model, r.relationship, r.relationship_reason, r.owner_status]);
+    assert.deepEqual(cameras, [
+      ['T8140-Z', 'station', null, 'connected'],
+      ['T8140-Z', 'station', null, 'connected'],
+    ]);
+    assert.equal(report.last_discovery.find((r) => r.event === 'summary')?.outcome, 'accepted');
+    assert.deepEqual(f.backend.inventory().map((camera) => camera.model), ['T8140-Z', 'T8140-Z']);
+    assert.doesNotMatch(JSON.stringify(report), /PRIVATE|192\.168\.1\.42|BASE|H3_/);
+  } finally {
+    await f.backend.close();
+  }
+});
 
 // #252: a raw T8215 row goes through the installed client, so a pin without the
 // type 97 admission fails here even when its version string matches the notes.

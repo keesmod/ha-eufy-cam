@@ -7,7 +7,12 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.eufy_viewer.api import BridgeAuthError, BridgeError, BridgeState
+from custom_components.eufy_viewer.api import (
+    BridgeAuthError,
+    BridgeError,
+    BridgeLoginError,
+    BridgeState,
+)
 from custom_components.eufy_viewer.const import DOMAIN
 
 from .conftest import STATE
@@ -74,6 +79,35 @@ async def test_account_verify_captcha(hass, bridge):
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["data"] == DATA
         bridge[1].assert_called_with({"captchaId": "challenge", "captcha": "abc"})
+
+
+# Issue #327: Eufy accepted the account, but no camera was supported. The form
+# names that instead of the bridge connection, and a retry can still succeed.
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (BridgeLoginError("camera_inventory_empty", 409), "no_supported_cameras"),
+        (BridgeError(), "cannot_connect"),
+    ],
+)
+async def test_account_login_refusals(hass, bridge, error, expected):
+    bridge[0].return_value = BridgeState.parse({**STATE, "auth": "unconfigured"})
+    bridge[1].side_effect = [error, {"state": "connected"}]
+    account = {"username": "test@example.com", "password": "secret", "country": "NL"}
+    with patch("custom_components.eufy_viewer.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}, data=DATA
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], account
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "account"
+        assert result["errors"] == {"base": expected}
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], account
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
 async def test_reconfigure_identity(hass, bridge):

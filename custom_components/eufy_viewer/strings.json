@@ -35,6 +35,7 @@
     },
     "error": {
       "cannot_connect": "Cannot communicate with the bridge. Check its address and connection.",
+      "no_supported_cameras": "Signed in to Eufy, but the bridge found no supported camera on this account. The bridge log lists each skipped camera with its model and type. Check that the cameras are shared with this account, or report the model as an issue.",
       "invalid_auth": "Authentication failed. Check the credentials or verification code."
     },
     "abort": {

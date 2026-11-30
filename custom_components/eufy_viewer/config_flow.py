@@ -13,10 +13,18 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .api import BridgeAuthError, BridgeClient, BridgeError, normalize_url
+from .api import (
+    BridgeAuthError,
+    BridgeClient,
+    BridgeError,
+    BridgeLoginError,
+    normalize_url,
+)
 from .const import CONF_TOKEN, CONF_URL, DOMAIN
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+# Allowlisted bridge login refusals and the form error each one shows.
+LOGIN_FORM_ERRORS = {"camera_inventory_empty": "no_supported_cameras"}
 
 
 class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -101,11 +109,12 @@ class EufyViewerConfigFlow(ConfigFlow, domain=DOMAIN):
             result = self._challenge = await self._api.login(data)
         except BridgeAuthError:
             return self.async_abort(reason="invalid_bridge_auth")
-        except BridgeError:
+        except BridgeError as err:
+            code = err.code if isinstance(err, BridgeLoginError) else ""
             return self.async_show_form(
                 step_id=step,
                 data_schema=self._schema(step),
-                errors={"base": "cannot_connect"},
+                errors={"base": LOGIN_FORM_ERRORS.get(code, "cannot_connect")},
                 description_placeholders=self._placeholders(step),
             )
         if result["state"] == "connected":
