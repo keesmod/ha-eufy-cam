@@ -38,6 +38,8 @@ if (options.live_smoothing === false) process.env.EUFY_LIVE_SMOOTHING = 'false';
 if (options.experimental_standalone === true) process.env.EUFY_EXPERIMENTAL_STANDALONE = 'true';
 // Optional recording probe of experimental standalone cameras during the login discovery, off unless explicitly true.
 if (options.standalone_recording_probe === true) process.env.EUFY_STANDALONE_RECORDING_PROBE = 'true';
+// Optional local UDP port range for the P2P sessions, such as 40100-40109. The bridge validates it.
+if (typeof options.local_p2p_ports === 'string' && options.local_p2p_ports.trim()) process.env.EUFY_LOCAL_P2P_PORTS = options.local_p2p_ports.trim();
 // Old Supervisor options may still contain legacy. Only the Mega migration
 // service starts, and its saved-inventory gate prevents importing old credentials.
 process.env.EUFY_BACKEND = options.backend === 'legacy' ? 'mega' : (options.backend ?? 'mega');
