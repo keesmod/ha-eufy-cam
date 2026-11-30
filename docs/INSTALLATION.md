@@ -133,11 +133,12 @@ option nothing changes. It is not yet confirmed on hardware.
    range and restart the app. In Docker, add `-e EUFY_LOCAL_P2P_PORTS=40100-40109`.
    The log then shows `Eufy local P2P ports: 40100-40109`.
 3. In the firewall, allow UDP from the HomeBase's address, from any source
-   port, to that port range on the bridge host. With `experimental_standalone`
-   on, add the same rule for each standalone camera behind the firewall. The
-   bridge also needs to send UDP to port 32108 of the HomeBase. A stateful
-   firewall such as pfSense passes the rest of the connection on the state
-   that the allowed answer created.
+   port, to that port range on the bridge host. In pfSense the rule belongs on
+   the interface of the HomeBase's network, where its answer enters. With
+   `experimental_standalone` on, add the same rule for each standalone camera
+   behind the firewall. The bridge also needs to send UDP to port 32108 of the
+   HomeBase and of each such camera. A stateful firewall such as pfSense passes
+   the rest of the connection on the state that the allowed answer created.
 4. When NAT sits between them, keep the source port of the bridge's outgoing
    UDP (static-port outbound NAT in pfSense), and forward the range to the
    bridge host.
@@ -147,10 +148,11 @@ Count one port for each HomeBase, and for each standalone camera when
 add one for each live camera on a HomeBase. A new connection moves to the next
 free port, so give the range at least one port more than that. Ten ports leave
 room for a few HomeBases. When no port of the range is free, a connection that
-the bridge starts to a HomeBase or camera fails at once and the log shows
+the bridge starts to a HomeBase or camera fails at once. The log then shows
+`Eufy backend: device_connection_failed` followed by
 `Eufy backend: local_port_unavailable`. A reconnect that starts on its own logs
-`Eufy backend: device_connection_failed` instead, and a further live camera on
-a HomeBase fails to start without either line.
+only the first line, and a further live camera on a HomeBase fails to start
+without either line.
 
 UDP broadcasts do not cross a router, so the bridge uses the HomeBase's LAN
 address from the Eufy account. That address must be private and reachable from
