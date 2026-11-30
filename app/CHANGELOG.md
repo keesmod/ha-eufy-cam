@@ -2,7 +2,7 @@
 
 ## 0.8.51 - Unreleased
 
-- Added the option `local_p2p_ports` for a HomeBase behind a firewall or NAT ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), not yet confirmed on hardware.
+- Added the option `local_p2p_ports` for a HomeBase behind a firewall or NAT ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), reported working.
 - Updated the client to 0.31.7 ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)).
 
 Upgrade: works with every supported integration. Rollback: bridge 0.8.50.
