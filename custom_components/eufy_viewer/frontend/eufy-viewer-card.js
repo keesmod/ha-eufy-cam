@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.60";
+const EUFY_VIEWER_CARD_VERSION = "0.8.61-beta.1";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
