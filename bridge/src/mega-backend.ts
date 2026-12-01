@@ -86,8 +86,8 @@ export function liveMaxSecondsMains(value?: string): number {
 /**
  * Parse EUFY_EXPERIMENTAL_STANDALONE, true or false. Unset keeps it off. With it,
  * a standalone camera whose library profile allows it, T84A1, T8410, T8410C, T8419
- * and T8424 today, opens its own local session. Live view and snapshot are reported
- * working on all but the T8419 (#319), not independently reproduced. A standalone T84A1 also delivers
+ * and T8424 today, tries its own local session. The hardware status per model is in
+ * docs/COMPATIBILITY.md. A standalone T84A1 also delivers
  * motion and person events from client 0.30.1, without a hardware result (#185).
  */
 export function experimentalStandalone(value?: string): boolean {

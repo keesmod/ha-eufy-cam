@@ -36,7 +36,7 @@ eufy.liveMaxSecondsMains = mainsSeconds;
 if (mainsSeconds > 120) console.info(`Eufy live bound: up to ${mainsSeconds} seconds for cameras without a battery value, 120 seconds for battery cameras, see docs/USAGE.md`);
 if (!smoothing) console.info("Eufy live smoothing off: live video follows the arrival time, with a short freeze at each camera key frame");
 if (stationLimit > 1) console.info(`Eufy live limit: up to ${stationLimit} concurrent live cameras per HomeBase, see docs/USAGE.md`);
-if (standalone) console.info("Eufy experimental standalone cameras enabled: a standalone T84A1, T8410, T8410C, T8419 or T8424 opens its own local session, and a T84A1 also sends motion and person events, see docs/USAGE.md");
+if (standalone) console.info("Eufy experimental standalone cameras enabled: a standalone T84A1, T8410, T8410C, T8419 or T8424 tries its own local session. T84A1 motion and person events are experimental too, see docs/USAGE.md");
 const probeNotice = recordingProbeNotice(recordingProbe, standalone);
 if (probeNotice) console.info(probeNotice);
 const portsNotice = localP2pPortsNotice(localPorts);
