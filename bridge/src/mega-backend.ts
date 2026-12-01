@@ -133,7 +133,7 @@ export function localP2pPorts(value?: string): LocalP2pPorts | undefined {
 /** The startup line for the local P2P ports option, none while it is off (#323). */
 export function localP2pPortsNotice(ports: LocalP2pPorts | undefined): string | undefined {
   if (!ports) return undefined;
-  return `Eufy local P2P ports: ${ports.first}-${ports.last}. Each HomeBase or camera session binds a free port of this range, so a firewall or NAT can let the HomeBase answer through (not yet confirmed on hardware, see docs/INSTALLATION.md)`;
+  return `Eufy local P2P ports: ${ports.first}-${ports.last}. Each HomeBase or camera session binds a free port of this range, so a firewall or NAT can let the HomeBase answer through, see docs/INSTALLATION.md`;
 }
 /** The startup line for the recording probe option, none while it is off (#178). */
 export function recordingProbeNotice(probe: boolean, standalone: boolean): string | undefined {

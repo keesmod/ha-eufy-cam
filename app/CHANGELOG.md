@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.52 - Unreleased
+
+- The startup line for `local_p2p_ports` no longer calls the option unconfirmed on hardware ([#334](https://github.com/keesmod/ha-eufy-cam/issues/334)).
+
+Upgrade: works with every supported integration. Rollback: bridge 0.8.51.
+
 ## 0.8.51 - 2026-11-30
 
 - Added the option `local_p2p_ports` for a HomeBase behind a firewall or NAT ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), reported working.
