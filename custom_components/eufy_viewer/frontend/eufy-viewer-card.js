@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.61-beta.1";
+const EUFY_VIEWER_CARD_VERSION = "0.8.61-beta.2";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -1682,11 +1682,11 @@ export class EufyEventsCard extends HTMLElement {
     closePlayer() { this.controller?.abort(); this.clearVideo(); const dialog = this.q('dialog'); if (dialog.open)
         dialog.close(); }
     /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
-    stop(all = true) { this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
+    stop(all = true) { const interrupted = this.active; this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
         if (all || !this.records.some(r => r.id === id && cameras.includes(r.entity_id))) {
             URL.revokeObjectURL(url);
             this.urls.delete(id);
-        } if (this.active)
+        } if (interrupted)
         this.q('.status').textContent = this.text.stopped; }
     run(action) {
         const settling = this.active;
@@ -1899,11 +1899,15 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.next').disabled = index >= records.length - 1;
         this.run(async (signal) => {
             this.q('.player-status').textContent = this.text.preparing;
+            // A codec recovery after the first frame prepares the clip again after this job has ended. It holds active until it ends or the player closes.
+            let recovering = false;
+            signal.addEventListener('abort', () => { if (recovering)
+                this.active = false; }, { once: true });
             try {
                 await this.playback.play(this.ha, record.entity_id, record.id, this.q('video'), signal, (state, error) => {
                     if (signal.aborted)
                         return;
-                    this.active = state === 'preparing';
+                    this.active = recovering = state === 'preparing';
                     if (state === 'failed') {
                         this.clearVideo();
                         this.q('.player-status').textContent = this.failure(error);

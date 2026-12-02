@@ -6,6 +6,7 @@
 - The Eufy Events card option `auto_load: true` shows the day's recordings when the view opens, without a tap ([#338](https://github.com/keesmod/ha-eufy-cam/issues/338)), not yet confirmed on hardware.
 - The Eufy Events card shows its hint instead of "No camera with available recordings" when the view opens ([#338](https://github.com/keesmod/ha-eufy-cam/issues/338)).
 - A tap in the Eufy Events card plays the tapped recording, also after a camera became unavailable or returned ([#341](https://github.com/keesmod/ha-eufy-cam/pull/341)).
+- The Eufy Events card no longer shows "Stopped" after the player was closed while it switched a recording to H.264 ([#345](https://github.com/keesmod/ha-eufy-cam/issues/345)), not yet confirmed on hardware.
 - Updated the bridge dependency `ws` to 8.23.0 for the advisory [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), and `date-and-time`, `strtok3` and `token-types` ([#340](https://github.com/keesmod/ha-eufy-cam/pull/340), [#342](https://github.com/keesmod/ha-eufy-cam/pull/342)).
 
 Upgrade: update the bridge to 0.8.52 first, then the integration. Rollback: 0.8.60 with bridge 0.8.51.
