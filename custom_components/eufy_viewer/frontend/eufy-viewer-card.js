@@ -1511,6 +1511,10 @@ export class EufyEventsCard extends HTMLElement {
     empty = false;
     /** An outage armed auto_load since the last trigger. It arms at most once per trigger. */
     outageArmed = false;
+    /** A preview loop runs for the rendered page. */
+    previewing = false;
+    /** The cameras the tiles were rendered for. */
+    renderedCameras = '';
     visibilityChanged = () => { if (document.visibilityState !== 'visible')
         this.stop();
     else {
@@ -1583,7 +1587,7 @@ export class EufyEventsCard extends HTMLElement {
         }
         const previous = this.cameras();
         this.ha = value;
-        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active;
+        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.previewing;
         if (removed)
             this.stop(false);
         // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
@@ -1593,12 +1597,12 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.labels();
         // Loaded tiles follow a camera that leaves or returns without a request, and an open recording closes, so a tap plays the tapped recording.
-        // A camera that leaves has stopped the running work, and closing the player stops its playback. A camera that returns leaves a preview or calendar load running, and those tiles still play by record.
+        // A camera that leaves has stopped the running work, and closing the player stops its playback. A camera that returns leaves a preview or calendar load running. A running preview loop renders the list again when it ends.
         if (previous.join() !== current.join() && this.records.length) {
             const playing = this.q('dialog').open;
             if (playing)
                 this.closePlayer();
-            if (removed || playing || !this.active) {
+            if (removed || playing || !this.previewing) {
                 this.renderList();
                 if (interrupted)
                     this.q('.status').textContent = this.text.stopped;
@@ -1793,6 +1797,7 @@ export class EufyEventsCard extends HTMLElement {
     renderList() {
         const records = this.filtered(), root = this.q('.tiles');
         root.replaceChildren();
+        this.renderedCameras = this.cameras().join();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
         this.q('.status').textContent = records.length ? `${records.length} ${this.text.results} · ${this.loadedDate} · ${this.text.time}` : this.text.none;
         this.q('.pagination').hidden = records.length <= 12;
@@ -1831,36 +1836,45 @@ export class EufyEventsCard extends HTMLElement {
         return pending;
     }
     async renderEvents(signal) {
-        for (const { record, preview } of this.renderList()) {
-            signal.throwIfAborted();
-            try {
-                let url = this.urls.get(record.id);
-                if (!url) {
-                    const response = await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`, signal);
-                    if (!response.headers.get('content-type')?.startsWith('image/jpeg'))
-                        continue;
-                    const blob = await response.blob();
-                    signal.throwIfAborted();
-                    if (!blob.size || blob.size > 2 * 1024 * 1024)
-                        continue;
-                    url = URL.createObjectURL(blob);
-                    this.urls.set(record.id, url);
-                    while (this.urls.size > 24) {
-                        const first = this.urls.keys().next().value;
-                        URL.revokeObjectURL(this.urls.get(first));
-                        this.urls.delete(first);
+        this.previewing = true;
+        try {
+            for (const { record, preview } of this.renderList()) {
+                signal.throwIfAborted();
+                try {
+                    let url = this.urls.get(record.id);
+                    if (!url) {
+                        const response = await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`, signal);
+                        if (!response.headers.get('content-type')?.startsWith('image/jpeg'))
+                            continue;
+                        const blob = await response.blob();
+                        signal.throwIfAborted();
+                        if (!blob.size || blob.size > 2 * 1024 * 1024)
+                            continue;
+                        url = URL.createObjectURL(blob);
+                        this.urls.set(record.id, url);
+                        while (this.urls.size > 24) {
+                            const first = this.urls.keys().next().value;
+                            URL.revokeObjectURL(this.urls.get(first));
+                            this.urls.delete(first);
+                        }
                     }
+                    const image = document.createElement('img');
+                    image.alt = '';
+                    image.src = url;
+                    preview.replaceChildren(image);
                 }
-                const image = document.createElement('img');
-                image.alt = '';
-                image.src = url;
-                preview.replaceChildren(image);
-            }
-            catch (error) {
-                if (signal.aborted)
-                    throw error;
+                catch (error) {
+                    if (signal.aborted)
+                        throw error;
+                }
             }
         }
+        finally {
+            this.previewing = false;
+        }
+        // Cameras that changed while the previews loaded: the tiles follow without a request.
+        if (this.renderedCameras !== this.cameras().join())
+            this.renderList();
     }
     play(index, restore) {
         const records = this.filtered(), record = records[index];

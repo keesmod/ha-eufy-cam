@@ -34,6 +34,10 @@ export class EufyEventsCard extends HTMLElement {
   private empty = false;
   /** An outage armed auto_load since the last trigger. It arms at most once per trigger. */
   private outageArmed = false;
+  /** A preview loop runs for the rendered page. */
+  private previewing = false;
+  /** The cameras the tiles were rendered for. */
+  private renderedCameras = '';
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
@@ -83,17 +87,17 @@ export class EufyEventsCard extends HTMLElement {
     if (this.ha?.connection !== value.connection) { this.stop(); this.ha?.connection.removeEventListener('disconnected',this.leave); if(this.isConnected)value.connection.addEventListener('disconnected',this.leave); }
     const previous = this.cameras();
     this.ha=value;
-    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active;
+    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.previewing;
     if (removed) this.stop(false);
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
     if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
     this.labels();
     // Loaded tiles follow a camera that leaves or returns without a request, and an open recording closes, so a tap plays the tapped recording.
-    // A camera that leaves has stopped the running work, and closing the player stops its playback. A camera that returns leaves a preview or calendar load running, and those tiles still play by record.
+    // A camera that leaves has stopped the running work, and closing the player stops its playback. A camera that returns leaves a preview or calendar load running. A running preview loop renders the list again when it ends.
     if (previous.join() !== current.join() && this.records.length) {
       const playing = this.q<HTMLDialogElement>('dialog').open;
       if (playing) this.closePlayer();
-      if (removed || playing || !this.active) { this.renderList(); if (interrupted) this.q('.status').textContent=this.text.stopped; }
+      if (removed || playing || !this.previewing) { this.renderList(); if (interrupted) this.q('.status').textContent=this.text.stopped; }
     }
     this.autoLoad();
   }
@@ -177,7 +181,7 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
   private renderList() {
-    const records=this.filtered(),root=this.q('.tiles');root.replaceChildren();this.page=Math.max(0,Math.min(this.page,Math.ceil(records.length/12)-1));
+    const records=this.filtered(),root=this.q('.tiles');root.replaceChildren();this.renderedCameras=this.cameras().join();this.page=Math.max(0,Math.min(this.page,Math.ceil(records.length/12)-1));
     this.q('.status').textContent=records.length?`${records.length} ${this.text.results} · ${this.loadedDate} · ${this.text.time}`:this.text.none;
     this.q('.pagination').hidden=records.length<=12;this.q('.page-info').textContent=`${this.page+1} / ${Math.max(1,Math.ceil(records.length/12))}`;
     this.q<HTMLButtonElement>('.page-prev').disabled=this.page===0;this.q<HTMLButtonElement>('.page-next').disabled=(this.page+1)*12>=records.length;
@@ -190,12 +194,15 @@ export class EufyEventsCard extends HTMLElement {
     return pending;
   }
   private async renderEvents(signal:AbortSignal) {
-    for(const {record,preview} of this.renderList()){
+    this.previewing=true;
+    try{for(const {record,preview} of this.renderList()){
       signal.throwIfAborted();
       try{let url=this.urls.get(record.id);if(!url){const response=await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`,signal);if(!response.headers.get('content-type')?.startsWith('image/jpeg'))continue;const blob=await response.blob();signal.throwIfAborted();if(!blob.size||blob.size>2*1024*1024)continue;url=URL.createObjectURL(blob);this.urls.set(record.id,url);while(this.urls.size>24){const first=this.urls.keys().next().value!;URL.revokeObjectURL(this.urls.get(first)!);this.urls.delete(first);}}
         const image=document.createElement('img');image.alt='';image.src=url;preview.replaceChildren(image);
       }catch(error){if(signal.aborted)throw error;}
-    }
+    }}finally{this.previewing=false;}
+    // Cameras that changed while the previews loaded: the tiles follow without a request.
+    if(this.renderedCameras!==this.cameras().join())this.renderList();
   }
   private play(index:number, restore?:RecordingPosition) {
     const records=this.filtered(),record=records[index];if(!record || !this.cameras().includes(record.entity_id))return;this.selected=index;
