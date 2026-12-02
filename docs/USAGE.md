@@ -6,11 +6,45 @@ the [installation guide](INSTALLATION.md#troubleshooting).
 
 ## Events timeline
 
-**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, date selection, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default. Optional card configuration supports `entities` and `title`.
+**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, date selection, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default. Optional card configuration supports `entities`, `title` and `auto_load`.
 
-Requests begin with an explicit action. The card fetches at most 12 stored previews per displayed page, keeps at most 24 previews in browser memory and cancels work when hidden, disconnected or removed. Previews use the thumbnail path from the existing event, no snapshot capture or live recording is used. Calendar marks apply to all cameras on the HomeBase, and are only available to a user authorized for the entire bridge camera inventory. Filtering the timeline to a camera does not change the calendar's scope.
+Requests begin with an explicit action, or with [`auto_load`](#load-recordings-when-the-view-opens) when the view opens. The card fetches at most 12 stored previews per displayed page, keeps at most 24 previews in browser memory and cancels work when hidden, disconnected or removed. Previews use the thumbnail path from the existing event, no snapshot capture or live recording is used. Calendar marks apply to all cameras on the HomeBase, and are only available to a user authorized for the entire bridge camera inventory. Filtering the timeline to a camera does not change the calendar's scope.
 
 On the tested HB3, increasing the SDK's existing query limit retrieved 105 database rows for 5 September, including events beyond the original first 100. These contained 95 files from the four known cameras and 10 zero-byte rows outside that camera inventory. The day list grows through bounded requests instead of silently stopping at 100. If the HomeBase returns an unchanged full prefix, inconsistent IDs or reaches the safety ceiling, the UI reports that completeness could not be confirmed. Firmware outside the tested device may behave differently. See [0.3 validation](VALIDATION_0.3.md).
+
+### Load recordings when the view opens
+
+From integration 0.8.61 the card option `auto_load: true` loads the recordings
+of the chosen day without a tap on **Show recordings**
+([issue #338](https://github.com/keesmod/ha-eufy-cam/issues/338)). The default
+is `false`, which keeps the tap. The card has no visual editor, so set the
+option in its code editor:
+
+```yaml
+type: custom:eufy-events-card
+auto_load: true
+```
+
+The card loads once each time the dashboard attaches it, for example when the
+view opens, as soon as the card is in view. It also loads once each time the
+page becomes visible again. Scrolling, a new event or a dashboard reconnect
+does not load again, and there is no polling. When the cameras become
+unavailable, for example while the bridge or Home Assistant restarts, the card
+clears its results. It loads once more when the first camera returns, at most
+once per opening of the view or return to the page. That load covers the
+cameras that are back at that moment. Until you pick another
+date, the day is today. Each load sends the same requests as a tap: the day's
+list and up to 12 previews. When no camera has available recordings as the view
+opens, the card loads once one becomes available while the view stays open.
+
+The bridge runs one recordings request at a time and no recordings request
+while a camera is live. While a camera is live, an automatic load shows "Close
+live viewers before loading recordings." A live view is refused while a request
+of the load runs, and previews requested after a live view starts show no
+preview. Avoid `auto_load` in a view with
+[`live_autostart`](#automatic-live-start) cards. Use `auto_load` on one Events
+card per view, because two cards that load at the same moment refuse each
+other. One card covers every camera through its camera filter.
 
 ## What it does
 

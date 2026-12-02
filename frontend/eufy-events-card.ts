@@ -1,13 +1,13 @@
 interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean }>; viewer_card?: boolean; friendly_name?: string } }
 interface EventsHA { user?: { is_admin?: boolean }; callWS(message: Record<string, unknown>): Promise<unknown>; language: string; states: Record<string, EventCamera>; connection: EventTarget; fetchWithAuth(path: string, init?: RequestInit): Promise<Response> }
-interface EventsConfig { entities?: string[]; title?: string }
+interface EventsConfig { entities?: string[]; title?: string; auto_load?: boolean }
 interface StoredEvent { entity_id: string; id: string; start: string; end: string; thumbnail: boolean }
 const EVENTS_TEXT = {
   nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.' },
   en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.' }
 };
 
-/** Finite, user-initiated HomeBase browsing. No live sessions or polling. */
+/** Finite HomeBase browsing. No live sessions or polling. A load starts on a user action, or with auto_load once per trigger. */
 export class EufyEventsCard extends HTMLElement {
   private config: EventsConfig = {};
   private ha?: EventsHA;
@@ -25,11 +25,21 @@ export class EufyEventsCard extends HTMLElement {
   private observer?: IntersectionObserver;
   private cameraKey = '';
   private loadedDate = '';
-  private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); };
+  /** auto_load: an attach (the view opens) or page visibility trigger that has not loaded yet. It fires once the card is in view. */
+  private autoPending = false;
+  private inView = false;
+  /** The date the card filled in itself. While the date input still holds it, an automatic load follows today. */
+  private autoDate = '';
+  /** The status shows that no camera has available recordings. */
+  private empty = false;
+  /** An outage armed auto_load since the last trigger. It arms at most once per trigger. */
+  private outageArmed = false;
+  private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
   private get text() { return EVENTS_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en']; }
   private cameras() { return Object.keys(this.ha?.states ?? {}).filter(id => id.startsWith('camera.') && this.ha!.states[id].attributes.viewer_card && this.ha!.states[id].attributes.capabilities?.recordings?.available !== false && (!this.config.entities || this.config.entities.includes(id))).sort(); }
+  private today() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; }
   private name(id: string) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
   private filtered() { const camera = this.q<HTMLSelectElement>('.camera').value; return this.records.filter(r => this.cameras().includes(r.entity_id) && (!camera || r.entity_id === camera)); }
   static getStubConfig() { return {}; }
@@ -49,7 +59,7 @@ export class EufyEventsCard extends HTMLElement {
     this.controls = new EufyRecordingControls(this.q('dialog'), () => this.ha?.language, () => {
       if (this.q<HTMLDialogElement>('dialog').open) { const v = this.q<HTMLVideoElement>('video'); this.play(this.selected, { time: v.currentTime, paused: !v.hidden && v.paused }); }
     });
-    const today = new Date(); const date = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+    const date = this.autoDate = this.today();
     this.q<HTMLInputElement>('.date').value = date; this.q<HTMLInputElement>('.month').value = date.slice(0,7);
     this.q('.show').onclick = () => this.load();
     this.q('.camera').onchange = () => { this.page=0; this.run(signal=>this.renderEvents(signal)); };
@@ -66,6 +76,7 @@ export class EufyEventsCard extends HTMLElement {
   }
   setConfig(config: EventsConfig) {
     if (config.entities && (!Array.isArray(config.entities) || config.entities.length>100 || config.entities.some(id=>!/^camera\.[a-z0-9_]+$/.test(id)))) throw new Error('Select Eufy Viewer camera entities');
+    if (config.auto_load !== undefined && typeof config.auto_load !== 'boolean') throw new Error('auto_load must be true or false');
     this.stop(); this.config={...config}; this.cameraKey=''; this.labels();
   }
   set hass(value: EventsHA) {
@@ -73,14 +84,18 @@ export class EufyEventsCard extends HTMLElement {
     const previous = this.cameras();
     this.ha=value;
     if (previous.some(id => !this.cameras().includes(id))) this.stop();
-    this.labels();
+    // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
+    if (previous.length && !this.cameras().length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
+    this.labels(); this.autoLoad();
   }
   connectedCallback() {
     this.controls.connect();
     document.addEventListener('visibilitychange',this.visibilityChanged);window.addEventListener('pagehide',this.leave);this.ha?.connection.addEventListener('disconnected',this.leave);
-    this.observer=new IntersectionObserver(entries=>{if(!entries[0]?.isIntersecting)this.stop();});this.observer.observe(this);
+    // Attaching the card, for example when the view opens, arms auto_load. The observer's report fires it once the card is in view. Scrolling back into view is not a trigger of its own.
+    this.autoPending=true;this.outageArmed=false;this.inView=false;
+    this.observer=new IntersectionObserver(entries=>{this.inView=entries[entries.length-1]?.isIntersecting===true;if(this.inView)this.autoLoad();else this.stop();});this.observer.observe(this);
   }
-  disconnectedCallback() {this.controls.disconnect();this.stop();this.observer?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);this.ha?.connection.removeEventListener('disconnected',this.leave);}
+  disconnectedCallback() {this.autoPending=false;this.inView=false;this.controls.disconnect();this.stop();this.observer?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);this.ha?.connection.removeEventListener('disconnected',this.leave);}
   private labels() {
     this.controls.update();
     for(const element of Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('[data-text]')))element.textContent=this.text[element.dataset.text as keyof typeof this.text];
@@ -88,7 +103,19 @@ export class EufyEventsCard extends HTMLElement {
     const cameras=this.cameras(), key=JSON.stringify(cameras.map(id=>[id,this.name(id)]))+this.text.all;
     if(key!==this.cameraKey){this.cameraKey=key;const select=this.q<HTMLSelectElement>('.camera'), selected=select.value;select.replaceChildren();for(const id of ['',...cameras]){const option=document.createElement('option');option.value=id;option.textContent=id?this.name(id):this.text.all;select.append(option);}select.value=cameras.includes(selected)?selected:'';}
     this.q<HTMLButtonElement>('.show').disabled=!cameras.length;
-    if (!cameras.length) { this.stop(); this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
+    // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint.
+    if (!cameras.length) { this.stop(); this.empty=true; this.records=[]; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
+    else if (this.empty) { this.empty=false; this.q('.status').textContent=this.text.hint; }
+  }
+  /** auto_load loads the chosen day once per trigger, without a tap. A day the card filled in itself follows today. A camera that is unavailable when the view opens loads once it becomes available while the view stays open. */
+  private autoLoad() {
+    if (!this.autoPending) return;
+    if (this.config.auto_load !== true) { this.autoPending=false; return; }
+    if (!this.inView || !this.isConnected || document.visibilityState!=='visible' || !this.cameras().length) return;
+    this.autoPending=false;
+    const input=this.q<HTMLInputElement>('.date'), date=this.today();
+    if(input.value===this.autoDate && date!==this.autoDate){input.value=this.autoDate=date;this.q<HTMLInputElement>('.month').value=date.slice(0,7);}
+    this.load();
   }
   private clearVideo() {const v=this.q<HTMLVideoElement>('video');v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.controls.update(undefined,false);}
   private closePlayer() {this.controller?.abort();this.clearVideo();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();}

@@ -137,3 +137,76 @@ test('GPU fallback metadata is truthful and storage denial leaves playback usabl
   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
   await expect(page.locator('.recording-media')).toHaveText('');
 });
+
+// auto_load (#338): replaces the default card with one that loads without a tap.
+const autoCard=(page,config={auto_load:true})=>page.evaluate(config=>{const ha=card.ha;card.remove();window.card=document.createElement('eufy-events-card');card.setConfig(config);card.hass=ha;document.body.append(card);},config);
+const lists=page=>page.evaluate(()=>urls.filter(u=>u.includes('&date=')).map(u=>new URL(u,location.href).searchParams.get('date')));
+const pageVisible=(page,visible)=>page.evaluate(visible=>{Object.defineProperty(document,'visibilityState',{value:visible?'visible':'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'));},visible);
+
+test('without auto_load nothing loads when the view opens or the page returns',async({page})=>{
+ await page.waitForTimeout(300);await pageVisible(page,false);await pageVisible(page,true);await page.waitForTimeout(300);
+ expect(await page.evaluate(()=>urls)).toEqual([]);await expect(page.locator('.status')).toHaveText('Choose a day to view existing HomeBase recordings.');
+ expect(await page.evaluate(()=>{try{document.createElement('eufy-events-card').setConfig({auto_load:'yes'});}catch(error){return error.message;}})).toBe('auto_load must be true or false');
+});
+
+test('auto_load shows the day without a tap once cameras are available, once per trigger',async({page})=>{
+ await page.evaluate(()=>{const ha=card.ha;card.remove();window.card=document.createElement('eufy-events-card');card.setConfig({auto_load:true});card.hass={...ha,states:{}};document.body.append(card);window.fullHass=ha;});
+ await page.waitForTimeout(300);expect(await lists(page)).toEqual([]);await expect(page.locator('.status')).toContainText('No camera with available recordings');
+ await page.evaluate(()=>{card.hass=fullHass;});
+ await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.event')).toHaveCount(12);await expect(page.locator('.preview img')).toHaveCount(12);
+ const today=await page.evaluate(()=>card.shadowRoot.querySelector('.date').value);expect(await lists(page)).toEqual([today]);
+ await page.evaluate(()=>{card.hass={...card.ha};});await page.waitForTimeout(300);expect(await lists(page)).toEqual([today]);
+});
+
+test('auto_load waits until the card is in view and loads again only when the page returns',async({page})=>{
+ await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='3000px';document.body.prepend(spacer);});
+ await autoCard(page);await page.waitForTimeout(300);expect(await lists(page)).toEqual([]);
+ await page.locator('eufy-events-card').scrollIntoViewIfNeeded();
+ await expect(page.locator('.status')).toContainText('105 recordings');expect((await lists(page)).length).toBe(1);
+ await page.evaluate(()=>window.scrollTo(0,0));await expect.poll(()=>page.evaluate(()=>card.inView)).toBe(false);await page.locator('eufy-events-card').scrollIntoViewIfNeeded();await expect.poll(()=>page.evaluate(()=>card.inView)).toBe(true);await page.waitForTimeout(300);
+ expect((await lists(page)).length).toBe(1);
+ await pageVisible(page,false);await pageVisible(page,true);
+ await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
+});
+
+test('auto_load loads again when the dashboard attaches the card again, not while it is detached',async({page})=>{
+ await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');expect((await lists(page)).length).toBe(1);
+ await page.evaluate(()=>{window.parked=card;card.remove();card.hass={...card.ha};});await pageVisible(page,false);await pageVisible(page,true);await page.waitForTimeout(300);
+ expect((await lists(page)).length).toBe(1);
+ await page.evaluate(()=>document.body.append(parked));
+ await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
+});
+
+test('cameras that disappear clear the results, and only auto_load loads again when they return, once per trigger',async({page})=>{
+ const outage=()=>page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,states:Object.fromEntries(Object.entries(card.ha.states).map(([id,s])=>[id,{state:'unavailable',attributes:{friendly_name:s.attributes.friendly_name}}]))};});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await outage();await expect(page.locator('.event')).toHaveCount(0);await expect(page.locator('.pagination')).toBeHidden();await expect(page.locator('.status')).toContainText('No camera with available recordings');
+ await page.evaluate(()=>{card.hass=fullHass;});await expect(page.locator('.status')).toHaveText('Choose a day to view existing HomeBase recordings.');await page.waitForTimeout(300);
+ await expect(page.locator('.event')).toHaveCount(0);expect((await lists(page)).length).toBe(1);
+ await autoCard(page);await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
+ await outage();await expect(page.locator('.event')).toHaveCount(0);await page.waitForTimeout(300);expect((await lists(page)).length).toBe(2);
+ await page.evaluate(()=>{card.hass=fullHass;});await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(3);await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.event')).toHaveCount(12);
+ await outage();await page.evaluate(()=>{card.hass=fullHass;});await page.waitForTimeout(1200);expect((await lists(page)).length).toBe(3);
+ await pageVisible(page,false);await pageVisible(page,true);await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(4);
+ await outage();await page.evaluate(()=>{card.hass=fullHass;});await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(5);
+});
+
+test('an outage while auto_load still waits for the card to come into view keeps the reload for a later outage',async({page})=>{
+ await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='3000px';document.body.prepend(spacer);});
+ await autoCard(page);await page.waitForTimeout(300);
+ await page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,states:{}};});await page.evaluate(()=>{card.hass=fullHass;});await page.waitForTimeout(300);expect(await lists(page)).toEqual([]);
+ await page.locator('eufy-events-card').scrollIntoViewIfNeeded();await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(1);await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.evaluate(()=>{card.hass={...card.ha,states:{}};});await page.evaluate(()=>{card.hass=fullHass;});
+ await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
+});
+
+test('auto_load follows today until a date is chosen',async({page})=>{
+ await page.evaluate(()=>{const Real=Date;window.now=new Real(2026,8,5,23,59).valueOf();window.Date=class extends Real{constructor(...args){super(...(args.length?args:[window.now]));}static now(){return window.now;}};});
+ await autoCard(page);await expect.poll(()=>lists(page)).toEqual(['2026-09-05']);await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.evaluate(()=>{window.now=new Date(2026,8,6,8,0).valueOf();});await pageVisible(page,false);await pageVisible(page,true);
+ await expect.poll(()=>lists(page)).toEqual(['2026-09-05','2026-09-06']);await expect(page.locator('.date')).toHaveValue('2026-09-06');await expect(page.locator('.month')).toHaveValue('2026-09');
+ await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.locator('.date').fill('2026-09-01');await expect.poll(()=>lists(page).then(dates=>dates.at(-1))).toBe('2026-09-01');await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.evaluate(()=>{window.now=new Date(2026,8,7,8,0).valueOf();});await pageVisible(page,false);await pageVisible(page,true);
+ await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(4);expect((await lists(page)).at(-1)).toBe('2026-09-01');await expect(page.locator('.date')).toHaveValue('2026-09-01');
+});
