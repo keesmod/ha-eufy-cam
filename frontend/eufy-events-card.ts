@@ -87,7 +87,7 @@ export class EufyEventsCard extends HTMLElement {
     if (this.ha?.connection !== value.connection) { this.stop(); this.ha?.connection.removeEventListener('disconnected',this.leave); if(this.isConnected)value.connection.addEventListener('disconnected',this.leave); }
     const previous = this.cameras();
     this.ha=value;
-    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.previewing;
+    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.q<HTMLDialogElement>('dialog').open;
     if (removed) this.stop(false);
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
     if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
@@ -187,7 +187,7 @@ export class EufyEventsCard extends HTMLElement {
     this.q<HTMLButtonElement>('.page-prev').disabled=this.page===0;this.q<HTMLButtonElement>('.page-next').disabled=(this.page+1)*12>=records.length;
     const pending:{record:StoredEvent;preview:HTMLElement}[]=[];
     for(const record of records.slice(this.page*12,(this.page+1)*12)){
-      const button=document.createElement('button');button.className='event';const preview=document.createElement('span');preview.className='preview';preview.textContent=this.text.noThumb;
+      const button=document.createElement('button');button.className='event';const preview=document.createElement('span');preview.className='preview';if(!record.thumbnail)preview.textContent=this.text.noThumb;
       const meta=document.createElement('span');meta.className='meta';const name=document.createElement('span');name.className='camera-name';name.textContent=this.name(record.entity_id);const time=document.createElement('span');time.className='event-time';time.textContent=`▶ ${record.start.slice(11)} – ${record.end.slice(11)}`;meta.append(name,time);button.append(preview,meta);button.onclick=()=>this.play(this.filtered().indexOf(record));root.append(button);
       const url=this.urls.get(record.id);if(url){const image=document.createElement('img');image.alt='';image.src=url;preview.replaceChildren(image);}else if(record.thumbnail)pending.push({record,preview});
     }
@@ -197,12 +197,14 @@ export class EufyEventsCard extends HTMLElement {
     this.previewing=true;
     try{for(const {record,preview} of this.renderList()){
       signal.throwIfAborted();
-      try{let url=this.urls.get(record.id);if(!url){const response=await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`,signal);if(!response.headers.get('content-type')?.startsWith('image/jpeg'))continue;const blob=await response.blob();signal.throwIfAborted();if(!blob.size||blob.size>2*1024*1024)continue;url=URL.createObjectURL(blob);this.urls.set(record.id,url);while(this.urls.size>24){const first=this.urls.keys().next().value!;URL.revokeObjectURL(this.urls.get(first)!);this.urls.delete(first);}}
+      try{let url=this.urls.get(record.id);if(!url){const response=await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`,signal);if(!response.headers.get('content-type')?.startsWith('image/jpeg')){preview.textContent=this.text.noThumb;continue;}const blob=await response.blob();signal.throwIfAborted();if(!blob.size||blob.size>2*1024*1024){preview.textContent=this.text.noThumb;continue;}url=URL.createObjectURL(blob);this.urls.set(record.id,url);while(this.urls.size>24){const first=this.urls.keys().next().value!;URL.revokeObjectURL(this.urls.get(first)!);this.urls.delete(first);}}
         const image=document.createElement('img');image.alt='';image.src=url;preview.replaceChildren(image);
-      }catch(error){if(signal.aborted)throw error;}
-    }}finally{this.previewing=false;}
-    // Cameras that changed while the previews loaded: the tiles follow without a request.
-    if(this.renderedCameras!==this.cameras().join())this.renderList();
+      }catch(error){if(signal.aborted)throw error;preview.textContent=this.text.noThumb;}
+    }}finally{
+      this.previewing=false;
+      // Cameras that changed while the previews loaded: the tiles follow without a request. An abort keeps its status.
+      if(this.records.length&&this.renderedCameras!==this.cameras().join()){const status=this.q('.status').textContent;this.renderList();if(signal.aborted)this.q('.status').textContent=status;}
+    }
   }
   private play(index:number, restore?:RecordingPosition) {
     const records=this.filtered(),record=records[index];if(!record || !this.cameras().includes(record.entity_id))return;this.selected=index;

@@ -1587,7 +1587,7 @@ export class EufyEventsCard extends HTMLElement {
         }
         const previous = this.cameras();
         this.ha = value;
-        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.previewing;
+        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.q('dialog').open;
         if (removed)
             this.stop(false);
         // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
@@ -1810,7 +1810,8 @@ export class EufyEventsCard extends HTMLElement {
             button.className = 'event';
             const preview = document.createElement('span');
             preview.className = 'preview';
-            preview.textContent = this.text.noThumb;
+            if (!record.thumbnail)
+                preview.textContent = this.text.noThumb;
             const meta = document.createElement('span');
             meta.className = 'meta';
             const name = document.createElement('span');
@@ -1844,12 +1845,16 @@ export class EufyEventsCard extends HTMLElement {
                     let url = this.urls.get(record.id);
                     if (!url) {
                         const response = await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`, signal);
-                        if (!response.headers.get('content-type')?.startsWith('image/jpeg'))
+                        if (!response.headers.get('content-type')?.startsWith('image/jpeg')) {
+                            preview.textContent = this.text.noThumb;
                             continue;
+                        }
                         const blob = await response.blob();
                         signal.throwIfAborted();
-                        if (!blob.size || blob.size > 2 * 1024 * 1024)
+                        if (!blob.size || blob.size > 2 * 1024 * 1024) {
+                            preview.textContent = this.text.noThumb;
                             continue;
+                        }
                         url = URL.createObjectURL(blob);
                         this.urls.set(record.id, url);
                         while (this.urls.size > 24) {
@@ -1866,15 +1871,20 @@ export class EufyEventsCard extends HTMLElement {
                 catch (error) {
                     if (signal.aborted)
                         throw error;
+                    preview.textContent = this.text.noThumb;
                 }
             }
         }
         finally {
             this.previewing = false;
+            // Cameras that changed while the previews loaded: the tiles follow without a request. An abort keeps its status.
+            if (this.records.length && this.renderedCameras !== this.cameras().join()) {
+                const status = this.q('.status').textContent;
+                this.renderList();
+                if (signal.aborted)
+                    this.q('.status').textContent = status;
+            }
         }
-        // Cameras that changed while the previews loaded: the tiles follow without a request.
-        if (this.renderedCameras !== this.cameras().join())
-            this.renderList();
     }
     play(index, restore) {
         const records = this.filtered(), record = records[index];
