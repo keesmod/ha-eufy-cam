@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.8.61 - Unreleased
+## 0.8.61 - 2026-12-02
 
-- The bridge startup lines for its options point at the docs instead of stating a hardware status that can drift from them ([#334](https://github.com/keesmod/ha-eufy-cam/issues/334), [#336](https://github.com/keesmod/ha-eufy-cam/issues/336)).
-- The Eufy Events card option `auto_load: true` shows the day's recordings when the view opens, without a tap ([#338](https://github.com/keesmod/ha-eufy-cam/issues/338)), not yet confirmed on hardware.
-- The Eufy Events card shows its hint instead of "No camera with available recordings" when the view opens ([#338](https://github.com/keesmod/ha-eufy-cam/issues/338)).
-- A tap in the Eufy Events card plays the tapped recording, also after a camera became unavailable or returned ([#341](https://github.com/keesmod/ha-eufy-cam/pull/341)).
+- The bridge startup lines for its options point at the docs instead of stating a hardware status ([#334](https://github.com/keesmod/ha-eufy-cam/issues/334), [#336](https://github.com/keesmod/ha-eufy-cam/issues/336)).
+- Added the Eufy Events card option `auto_load: true`, which shows the day's recordings when the view opens ([#338](https://github.com/keesmod/ha-eufy-cam/issues/338)), not yet confirmed on hardware.
+- The Eufy Events card shows its hint instead of "No camera with available recordings" when the view opens ([#338](https://github.com/keesmod/ha-eufy-cam/issues/338)), not yet confirmed on hardware.
+- A tap in the Eufy Events card plays the tapped recording, also after a camera became unavailable or returned ([#341](https://github.com/keesmod/ha-eufy-cam/pull/341)), not yet confirmed on hardware.
 - The Eufy Events card no longer shows "Stopped" after the player was closed while it switched a recording to H.264 ([#345](https://github.com/keesmod/ha-eufy-cam/issues/345)), not yet confirmed on hardware.
 - Updated the bridge dependency `ws` to 8.23.0 for the advisory [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), and `date-and-time`, `strtok3` and `token-types` ([#340](https://github.com/keesmod/ha-eufy-cam/pull/340), [#342](https://github.com/keesmod/ha-eufy-cam/pull/342)).
 
