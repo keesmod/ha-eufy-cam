@@ -87,7 +87,7 @@ export class EufyEventsCard extends HTMLElement {
     if (this.ha?.connection !== value.connection) { this.stop(); this.ha?.connection.removeEventListener('disconnected',this.leave); if(this.isConnected)value.connection.addEventListener('disconnected',this.leave); }
     const previous = this.cameras();
     this.ha=value;
-    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.q<HTMLDialogElement>('dialog').open;
+    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.controller?.signal.aborted && !this.q<HTMLDialogElement>('dialog').open;
     if (removed) this.stop(false);
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
     if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
@@ -202,8 +202,8 @@ export class EufyEventsCard extends HTMLElement {
       }catch(error){if(signal.aborted)throw error;preview.textContent=this.text.noThumb;}
     }}finally{
       this.previewing=false;
-      // Cameras that changed while the previews loaded: the tiles follow without a request. An abort keeps its status.
-      if(this.records.length&&this.renderedCameras!==this.cameras().join()){const status=this.q('.status').textContent;this.renderList();if(signal.aborted)this.q('.status').textContent=status;}
+      // Cameras that changed while the previews loaded: the tiles follow without a request. A stop keeps its status, a newer job sets its own.
+      if(this.records.length&&this.renderedCameras!==this.cameras().join()){const status=this.q('.status').textContent;this.renderList();if(signal.aborted&&this.controller?.signal===signal)this.q('.status').textContent=status;}
     }
   }
   private play(index:number, restore?:RecordingPosition) {

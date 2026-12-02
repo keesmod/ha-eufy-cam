@@ -269,3 +269,29 @@ test('a camera that returns during a preview load that is then aborted joins the
  await expect(page.locator('.page-info')).toHaveText('2 / 9');await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.camera-name').nth(1)).toHaveText('Garden');
  expect(await page.evaluate(()=>held)).toBe(1);
 });
+
+test('a returned camera keeps its count when the calendar aborts the preview load',async({page})=>{
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ await page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,states:{...card.ha.states,'camera.garden':{state:'unavailable',attributes:{friendly_name:'Garden'}}}};});
+ await page.evaluate(()=>{window.held=0;const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>path.endsWith('/thumbnail')?new Promise((_resolve,reject)=>{held++;init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));}):original(path,init);fullHass.fetchWithAuth=card.ha.fetchWithAuth;});
+ await page.getByRole('button',{name:'Next page',exact:true}).click();await expect.poll(()=>page.evaluate(()=>held)).toBe(1);
+ await page.evaluate(()=>{card.hass=fullHass;});await page.locator('summary').click();
+ await expect(page.locator('.legend')).toHaveText('• Recordings on this HomeBase (all cameras)');await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.page-info')).toHaveText('2 / 9');
+});
+
+test('a camera that leaves while the next page waits to load shows the stop',async({page})=>{
+ await page.evaluate(()=>{window.held=0;const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>path.endsWith('/thumbnail')?new Promise((_resolve,reject)=>{held++;init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));}):original(path,init);});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect.poll(()=>page.evaluate(()=>held)).toBe(1);
+ await page.evaluate(()=>{card.shadowRoot.querySelector('.page-next').click();card.hass={...card.ha,states:{...card.ha.states,'camera.garden':{state:'unavailable',attributes:{friendly_name:'Garden'}}}};});
+ await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.camera-name')).toHaveText(Array(12).fill('Front'));
+ await page.waitForTimeout(900);expect(await page.evaluate(()=>held)).toBe(1);
+});
+
+test('a preview shows no text while it loads, and the no-preview text only without a usable preview',async({page})=>{
+ await page.route('**/api/eufy_viewer/events?**',r=>r.fulfill({json:{complete:true,recordings:[0,1,2].map(i=>({id:(i+1).toString(16).padStart(32,'0'),entity_id:'camera.front',start:`2026-09-05T12:00:0${i}`,end:'2026-09-05T12:01:00',thumbnail:i!==0}))}}));
+ await page.evaluate(()=>{window.release=null;const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>path.endsWith('/thumbnail')?(path.includes('2/thumbnail')?new Promise(resolve=>{window.release=()=>resolve(new Response('x',{headers:{'content-type':'text/plain'}}));}):original(path,init)):original(path,init);});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect.poll(()=>page.evaluate(()=>!!window.release)).toBe(true);
+ await expect(page.locator('.preview')).toHaveText(['No preview available','','']);await expect(page.locator('.preview img')).toHaveCount(0);
+ await page.evaluate(()=>release());
+ await expect(page.locator('.preview').nth(1)).toHaveText('No preview available');await expect(page.locator('.preview').nth(2).locator('img')).toHaveCount(1);
+});

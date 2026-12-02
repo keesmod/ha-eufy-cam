@@ -1587,7 +1587,7 @@ export class EufyEventsCard extends HTMLElement {
         }
         const previous = this.cameras();
         this.ha = value;
-        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.q('dialog').open;
+        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.controller?.signal.aborted && !this.q('dialog').open;
         if (removed)
             this.stop(false);
         // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
@@ -1877,11 +1877,11 @@ export class EufyEventsCard extends HTMLElement {
         }
         finally {
             this.previewing = false;
-            // Cameras that changed while the previews loaded: the tiles follow without a request. An abort keeps its status.
+            // Cameras that changed while the previews loaded: the tiles follow without a request. A stop keeps its status, a newer job sets its own.
             if (this.records.length && this.renderedCameras !== this.cameras().join()) {
                 const status = this.q('.status').textContent;
                 this.renderList();
-                if (signal.aborted)
+                if (signal.aborted && this.controller?.signal === signal)
                     this.q('.status').textContent = status;
             }
         }
