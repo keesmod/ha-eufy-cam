@@ -3,6 +3,7 @@
 ## 0.8.61 - Unreleased
 
 - The bridge startup lines for its options point at the docs instead of stating a hardware status that can drift from them ([#334](https://github.com/keesmod/ha-eufy-cam/issues/334), [#336](https://github.com/keesmod/ha-eufy-cam/issues/336)).
+- Updated the bridge dependency `ws` to 8.23.0 for the advisory [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) ([#340](https://github.com/keesmod/ha-eufy-cam/pull/340)).
 
 Upgrade: update the bridge to 0.8.52 first, then the integration. Rollback: 0.8.60 with bridge 0.8.51.
 
