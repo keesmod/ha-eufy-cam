@@ -1,7 +1,14 @@
 # Changelog
 
-## 0.8.51
-2026-11-30
+## 0.8.52-beta.1
+Unreleased
+
+- The startup lines for the options point at the docs instead of stating a hardware status that can drift from them ([#334](https://github.com/keesmod/ha-eufy-cam/issues/334), [#336](https://github.com/keesmod/ha-eufy-cam/issues/336)).
+- Updated the bridge dependency `ws` to 8.23.0 for the advisory [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), and `date-and-time`, `strtok3` and `token-types` ([#340](https://github.com/keesmod/ha-eufy-cam/pull/340), [#342](https://github.com/keesmod/ha-eufy-cam/pull/342)).
+
+Upgrade: works with every supported integration. Rollback: bridge 0.8.51.
+
+## 0.8.51 - 2026-11-30
 
 - Added the option `local_p2p_ports` for a HomeBase behind a firewall or NAT ([#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), reported working.
 - Added the eufyCam 2 Pro `T8140-Z` on a HomeBase 3 ([#327](https://github.com/keesmod/ha-eufy-cam/issues/327)), not yet confirmed on hardware.
