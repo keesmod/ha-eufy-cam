@@ -128,7 +128,7 @@ identity. Reauthenticate if Home Assistant asks.
 
 ## Real WebRTC acceptance tests
 
-Set `GO2RTC_BINARY` to a local go2rtc 1.9.14 executable when running the frontend tests. Without it, the three real-media tests are skipped; CI installs and verifies the executable and always runs them. Install the bridge npm dependencies too, because this fixture exercises the actual bridge media relay. FFmpeg and Chromium are required.
+Set `GO2RTC_BINARY` to a local go2rtc 1.9.14 executable when running the frontend tests. Without it, the 25 real-media tests in `webrtc.spec.js` are skipped. CI installs and verifies the executable and always runs them. Install the bridge npm dependencies too, because this fixture exercises the actual bridge media relay. FFmpeg and Chromium are required.
 
 The fixture generates synthetic 1280×720 H.264 and a 440 Hz AAC tone, runs the actual bridge and go2rtc, and checks decoded video and inbound audio energy in Chromium. Close, navigation and frozen playback must stop the fake camera and leave zero viewers. HA dispatch and Eufy hardware are simulated; separate HA tests cover signaling permissions and cleanup. The test go2rtc media listener uses the first non-loopback IPv4 interface because Chromium omits loopback ICE; its API and RTSP listeners are loopback-only. It never uses a microphone or real camera.
 
@@ -140,7 +140,7 @@ The SDK adapter's live-media fixture produces paced H.264 until the viewer close
 
 The `card` job runs as four shards, each on its own runner. `webrtc.spec.js` starts go2rtc and coturn on fixed ports, so its Playwright project `webrtc` runs one test at a time per machine. That project is fully parallel, so `--shard` splits its tests over the four runners. Playwright shards by test count, not duration, so only that project is sharded. The project `card` holds the other specs and runs once, in the fourth shard. Locally, `npm test` in `frontend/` runs both projects.
 
-CI separates bridge build, tests and dependency audit. Bridge tests have a 30-second per-test limit and a three-minute step limit; jobs have a ten-minute limit. Timeouts fail the run. No automatic retries or skipped assertions mask failures.
+CI separates bridge build, tests and dependency audit. Bridge tests have a 30-second per-test limit and a three-minute step limit. Every job has its own limit of at most 15 minutes. Timeouts fail the run. No automatic retries or skipped assertions mask failures.
 
 ## Diagnostic report contract
 

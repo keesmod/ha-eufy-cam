@@ -208,11 +208,12 @@ jobs:
       - run: npm run build
         working-directory: frontend
       - run: git diff --exit-code -- custom_components/eufy_viewer/frontend
-      - run: npx playwright test --project=webrtc --shard=${{ matrix.shard }}/4
+      - id: webrtc
+        run: npx playwright test --project=webrtc --shard=${{ matrix.shard }}/4
         working-directory: frontend
       # The other specs take about 40 seconds and run with the lightest WebRTC
       # shard, also when its WebRTC tests failed.
-      - if: ${{ matrix.shard == 4 && !cancelled() }}
+      - if: ${{ matrix.shard == 4 && (success() || steps.webrtc.outcome == 'failure') }}
         run: npx playwright test --project=card
         working-directory: frontend
   release-package:
