@@ -213,7 +213,7 @@ jobs:
         working-directory: frontend
       # The other specs take about 40 seconds and run with the lightest WebRTC
       # shard, also when its WebRTC tests failed.
-      - if: ${{ matrix.shard == 4 && (success() || steps.webrtc.outcome == 'failure') }}
+      - if: ${{ matrix.shard == 4 && !cancelled() && (success() || steps.webrtc.outcome == 'failure') }}
         run: npx playwright test --project=card
         working-directory: frontend
   release-package:
