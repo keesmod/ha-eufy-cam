@@ -1509,10 +1509,13 @@ export class EufyEventsCard extends HTMLElement {
     autoDate = '';
     /** The status shows that no camera has available recordings. */
     empty = false;
+    /** An outage armed auto_load since the last trigger. It arms at most once per trigger. */
+    outageArmed = false;
     visibilityChanged = () => { if (document.visibilityState !== 'visible')
         this.stop();
     else {
         this.autoPending = true;
+        this.outageArmed = false;
         this.autoLoad();
     } };
     leave = () => this.stop();
@@ -1582,6 +1585,11 @@ export class EufyEventsCard extends HTMLElement {
         this.ha = value;
         if (previous.some(id => !this.cameras().includes(id)))
             this.stop();
+        // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
+        if (previous.length && !this.cameras().length && this.isConnected && !this.outageArmed) {
+            this.autoPending = true;
+            this.outageArmed = true;
+        }
         this.labels();
         this.autoLoad();
     }
@@ -1592,6 +1600,7 @@ export class EufyEventsCard extends HTMLElement {
         this.ha?.connection.addEventListener('disconnected', this.leave);
         // Attaching the card, for example when the view opens, arms auto_load. The observer's report fires it once the card is in view. Scrolling back into view is not a trigger of its own.
         this.autoPending = true;
+        this.outageArmed = false;
         this.inView = false;
         this.observer = new IntersectionObserver(entries => { this.inView = entries[entries.length - 1]?.isIntersecting === true; if (this.inView)
             this.autoLoad();
@@ -1621,10 +1630,7 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.q('.show').disabled = !cameras.length;
         // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint.
-        // Cameras that disappear, for example while the bridge restarts, clear the results and arm auto_load for their return.
         if (!cameras.length) {
-            if (!this.empty && this.isConnected)
-                this.autoPending = true;
             this.stop();
             this.empty = true;
             this.records = [];

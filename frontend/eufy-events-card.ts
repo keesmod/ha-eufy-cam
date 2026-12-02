@@ -32,7 +32,9 @@ export class EufyEventsCard extends HTMLElement {
   private autoDate = '';
   /** The status shows that no camera has available recordings. */
   private empty = false;
-  private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.autoLoad(); } };
+  /** An outage armed auto_load since the last trigger. It arms at most once per trigger. */
+  private outageArmed = false;
+  private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
   private get text() { return EVENTS_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en']; }
@@ -82,13 +84,15 @@ export class EufyEventsCard extends HTMLElement {
     const previous = this.cameras();
     this.ha=value;
     if (previous.some(id => !this.cameras().includes(id))) this.stop();
+    // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
+    if (previous.length && !this.cameras().length && this.isConnected && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
     this.labels(); this.autoLoad();
   }
   connectedCallback() {
     this.controls.connect();
     document.addEventListener('visibilitychange',this.visibilityChanged);window.addEventListener('pagehide',this.leave);this.ha?.connection.addEventListener('disconnected',this.leave);
     // Attaching the card, for example when the view opens, arms auto_load. The observer's report fires it once the card is in view. Scrolling back into view is not a trigger of its own.
-    this.autoPending=true;this.inView=false;
+    this.autoPending=true;this.outageArmed=false;this.inView=false;
     this.observer=new IntersectionObserver(entries=>{this.inView=entries[entries.length-1]?.isIntersecting===true;if(this.inView)this.autoLoad();else this.stop();});this.observer.observe(this);
   }
   disconnectedCallback() {this.autoPending=false;this.inView=false;this.controls.disconnect();this.stop();this.observer?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);this.ha?.connection.removeEventListener('disconnected',this.leave);}
@@ -100,8 +104,7 @@ export class EufyEventsCard extends HTMLElement {
     if(key!==this.cameraKey){this.cameraKey=key;const select=this.q<HTMLSelectElement>('.camera'), selected=select.value;select.replaceChildren();for(const id of ['',...cameras]){const option=document.createElement('option');option.value=id;option.textContent=id?this.name(id):this.text.all;select.append(option);}select.value=cameras.includes(selected)?selected:'';}
     this.q<HTMLButtonElement>('.show').disabled=!cameras.length;
     // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint.
-    // Cameras that disappear, for example while the bridge restarts, clear the results and arm auto_load for their return.
-    if (!cameras.length) { if(!this.empty&&this.isConnected)this.autoPending=true; this.stop(); this.empty=true; this.records=[]; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
+    if (!cameras.length) { this.stop(); this.empty=true; this.records=[]; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
     else if (this.empty) { this.empty=false; this.q('.status').textContent=this.text.hint; }
   }
   /** auto_load loads the chosen day once per trigger, without a tap. A day the card filled in itself follows today. A camera that is unavailable when the view opens loads once it becomes available while the view stays open. */

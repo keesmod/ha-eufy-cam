@@ -177,8 +177,8 @@ test('auto_load loads again when the dashboard attaches the card again, not whil
  await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
 });
 
-test('cameras that disappear clear the results, and only auto_load loads again when they return',async({page})=>{
- const outage=()=>page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,states:{}};});
+test('cameras that disappear clear the results, and only auto_load loads again when they return, once per trigger',async({page})=>{
+ const outage=()=>page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,states:Object.fromEntries(Object.entries(card.ha.states).map(([id,s])=>[id,{state:'unavailable',attributes:{friendly_name:s.attributes.friendly_name}}]))};});
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
  await outage();await expect(page.locator('.event')).toHaveCount(0);await expect(page.locator('.pagination')).toBeHidden();await expect(page.locator('.status')).toContainText('No camera with available recordings');
  await page.evaluate(()=>{card.hass=fullHass;});await expect(page.locator('.status')).toHaveText('Choose a day to view existing HomeBase recordings.');await page.waitForTimeout(300);
@@ -186,6 +186,9 @@ test('cameras that disappear clear the results, and only auto_load loads again w
  await autoCard(page);await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
  await outage();await expect(page.locator('.event')).toHaveCount(0);await page.waitForTimeout(300);expect((await lists(page)).length).toBe(2);
  await page.evaluate(()=>{card.hass=fullHass;});await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(3);await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.event')).toHaveCount(12);
+ await outage();await page.evaluate(()=>{card.hass=fullHass;});await page.waitForTimeout(1200);expect((await lists(page)).length).toBe(3);
+ await pageVisible(page,false);await pageVisible(page,true);await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(4);
+ await outage();await page.evaluate(()=>{card.hass=fullHass;});await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(5);
 });
 
 test('auto_load follows today until a date is chosen',async({page})=>{
