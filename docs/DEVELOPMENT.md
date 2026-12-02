@@ -138,6 +138,8 @@ Home Assistant's cold component setup loads all registered config entries itself
 
 The SDK adapter's live-media fixture produces paced H.264 until the viewer closes. A finite file is unsuitable here: the A/V relay can reach EOF and stop the session before the JPEG decoder returns its first frame. The former fixture was reproduced hanging with a one-second JPEG-decoder delay; the continuous fixture passes that same delay. Producer failure and early viewer closure reject the frame wait, and the fixture has a 15-second deadline with producer cleanup in `finally`.
 
+The `card` job runs as four shards, each on its own runner. `webrtc.spec.js` starts go2rtc and coturn on fixed ports, so its Playwright project `webrtc` runs one test at a time per machine. That project is fully parallel, so `--shard` splits its tests over the four runners. Playwright shards by test count, not duration, so only that project is sharded. The project `card` holds the other specs and runs once, in the fourth shard. Locally, `npm test` in `frontend/` runs both projects.
+
 CI separates bridge build, tests and dependency audit. Bridge tests have a 30-second per-test limit and a three-minute step limit; jobs have a ten-minute limit. Timeouts fail the run. No automatic retries or skipped assertions mask failures.
 
 ## Diagnostic report contract
