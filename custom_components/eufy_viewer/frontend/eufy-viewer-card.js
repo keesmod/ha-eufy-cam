@@ -1583,8 +1583,8 @@ export class EufyEventsCard extends HTMLElement {
         }
         const previous = this.cameras();
         this.ha = value;
-        const current = this.cameras();
-        if (previous.some(id => !current.includes(id)))
+        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active;
+        if (removed)
             this.stop(false);
         // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
         if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) {
@@ -1593,9 +1593,16 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.labels();
         // Loaded tiles follow a camera that leaves or returns without a request, and an open recording closes, so a tap plays the tapped recording.
+        // A camera that leaves has stopped the running work, and closing the player stops its playback. A camera that returns leaves a preview or calendar load running, and those tiles still play by record.
         if (previous.join() !== current.join() && this.records.length) {
-            this.closePlayer();
-            this.renderList();
+            const playing = this.q('dialog').open;
+            if (playing)
+                this.closePlayer();
+            if (removed || playing || !this.active) {
+                this.renderList();
+                if (interrupted)
+                    this.q('.status').textContent = this.text.stopped;
+            }
         }
         this.autoLoad();
     }
@@ -1684,12 +1691,13 @@ export class EufyEventsCard extends HTMLElement {
         const controller = this.controller = new AbortController();
         this.active = true;
         this.job = this.job.catch(() => { }).then(async () => {
-            // Let HA observe our cancelled socket before starting another P2P operation.
-            if (settling)
-                await new Promise(resolve => setTimeout(resolve, 750));
-            if (controller.signal.aborted || !this.isConnected || document.visibilityState !== 'visible')
-                return;
             try {
+                // Let HA observe our cancelled socket before starting another P2P operation.
+                if (settling)
+                    await new Promise(resolve => setTimeout(resolve, 750));
+                // An early return still reaches finally, so a job cancelled while it waits does not leave active set.
+                if (controller.signal.aborted || !this.isConnected || document.visibilityState !== 'visible')
+                    return;
                 await action(controller.signal);
             }
             catch (error) {

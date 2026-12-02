@@ -225,3 +225,24 @@ test('tiles follow a camera that becomes unavailable or returns without a reques
  expect(await page.evaluate(()=>urls.filter(u=>u.endsWith('/thumbnail')).length)).toBe(12);
  await page.locator('.event').nth(1).click();await expect.poll(played).toEqual([`camera.front/${id(2)}`,`camera.garden/${id(1)}`]);
 });
+
+test('a camera that leaves resets its camera filter, and a tap plays the tapped recording',async({page})=>{
+ const id=i=>(i+1).toString(16).padStart(32,'0');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ await page.locator('.camera').selectOption('camera.garden');await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.camera-name').first()).toHaveText('Garden');await expect(page.locator('.preview img')).toHaveCount(12);await expect.poll(()=>page.evaluate(()=>card.active)).toBe(false);
+ await page.evaluate(()=>{card.hass={...card.ha,states:{...card.ha.states,'camera.garden':{state:'unavailable',attributes:{friendly_name:'Garden'}}}};});
+ await expect(page.locator('.camera')).toHaveValue('');await expect(page.locator('.status')).toContainText('53 recordings');await expect(page.locator('.camera-name')).toHaveText(Array(12).fill('Front'));
+ await page.locator('.event').nth(1).click();await expect.poll(()=>page.evaluate(()=>urls.filter(u=>u.endsWith('/playback')||u.includes('/playback?')).map(u=>u.split('/').slice(-3,-1).join('/')))).toEqual([`camera.front/${id(2)}`]);
+});
+
+test('a camera that returns keeps loading previews, and one that leaves stops them and shows the remaining tiles',async({page})=>{
+ await page.evaluate(()=>{window.aborts=0;window.held=[];const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>path.endsWith('/thumbnail')?new Promise((resolve,reject)=>{let settled=false;held.push(()=>{settled=true;resolve(original(path,init));});init.signal.addEventListener('abort',()=>{if(settled)return;aborts++;reject(new DOMException('Aborted','AbortError'));});}):original(path,init);});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect.poll(()=>page.evaluate(()=>held.length)).toBe(1);
+ await page.evaluate(()=>{card.hass={...card.ha,states:{...card.ha.states,'camera.side':{state:'idle',attributes:{viewer_card:true,friendly_name:'Side'}}}};});
+ for(let n=1;n<=12;n++){await expect.poll(()=>page.evaluate(()=>held.length)).toBe(n);await page.evaluate(n=>held[n-1](),n);}
+ await expect(page.locator('.preview img')).toHaveCount(12);expect(await page.evaluate(()=>aborts)).toBe(0);
+ await page.getByRole('button',{name:'Next page',exact:true}).click();await expect.poll(()=>page.evaluate(()=>held.length)).toBe(13);
+ await page.evaluate(()=>{const states={...card.ha.states};delete states['camera.garden'];card.hass={...card.ha,states};});
+ await expect.poll(()=>page.evaluate(()=>aborts)).toBe(1);await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');
+ await expect(page.locator('.camera-name')).toHaveText(Array(12).fill('Front'));await expect(page.locator('.page-info')).toHaveText('2 / 5');
+});
