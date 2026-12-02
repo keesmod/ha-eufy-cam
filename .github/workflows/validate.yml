@@ -144,10 +144,16 @@ jobs:
       - run: docker run --rm --network none -e EUFY_BRIDGE_TOKEN=00000000000000000000000000000000 -v "${{ github.workspace }}/scripts/container-smoke.mjs:/tmp/smoke.mjs:ro" --entrypoint node eufy-viewer-bridge:test /tmp/smoke.mjs
       - run: docker run --rm --network none -v "${{ github.workspace }}/scripts/container-media-smoke.mjs:/tmp/media-smoke.mjs:ro" --entrypoint node eufy-viewer-bridge:test /tmp/media-smoke.mjs
   card:
+    name: card (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Four runners share the real WebRTC tests, see docs/DEVELOPMENT.md#ci-timing-and-cleanup.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -202,7 +208,13 @@ jobs:
       - run: npm run build
         working-directory: frontend
       - run: git diff --exit-code -- custom_components/eufy_viewer/frontend
-      - run: npm test
+      - id: webrtc
+        run: npx playwright test --project=webrtc --shard=${{ matrix.shard }}/4
+        working-directory: frontend
+      # The other specs take about 40 seconds and run with the lightest WebRTC
+      # shard, also when its WebRTC tests failed.
+      - if: ${{ matrix.shard == 4 && !cancelled() && (success() || steps.webrtc.outcome == 'failure') }}
+        run: npx playwright test --project=card
         working-directory: frontend
   release-package:
     needs: [dependency-security, home-assistant-checks, release-checks, home-assistant, app-package, bridge, card]
