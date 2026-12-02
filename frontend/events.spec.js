@@ -191,6 +191,15 @@ test('cameras that disappear clear the results, and only auto_load loads again w
  await outage();await page.evaluate(()=>{card.hass=fullHass;});await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(5);
 });
 
+test('an outage while auto_load still waits for the card to come into view keeps the reload for a later outage',async({page})=>{
+ await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='3000px';document.body.prepend(spacer);});
+ await autoCard(page);await page.waitForTimeout(300);
+ await page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,states:{}};});await page.evaluate(()=>{card.hass=fullHass;});await page.waitForTimeout(300);expect(await lists(page)).toEqual([]);
+ await page.locator('eufy-events-card').scrollIntoViewIfNeeded();await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(1);await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.evaluate(()=>{card.hass={...card.ha,states:{}};});await page.evaluate(()=>{card.hass=fullHass;});
+ await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
+});
+
 test('auto_load follows today until a date is chosen',async({page})=>{
  await page.evaluate(()=>{const Real=Date;window.now=new Real(2026,8,5,23,59).valueOf();window.Date=class extends Real{constructor(...args){super(...(args.length?args:[window.now]));}static now(){return window.now;}};});
  await autoCard(page);await expect.poll(()=>lists(page)).toEqual(['2026-09-05']);await expect(page.locator('.status')).toContainText('105 recordings');

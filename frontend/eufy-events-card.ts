@@ -85,7 +85,7 @@ export class EufyEventsCard extends HTMLElement {
     this.ha=value;
     if (previous.some(id => !this.cameras().includes(id))) this.stop();
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
-    if (previous.length && !this.cameras().length && this.isConnected && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
+    if (previous.length && !this.cameras().length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
     this.labels(); this.autoLoad();
   }
   connectedCallback() {

@@ -30,8 +30,9 @@ view opens, as soon as the card is in view. It also loads once each time the
 page becomes visible again. Scrolling, a new event or a dashboard reconnect
 does not load again, and there is no polling. When the cameras become
 unavailable, for example while the bridge or Home Assistant restarts, the card
-clears its results. It loads once more when they return, at most once per
-opening of the view or return to the page. Until you pick another
+clears its results. It loads once more when the first camera returns, at most
+once per opening of the view or return to the page. That load covers the
+cameras that are back at that moment. Until you pick another
 date, the day is today. Each load sends the same requests as a tap: the day's
 list and up to 12 previews. When no camera has available recordings as the view
 opens, the card loads once one becomes available while the view stays open.
