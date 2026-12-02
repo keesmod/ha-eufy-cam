@@ -103,7 +103,9 @@ repository.
 
 Reload your browser, edit a dashboard and select **Add card → Eufy Security
 Viewer**. Pick a camera. Add **Eufy Events** to browse recordings across cameras.
-The cards are included with the integration.
+The cards are included with the integration. See
+[Events timeline](docs/USAGE.md#events-timeline) for the Events card options,
+such as loading the day's recordings when the view opens.
 
 Tap a camera to watch live video and enable sound if wanted. Close the viewer
 when finished.

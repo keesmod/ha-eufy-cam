@@ -70,7 +70,7 @@ From version 0.4.2, the integration registers the shared JavaScript resource aut
 
 1. Reload the browser after installing or updating the integration.
 2. Edit a dashboard and select **Add card → Eufy Security Viewer**. Pick a camera and save.
-3. To browse recordings across cameras, add an **Eufy Events** card too. It uses the same resource and selects all accessible Viewer cameras by default.
+3. To browse recordings across cameras, add an **Eufy Events** card too. It uses the same resource and selects all accessible Viewer cameras by default. Its options, such as `auto_load`, are in [Events timeline](USAGE.md#events-timeline).
 4. Open a live view, then close it. To check recordings, choose a date with a clip you can already see in the Eufy app and play that clip.
 
 If automatic registration fails, enable **Advanced mode** in your HA profile and open **Settings → Dashboards → three-dot menu → Resources**. Add `/eufy_viewer/eufy-viewer-card.js?v=0.8.0` as a **JavaScript module** before adding the cards. Edit an existing entry instead of adding a duplicate. Releases up to 0.4.1 also need this manual step. Use your installed integration version after `?v=`. This value refreshes the browser cache, it does not select an older copy of the card.
