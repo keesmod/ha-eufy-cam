@@ -6,7 +6,24 @@ the [installation guide](INSTALLATION.md#troubleshooting).
 
 ## Events timeline
 
-**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, date selection, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default. Optional card configuration supports `entities`, `title` and `auto_load`.
+**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, date selection, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default.
+
+The card has no visual editor. Set its options in the card's code editor:
+
+```yaml
+type: custom:eufy-events-card
+title: Recordings
+entities:
+  - camera.front_door
+  - camera.garden
+auto_load: true
+```
+
+| Option | Values | Meaning |
+|---|---|---|
+| `entities` | a list of up to 100 Eufy Viewer camera entities | Optional. Limits the timeline and the camera filter to these cameras. The default is every Viewer camera whose recordings are available. |
+| `title` | text | Optional heading. The default is **Events**, or **Gebeurtenissen** when Home Assistant uses Dutch. |
+| `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
 
 Requests begin with an explicit action, or with [`auto_load`](#load-recordings-when-the-view-opens) when the view opens. The card fetches at most 12 stored previews per displayed page, keeps at most 24 previews in browser memory and cancels work when hidden, disconnected or removed. Previews use the thumbnail path from the existing event, no snapshot capture or live recording is used. Calendar marks apply to all cameras on the HomeBase, and are only available to a user authorized for the entire bridge camera inventory. Filtering the timeline to a camera does not change the calendar's scope. When a camera becomes unavailable or returns, the loaded timeline leaves out or adds its recordings without a new request and closes an open recording, so a tap always plays the tapped recording.
 
