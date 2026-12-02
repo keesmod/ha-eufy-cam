@@ -133,7 +133,7 @@ export class EufyEventsCard extends HTMLElement {
   private clearVideo() {const v=this.q<HTMLVideoElement>('video');v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.controls.update(undefined,false);}
   private closePlayer() {this.controller?.abort();this.clearVideo();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();}
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
-  private stop(all=true) {this.closePlayer();const cameras=this.cameras();for(const [id,url] of this.urls)if(all||!this.records.some(r=>r.id===id&&cameras.includes(r.entity_id))){URL.revokeObjectURL(url);this.urls.delete(id);}if(this.active)this.q('.status').textContent=this.text.stopped;}
+  private stop(all=true) {const interrupted=this.active;this.closePlayer();const cameras=this.cameras();for(const [id,url] of this.urls)if(all||!this.records.some(r=>r.id===id&&cameras.includes(r.entity_id))){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted)this.q('.status').textContent=this.text.stopped;}
   private run(action: (signal:AbortSignal)=>Promise<void>) {
     const settling=this.active;this.controller?.abort();this.clearVideo();
     const controller=this.controller=new AbortController();this.active=true;
@@ -213,10 +213,13 @@ export class EufyEventsCard extends HTMLElement {
     this.q<HTMLButtonElement>('.previous').disabled=index<=0;this.q<HTMLButtonElement>('.next').disabled=index>=records.length-1;
     this.run(async signal=>{
       this.q('.player-status').textContent=this.text.preparing;
+      // A codec recovery after the first frame prepares the clip again after this job has ended. It holds active until it ends or the player closes.
+      let recovering=false;
+      signal.addEventListener('abort',()=>{if(recovering)this.active=false;},{once:true});
       try {
         await this.playback.play(this.ha!,record.entity_id,record.id,this.q<HTMLVideoElement>('video'),signal,(state,error)=>{
           if(signal.aborted)return;
-          this.active=state==='preparing';
+          this.active=recovering=state==='preparing';
           if(state==='failed'){this.clearVideo();this.q('.player-status').textContent=this.failure(error);}
           else {this.q('.player-status').textContent=state==='preparing'?this.text.preparing:'';this.controls.update(this.playback.media,state==='playing');}
         },restore);

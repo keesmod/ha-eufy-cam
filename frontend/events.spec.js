@@ -50,6 +50,28 @@ test('events player recovers a late codec error once and reports a repeated fail
  expect(await page.locator('video').getAttribute('src')).toBeNull();
  expect(await page.evaluate(()=>urls.filter(p=>p.includes('/recordings/')&&p.includes('/playback')).length)).toBe(2);
 });
+// Plays the first recording natively, then a late codec error starts the H.264 recovery, whose prepare request waits until it is aborted.
+const lateRecovery=async page=>{
+ await page.evaluate(()=>{HTMLVideoElement.prototype.canPlayType=()=>'probably';window.held=0;const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>path.includes('/playback?card_version')?new Promise((_resolve,reject)=>{held++;init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));}):original(path,init);});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await page.locator('video').evaluate(v=>{Object.defineProperty(v,'error',{configurable:true,value:{code:3}});v.dispatchEvent(new Event('error'));delete v.error;});
+ await expect.poll(()=>page.evaluate(()=>held)).toBe(1);await expect(page.locator('.player-status')).toHaveText('Preparing recording…');
+ return page.locator('.status').textContent();
+};
+test('closing the player during a late codec recovery leaves no stopped status for a later leave',async({page})=>{
+ const status=await lateRecovery(page);
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ expect(await page.evaluate(()=>card.active)).toBe(false);
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await expect(page.locator('.status')).toHaveText(status);
+});
+test('leaving during a late codec recovery shows that it stopped',async({page})=>{
+ await lateRecovery(page);
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');
+ expect(await page.evaluate(()=>card.active)).toBe(false);
+});
 
 test('unavailable recording cameras cannot trigger history or calendar requests',async({page})=>{
  await page.evaluate(()=>{for(const state of Object.values(card.ha.states))state.attributes.capabilities={recordings:{available:false,status:'unsupported',reason:'standalone_transport_unverified'}};card.hass=card.ha;});
