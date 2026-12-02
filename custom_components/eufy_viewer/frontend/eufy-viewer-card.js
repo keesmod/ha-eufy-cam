@@ -1511,6 +1511,10 @@ export class EufyEventsCard extends HTMLElement {
     empty = false;
     /** An outage armed auto_load since the last trigger. It arms at most once per trigger. */
     outageArmed = false;
+    /** A preview loop runs for the rendered page. */
+    previewing = false;
+    /** The cameras the tiles were rendered for. */
+    renderedCameras = '';
     visibilityChanged = () => { if (document.visibilityState !== 'visible')
         this.stop();
     else {
@@ -1583,14 +1587,27 @@ export class EufyEventsCard extends HTMLElement {
         }
         const previous = this.cameras();
         this.ha = value;
-        if (previous.some(id => !this.cameras().includes(id)))
-            this.stop();
+        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.controller?.signal.aborted && !this.q('dialog').open;
+        if (removed)
+            this.stop(false);
         // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
-        if (previous.length && !this.cameras().length && this.isConnected && !this.autoPending && !this.outageArmed) {
+        if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) {
             this.autoPending = true;
             this.outageArmed = true;
         }
         this.labels();
+        // Loaded tiles follow a camera that leaves or returns without a request, and an open recording closes, so a tap plays the tapped recording.
+        // A camera that leaves has stopped the running work, and closing the player stops its playback. A camera that returns leaves a preview or calendar load running. A running preview loop renders the list again when it ends.
+        if (previous.join() !== current.join() && this.records.length) {
+            const playing = this.q('dialog').open;
+            if (playing)
+                this.closePlayer();
+            if (removed || playing || !this.previewing) {
+                this.renderList();
+                if (interrupted)
+                    this.q('.status').textContent = this.text.stopped;
+            }
+        }
         this.autoLoad();
     }
     connectedCallback() {
@@ -1664,8 +1681,12 @@ export class EufyEventsCard extends HTMLElement {
     clearVideo() { const v = this.q('video'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; this.playback.clear(); this.controls.update(undefined, false); }
     closePlayer() { this.controller?.abort(); this.clearVideo(); const dialog = this.q('dialog'); if (dialog.open)
         dialog.close(); }
-    stop() { this.closePlayer(); for (const url of this.urls.values())
-        URL.revokeObjectURL(url); this.urls.clear(); if (this.active)
+    /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
+    stop(all = true) { this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
+        if (all || !this.records.some(r => r.id === id && cameras.includes(r.entity_id))) {
+            URL.revokeObjectURL(url);
+            this.urls.delete(id);
+        } if (this.active)
         this.q('.status').textContent = this.text.stopped; }
     run(action) {
         const settling = this.active;
@@ -1674,12 +1695,13 @@ export class EufyEventsCard extends HTMLElement {
         const controller = this.controller = new AbortController();
         this.active = true;
         this.job = this.job.catch(() => { }).then(async () => {
-            // Let HA observe our cancelled socket before starting another P2P operation.
-            if (settling)
-                await new Promise(resolve => setTimeout(resolve, 750));
-            if (controller.signal.aborted || !this.isConnected || document.visibilityState !== 'visible')
-                return;
             try {
+                // Let HA observe our cancelled socket before starting another P2P operation.
+                if (settling)
+                    await new Promise(resolve => setTimeout(resolve, 750));
+                // An early return still reaches finally, so a job cancelled while it waits does not leave active set.
+                if (controller.signal.aborted || !this.isConnected || document.visibilityState !== 'visible')
+                    return;
                 await action(controller.signal);
             }
             catch (error) {
@@ -1771,9 +1793,11 @@ export class EufyEventsCard extends HTMLElement {
             root.append(button);
         }
     }
-    async renderEvents(signal) {
+    /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
+    renderList() {
         const records = this.filtered(), root = this.q('.tiles');
         root.replaceChildren();
+        this.renderedCameras = this.cameras().join();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
         this.q('.status').textContent = records.length ? `${records.length} ${this.text.results} · ${this.loadedDate} · ${this.text.time}` : this.text.none;
         this.q('.pagination').hidden = records.length <= 12;
@@ -1781,12 +1805,13 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.page-prev').disabled = this.page === 0;
         this.q('.page-next').disabled = (this.page + 1) * 12 >= records.length;
         const pending = [];
-        for (const [offset, record] of records.slice(this.page * 12, (this.page + 1) * 12).entries()) {
+        for (const record of records.slice(this.page * 12, (this.page + 1) * 12)) {
             const button = document.createElement('button');
             button.className = 'event';
             const preview = document.createElement('span');
             preview.className = 'preview';
-            preview.textContent = this.text.noThumb;
+            if (!record.thumbnail)
+                preview.textContent = this.text.noThumb;
             const meta = document.createElement('span');
             meta.className = 'meta';
             const name = document.createElement('span');
@@ -1797,40 +1822,67 @@ export class EufyEventsCard extends HTMLElement {
             time.textContent = `▶ ${record.start.slice(11)} – ${record.end.slice(11)}`;
             meta.append(name, time);
             button.append(preview, meta);
-            button.onclick = () => this.play(this.page * 12 + offset);
+            button.onclick = () => this.play(this.filtered().indexOf(record));
             root.append(button);
-            pending.push({ record, preview });
-        }
-        for (const { record, preview } of pending) {
-            signal.throwIfAborted();
-            if (!record.thumbnail)
-                continue;
-            try {
-                let url = this.urls.get(record.id);
-                if (!url) {
-                    const response = await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`, signal);
-                    if (!response.headers.get('content-type')?.startsWith('image/jpeg'))
-                        continue;
-                    const blob = await response.blob();
-                    signal.throwIfAborted();
-                    if (!blob.size || blob.size > 2 * 1024 * 1024)
-                        continue;
-                    url = URL.createObjectURL(blob);
-                    this.urls.set(record.id, url);
-                    while (this.urls.size > 24) {
-                        const first = this.urls.keys().next().value;
-                        URL.revokeObjectURL(this.urls.get(first));
-                        this.urls.delete(first);
-                    }
-                }
+            const url = this.urls.get(record.id);
+            if (url) {
                 const image = document.createElement('img');
                 image.alt = '';
                 image.src = url;
                 preview.replaceChildren(image);
             }
-            catch (error) {
-                if (signal.aborted)
-                    throw error;
+            else if (record.thumbnail)
+                pending.push({ record, preview });
+        }
+        return pending;
+    }
+    async renderEvents(signal) {
+        this.previewing = true;
+        try {
+            for (const { record, preview } of this.renderList()) {
+                signal.throwIfAborted();
+                try {
+                    let url = this.urls.get(record.id);
+                    if (!url) {
+                        const response = await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`, signal);
+                        if (!response.headers.get('content-type')?.startsWith('image/jpeg')) {
+                            preview.textContent = this.text.noThumb;
+                            continue;
+                        }
+                        const blob = await response.blob();
+                        signal.throwIfAborted();
+                        if (!blob.size || blob.size > 2 * 1024 * 1024) {
+                            preview.textContent = this.text.noThumb;
+                            continue;
+                        }
+                        url = URL.createObjectURL(blob);
+                        this.urls.set(record.id, url);
+                        while (this.urls.size > 24) {
+                            const first = this.urls.keys().next().value;
+                            URL.revokeObjectURL(this.urls.get(first));
+                            this.urls.delete(first);
+                        }
+                    }
+                    const image = document.createElement('img');
+                    image.alt = '';
+                    image.src = url;
+                    preview.replaceChildren(image);
+                }
+                catch (error) {
+                    if (signal.aborted)
+                        throw error;
+                    preview.textContent = this.text.noThumb;
+                }
+            }
+        }
+        finally {
+            this.previewing = false;
+            // Cameras that changed while the previews loaded: the tiles follow without a request. A stop keeps its status, a newer job sets its own.
+            if (this.records.length && this.renderedCameras !== this.cameras().join()) {
+                const status = this.q('.status').textContent;
+                this.renderList();
+                if (signal.aborted && this.controller?.signal.aborted && status === this.text.stopped)
+                    this.q('.status').textContent = status;
             }
         }
     }
