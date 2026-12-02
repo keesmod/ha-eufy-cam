@@ -122,7 +122,7 @@ See [card options](docs/USAGE.md#card-options) for YAML and automatic live start
 <details>
 <summary>Cards missing or resources managed in YAML?</summary>
 
-The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.60`.
+The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.61`.
 See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 </details>
@@ -131,7 +131,7 @@ See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 <!-- Keep this section to the current release pair. Version history belongs in CHANGELOG.md and the GitHub release notes. -->
 
-The current release is integration **0.8.60** with bridge **0.8.51**, which
+The current release is integration **0.8.61** with bridge **0.8.52**, which
 bundles the [Eufy Mega client](https://github.com/keesmod/eufy-mega-client)
 library **0.31.7**. Update both parts. The
 [release notes](https://github.com/keesmod/ha-eufy-cam/releases/latest) list
