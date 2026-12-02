@@ -25,18 +25,22 @@ type: custom:eufy-events-card
 auto_load: true
 ```
 
-The card loads once when it first comes into view after the view opens, and
-once more each time the page becomes visible again. Scrolling, a new event or a
-reconnect does not load again, and there is no polling. Until you pick another
+The card loads once each time the dashboard attaches it, for example when the
+view opens, as soon as the card is in view. It also loads once each time the
+page becomes visible again. Scrolling, a new event or a reconnect does not load
+again, and there is no polling. Until you pick another
 date, the day is today. Each load sends the same requests as a tap: the day's
 list and up to 12 previews. When no camera has available recordings as the view
 opens, the card loads once one becomes available while the view stays open.
 
-The bridge runs a live view or a recordings request, not both at once. While a
-camera is live, an automatic load shows "Close live viewers before loading
-recordings.", and a live view started during a load is refused until the load
-has finished. Avoid `auto_load` in a view with
-[`live_autostart`](#automatic-live-start) cards.
+The bridge runs one recordings request at a time and no recordings request
+while a camera is live. While a camera is live, an automatic load shows "Close
+live viewers before loading recordings." A live view is refused while a request
+of the load runs, and previews requested after a live view starts show no
+preview. Avoid `auto_load` in a view with
+[`live_autostart`](#automatic-live-start) cards. Use `auto_load` on one Events
+card per view, because two cards that load at the same moment refuse each
+other. One card covers every camera through its camera filter.
 
 ## What it does
 

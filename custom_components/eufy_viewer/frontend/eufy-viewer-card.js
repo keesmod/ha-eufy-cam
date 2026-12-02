@@ -1624,6 +1624,9 @@ export class EufyEventsCard extends HTMLElement {
         if (!cameras.length) {
             this.stop();
             this.empty = true;
+            this.records = [];
+            this.q('.tiles').replaceChildren();
+            this.q('.pagination').hidden = true;
             this.q('.status').textContent = this.ha?.language?.startsWith('nl') ? 'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.' : 'No camera with available recordings. See the camera card for the reason.';
         }
         else if (this.empty) {

@@ -163,9 +163,17 @@ test('auto_load waits until the card is in view and loads again only when the pa
  await autoCard(page);await page.waitForTimeout(300);expect(await lists(page)).toEqual([]);
  await page.locator('eufy-events-card').scrollIntoViewIfNeeded();
  await expect(page.locator('.status')).toContainText('105 recordings');expect((await lists(page)).length).toBe(1);
- await page.evaluate(()=>window.scrollTo(0,0));await page.waitForTimeout(200);await page.locator('eufy-events-card').scrollIntoViewIfNeeded();await page.waitForTimeout(300);
+ await page.evaluate(()=>window.scrollTo(0,0));await expect.poll(()=>page.evaluate(()=>card.inView)).toBe(false);await page.locator('eufy-events-card').scrollIntoViewIfNeeded();await expect.poll(()=>page.evaluate(()=>card.inView)).toBe(true);await page.waitForTimeout(300);
  expect((await lists(page)).length).toBe(1);
  await pageVisible(page,false);await pageVisible(page,true);
+ await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
+});
+
+test('auto_load loads again when the dashboard attaches the card again, not while it is detached',async({page})=>{
+ await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');expect((await lists(page)).length).toBe(1);
+ await page.evaluate(()=>{window.parked=card;card.remove();card.hass={...card.ha};});await pageVisible(page,false);await pageVisible(page,true);await page.waitForTimeout(300);
+ expect((await lists(page)).length).toBe(1);
+ await page.evaluate(()=>document.body.append(parked));
  await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
 });
 
