@@ -100,7 +100,8 @@ export class EufyEventsCard extends HTMLElement {
     if(key!==this.cameraKey){this.cameraKey=key;const select=this.q<HTMLSelectElement>('.camera'), selected=select.value;select.replaceChildren();for(const id of ['',...cameras]){const option=document.createElement('option');option.value=id;option.textContent=id?this.name(id):this.text.all;select.append(option);}select.value=cameras.includes(selected)?selected:'';}
     this.q<HTMLButtonElement>('.show').disabled=!cameras.length;
     // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint.
-    if (!cameras.length) { this.stop(); this.empty=true; this.records=[]; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
+    // Cameras that disappear, for example while the bridge restarts, clear the results and arm auto_load for their return.
+    if (!cameras.length) { if(!this.empty&&this.isConnected)this.autoPending=true; this.stop(); this.empty=true; this.records=[]; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
     else if (this.empty) { this.empty=false; this.q('.status').textContent=this.text.hint; }
   }
   /** auto_load loads the chosen day once per trigger, without a tap. A day the card filled in itself follows today. A camera that is unavailable when the view opens loads once it becomes available while the view stays open. */

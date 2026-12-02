@@ -177,6 +177,17 @@ test('auto_load loads again when the dashboard attaches the card again, not whil
  await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
 });
 
+test('cameras that disappear clear the results, and only auto_load loads again when they return',async({page})=>{
+ const outage=()=>page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,states:{}};});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await outage();await expect(page.locator('.event')).toHaveCount(0);await expect(page.locator('.pagination')).toBeHidden();await expect(page.locator('.status')).toContainText('No camera with available recordings');
+ await page.evaluate(()=>{card.hass=fullHass;});await expect(page.locator('.status')).toHaveText('Choose a day to view existing HomeBase recordings.');await page.waitForTimeout(300);
+ await expect(page.locator('.event')).toHaveCount(0);expect((await lists(page)).length).toBe(1);
+ await autoCard(page);await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(2);await expect(page.locator('.status')).toContainText('105 recordings');
+ await outage();await expect(page.locator('.event')).toHaveCount(0);await page.waitForTimeout(300);expect((await lists(page)).length).toBe(2);
+ await page.evaluate(()=>{card.hass=fullHass;});await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(3);await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.event')).toHaveCount(12);
+});
+
 test('auto_load follows today until a date is chosen',async({page})=>{
  await page.evaluate(()=>{const Real=Date;window.now=new Real(2026,8,5,23,59).valueOf();window.Date=class extends Real{constructor(...args){super(...(args.length?args:[window.now]));}static now(){return window.now;}};});
  await autoCard(page);await expect.poll(()=>lists(page)).toEqual(['2026-09-05']);await expect(page.locator('.status')).toContainText('105 recordings');

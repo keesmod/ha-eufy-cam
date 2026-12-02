@@ -1621,7 +1621,10 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.q('.show').disabled = !cameras.length;
         // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint.
+        // Cameras that disappear, for example while the bridge restarts, clear the results and arm auto_load for their return.
         if (!cameras.length) {
+            if (!this.empty && this.isConnected)
+                this.autoPending = true;
             this.stop();
             this.empty = true;
             this.records = [];
