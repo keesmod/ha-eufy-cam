@@ -1583,14 +1583,20 @@ export class EufyEventsCard extends HTMLElement {
         }
         const previous = this.cameras();
         this.ha = value;
-        if (previous.some(id => !this.cameras().includes(id)))
-            this.stop();
+        const current = this.cameras();
+        if (previous.some(id => !current.includes(id)))
+            this.stop(false);
         // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
-        if (previous.length && !this.cameras().length && this.isConnected && !this.autoPending && !this.outageArmed) {
+        if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) {
             this.autoPending = true;
             this.outageArmed = true;
         }
         this.labels();
+        // Loaded tiles follow a camera that leaves or returns without a request, and an open recording closes, so a tap plays the tapped recording.
+        if (previous.join() !== current.join() && this.records.length) {
+            this.closePlayer();
+            this.renderList();
+        }
         this.autoLoad();
     }
     connectedCallback() {
@@ -1664,8 +1670,12 @@ export class EufyEventsCard extends HTMLElement {
     clearVideo() { const v = this.q('video'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; this.playback.clear(); this.controls.update(undefined, false); }
     closePlayer() { this.controller?.abort(); this.clearVideo(); const dialog = this.q('dialog'); if (dialog.open)
         dialog.close(); }
-    stop() { this.closePlayer(); for (const url of this.urls.values())
-        URL.revokeObjectURL(url); this.urls.clear(); if (this.active)
+    /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
+    stop(all = true) { this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
+        if (all || !this.records.some(r => r.id === id && cameras.includes(r.entity_id))) {
+            URL.revokeObjectURL(url);
+            this.urls.delete(id);
+        } if (this.active)
         this.q('.status').textContent = this.text.stopped; }
     run(action) {
         const settling = this.active;
@@ -1771,7 +1781,8 @@ export class EufyEventsCard extends HTMLElement {
             root.append(button);
         }
     }
-    async renderEvents(signal) {
+    /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
+    renderList() {
         const records = this.filtered(), root = this.q('.tiles');
         root.replaceChildren();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
@@ -1781,7 +1792,7 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.page-prev').disabled = this.page === 0;
         this.q('.page-next').disabled = (this.page + 1) * 12 >= records.length;
         const pending = [];
-        for (const [offset, record] of records.slice(this.page * 12, (this.page + 1) * 12).entries()) {
+        for (const record of records.slice(this.page * 12, (this.page + 1) * 12)) {
             const button = document.createElement('button');
             button.className = 'event';
             const preview = document.createElement('span');
@@ -1797,14 +1808,23 @@ export class EufyEventsCard extends HTMLElement {
             time.textContent = `▶ ${record.start.slice(11)} – ${record.end.slice(11)}`;
             meta.append(name, time);
             button.append(preview, meta);
-            button.onclick = () => this.play(this.page * 12 + offset);
+            button.onclick = () => this.play(this.filtered().indexOf(record));
             root.append(button);
-            pending.push({ record, preview });
+            const url = this.urls.get(record.id);
+            if (url) {
+                const image = document.createElement('img');
+                image.alt = '';
+                image.src = url;
+                preview.replaceChildren(image);
+            }
+            else if (record.thumbnail)
+                pending.push({ record, preview });
         }
-        for (const { record, preview } of pending) {
+        return pending;
+    }
+    async renderEvents(signal) {
+        for (const { record, preview } of this.renderList()) {
             signal.throwIfAborted();
-            if (!record.thumbnail)
-                continue;
             try {
                 let url = this.urls.get(record.id);
                 if (!url) {

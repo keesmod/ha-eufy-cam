@@ -210,3 +210,18 @@ test('auto_load follows today until a date is chosen',async({page})=>{
  await page.evaluate(()=>{window.now=new Date(2026,8,7,8,0).valueOf();});await pageVisible(page,false);await pageVisible(page,true);
  await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(4);expect((await lists(page)).at(-1)).toBe('2026-09-01');await expect(page.locator('.date')).toHaveValue('2026-09-01');
 });
+
+test('tiles follow a camera that becomes unavailable or returns without a request, and a tap plays the tapped recording',async({page})=>{
+ const id=i=>(i+1).toString(16).padStart(32,'0'),played=()=>page.evaluate(()=>urls.filter(u=>u.endsWith('/playback')||u.includes('/playback?')).map(u=>u.split('/').slice(-3,-1).join('/')));
+ const garden=available=>page.evaluate(available=>{window.fullHass??=card.ha;card.hass={...fullHass,states:{...fullHass.states,'camera.garden':available?fullHass.states['camera.garden']:{state:'unavailable',attributes:{friendly_name:'Garden'}}}};},available);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ const before=await page.evaluate(()=>urls.length);
+ await garden(false);
+ await expect(page.locator('.status')).toContainText('53 recordings');await expect(page.locator('.camera-name')).toHaveText(Array(12).fill('Front'));await expect(page.locator('.preview img')).toHaveCount(6);
+ expect(await page.evaluate(()=>urls.length)).toBe(before);
+ await page.locator('.event').nth(1).click();await expect.poll(played).toEqual([`camera.front/${id(2)}`]);await expect(page.locator('dialog')).toBeVisible();
+ await garden(true);
+ await expect(page.locator('dialog')).not.toBeVisible();await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.camera-name').nth(1)).toHaveText('Garden');
+ expect(await page.evaluate(()=>urls.filter(u=>u.endsWith('/thumbnail')).length)).toBe(12);
+ await page.locator('.event').nth(1).click();await expect.poll(played).toEqual([`camera.front/${id(2)}`,`camera.garden/${id(1)}`]);
+});
