@@ -203,7 +203,7 @@ export class EufyEventsCard extends HTMLElement {
     }}finally{
       this.previewing=false;
       // Cameras that changed while the previews loaded: the tiles follow without a request. A stop keeps its status, a newer job sets its own.
-      if(this.records.length&&this.renderedCameras!==this.cameras().join()){const status=this.q('.status').textContent;this.renderList();if(signal.aborted&&this.controller?.signal===signal)this.q('.status').textContent=status;}
+      if(this.records.length&&this.renderedCameras!==this.cameras().join()){const status=this.q('.status').textContent;this.renderList();if(signal.aborted&&this.controller?.signal.aborted&&status===this.text.stopped)this.q('.status').textContent=status;}
     }
   }
   private play(index:number, restore?:RecordingPosition) {

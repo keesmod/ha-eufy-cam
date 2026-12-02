@@ -295,3 +295,11 @@ test('a preview shows no text while it loads, and the no-preview text only witho
  await page.evaluate(()=>release());
  await expect(page.locator('.preview').nth(1)).toHaveText('No preview available');await expect(page.locator('.preview').nth(2).locator('img')).toHaveCount(1);
 });
+
+test('a camera that leaves after the player closed shows the count, not a stop',async({page})=>{
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ await page.locator('.event').first().click();await expect(page.locator('dialog')).toBeVisible();await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).not.toBeVisible();
+ // Stands in for a late playback callback that leaves active set after the player closed.
+ await page.evaluate(()=>{card.active=true;card.hass={...card.ha,states:{...card.ha.states,'camera.garden':{state:'unavailable',attributes:{friendly_name:'Garden'}}}};});
+ await expect(page.locator('.status')).toContainText('53 recordings');
+});

@@ -1881,7 +1881,7 @@ export class EufyEventsCard extends HTMLElement {
             if (this.records.length && this.renderedCameras !== this.cameras().join()) {
                 const status = this.q('.status').textContent;
                 this.renderList();
-                if (signal.aborted && this.controller?.signal === signal)
+                if (signal.aborted && this.controller?.signal.aborted && status === this.text.stopped)
                     this.q('.status').textContent = status;
             }
         }
