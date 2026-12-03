@@ -1,7 +1,13 @@
 # Changelog
 
-## 0.8.52
-2026-12-02
+## 0.8.53-beta.1
+Unreleased
+
+- A HomeBase security mode change recovers from a HomeBase connection that stopped answering, with one reconnect and a new read before anything is sent, and reports a distinct error code for each failure ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
+
+Upgrade: works with every supported integration. Rollback: bridge 0.8.52.
+
+## 0.8.52 - 2026-12-02
 
 - The startup lines for the options point at the docs instead of stating a hardware status ([#334](https://github.com/keesmod/ha-eufy-cam/issues/334), [#336](https://github.com/keesmod/ha-eufy-cam/issues/336)).
 - Updated the bridge dependency `ws` to 8.23.0 for the advisory [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), and `date-and-time`, `strtok3` and `token-types` ([#340](https://github.com/keesmod/ha-eufy-cam/pull/340), [#342](https://github.com/keesmod/ha-eufy-cam/pull/342)).
