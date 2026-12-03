@@ -902,7 +902,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.8-beta.1');
+      assert.equal(summary.software.library,'0.31.8-beta.2');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -1500,9 +1500,10 @@ function rawStandalone(id: string, parent: string, model: string, type: number, 
 }
 
 // The T8410 rows mirror ha-eufy-cam#152, the T8410C row #168 and the T8424 row
-// keesmod/eufy-mega-client#142: standalone cameras without a HomeBase.
+// keesmod/eufy-mega-client#142: standalone cameras without a HomeBase. The T8400
+// row is synthetic, after the request in #352, which gave no inventory row.
 for (const enabled of [true, false])
-  test(`raw standalone T84A1, T8410, T8410C and T8424 rows through the shipped client ${enabled ? 'each connect and report presence only' : 'stay unverified'}`, async () => {
+  test(`raw standalone T84A1, T8410, T8410C, T8424 and T8400 rows through the shipped client ${enabled ? 'each connect and report presence only' : 'stay unverified'}`, async () => {
     const f = fixture(undefined, undefined, enabled);
     const events: unknown[] = [];
     f.backend.on('standalone_not_admitted', (model) => events.push(model));
@@ -1520,6 +1521,7 @@ for (const enabled of [true, false])
       rawStandalone('PAN_B', 'PAN_B', 'T8410', 31, '2.3.1.6', '192.168.1.42'),
       rawStandalone('PAN_C', '', 'T8410C', 31, '3.3.4.4', '192.168.1.43'),
       rawStandalone('FLOOD', '', 'T8424', 39, '2.1.1.5', '192.168.1.44'),
+      rawStandalone('INDOOR', '', 'T8400', 30, '2.1.6.4', '192.168.1.45'),
     ];
     // The installed library's discovery, with only the cloud boundary synthetic.
     const actual = Object.assign(Object.create(EufyMegaClient.prototype), {
@@ -1529,7 +1531,7 @@ for (const enabled of [true, false])
     f.client.discoverDevices = () => actual.discoverDevices();
     try {
       assert.equal((await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' })).state, 'connected');
-      assert.deepEqual([...connected].sort(), enabled ? ['BASE', 'FLOOD', 'PAN_A', 'PAN_B', 'PAN_C', 'WALL'] : ['BASE']);
+      assert.deepEqual([...connected].sort(), enabled ? ['BASE', 'FLOOD', 'INDOOR', 'PAN_A', 'PAN_B', 'PAN_C', 'WALL'] : ['BASE']);
       const report = f.backend.supportReport();
       const wall = report.last_discovery.filter((r) => r.event === 'device' && r.model === 'T84A1');
       const pans = report.last_discovery.filter((r) => r.event === 'device' && r.model === 'T8410');
@@ -1542,13 +1544,16 @@ for (const enabled of [true, false])
       const flood = report.last_discovery.filter((r) => r.event === 'device' && r.model === 'T8424');
       assert.equal(flood.length, 1);
       assert.equal(flood[0]!.firmware, '2.1.1.5');
-      for (const row of [...wall, ...pans, ...pansC, ...flood]) {
+      const indoor = report.last_discovery.filter((r) => r.event === 'device' && r.model === 'T8400');
+      assert.equal(indoor.length, 1);
+      assert.equal(indoor[0]!.firmware, '2.1.6.4');
+      for (const row of [...wall, ...pans, ...pansC, ...flood, ...indoor]) {
         assert.equal(row.relationship_transport, enabled ? 'experimental' : null);
         assert.equal(row.relationship_reason, enabled ? null : 'standalone_transport_unverified');
         assert.equal(row.owner_status, enabled ? 'connected' : 'not_applicable');
         assert.deepEqual(row.descriptor, { did: true, license: true, admin_user: true, lan_address: true });
       }
-      assert.doesNotMatch(JSON.stringify(report), /PRIVATE|192\.168\.1\.4[0-4]|WALL|BASE|PAN_|FLOOD/);
+      assert.doesNotMatch(JSON.stringify(report), /PRIVATE|192\.168\.1\.4[0-5]|WALL|BASE|PAN_|FLOOD|INDOOR/);
       // Admitted models are never named, and with the option off nothing is (#154).
       assert.deepEqual(events, []);
       assert.equal(report.last_discovery[0]!.experimental_standalone, enabled);
@@ -1980,8 +1985,9 @@ for (const enabled of [true, false])
       rawStandalone('WALL', '', 'T84A1', 151, '1.1.0.4', '192.168.1.40'),
       rawStandalone('PAN', 'PAN', 'T8410', 31, '2.3.2.4', '192.168.1.41'),
       rawStandalone('SOLO_C', '', 'T8410C', 31, '3.3.4.4', '192.168.1.42'),
-      rawStandalone('INDOOR_A', '', 'T8400', 30, '2.1.6.4', '192.168.1.43'),
-      rawStandalone('INDOOR_B', 'INDOOR_B', 'T8400', 30, '2.1.6.4', '192.168.1.44'),
+      // A model the client does not admit. Since #352 that is no longer the T8400.
+      rawStandalone('INDOOR_A', '', 'T8401', 34, '2.1.6.4', '192.168.1.43'),
+      rawStandalone('INDOOR_B', 'INDOOR_B', 'T8401', 34, '2.1.6.4', '192.168.1.44'),
       { category: 'eufy_security', device_sn: 'ORPHAN', parent_sn: 'MISSING', device_model: 'T8161', device_type: 23, device_name: 'PRIVATE_NAME' },
     ];
     // The installed library's discovery, with only the cloud boundary synthetic.
@@ -1992,18 +1998,18 @@ for (const enabled of [true, false])
     f.client.discoverDevices = () => actual.discoverDevices();
     try {
       assert.equal((await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' })).state, 'connected');
-      const notAdmitted = ['T8400', 'T8400'];
+      const notAdmitted = ['T8401', 'T8401'];
       assert.deepEqual(events, enabled ? notAdmitted : []);
       assert.deepEqual([...connected].sort(), enabled ? ['BASE', 'PAN', 'SOLO_C', 'WALL'] : ['BASE']);
       const report = f.backend.supportReport();
       assert.equal(report.last_discovery[0]!.experimental_standalone, enabled);
       const standalone = report.last_discovery
-        .filter((r) => r.event === 'device' && ['T8410C', 'T8400'].includes(r.model as string))
+        .filter((r) => r.event === 'device' && ['T8410C', 'T8401'].includes(r.model as string))
         .map((r) => [r.model, r.relationship, r.relationship_reason, r.relationship_transport, r.owner_status]);
       const unverified = ['standalone', 'standalone_transport_unverified', null, 'not_applicable'];
       // Since #168 the standalone T8410C takes the experimental route with the opt-in.
       const t8410c = enabled ? ['standalone', null, 'experimental', 'connected'] : unverified;
-      assert.deepEqual(standalone, [['T8410C', ...t8410c], ['T8400', ...unverified], ['T8400', ...unverified]]);
+      assert.deepEqual(standalone, [['T8410C', ...t8410c], ['T8401', ...unverified], ['T8401', ...unverified]]);
       const orphan = report.last_discovery.filter((r) => r.event === 'device' && r.relationship === 'unsupported');
       assert.deepEqual(orphan.map((r) => [r.model, r.relationship_reason]), [['T8161', 'unsupported_station']]);
       // A rediscovery after a reconnect names them again.
@@ -2092,7 +2098,7 @@ test('an unadmitted standalone row is named before a failing migration baseline 
   const rows = [
     { category: 'eufy_security', device_sn: 'BASE', parent_sn: '', device_model: 'T8030', device_type: 18, device_name: 'PRIVATE_NAME' },
     { category: 'eufy_security', device_sn: 'CAM', parent_sn: 'BASE', device_model: 'T8161', device_type: 23, device_name: 'PRIVATE_NAME' },
-    rawStandalone('SOLO', '', 'T8400', 30, '2.1.6.4', '192.168.1.42'),
+    rawStandalone('SOLO', '', 'T8401', 34, '2.1.6.4', '192.168.1.42'),
   ];
   const actual = Object.assign(Object.create(EufyMegaClient.prototype), {
     experimentalStandalone: true,
@@ -2101,7 +2107,7 @@ test('an unadmitted standalone row is named before a failing migration baseline 
   f.client.discoverDevices = () => actual.discoverDevices();
   try {
     await assert.rejects(f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' }), /expected_devices_missing/);
-    assert.deepEqual(order, ['T8400', 'baseline']);
+    assert.deepEqual(order, ['T8401', 'baseline']);
     const summary = f.backend.supportReport().last_discovery[0]!;
     assert.equal(summary.outcome, 'expected_devices_missing');
     assert.equal(summary.experimental_standalone, true);

@@ -544,13 +544,14 @@ does not prove that it works.
 With the [opt-in](USAGE.md#experimental-standalone-cameras), a standalone
 `T84A1` row, from bridge 0.8.35 with client 0.29.1 a standalone `T8410` row,
 from bridge 0.8.38 with client 0.30.0 a standalone `T8410C` row, from
-bridge 0.8.40 with client 0.30.2 a standalone `T8424` row, and from bridge
-0.8.50 with client 0.31.6 a standalone `T8419` row, has
+bridge 0.8.40 with client 0.30.2 a standalone `T8424` row, from bridge
+0.8.50 with client 0.31.6 a standalone `T8419` row, and from bridge 0.8.53
+with client 0.31.8 a standalone `T8400` row, has
 `relationship_transport=experimental` and no `relationship_reason`. Any other
 standalone model, a T8410 on bridge 0.8.34, a T8410C on bridge 0.8.36 or
-0.8.37 or a T8424 before bridge 0.8.40 keeps `relationship_transport=null` and
-`standalone_transport_unverified` without a connection attempt, even with the
-option on.
+0.8.37, a T8424 before bridge 0.8.40 or a T8400 before bridge 0.8.53 keeps
+`relationship_transport=null` and `standalone_transport_unverified` without a
+connection attempt, even with the option on.
 
 Since bridge 0.8.37 the `summary` record has `experimental_standalone`, `true`
 when the option is on and `false` when it is off. With `true`, such a standalone
@@ -559,7 +560,7 @@ attempt. The bridge log then has one line per such row, with the model code
 only:
 
 ```
-Eufy experimental standalone: model=T8400 is not admitted to the experimental route. The option is on, but the bundled library allows that route only for specific standalone models, so this camera stays standalone_transport_unverified without a connection attempt.
+Eufy experimental standalone: model=T8401 is not admitted to the experimental route. The option is on, but the bundled library allows that route only for specific standalone models, so this camera stays standalone_transport_unverified without a connection attempt.
 ```
 
 Integration 0.8.46 keeps the field in **Download diagnostics** and reports each
@@ -890,7 +891,7 @@ from before the push counts drop the key. HomeBase pushes are never counted.
 |---|---|
 | `arrived` | Push deliveries that named a standalone camera |
 | `admitted` | Of those, passed on as a motion or person event |
-| `refused.events_not_enabled` | The camera's model has no standalone events. Every T8410, T8410C, T8419 and T8424 push counts here |
+| `refused.events_not_enabled` | The camera's model has no standalone events. Every T8400, T8410, T8410C, T8419 and T8424 push counts here |
 | `refused.owner_unavailable` | The camera was not set up, or it or its session had failed |
 | `refused.serial_mismatch` | The device or station serial of the push was not the camera's own, an empty value included |
 | `refused.type_mismatch` | The push type was not the camera's inventory device type, 151 for the T84A1. A cloud alarm push of type 10900 or 11000 counts here |
