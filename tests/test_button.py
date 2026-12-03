@@ -14,6 +14,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.eufy_viewer.api import (
     PRESET_ERRORS,
     SNAPSHOT_ERRORS,
+    STATION_ERRORS,
     BridgeAuthError,
     BridgeClient,
     BridgeError,
@@ -161,6 +162,9 @@ def test_every_error_code_has_a_message_in_each_language():
         | {"snapshot_refresh_failed"}
         | {preset_error_key(code) for code in PRESET_ERRORS}
         | {"preset_failed"}
+        | {f"guard_mode_{code}" for code in STATION_ERRORS}
+        | {"guard_mode_unavailable", "guard_mode_bridge_unreachable"}
+        | {"guard_mode_failed"}
     )
     assert {preset_error_key(code) for code in PRESET_ERRORS} == {
         "preset_capability_unavailable",

@@ -586,7 +586,7 @@ test('a guard mode change goes through the bridge gate against a HomeBase recove
     delete (fake.hub as { recoveringStation?: boolean }).recoveringStation;
     assert.deepEqual(calls, [['BASE1', 1], ['BASE1', 0]]);
     // Backend refusals keep their fixed codes.
-    for (const [code, status] of [['station_unavailable', 503], ['station_busy', 409], ['station_rejected', 503], ['station_unconfirmed', 503]] as const) {
+    for (const [code, status] of [['station_unavailable', 503], ['station_unreachable', 503], ['station_busy', 409], ['station_superseded', 409], ['station_rejected', 503], ['station_unconfirmed', 503]] as const) {
       next = async () => { throw new StationError(code, status); };
       const response = await post('{"mode":0}');
       assert.equal(response.status, status, code); assert.deepEqual(await response.json(), { error: code });

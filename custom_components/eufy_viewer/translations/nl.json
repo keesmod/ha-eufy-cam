@@ -154,6 +154,33 @@
     },
     "preset_failed": {
       "message": "De camera kon niet naar de voorinstelling draaien. Controleer de verbinding met de bridge."
+    },
+    "guard_mode_unavailable": {
+      "message": "De HomeBase is niet verbonden of biedt deze beveiligingsmodus niet aan. Er is niets verstuurd."
+    },
+    "guard_mode_station_unavailable": {
+      "message": "De bridge is niet met Eufy verbonden of kent deze HomeBase niet. Er is niets verstuurd."
+    },
+    "guard_mode_station_unreachable": {
+      "message": "De HomeBase antwoordde niet, ook niet na opnieuw verbinden. Er is niets verstuurd. Probeer het later opnieuw."
+    },
+    "guard_mode_station_busy": {
+      "message": "De HomeBase is bezig met live beeld, een opname of een ander commando, of de bridge herstelt een live beeld. Er is niets verstuurd. Probeer het later opnieuw."
+    },
+    "guard_mode_station_superseded": {
+      "message": "Een nieuwer verzoek voor de beveiligingsmodus van deze HomeBase verving dit verzoek."
+    },
+    "guard_mode_station_rejected": {
+      "message": "De HomeBase weigerde de beveiligingsmodus."
+    },
+    "guard_mode_station_unconfirmed": {
+      "message": "De HomeBase bevestigde de beveiligingsmodus niet. De modus kan toch gewijzigd zijn. Home Assistant toont de modus die de HomeBase meldt."
+    },
+    "guard_mode_bridge_unreachable": {
+      "message": "Home Assistant kon de bridge niet bereiken, of de bridge antwoordde niet op tijd. Controleer de bridge-app."
+    },
+    "guard_mode_failed": {
+      "message": "De beveiligingsmodus kon niet worden gewijzigd. Controleer de verbinding met de bridge."
     }
   }
 }

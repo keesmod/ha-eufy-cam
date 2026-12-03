@@ -2946,6 +2946,75 @@ test('every library failure of a preset move becomes a fixed code and is counted
     await f.backend.close();
   }
 });
+test('every library failure of a guard mode change becomes a fixed code and is never retried (#349)', async () => {
+  const f = presetFixture(presetsAvailable);
+  try {
+    await f.backend.login(presetLogin);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    const cases: [unknown, string, number][] = [
+      [new EufyError('guard_mode_unconfirmed'), 'station_unconfirmed', 503],
+      [new EufyError('guard_mode_rejected', -104), 'station_rejected', 503],
+      [new EufyError('guard_mode_superseded'), 'station_superseded', 409],
+      [new EufyError('station_busy'), 'station_busy', 409],
+      [new EufyError('connection_busy'), 'station_busy', 409],
+      [new EufyError('invalid_guard_mode'), 'invalid_mode', 400],
+      [new EufyError('unknown_station'), 'station_unavailable', 503],
+      [new EufyError('operation_outside_hardware_scope'), 'station_unavailable', 503],
+      // The client sent nothing: no answer, also after its one reconnect.
+      [new EufyError('device_request_timeout'), 'station_unreachable', 503],
+      [new EufyError('device_disconnected'), 'station_unreachable', 503],
+      [new EufyError('device_connection_failed'), 'station_unreachable', 503],
+      [new EufyError('cancelled'), 'station_unreachable', 503],
+      // Whether an unclassified failure sent the command is unknown.
+      [new Error('PRIVATE detail'), 'station_unconfirmed', 503],
+    ];
+    for (const [failure, code, status] of cases) {
+      const label = `${(failure as EufyError).code ?? 'Error'} -> ${code}`;
+      let calls = 0;
+      f.client.setGuardMode = async () => {
+        calls++;
+        throw failure;
+      };
+      await assert.rejects(
+        f.backend.stations.setMode('BASE', 1),
+        (error: Error & { code?: string; status?: number }) =>
+          error.code === code && error.status === status && error.message === code,
+        label,
+      );
+      assert.equal(calls, 1, label);
+    }
+    assert.equal(changes, cases.length);
+    assert.deepEqual(f.backend.stations.metrics, { commands: cases.length, accepted: 0, failed: cases.length });
+  } finally {
+    await f.backend.close();
+  }
+});
+test('the bridge bounds a guard mode change at 50 s, above the client and below the integration (#349)', async () => {
+  const f = presetFixture(presetsAvailable);
+  const timeout = AbortSignal.timeout;
+  const bounds: number[] = [];
+  try {
+    await f.backend.login(presetLogin);
+    let aborted: boolean | undefined;
+    const set = f.client.setGuardMode;
+    f.client.setGuardMode = async (id: string, mode: number, signal?: AbortSignal) => {
+      aborted = signal?.aborted;
+      return set(id, mode);
+    };
+    AbortSignal.timeout = (ms: number) => {
+      bounds.push(ms);
+      return timeout.call(AbortSignal, ms);
+    };
+    await f.backend.stations.setMode('BASE', 1);
+    assert.equal(aborted, false);
+    // The client's own bound is 45 s, one reconnect included. The integration waits 62 s.
+    assert.deepEqual(bounds, [50_000]);
+  } finally {
+    AbortSignal.timeout = timeout;
+    await f.backend.close();
+  }
+});
 const settle = async () => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
 };

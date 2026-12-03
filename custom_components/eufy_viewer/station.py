@@ -8,7 +8,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .api import BridgeError, StationInfo
+from .api import BridgeConnectionError, BridgeError, BridgeStationError, StationInfo
 from .const import DOMAIN
 from .coordinator import EufyCoordinator
 
@@ -63,13 +63,31 @@ class EufyStationEntity(CoordinatorEntity[EufyCoordinator]):
         )
 
     async def set_mode(self, mode: int) -> None:
+        """Change the mode once and show only allowlisted bridge codes (#349).
+
+        Home Assistant state follows the mode the HomeBase reports, never the
+        requested one.
+        """
         if (
             not self.available
             or self.info is None
             or mode not in self.info.settable_modes
         ):
-            raise HomeAssistantError("HomeBase or requested security mode unavailable")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="guard_mode_unavailable"
+            )
         try:
             await self.coordinator.api.set_guard_mode(self.serial, mode)
+        except BridgeStationError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key=f"guard_mode_{err.code}"
+            ) from err
+        except BridgeConnectionError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="guard_mode_bridge_unreachable",
+            ) from err
         except BridgeError as err:
-            raise HomeAssistantError("HomeBase did not confirm the command") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="guard_mode_failed"
+            ) from err

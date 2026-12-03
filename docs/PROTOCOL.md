@@ -7,7 +7,7 @@ Control routes require `Authorization: Bearer <bridge token>`. The media-only ro
 | `GET /v1/state` | Protocol version, stable bridge ID, account state, cached camera inventory, HomeBase accessories, configured live limit per HomeBase | None |
 | `POST /v1/login` | Account credentials or verification/captcha response | Login/discovery only |
 | `GET /v1/snapshot/{serial}` | Cached JPEG/PNG; 404 if absent | None |
-| `POST /v1/stations/{serial}/mode` | Changes the HomeBase guard mode, body `{"mode": N}` with `N` from 0 to 5, 47 or 63, the HomeBase's `modes` in `/v1/state`, or a mode in its `extra_modes`, see [HomeBase accessories](#homebase-accessories-and-guard-mode-off-0844). Returns `{"accepted": true}` once the HomeBase confirmed it. A due HomeBase recovery refuses it, see [preset moves](#preset-moves-0841) | None |
+| `POST /v1/stations/{serial}/mode` | Changes the HomeBase guard mode, body `{"mode": N}` with `N` from 0 to 5, 47 or 63, the HomeBase's `modes` in `/v1/state`, or a mode in its `extra_modes`, see [HomeBase accessories](#homebase-accessories-and-guard-mode-off-0844). Returns `{"accepted": true}` once the HomeBase confirmed it. A due HomeBase recovery refuses it, see [preset moves](#preset-moves-0841). Error codes and bounds: [guard mode errors](#guard-mode-errors-and-bounds-0853) | None |
 | `POST /v1/cameras/{serial}/preset` | Moves the camera to a saved preset, body `{"preset": 0..3}`, returns `{"accepted": true}` once the HomeBase accepted it, see [preset moves](#preset-moves-0841) | Moves the camera. Never starts live view |
 | `POST /v1/snapshot/{serial}/refresh` | Stores a fresh live frame as the snapshot and returns `{snapshot_received_at}`, see [snapshot refresh](#snapshot-refresh-0839) | Wakes the camera as an internal live viewer with the same admission, limits and confirmed stop. Joins a running session without starting or stopping it |
 | `WS /v1/events` | Initial state followed by push updates | None |
@@ -299,6 +299,39 @@ otherwise with 400 `invalid_mode`, before anything is sent.
 | 0.8.44 | 0.8.53 | Accessory devices and entities, Off shown and settable with a keypad |
 | 0.8.44 | 0.8.52 | No accessories and no Off option. Off as the current mode shows disarmed on the alarm panel and unknown in Guard Mode. Everything else unchanged |
 | 0.8.43 | 0.8.53 | No accessories and no Off option. Everything else unchanged |
+
+## Guard mode errors and bounds, 0.8.53
+
+From bridge 0.8.53 with client 0.31.8, a guard mode change recovers from a
+HomeBase session that stays open but answers nothing
+([issue #349](https://github.com/keesmod/ha-eufy-cam/issues/349)). The client
+reads the mode first. When that read gets no answer, it reconnects once and
+reads again before it sends anything. The client bounds the change at 45
+seconds, the bridge at 50 seconds and the integration's request at 62 seconds.
+A newer change for the same HomeBase replaces an older one that is still
+running. The bridge never repeats a change.
+
+`POST /v1/stations/{serial}/mode` answers a failure with one of these codes:
+
+| Code | Status | Sent | Meaning |
+|---|---|---|---|
+| `invalid_mode` | 400 | No | The HomeBase does not accept this mode. |
+| `station_unavailable` | 503 | No | The bridge is not connected to Eufy or does not know this HomeBase. |
+| `station_unreachable` | 503 | No | The HomeBase did not answer, also not after one reconnect. From 0.8.53. |
+| `station_busy` | 409 | No | Live view, a recording, another command or a recovery holds the HomeBase. |
+| `station_superseded` | 409 | Maybe | A newer change for this HomeBase replaced this one. From 0.8.53. |
+| `station_rejected` | 503 | Yes | The HomeBase refused the change. |
+| `station_unconfirmed` | 503 | Yes | No confirmation within the bound. The mode may still have changed. |
+
+Bridges before 0.8.53 report `station_unconfirmed` for every failure without
+its own code. Integrations before 0.8.62 show every failure as "HomeBase did
+not confirm the command".
+
+The client also checks every new HomeBase session, including one that the
+protocol layer reopened on its own. A session without an answer to its state
+request within 10 seconds is closed. The bridge then logs the fault
+`station_unresponsive`, and its idle refresh reconnects the HomeBase within a
+minute.
 
 ## Existing recordings
 

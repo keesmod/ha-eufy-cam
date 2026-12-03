@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.62 - Unreleased
+
+- A HomeBase security mode change recovers from a HomeBase connection that stopped answering, with one reconnect and a new read before anything is sent ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
+- A failed security mode change says why: the HomeBase did not answer, was busy, refused, did not confirm, or a newer request replaced it, or the bridge could not be reached ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)).
+
+Upgrade: update the bridge to 0.8.53 first, then the integration. Rollback: 0.8.61 with bridge 0.8.52.
+
 ## 0.8.61 - 2026-12-02
 
 - The bridge startup lines for its options point at the docs instead of stating a hardware status ([#334](https://github.com/keesmod/ha-eufy-cam/issues/334), [#336](https://github.com/keesmod/ha-eufy-cam/issues/336)).

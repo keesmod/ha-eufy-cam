@@ -15,10 +15,25 @@ export class RecordingError extends Error {
     super(code);
   }
 }
+const stationStatus = {
+  invalid_mode: 400,
+  station_unavailable: 503,
+  station_unreachable: 503,
+  station_busy: 409,
+  station_superseded: 409,
+  station_rejected: 503,
+  station_unconfirmed: 503,
+} as const;
+/**
+ * A guard mode change refused or failed (#349). `station_unreachable`,
+ * `station_busy`, `station_unavailable` and `invalid_mode` sent nothing.
+ * `station_rejected` and `station_unconfirmed` follow a send. A
+ * `station_superseded` change may have been sent before a newer one replaced it.
+ */
 export class StationError extends Error {
   constructor(
-    readonly code: string,
-    readonly status = 503,
+    readonly code: keyof typeof stationStatus,
+    readonly status: number = stationStatus[code],
   ) {
     super(code);
   }
