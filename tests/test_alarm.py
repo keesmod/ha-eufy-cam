@@ -94,7 +94,9 @@ async def test_alarm_discovery_services_and_actual_state(hass, bridge):
             assert hass.states.get(entity).state == expected
         await update()
         command.side_effect = BridgeError("private upstream detail")
-        with pytest.raises(HomeAssistantError, match="did not confirm"):
+        with pytest.raises(
+            HomeAssistantError, match="Could not change the security mode"
+        ):
             await hass.services.async_call(
                 "alarm_control_panel",
                 "alarm_arm_away",

@@ -154,6 +154,33 @@
     },
     "preset_failed": {
       "message": "Could not move the camera to the preset. Check the bridge connection."
+    },
+    "guard_mode_unavailable": {
+      "message": "The HomeBase is not connected or does not offer this security mode. Nothing was sent."
+    },
+    "guard_mode_station_unavailable": {
+      "message": "The bridge is not connected to Eufy or does not know this HomeBase. Nothing was sent."
+    },
+    "guard_mode_station_unreachable": {
+      "message": "The HomeBase did not answer, or the connection to it failed. Nothing was sent. Try again later."
+    },
+    "guard_mode_station_busy": {
+      "message": "The HomeBase is busy with live view, a recording or another command, or the bridge is recovering a live view. Nothing was sent. Try again later."
+    },
+    "guard_mode_station_superseded": {
+      "message": "A newer security mode request for this HomeBase replaced this one."
+    },
+    "guard_mode_station_rejected": {
+      "message": "The HomeBase refused the security mode."
+    },
+    "guard_mode_station_unconfirmed": {
+      "message": "The HomeBase did not confirm the security mode. It may still have changed. Home Assistant shows the mode the HomeBase reports."
+    },
+    "guard_mode_bridge_unreachable": {
+      "message": "Home Assistant could not reach the bridge, or the bridge did not answer in time. Check the bridge app."
+    },
+    "guard_mode_failed": {
+      "message": "Could not change the security mode. Check the bridge connection."
     }
   }
 }

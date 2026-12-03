@@ -24,6 +24,11 @@ from .recording_file import (
 _LOGGER = logging.getLogger(__name__)
 
 
+# The bound of one bridge request. The bridge answers a guard mode change within
+# 50 s and a preset move within 50 s, so their results arrive inside it (#349).
+REQUEST_TIMEOUT = 62
+
+
 class BridgeError(Exception):
     """Bridge unavailable or returned an invalid response."""
 
@@ -167,6 +172,38 @@ async def check_preset_error(response: aiohttp.ClientResponse) -> None:
         raise BridgePresetError(code, response.status)
 
 
+class BridgeStationError(BridgeError):
+    """An allowlisted guard mode failure safe to display to the user."""
+
+    def __init__(self, code: str, status: int) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+# Mirrors the bridge's StationError statuses (#349). A code with another status
+# stays generic. The integration validates the mode itself, so invalid_mode is
+# not displayed.
+STATION_ERRORS = {
+    "station_unavailable": 503,
+    "station_unreachable": 503,
+    "station_busy": 409,
+    "station_superseded": 409,
+    "station_rejected": 503,
+    "station_unconfirmed": 503,
+}
+
+
+async def check_station_error(response: aiohttp.ClientResponse) -> None:
+    """Forward only known codes, never arbitrary bridge error details."""
+    if response.status not in STATION_ERRORS.values():
+        return
+    data = json.loads(await read_bounded(response.content, 4096))
+    code = data.get("error") if isinstance(data, dict) else None
+    if isinstance(code, str) and STATION_ERRORS.get(code) == response.status:
+        raise BridgeStationError(code, response.status)
+
+
 class BridgeLoginError(BridgeError):
     """An allowlisted login refusal safe to display in the setup form."""
 
@@ -195,6 +232,10 @@ async def check_login_error(response: aiohttp.ClientResponse) -> None:
 
 class BridgeAuthError(BridgeError):
     """Bridge rejected its access token."""
+
+
+class BridgeConnectionError(BridgeError):
+    """The bridge could not be reached or did not answer within the request bound."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -686,7 +727,7 @@ class BridgeClient:
     ) -> Any:
         """Execute a bounded request; never forward secrets across redirects."""
         try:
-            async with asyncio.timeout(62):
+            async with asyncio.timeout(REQUEST_TIMEOUT):
                 async with self._session.request(
                     method,
                     self.url + path,
@@ -703,6 +744,8 @@ class BridgeClient:
                             await check_snapshot_error(response)
                         if re.fullmatch(r"/v1/cameras/[^/]+/preset", path):
                             await check_preset_error(response)
+                        if re.fullmatch(r"/v1/stations/[^/]+/mode", path):
+                            await check_station_error(response)
                         if path == "/v1/login":
                             await check_login_error(response)
                         raise BridgeError("Bridge request failed")
@@ -712,7 +755,9 @@ class BridgeClient:
                     )
 
                     return json.loads(raw)
-        except (aiohttp.ClientError, TimeoutError, ValueError, OSError) as err:
+        except (aiohttp.ClientError, TimeoutError, OSError) as err:
+            raise BridgeConnectionError("Cannot communicate with bridge") from err
+        except ValueError as err:
             raise BridgeError("Cannot communicate with bridge") from err
 
     async def state(self) -> BridgeState:
@@ -720,7 +765,10 @@ class BridgeClient:
         return BridgeState.parse(await self.request("GET", "/v1/state"))
 
     async def set_guard_mode(self, serial: str, mode: int) -> None:
-        """Wait for device acknowledgement; never write optimistic HA state."""
+        """Wait for device acknowledgement; never write optimistic HA state.
+
+        The bridge bounds the change at 50 s, inside this request's 62 s (#349).
+        """
         result = await self.request(
             "POST", f"/v1/stations/{serial}/mode", {"mode": mode}
         )

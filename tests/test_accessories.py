@@ -608,7 +608,9 @@ async def test_guard_mode_off_is_shown_and_settable_only_with_a_keypad(hass):
         await _update(hass, entry, frame(stations=[station]))
         state = hass.states.get(selector)
         assert state.state == "Off" and state.attributes["options"][-1] == "Off"
-        with pytest.raises(HomeAssistantError, match="unavailable"):
+        with pytest.raises(
+            HomeAssistantError, match="does not offer this security mode"
+        ):
             await hass.services.async_call(
                 "select",
                 "select_option",

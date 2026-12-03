@@ -320,6 +320,30 @@ Before rolling back to bridge 0.8.43 or older, switch the HomeBase away from
 Off. Older bridges cannot read Off and keep reconnecting to a HomeBase that is
 in Off.
 
+### When a mode change fails
+
+A mode change from the alarm panel, **Guard Mode** or an automation waits until
+the HomeBase confirms it, for at most about a minute. Home Assistant never shows
+the requested mode before the HomeBase reports it. From bridge 0.8.53 with
+integration 0.8.62 a failure says why
+([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)):
+
+- **The HomeBase did not answer**, or the connection to it failed. Nothing
+  was sent. When an open connection stopped answering, the bridge already
+  reconnected once and read the mode again before it gave up.
+- **The HomeBase is busy** with live view, a recording or another command.
+  Nothing was sent.
+- **A newer request replaced this one**, for example a second automation or a
+  tap in the dashboard. The newer request goes ahead with its own read. The
+  replaced request may already have changed the mode before it stopped.
+- **The HomeBase refused** the mode.
+- **The HomeBase did not confirm** the mode. It may still have changed. The
+  alarm panel shows the mode the HomeBase reports.
+- **Home Assistant could not reach the bridge.** Check the bridge app.
+
+An automation that must not miss a mode change can check the alarm panel state
+afterwards and try again once.
+
 ## Experimental standalone cameras
 
 Cameras that are not connected to a HomeBase normally show their snapshot, live
