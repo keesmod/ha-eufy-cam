@@ -271,7 +271,8 @@ class EventsView(HomeAssistantView):
                 if labels:
                     assign(recordings, await labels, dt_util.get_default_time_zone())
             finally:
-                if labels and not labels.done():
+                # A finished task ignores the cancel, and gather collects its outcome.
+                if labels:
                     labels.cancel()
                     await asyncio.gather(labels, return_exceptions=True)
             return (

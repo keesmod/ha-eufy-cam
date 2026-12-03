@@ -141,10 +141,11 @@ async def notifications_for(
     zone = dt_util.get_default_time_zone()
     try:
         first = datetime.fromisoformat(day).replace(tzinfo=zone)
-    except ValueError:
+        start = first - timedelta(minutes=1)
+        end = first + timedelta(days=1) + LATE + timedelta(minutes=1)
+    except ValueError, OverflowError:
+        # The date pattern admits 2026-02-30, 0001-01-01 and 9999-12-31.
         return {}
-    start = first - timedelta(minutes=1)
-    end = first + timedelta(days=1) + LATE + timedelta(minutes=1)
     from homeassistant.components.recorder import get_instance, history
 
     try:

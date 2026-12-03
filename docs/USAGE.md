@@ -90,10 +90,11 @@ the same record type, and the HomeBase did not answer the query that the Eufy
 app uses for its labels. The type therefore comes from the history of the
 camera's event entity in the Home Assistant recorder, with these limits:
 
-- A recording without a notification, or with only an other device
-  notification, has no type. It shows under **All types** and **No type** only. A HomeBase records more events than it notifies,
-  for example in a mode without notifications. On the tested HomeBase 3, 18 of
-  the 57 recordings of one day had a notification.
+- A recording without a notification, or with only an **Other device
+  notification**, has no type. It shows under **All types** and **No type**
+  only. A HomeBase records more events than it notifies, for example in a mode
+  without notifications. On the tested HomeBase 3, 18 of the 57 recordings of
+  one day had a notification.
 - A recording from before the recorder's history, 10 days by default, or from a
   time when Home Assistant or the bridge did not run, has no type. So has every
   recording of a camera whose event entity the recorder excludes.
@@ -103,8 +104,8 @@ camera's event entity in the Home Assistant recorder, with these limits:
 - A notification labels the newest recording of its camera that began at most
   2 seconds after it, when it came no later than 30 seconds after that
   recording ended. A more specific type replaces **Motion** and **Radar
-  motion**. On the tested
-  HomeBase 3 each notification came 3 to 10 seconds after its recording began.
+  motion**. On the tested HomeBase 3 each notification came 3 to 10 seconds
+  after its recording began.
 
 ## What it does
 

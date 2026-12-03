@@ -1,7 +1,7 @@
 """#353: recordings get detection types from recorded Eufy notifications."""
 
 import asyncio
-import time
+import threading
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 from zoneinfo import ZoneInfo
@@ -242,13 +242,19 @@ async def test_a_daylight_saving_day_covers_both_ends_of_the_local_day(
 async def test_a_slow_recorder_or_an_impossible_date_leaves_the_list_without_types(
     recorder_mock, hass, hass_client, viewer_setup
 ):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
     client = await hass_client()
     api = viewer_setup.runtime_data.api
     bridge = bridge_rows(("2026-12-03T08:11:14", "2026-12-03T08:11:44"))
+    event = er.async_get(hass).async_get_entity_id("event", DOMAIN, "CAM123_event")
+    release = threading.Event()
 
     def slow(*_args, **_kwargs):
-        time.sleep(0.3)
-        return {}
+        # This answer would label the clip, so only the timeout keeps it out.
+        release.wait(5)
+        return {
+            event: [State(event, "2026-12-03T07:11:18+00:00", {"event_type": "person"})]
+        }
 
     with (
         patch.object(api, "request", AsyncMock(return_value=bridge)),
@@ -258,19 +264,23 @@ async def test_a_slow_recorder_or_an_impossible_date_leaves_the_list_without_typ
             side_effect=slow,
         ),
     ):
-        response = await client.get(URL)
-        assert response.status == 200
-        assert (await response.json())["recordings"][0]["detections"] == []
-    # The pattern admits 2026-02-30. The bridge answers it, the recorder is not asked.
+        try:
+            response = await client.get(URL)
+            assert response.status == 200
+            assert (await response.json())["recordings"][0]["detections"] == []
+        finally:
+            release.set()
+    # The date pattern admits these. The recorder is not asked.
     with (
         patch.object(api, "request", AsyncMock(return_value=bridge)),
         patch(
             "homeassistant.components.recorder.history.get_significant_states"
         ) as history,
     ):
-        response = await client.get(URL.replace("2026-12-03", "2026-02-30"))
-        assert response.status == 200
-        assert (await response.json())["recordings"][0]["detections"] == []
+        for day in ("2026-02-30", "9999-12-31", "0001-01-01"):
+            response = await client.get(URL.replace("2026-12-03", day))
+            assert response.status == 200
+            assert (await response.json())["recordings"][0]["detections"] == []
         history.assert_not_called()
 
 
