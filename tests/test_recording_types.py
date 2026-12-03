@@ -1,5 +1,7 @@
 """#353: recordings get detection types from recorded Eufy notifications."""
 
+import asyncio
+import time
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 from zoneinfo import ZoneInfo
@@ -8,6 +10,7 @@ from homeassistant.core import State
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
+from custom_components.eufy_viewer.api import BridgeError
 from custom_components.eufy_viewer.const import DOMAIN
 from custom_components.eufy_viewer.recording_types import assign, occurrences
 
@@ -198,3 +201,125 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
                 "scope": "homebase",
             }
             history.assert_not_called()
+
+
+def bridge_rows(*rows: tuple[str, str]) -> dict:
+    return {
+        "complete": True,
+        "recordings": [
+            {"serial": "CAM123", "id": f"{n:032x}", "start": s, "end": e}
+            for n, (s, e) in enumerate(rows, 1)
+        ],
+    }
+
+
+async def test_a_daylight_saving_day_covers_both_ends_of_the_local_day(
+    recorder_mock, hass, hass_client, viewer_setup
+):
+    """2026-10-25 lasts 25 hours in Amsterdam. Its window ends at local midnight."""
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    event = er.async_get(hass).async_get_entity_id("event", DOMAIN, "CAM123_event")
+    # 00:05:03 CEST and 23:55:03 CET on 2026-10-25.
+    record(hass, event, "2026-10-24T22:05:03+00:00", "person")
+    record(hass, event, "2026-10-25T22:55:03+00:00", "pet")
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    bridge = bridge_rows(
+        ("2026-10-25T00:05:00", "2026-10-25T00:05:20"),
+        ("2026-10-25T23:55:00", "2026-10-25T23:55:20"),
+    )
+    client = await hass_client()
+    api = viewer_setup.runtime_data.api
+    with patch.object(api, "request", AsyncMock(return_value=bridge)):
+        url = URL.replace("2026-12-03", "2026-10-25")
+        data = await (await client.get(url)).json()
+    assert {r["start"]: r["detections"] for r in data["recordings"]} == {
+        "2026-10-25T00:05:00": ["person"],
+        "2026-10-25T23:55:00": ["pet"],
+    }
+
+
+async def test_a_slow_recorder_or_an_impossible_date_leaves_the_list_without_types(
+    recorder_mock, hass, hass_client, viewer_setup
+):
+    client = await hass_client()
+    api = viewer_setup.runtime_data.api
+    bridge = bridge_rows(("2026-12-03T08:11:14", "2026-12-03T08:11:44"))
+
+    def slow(*_args, **_kwargs):
+        time.sleep(0.3)
+        return {}
+
+    with (
+        patch.object(api, "request", AsyncMock(return_value=bridge)),
+        patch("custom_components.eufy_viewer.recording_types.QUERY_TIMEOUT", 0.05),
+        patch(
+            "homeassistant.components.recorder.history.get_significant_states",
+            side_effect=slow,
+        ),
+    ):
+        response = await client.get(URL)
+        assert response.status == 200
+        assert (await response.json())["recordings"][0]["detections"] == []
+    # The pattern admits 2026-02-30. The bridge answers it, the recorder is not asked.
+    with (
+        patch.object(api, "request", AsyncMock(return_value=bridge)),
+        patch(
+            "homeassistant.components.recorder.history.get_significant_states"
+        ) as history,
+    ):
+        response = await client.get(URL.replace("2026-12-03", "2026-02-30"))
+        assert response.status == 200
+        assert (await response.json())["recordings"][0]["detections"] == []
+        history.assert_not_called()
+
+
+async def test_the_recorder_is_read_while_the_homebase_answers(
+    recorder_mock, hass, hass_client, viewer_setup
+):
+    client = await hass_client()
+    api = viewer_setup.runtime_data.api
+    asked = asyncio.Event()
+
+    async def bridge_waits_for_the_recorder(*_args, **_kwargs):
+        await asyncio.wait_for(asked.wait(), 5)
+        return bridge_rows(("2026-12-03T08:11:14", "2026-12-03T08:11:44"))
+
+    def history(*_args, **_kwargs):
+        hass.loop.call_soon_threadsafe(asked.set)
+        return {}
+
+    with (
+        patch.object(api, "request", side_effect=bridge_waits_for_the_recorder),
+        patch(
+            "homeassistant.components.recorder.history.get_significant_states",
+            side_effect=history,
+        ),
+    ):
+        response = await client.get(URL)
+        assert response.status == 200
+
+    # A failing HomeBase request ends the list and cancels a recorder read in progress.
+    started, cancelled = asyncio.Event(), asyncio.Event()
+
+    async def labels_never_finish(*_args, **_kwargs):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    async def bridge_fails(*_args, **_kwargs):
+        await asyncio.wait_for(started.wait(), 5)
+        raise BridgeError("failed")
+
+    with (
+        patch.object(api, "request", side_effect=bridge_fails),
+        patch(
+            "custom_components.eufy_viewer.recordings.notifications_for",
+            side_effect=labels_never_finish,
+        ),
+    ):
+        assert (await client.get(URL)).status == 502
+        await asyncio.wait_for(cancelled.wait(), 2)

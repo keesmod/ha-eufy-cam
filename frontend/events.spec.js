@@ -171,7 +171,7 @@ const typeOptions=page=>page.locator('.type option').evaluateAll(options=>option
 test('detection types label the tiles and filter the list together with the camera',async({page})=>{
  await expect(page.locator('.type')).toHaveValue('');
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
- expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['none','No notification']]);
+ expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['none','No type']]);
  await expect(page.locator('.event').nth(0).locator('.event-type')).toHaveText('Person');await expect(page.locator('.event').nth(1).locator('.event-type')).toHaveText('Pet');await expect(page.locator('.event').nth(2).locator('.event-type')).toHaveCount(0);
  await page.locator('.type').selectOption('person');await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.event-type').first()).toHaveText('Person');
  await page.locator('.type').selectOption('pet');await expect(page.locator('.status')).toContainText('15 recordings');await expect(page.locator('.event-type').filter({hasText:'Person · Pet'})).toHaveCount(4);
@@ -182,17 +182,31 @@ test('detection types label the tiles and filter the list together with the came
  await page.getByRole('button',{name:'Close',exact:true}).click();
  // A camera without recordings of the chosen type says so, and the choice stays for the next day.
  await page.locator('.camera').selectOption('camera.front');await page.locator('.type').selectOption('none');await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
- expect(await typeOptions(page)).toEqual([['','Alle typen'],['person','Persoon'],['pet','Huisdier'],['none','Zonder melding']]);await expect(page.locator('.type')).toHaveValue('none');
+ expect(await typeOptions(page)).toEqual([['','Alle typen'],['person','Persoon'],['pet','Huisdier'],['none','Zonder type']]);await expect(page.locator('.type')).toHaveValue('none');
  await page.locator('.date').fill('2026-09-06');await page.locator('.date').dispatchEvent('change');await expect(page.locator('.status')).toContainText('30 opnames');await expect(page.locator('.type')).toHaveValue('none');
 });
 test('the detection option preselects a type, also one the day does not have, and is validated',async({page})=>{
  await autoCard(page,{detection:'person'});await expect(page.locator('.type')).toHaveValue('person');
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.type')).toHaveValue('person');
  await autoCard(page,{detection:'vehicle',auto_load:true});await expect(page.locator('.status')).toHaveText('No recordings of this type for this camera and day.');
- expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['vehicle','Vehicle'],['none','No notification']]);await expect(page.locator('.type')).toHaveValue('vehicle');
+ expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['vehicle','Vehicle'],['none','No type']]);await expect(page.locator('.type')).toHaveValue('vehicle');
  await page.locator('.type').selectOption('');await expect(page.locator('.status')).toContainText('105 recordings');
  for(const detection of ['cat',1,'notification','Person'])expect(await page.evaluate(detection=>{try{document.createElement('eufy-events-card').setConfig({detection});}catch(error){return error.message;}},detection)).toBe('detection must be a detection type such as person, or none');
  expect(await page.evaluate(()=>{document.createElement('eufy-events-card').setConfig({detection:'none'});return 'accepted';})).toBe('accepted');
+});
+
+test('another detection option shows the loaded day with its type, and other edits keep the chosen type',async({page})=>{
+ await autoCard(page,{detection:'person'});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('35 recordings');
+ await page.evaluate(()=>card.setConfig({detection:'pet'}));await expect(page.locator('.status')).toContainText('15 recordings');await expect(page.locator('.type')).toHaveValue('pet');await expect(page.locator('.event-type').first()).toHaveText('Pet');
+ await page.locator('.event').first().click();await expect(page.locator('dialog')).toBeVisible();await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.locator('.type').selectOption('none');await expect(page.locator('.status')).toContainText('60 recordings');
+ await page.evaluate(()=>card.setConfig({detection:'pet',title:'Front door'}));await expect(page.locator('h2')).toHaveText('Front door');await expect(page.locator('.type')).toHaveValue('none');
+});
+test('camera and type chosen while the day loads apply when it arrives',async({page})=>{
+ await page.route('**/api/eufy_viewer/events?**',async route=>{await new Promise(resolve=>setTimeout(resolve,800));await route.fulfill({json:{recordings:rows,complete:true}});});
+ await autoCard(page,{detection:'person'});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toHaveText('Loading recordings…');
+ await page.locator('.type').selectOption('');await page.locator('.camera').selectOption('camera.garden');
+ await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.type')).toHaveValue('');await expect(page.locator('.camera')).toHaveValue('camera.garden');await expect(page.locator('.preview img')).toHaveCount(12);
 });
 
 test('without auto_load nothing loads when the view opens or the page returns',async({page})=>{

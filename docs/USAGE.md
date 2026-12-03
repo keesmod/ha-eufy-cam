@@ -71,7 +71,7 @@ the Eufy notification that Home Assistant received for its camera while it
 recorded, such as **Person**, **Pet**, **Vehicle** or **Doorbell pressed**
 ([issue #353](https://github.com/keesmod/ha-eufy-cam/issues/353)). The
 **Type** filter next to the camera filter shows only the recordings of one
-type, or under **No notification** the recordings without one. To open the card
+type, or under **No type** the recordings without one. To open the card
 with a type chosen, set `detection` in its code editor:
 
 ```yaml
@@ -82,7 +82,7 @@ detection: person
 The values are `person`, `stranger`, `pet`, `dog`, `dog_lick`, `dog_poop`,
 `vehicle`, `ring`, `package_delivered`, `package_taken`, `package_stranded`,
 `loitering`, `crying`, `sound`, `radar_motion` and `motion`, or `none` for the
-recordings without a notification.
+recordings without a type.
 
 The HomeBase list of recordings that the bridge reads carries no detection
 type. On a HomeBase 3 with firmware 3.8.9.4 a person and a pet recording had
@@ -90,8 +90,8 @@ the same record type, and the HomeBase did not answer the query that the Eufy
 app uses for its labels. The type therefore comes from the history of the
 camera's event entity in the Home Assistant recorder, with these limits:
 
-- A recording without a notification has no type. It shows under **All types**
-  and **No notification** only. A HomeBase records more events than it notifies,
+- A recording without a notification, or with only an other device
+  notification, has no type. It shows under **All types** and **No type** only. A HomeBase records more events than it notifies,
   for example in a mode without notifications. On the tested HomeBase 3, 18 of
   the 57 recordings of one day had a notification.
 - A recording from before the recorder's history, 10 days by default, or from a
@@ -102,7 +102,8 @@ camera's event entity in the Home Assistant recorder, with these limits:
   zone, so the HomeBase and Home Assistant need the same time zone.
 - A notification labels the newest recording of its camera that began at most
   2 seconds after it, when it came no later than 30 seconds after that
-  recording ended. A more specific type replaces **Motion**. On the tested
+  recording ended. A more specific type replaces **Motion** and **Radar
+  motion**. On the tested
   HomeBase 3 each notification came 3 to 10 seconds after its recording began.
 
 ## What it does
