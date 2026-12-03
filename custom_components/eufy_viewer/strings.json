@@ -162,7 +162,7 @@
       "message": "The bridge is not connected to Eufy or does not know this HomeBase. Nothing was sent."
     },
     "guard_mode_station_unreachable": {
-      "message": "The HomeBase did not answer, also not after a reconnect. Nothing was sent. Try again later."
+      "message": "The HomeBase did not answer, or the connection to it failed. Nothing was sent. Try again later."
     },
     "guard_mode_station_busy": {
       "message": "The HomeBase is busy with live view, a recording or another command, or the bridge is recovering a live view. Nothing was sent. Try again later."

@@ -328,12 +328,14 @@ the requested mode before the HomeBase reports it. From bridge 0.8.53 with
 integration 0.8.62 a failure says why
 ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)):
 
-- **The HomeBase did not answer.** Nothing was sent. The bridge already
+- **The HomeBase did not answer**, or the connection to it failed. Nothing
+  was sent. When an open connection stopped answering, the bridge already
   reconnected once and read the mode again before it gave up.
 - **The HomeBase is busy** with live view, a recording or another command.
   Nothing was sent.
 - **A newer request replaced this one**, for example a second automation or a
-  tap in the dashboard. The newest request decides the mode.
+  tap in the dashboard. The newer request goes ahead with its own read. The
+  replaced request may already have changed the mode before it stopped.
 - **The HomeBase refused** the mode.
 - **The HomeBase did not confirm** the mode. It may still have changed. The
   alarm panel shows the mode the HomeBase reports.

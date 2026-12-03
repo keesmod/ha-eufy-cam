@@ -27,8 +27,9 @@ const stationStatus = {
 /**
  * A guard mode change refused or failed (#349). `station_unreachable`,
  * `station_busy`, `station_unavailable` and `invalid_mode` sent nothing.
- * `station_rejected` and `station_unconfirmed` follow a send. A
- * `station_superseded` change may have been sent before a newer one replaced it.
+ * `station_rejected` follows a send. `station_unconfirmed` follows a send or
+ * an unclassified failure, which leaves the send open. A `station_superseded`
+ * change may have been sent before a newer one replaced it.
  */
 export class StationError extends Error {
   constructor(

@@ -317,11 +317,11 @@ running. The bridge never repeats a change.
 |---|---|---|---|
 | `invalid_mode` | 400 | No | The HomeBase does not accept this mode. |
 | `station_unavailable` | 503 | No | The bridge is not connected to Eufy or does not know this HomeBase. |
-| `station_unreachable` | 503 | No | The HomeBase did not answer, also not after one reconnect. From 0.8.53. |
+| `station_unreachable` | 503 | No | The HomeBase did not answer, or the connection to it failed. A silent first read gets one reconnect first. From 0.8.53. |
 | `station_busy` | 409 | No | Live view, a recording, another command or a recovery holds the HomeBase. |
 | `station_superseded` | 409 | Maybe | A newer change for this HomeBase replaced this one. From 0.8.53. |
 | `station_rejected` | 503 | Yes | The HomeBase refused the change. |
-| `station_unconfirmed` | 503 | Yes | No confirmation within the bound. The mode may still have changed. |
+| `station_unconfirmed` | 503 | Yes or unknown | No confirmation within the bound, or a failure the bridge cannot classify. The mode may still have changed. |
 
 Bridges before 0.8.53 report `station_unconfirmed` for every failure without
 its own code. Integrations before 0.8.62 show every failure as "HomeBase did

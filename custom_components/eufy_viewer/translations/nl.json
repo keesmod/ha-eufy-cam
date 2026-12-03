@@ -162,7 +162,7 @@
       "message": "De bridge is niet met Eufy verbonden of kent deze HomeBase niet. Er is niets verstuurd."
     },
     "guard_mode_station_unreachable": {
-      "message": "De HomeBase antwoordde niet, ook niet na opnieuw verbinden. Er is niets verstuurd. Probeer het later opnieuw."
+      "message": "De HomeBase antwoordde niet, of de verbinding ermee mislukte. Er is niets verstuurd. Probeer het later opnieuw."
     },
     "guard_mode_station_busy": {
       "message": "De HomeBase is bezig met live beeld, een opname of een ander commando, of de bridge herstelt een live beeld. Er is niets verstuurd. Probeer het later opnieuw."
