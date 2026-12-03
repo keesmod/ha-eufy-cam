@@ -481,6 +481,16 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   [wrote](https://github.com/keesmod/ha-eufy-cam/issues/319#issuecomment-7254672558) that the standalone
   camera now works, without saying which features were tested. Reported, not
   independently reproduced.
+- **Indoor Cam 2K `T8400`, type 30**, without a HomeBase can try its own
+  local session with `experimental_standalone` from bridge 0.8.53 with client
+  0.31.8, after [issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352).
+  The request came without an inventory row, so it is not confirmed that such
+  a camera reports exactly `T8400` with type 30, the only pair the client
+  admits. Without the option it appears as a camera whose snapshot, live view
+  and recordings are unsupported. With it, its recordings show as not
+  available with `standalone_recordings_unverified`, and it gets no events,
+  guard mode or alarm state. A T8400 behind a HomeBase 3 keeps its HomeBase 3
+  route. Not yet confirmed on hardware.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor
@@ -562,13 +572,14 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   from bridge 0.8.38, and a reported standalone result is listed below. Owners
   use Pan & Tilt names for both `T8410` and `T8410C`, so check the model code
   in **Download diagnostics**, not the product name.
-- **Standalone Wall Light Cam S100 `T84A1`, Indoor Cam 2K Pan & Tilt `T8410`,
-  Indoor Cam Pan&Tilt 2K `T8410C`, Indoor Cam C210 `T8419` and Floodlight Cam
-  2K `T8424`** can try their own local session with the opt-in
-  `experimental_standalone` option, the T84A1 from bridge 0.8.34, the T8410
-  from bridge 0.8.35, the T8410C from bridge 0.8.38, the T8424 from bridge
-  0.8.40 and the T8419 from bridge 0.8.50. The T8419 owner reported the camera
-  working without details, see the C210 entry above. A reporter had a snapshot
+- **Standalone Wall Light Cam S100 `T84A1`, Indoor Cam 2K `T8400`, Indoor Cam
+  2K Pan & Tilt `T8410`, Indoor Cam Pan&Tilt 2K `T8410C`, Indoor Cam C210
+  `T8419` and Floodlight Cam 2K `T8424`** can try their own local session with
+  the opt-in `experimental_standalone` option, the T84A1 from bridge 0.8.34,
+  the T8410 from bridge 0.8.35, the T8410C from bridge 0.8.38, the T8424 from
+  bridge 0.8.40, the T8419 from bridge 0.8.50 and the T8400 from bridge 0.8.53.
+  The T8419 owner reported the camera working without details, see the C210
+  entry above. No T8400 result is recorded yet. A reporter had a snapshot
   and live video working on a
   standalone T8410 with firmware 2.3.2.4 on 2026-10-13, and live video on one
   with firmware 2.3.1.6 on 2026-10-15, after that camera had first ended its
@@ -611,8 +622,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   T84A1 also delivers motion and person events on that route
   ([issue #185](https://github.com/keesmod/ha-eufy-cam/issues/185)). This is
   experimental with synthetic coverage only, and the hardware result is
-  pending. The T8410, T8410C, T8419 and T8424 have no events, and none of the
-  five gets guard mode or alarm state. See
+  pending. The T8400, T8410, T8410C, T8419 and T8424 have no events, and none
+  of the six gets guard mode or alarm state. See
   [experimental standalone cameras](USAGE.md#experimental-standalone-cameras)
   and [standalone T84A1 events](USAGE.md#standalone-t84a1-events).
 - **Standalone Floodlight Cam 2K `T8424`, type 39**, is recognized as a
