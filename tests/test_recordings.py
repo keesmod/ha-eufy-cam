@@ -145,6 +145,8 @@ async def test_events_and_calendar_map_camera_permissions(
         assert response.status == 200
         data = await response.json()
         assert data["recordings"][0]["entity_id"] == "camera.front_door"
+        # Without a recorder there are no recorded notifications to label with.
+        assert data["recordings"][0]["detections"] == []
         assert "storage_path" not in str(data)
         query.assert_awaited_once_with(
             "GET", "/v1/recordings?cameras=CAM123&date=2026-09-05"

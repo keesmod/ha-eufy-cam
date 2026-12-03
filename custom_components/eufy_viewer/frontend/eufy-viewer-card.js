@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.62-beta.1";
+const EUFY_VIEWER_CARD_VERSION = "0.8.62-beta.2";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -1480,9 +1480,15 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some(card => card.type === "eufy-viewer-card"))
     window.customCards.push({ type: "eufy-viewer-card", name: "Eufy Security Viewer", description: "Snapshot first. Tap to watch. Close to stop.", preview: true });
 
+/** #353: detection types from the Eufy notifications Home Assistant recorded for a recording, most specific first. */
+const DETECTIONS = ['person', 'stranger', 'pet', 'dog', 'dog_lick', 'dog_poop', 'vehicle', 'ring', 'package_delivered', 'package_taken', 'package_stranded', 'loitering', 'crying', 'sound', 'radar_motion', 'motion'];
+const DETECTION_TEXT = {
+    nl: { person: 'Persoon', stranger: 'Onbekende persoon', pet: 'Huisdier', dog: 'Hond', dog_lick: 'Likkende hond', dog_poop: 'Poepende hond', vehicle: 'Voertuig', ring: 'Aangebeld', package_delivered: 'Pakket bezorgd', package_taken: 'Pakket meegenomen', package_stranded: 'Pakket achtergebleven', loitering: 'Rondhangen', crying: 'Huilen', sound: 'Geluid', radar_motion: 'Radarbeweging', motion: 'Beweging' },
+    en: { person: 'Person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion' }
+};
 const EVENTS_TEXT = {
-    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.' },
-    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.' }
+    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noType: 'Zonder melding', noneType: 'Geen opnames van dit type op deze dag voor deze camera.' },
+    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noType: 'No notification', noneType: 'No recordings of this type for this camera and day.' }
 };
 /** Finite HomeBase browsing. No live sessions or polling. A load starts on a user action, or with auto_load once per trigger. */
 export class EufyEventsCard extends HTMLElement {
@@ -1501,6 +1507,9 @@ export class EufyEventsCard extends HTMLElement {
     diagnostics;
     observer;
     cameraKey = '';
+    typeKey = '';
+    /** The chosen detection type: '' for all, 'none' for recordings without a recorded notification. It starts at the detection option. */
+    type = '';
     loadedDate = '';
     /** auto_load: an attach (the view opens) or page visibility trigger that has not loaded yet. It fires once the card is in view. */
     autoPending = false;
@@ -1528,7 +1537,9 @@ export class EufyEventsCard extends HTMLElement {
     cameras() { return Object.keys(this.ha?.states ?? {}).filter(id => id.startsWith('camera.') && this.ha.states[id].attributes.viewer_card && this.ha.states[id].attributes.capabilities?.recordings?.available !== false && (!this.config.entities || this.config.entities.includes(id))).sort(); }
     today() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; }
     name(id) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
-    filtered() { const camera = this.q('.camera').value; return this.records.filter(r => this.cameras().includes(r.entity_id) && (!camera || r.entity_id === camera)); }
+    kind(type) { return DETECTION_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en'][type] ?? type; }
+    kinds(record) { return (record.detections ?? []).map(type => this.kind(type)).join(' · '); }
+    filtered() { const camera = this.q('.camera').value, type = this.type; return this.records.filter(r => this.cameras().includes(r.entity_id) && (!camera || r.entity_id === camera) && (!type || (type === 'none' ? !r.detections?.length : r.detections?.includes(type) === true))); }
     static getStubConfig() { return {}; }
     getCardSize() { return 8; }
     getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
@@ -1539,10 +1550,10 @@ export class EufyEventsCard extends HTMLElement {
         this.shadowRoot.innerHTML = `<style>
       :host{display:block}*{box-sizing:border-box}[hidden]{display:none!important}ha-card{display:block;padding:20px;border-radius:16px;color:var(--primary-text-color,#152028);background:var(--card-background-color,#fff)}
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
-      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label{display:grid;gap:5px;font-size:13px}.filters select,.filters input,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}.event{padding:0;overflow:hidden;text-align:left;background:transparent}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}.meta{padding:10px;display:grid;gap:5px}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
+      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label{display:grid;gap:5px;font-size:13px}.filters select,.filters input,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}.event{padding:0;overflow:hidden;text-align:left;background:transparent}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}.meta{padding:10px;display:grid;gap:5px}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--primary-color,#008c96)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
       dialog{width:min(1000px,95vw);max-width:95vw;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-status{padding:0 16px 12px}video{display:block;width:100%;max-height:65vh;background:#10161e}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
-      @media(max-width:450px){ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters label:first-child{flex:1;min-width:130px}.event-time{font-size:11px}}
-    </style><ha-card><h2></h2><div class="filters"><label><span data-text="camera"></span><select class="camera"></select></label><label><span data-text="date"></span><input class="date" type="date"></label><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><button class="close" data-text="close"></button></div><div class="player-status" role="status" aria-live="polite"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
+      @media(max-width:450px){ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters label:first-child{flex:1;min-width:130px}.event-time,.event-type{font-size:11px}}
+    </style><ha-card><h2></h2><div class="filters"><label><span data-text="camera"></span><select class="camera"></select></label><label><span data-text="type"></span><select class="type"></select></label><label><span data-text="date"></span><input class="date" type="date"></label><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><button class="close" data-text="close"></button></div><div class="player-status" role="status" aria-live="polite"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
         this.diagnostics = new EufyDiagnosticControl(this.q('dialog'), () => ({ ha: this.ha, entity: this.filtered()[this.selected]?.entity_id }));
         this.controls = new EufyRecordingControls(this.q('dialog'), () => this.ha?.language, () => {
             if (this.q('dialog').open) {
@@ -1555,6 +1566,7 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.month').value = date.slice(0, 7);
         this.q('.show').onclick = () => this.load();
         this.q('.camera').onchange = () => { this.page = 0; this.run(signal => this.renderEvents(signal)); };
+        this.q('.type').onchange = () => { this.type = this.q('.type').value; this.page = 0; this.run(signal => this.renderEvents(signal)); };
         this.q('.date').onchange = () => { this.q('.month').value = this.q('.date').value.slice(0, 7); this.load(); };
         this.q('details').ontoggle = () => { if (this.q('details').open)
             this.loadCalendar(); };
@@ -1573,9 +1585,13 @@ export class EufyEventsCard extends HTMLElement {
             throw new Error('Select Eufy Viewer camera entities');
         if (config.auto_load !== undefined && typeof config.auto_load !== 'boolean')
             throw new Error('auto_load must be true or false');
+        if (config.detection !== undefined && (typeof config.detection !== 'string' || (config.detection !== 'none' && !DETECTIONS.includes(config.detection))))
+            throw new Error('detection must be a detection type such as person, or none');
         this.stop();
         this.config = { ...config };
         this.cameraKey = '';
+        this.type = config.detection ?? '';
+        this.typeKey = '';
         this.labels();
     }
     set hass(value) {
@@ -1659,6 +1675,25 @@ export class EufyEventsCard extends HTMLElement {
             this.empty = false;
             this.q('.status').textContent = this.text.hint;
         }
+        this.types();
+    }
+    /** The type filter offers the types of the loaded day, the chosen type, and recordings without a notification. */
+    types() {
+        const present = new Set(this.records.flatMap(r => r.detections ?? [])), options = ['', ...DETECTIONS.filter(type => present.has(type) || type === this.type)];
+        if (this.type === 'none' || this.records.some(r => !r.detections?.length))
+            options.push('none');
+        const select = this.q('.type'), key = JSON.stringify(options) + this.text.allTypes + this.kind('person');
+        if (key !== this.typeKey) {
+            this.typeKey = key;
+            select.replaceChildren();
+            for (const type of options) {
+                const option = document.createElement('option');
+                option.value = type;
+                option.textContent = type === '' ? this.text.allTypes : type === 'none' ? this.text.noType : this.kind(type);
+                select.append(option);
+            }
+        }
+        select.value = this.type;
     }
     /** auto_load loads the chosen day once per trigger, without a tap. A day the card filled in itself follows today. A camera that is unavailable when the view opens loads once it becomes available while the view stays open. */
     autoLoad() {
@@ -1743,7 +1778,8 @@ export class EufyEventsCard extends HTMLElement {
             signal.throwIfAborted();
             if (data.complete !== true || !Array.isArray(data.recordings) || data.recordings.length > 10000 || data.recordings.some((r) => !this.cameras().includes(r.entity_id) || !/^[a-f0-9]{32}$/.test(r.id) || typeof r.start !== 'string' || typeof r.end !== 'string'))
                 throw new Error('history_incomplete');
-            this.records = data.recordings;
+            this.records = data.recordings.map((r) => ({ ...r, detections: Array.isArray(r.detections) ? r.detections.filter(type => DETECTIONS.includes(type)) : [] }));
+            this.types();
             await this.renderEvents(signal);
         });
     }
@@ -1799,7 +1835,7 @@ export class EufyEventsCard extends HTMLElement {
         root.replaceChildren();
         this.renderedCameras = this.cameras().join();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
-        this.q('.status').textContent = records.length ? `${records.length} ${this.text.results} · ${this.loadedDate} · ${this.text.time}` : this.text.none;
+        this.q('.status').textContent = records.length ? `${records.length} ${this.text.results} · ${this.loadedDate} · ${this.text.time}` : this.type && this.records.length ? this.text.noneType : this.text.none;
         this.q('.pagination').hidden = records.length <= 12;
         this.q('.page-info').textContent = `${this.page + 1} / ${Math.max(1, Math.ceil(records.length / 12))}`;
         this.q('.page-prev').disabled = this.page === 0;
@@ -1821,6 +1857,12 @@ export class EufyEventsCard extends HTMLElement {
             time.className = 'event-time';
             time.textContent = `▶ ${record.start.slice(11)} – ${record.end.slice(11)}`;
             meta.append(name, time);
+            if (record.detections?.length) {
+                const type = document.createElement('span');
+                type.className = 'event-type';
+                type.textContent = this.kinds(record);
+                meta.append(type);
+            }
             button.append(preview, meta);
             button.onclick = () => this.play(this.filtered().indexOf(record));
             root.append(button);
@@ -1894,7 +1936,7 @@ export class EufyEventsCard extends HTMLElement {
         const dialog = this.q('dialog');
         if (!dialog.open)
             dialog.showModal();
-        this.q('.player-title').textContent = `${this.name(record.entity_id)} · ${record.start.replace('T', ' ')}`;
+        this.q('.player-title').textContent = [this.name(record.entity_id), record.start.replace('T', ' '), this.kinds(record)].filter(Boolean).join(' · ');
         this.q('.previous').disabled = index <= 0;
         this.q('.next').disabled = index >= records.length - 1;
         this.run(async (signal) => {

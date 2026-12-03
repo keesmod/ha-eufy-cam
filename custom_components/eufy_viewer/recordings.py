@@ -12,10 +12,12 @@ from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.http.const import KEY_HASS, KEY_HASS_USER
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .api import BridgeError, BridgeRecordingError
 from .const import DOMAIN
 from .coordinator import EufyCoordinator
+from .recording_types import assign, notifications_for
 
 
 def camera_access(
@@ -245,6 +247,19 @@ class EventsView(HomeAssistantView):
                         )
             if len(recordings) > 10000:
                 raise BridgeError("Too many events")
+            if date:
+                # #353: the HomeBase rows carry no detection type. Recorded
+                # Eufy notifications of the same camera supply it.
+                authorized = {
+                    serial: entity_id
+                    for serial_map in groups.values()
+                    for serial, entity_id in serial_map.items()
+                }
+                assign(
+                    recordings,
+                    await notifications_for(request, authorized, date),
+                    dt_util.get_default_time_zone(),
+                )
             return (
                 {"days": sorted(days), "scope": "homebase"}
                 if month

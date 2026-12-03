@@ -2,7 +2,8 @@
   "domain": "eufy_viewer",
   "name": "Eufy Security Viewer",
   "after_dependencies": [
-    "go2rtc"
+    "go2rtc",
+    "recorder"
   ],
   "codeowners": [
     "@keesmod"
@@ -22,5 +23,5 @@
   "requirements": [
     "go2rtc-client>=0.4.0"
   ],
-  "version": "0.8.62-beta.1"
+  "version": "0.8.62-beta.2"
 }

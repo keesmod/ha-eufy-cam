@@ -4,7 +4,8 @@ import {execFileSync} from 'node:child_process';
 const source=await readFile(new URL('../custom_components/eufy_viewer/frontend/eufy-viewer-card.js',import.meta.url),'utf8');
 const mp4=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=15','-t','2','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
 const jpeg=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=teal:s=320x180','-frames:v','1','-f','image2pipe','pipe:1']);
-const rows=Array.from({length:105},(_,i)=>({id:(i+1).toString(16).padStart(32,'0'),entity_id:i%2?'camera.garden':'camera.front',start:`2026-09-05T12:${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}`,end:'2026-09-05T12:03:00',thumbnail:true}));
+// #353: 35 person, 15 pet (5 of them also person), 60 without a notification, one unknown type that the card drops.
+const rows=Array.from({length:105},(_,i)=>({id:(i+1).toString(16).padStart(32,'0'),entity_id:i%2?'camera.garden':'camera.front',start:`2026-09-05T12:${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}`,end:'2026-09-05T12:03:00',thumbnail:true,detections:i===104?['alien']:[...(i%3===0?['person']:[]),...(i%7===1?['pet']:[])]}));
 test.beforeEach(async({page})=>{
  await page.route('http://events-test.invalid/**',route=>{const url=new URL(route.request().url());if(url.pathname==='/api/eufy_viewer/events')return route.fulfill({json:url.searchParams.has('month')?{days:['2026-09-01','2026-09-05'],scope:'homebase'}:{recordings:rows,complete:true}});if(url.pathname.endsWith('/thumbnail'))return route.fulfill({contentType:'image/jpeg',body:jpeg});if(url.pathname.endsWith('/playback')){const id=url.pathname.split('/').at(-2);return route.fulfill({json:{path:'/api/eufy_viewer/playback/'+id,url:'/api/eufy_viewer/playback/'+id+'?authSig=test'}});}if(url.pathname.startsWith('/api/eufy_viewer/playback/'))return route.request().method()==='DELETE'?route.fulfill({status:204}):route.fulfill({contentType:'video/mp4',body:mp4});return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0;max-width:900px"></body></html>'});});
  await page.goto('http://events-test.invalid');await page.addScriptTag({content:source,type:'module'});
@@ -164,6 +165,35 @@ test('GPU fallback metadata is truthful and storage denial leaves playback usabl
 const autoCard=(page,config={auto_load:true})=>page.evaluate(config=>{const ha=card.ha;card.remove();window.card=document.createElement('eufy-events-card');card.setConfig(config);card.hass=ha;document.body.append(card);},config);
 const lists=page=>page.evaluate(()=>urls.filter(u=>u.includes('&date=')).map(u=>new URL(u,location.href).searchParams.get('date')));
 const pageVisible=(page,visible)=>page.evaluate(visible=>{Object.defineProperty(document,'visibilityState',{value:visible?'visible':'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'));},visible);
+
+// #353: detection types from recorded Eufy notifications.
+const typeOptions=page=>page.locator('.type option').evaluateAll(options=>options.map(o=>[o.value,o.textContent]));
+test('detection types label the tiles and filter the list together with the camera',async({page})=>{
+ await expect(page.locator('.type')).toHaveValue('');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['none','No notification']]);
+ await expect(page.locator('.event').nth(0).locator('.event-type')).toHaveText('Person');await expect(page.locator('.event').nth(1).locator('.event-type')).toHaveText('Pet');await expect(page.locator('.event').nth(2).locator('.event-type')).toHaveCount(0);
+ await page.locator('.type').selectOption('person');await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.event-type').first()).toHaveText('Person');
+ await page.locator('.type').selectOption('pet');await expect(page.locator('.status')).toContainText('15 recordings');await expect(page.locator('.event-type').filter({hasText:'Person · Pet'})).toHaveCount(4);
+ await page.locator('.type').selectOption('none');await expect(page.locator('.status')).toContainText('60 recordings');await expect(page.locator('.event-type')).toHaveCount(0);
+ await page.locator('.type').selectOption('person');await page.locator('.camera').selectOption('camera.garden');await expect(page.locator('.status')).toContainText('17 recordings');
+ await page.locator('.event').first().click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:03 · Person');
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:09 · Person');
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ // A camera without recordings of the chosen type says so, and the choice stays for the next day.
+ await page.locator('.camera').selectOption('camera.front');await page.locator('.type').selectOption('none');await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
+ expect(await typeOptions(page)).toEqual([['','Alle typen'],['person','Persoon'],['pet','Huisdier'],['none','Zonder melding']]);await expect(page.locator('.type')).toHaveValue('none');
+ await page.locator('.date').fill('2026-09-06');await page.locator('.date').dispatchEvent('change');await expect(page.locator('.status')).toContainText('30 opnames');await expect(page.locator('.type')).toHaveValue('none');
+});
+test('the detection option preselects a type, also one the day does not have, and is validated',async({page})=>{
+ await autoCard(page,{detection:'person'});await expect(page.locator('.type')).toHaveValue('person');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.type')).toHaveValue('person');
+ await autoCard(page,{detection:'vehicle',auto_load:true});await expect(page.locator('.status')).toHaveText('No recordings of this type for this camera and day.');
+ expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['vehicle','Vehicle'],['none','No notification']]);await expect(page.locator('.type')).toHaveValue('vehicle');
+ await page.locator('.type').selectOption('');await expect(page.locator('.status')).toContainText('105 recordings');
+ for(const detection of ['cat',1,'notification','Person'])expect(await page.evaluate(detection=>{try{document.createElement('eufy-events-card').setConfig({detection});}catch(error){return error.message;}},detection)).toBe('detection must be a detection type such as person, or none');
+ expect(await page.evaluate(()=>{document.createElement('eufy-events-card').setConfig({detection:'none'});return 'accepted';})).toBe('accepted');
+});
 
 test('without auto_load nothing loads when the view opens or the page returns',async({page})=>{
  await page.waitForTimeout(300);await pageVisible(page,false);await pageVisible(page,true);await page.waitForTimeout(300);
