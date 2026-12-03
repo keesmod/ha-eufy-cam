@@ -12,10 +12,12 @@ from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.http.const import KEY_HASS, KEY_HASS_USER
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .api import BridgeError, BridgeRecordingError
 from .const import DOMAIN
 from .coordinator import EufyCoordinator
+from .recording_types import assign, notifications_for
 
 
 def camera_access(
@@ -192,59 +194,87 @@ class EventsView(HomeAssistantView):
         async def fetch() -> dict[str, Any]:
             days: set[str] = set()
             recordings: list[dict[str, Any]] = []
-            for coordinator, serial_map in groups.items():
-                cameras = ",".join(serial_map)
-                path = (
-                    f"/v1/recording-days?cameras={cameras}&month={month}"
-                    if month
-                    else f"/v1/recordings?cameras={cameras}&date={date}"
+            # #353: the HomeBase rows carry no detection type. Recorded Eufy
+            # notifications of the same cameras supply it. The recorder is read
+            # while the HomeBase answers, so the labels add no time to the list.
+            labels = (
+                asyncio.create_task(
+                    notifications_for(
+                        request,
+                        {
+                            serial: entity_id
+                            for serial_map in groups.values()
+                            for serial, entity_id in serial_map.items()
+                        },
+                        date,
+                    )
                 )
-                data = await coordinator.api.request("GET", path)
-                if not isinstance(data, dict):
-                    raise BridgeError("Invalid event response")
-                if month:
-                    values = data.get("days")
-                    if (
-                        not isinstance(values, list)
-                        or len(values) > 31
-                        or any(
-                            not isinstance(day, str)
-                            or not re.fullmatch(re.escape(month) + r"-\d{2}", day)
-                            for day in values
-                        )
-                    ):
-                        raise BridgeError("Invalid calendar")
-                    days.update(values)
-                else:
-                    values = data.get("recordings")
-                    if (
-                        data.get("complete") is not True
-                        or not isinstance(values, list)
-                        or len(values) > 10000
-                    ):
-                        raise BridgeError("Incomplete history")
-                    for row in values:
+                if date
+                else None
+            )
+            try:
+                for coordinator, serial_map in groups.items():
+                    cameras = ",".join(serial_map)
+                    path = (
+                        f"/v1/recording-days?cameras={cameras}&month={month}"
+                        if month
+                        else f"/v1/recordings?cameras={cameras}&date={date}"
+                    )
+                    data = await coordinator.api.request("GET", path)
+                    if not isinstance(data, dict):
+                        raise BridgeError("Invalid event response")
+                    if month:
+                        values = data.get("days")
                         if (
-                            not isinstance(row, dict)
-                            or row.get("serial") not in serial_map
-                            or not re.fullmatch(r"[a-f0-9]{32}", str(row.get("id", "")))
+                            not isinstance(values, list)
+                            or len(values) > 31
                             or any(
-                                not isinstance(row.get(k), str)
-                                for k in ("start", "end")
+                                not isinstance(day, str)
+                                or not re.fullmatch(re.escape(month) + r"-\d{2}", day)
+                                for day in values
                             )
                         ):
-                            raise BridgeError("Invalid event")
-                        recordings.append(
-                            {
-                                "entity_id": serial_map[row["serial"]],
-                                "id": row["id"],
-                                "start": row["start"],
-                                "end": row["end"],
-                                "thumbnail": row.get("thumbnail") is True,
-                            }
-                        )
-            if len(recordings) > 10000:
-                raise BridgeError("Too many events")
+                            raise BridgeError("Invalid calendar")
+                        days.update(values)
+                    else:
+                        values = data.get("recordings")
+                        if (
+                            data.get("complete") is not True
+                            or not isinstance(values, list)
+                            or len(values) > 10000
+                        ):
+                            raise BridgeError("Incomplete history")
+                        for row in values:
+                            if (
+                                not isinstance(row, dict)
+                                or row.get("serial") not in serial_map
+                                or not re.fullmatch(
+                                    r"[a-f0-9]{32}", str(row.get("id", ""))
+                                )
+                                or any(
+                                    not isinstance(row.get(k), str)
+                                    for k in ("start", "end")
+                                )
+                            ):
+                                raise BridgeError("Invalid event")
+                            recordings.append(
+                                {
+                                    "entity_id": serial_map[row["serial"]],
+                                    "id": row["id"],
+                                    "start": row["start"],
+                                    "end": row["end"],
+                                    "thumbnail": row.get("thumbnail") is True,
+                                }
+                            )
+                if len(recordings) > 10000:
+                    raise BridgeError("Too many events")
+                if labels:
+                    assign(recordings, await labels, dt_util.get_default_time_zone())
+            finally:
+                # A finished task ignores the cancel, and gather collects its outcome.
+                if labels:
+                    labels.cancel()
+                    await asyncio.gather(labels, return_exceptions=True)
             return (
                 {"days": sorted(days), "scope": "homebase"}
                 if month

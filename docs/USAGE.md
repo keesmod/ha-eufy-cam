@@ -6,7 +6,7 @@ the [installation guide](INSTALLATION.md#troubleshooting).
 
 ## Events timeline
 
-**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, date selection, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default.
+**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, a [detection type](#detection-types) filter, date selection, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default.
 
 The card has no visual editor. Set its options in the card's code editor:
 
@@ -24,6 +24,7 @@ auto_load: true
 | `entities` | a list of up to 100 Eufy Viewer camera entities | Optional. Limits the timeline and the camera filter to these cameras. The default is every Viewer camera whose recordings are available. |
 | `title` | text | Optional heading. The default is **Events**, or **Gebeurtenissen** when Home Assistant uses Dutch. |
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
+| `detection` | a detection type such as `person`, `pet`, `vehicle` or `ring`, or `none` | Optional. Opens the card with this type chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
 
 Requests begin with an explicit action, or with [`auto_load`](#load-recordings-when-the-view-opens) when the view opens. The card fetches at most 12 stored previews per displayed page, keeps at most 24 previews in browser memory and cancels work when hidden, disconnected or removed. Previews use the thumbnail path from the existing event, no snapshot capture or live recording is used. Calendar marks apply to all cameras on the HomeBase, and are only available to a user authorized for the entire bridge camera inventory. Filtering the timeline to a camera does not change the calendar's scope. When a camera becomes unavailable or returns, the loaded timeline leaves out or adds its recordings without a new request and closes an open recording, so a tap always plays the tapped recording.
 
@@ -62,6 +63,49 @@ preview. Avoid `auto_load` in a view with
 [`live_autostart`](#automatic-live-start) cards. Use `auto_load` on one Events
 card per view, because two cards that load at the same moment refuse each
 other. One card covers every camera through its camera filter.
+
+### Detection types
+
+From integration 0.8.62 each recording in the card shows the detection type of
+the Eufy notification that Home Assistant received for its camera while it
+recorded, such as **Person**, **Pet**, **Vehicle** or **Doorbell pressed**
+([issue #353](https://github.com/keesmod/ha-eufy-cam/issues/353)). The
+**Type** filter next to the camera filter shows only the recordings of one
+type, or under **No type** the recordings without one. To open the card
+with a type chosen, set `detection` in its code editor:
+
+```yaml
+type: custom:eufy-events-card
+detection: person
+```
+
+The values are `person`, `stranger`, `pet`, `dog`, `dog_lick`, `dog_poop`,
+`vehicle`, `ring`, `package_delivered`, `package_taken`, `package_stranded`,
+`loitering`, `crying`, `sound`, `radar_motion` and `motion`, or `none` for the
+recordings without a type.
+
+The HomeBase list of recordings that the bridge reads carries no detection
+type. On a HomeBase 3 with firmware 3.8.9.4 a person and a pet recording had
+the same record type, and the HomeBase did not answer the query that the Eufy
+app uses for its labels. The type therefore comes from the history of the
+camera's event entity in the Home Assistant recorder, with these limits:
+
+- A recording without a notification, or with only an **Other device
+  notification**, has no type. It shows under **All types** and **No type**
+  only. A HomeBase records more events than it notifies, for example in a mode
+  without notifications. On the tested HomeBase 3, 18 of the 57 recordings of
+  one day had a notification.
+- A recording from before the recorder's history, 10 days by default, or from a
+  time when Home Assistant or the bridge did not run, has no type. So has every
+  recording of a camera whose event entity the recorder excludes.
+- A user who may see a camera but not its event entity sees no types.
+- Recording times are HomeBase time. Home Assistant reads them in its own time
+  zone, so the HomeBase and Home Assistant need the same time zone.
+- A notification labels the newest recording of its camera that began at most
+  2 seconds after it, when it came no later than 30 seconds after that
+  recording ended. A more specific type replaces **Motion** and **Radar
+  motion**. On the tested HomeBase 3 each notification came 3 to 10 seconds
+  after its recording began.
 
 ## What it does
 
