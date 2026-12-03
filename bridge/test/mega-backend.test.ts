@@ -1499,9 +1499,9 @@ function rawStandalone(id: string, parent: string, model: string, type: number, 
   };
 }
 
-// The T8410 rows mirror ha-eufy-cam#152, the T8410C row #168, the T8424 row
-// keesmod/eufy-mega-client#142 and the T8400 row the request in #352:
-// standalone cameras without a HomeBase. The T8400 row is synthetic.
+// The T8410 rows mirror ha-eufy-cam#152, the T8410C row #168 and the T8424 row
+// keesmod/eufy-mega-client#142: standalone cameras without a HomeBase. The T8400
+// row is synthetic, after the request in #352, which gave no inventory row.
 for (const enabled of [true, false])
   test(`raw standalone T84A1, T8410, T8410C, T8424 and T8400 rows through the shipped client ${enabled ? 'each connect and report presence only' : 'stay unverified'}`, async () => {
     const f = fixture(undefined, undefined, enabled);
