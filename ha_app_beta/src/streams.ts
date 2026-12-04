@@ -29,7 +29,7 @@ export interface Control {
   bound?(serial: string): number;
   start(serial: string): Promise<void>;
   recover?(serial: string): Promise<string[]>;
-  /** True when no HomeBase command, such as a preset move (#229) or a guard mode change, is in flight. A recovery starts only then. */
+  /** True when no HomeBase command, such as a preset move (#229), a floodlight command (#360) or a guard mode change, is in flight. A recovery starts only then. */
   idle?(): boolean;
   stop(serial: string): Promise<void>;
   disposeMedia(serial: string): void;
@@ -180,7 +180,8 @@ export class StreamHub {
         if (camera.retries < 3 && time >= camera.nextStop) this.requestStop(serial, camera);
         // Stop can be a no-op for a start that never delivered video. Reset the
         // shared transport once, only after all owners, pending starts and
-        // HomeBase commands, such as preset moves and guard mode changes, leave.
+        // HomeBase commands, such as preset moves, floodlight commands and
+        // guard mode changes, leave.
         if (this.recoveryReady(camera, time) && (this.control.idle?.() ?? true) && this.control.recover) {
           camera.recoveryAttempted = true; this.recovering = true; this.recoveryMetrics.recovery_attempts++;
           void this.control.recover(serial).then(serials => {
