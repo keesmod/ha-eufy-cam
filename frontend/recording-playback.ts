@@ -181,8 +181,6 @@ class EufyDiagnosticControl {
   readonly button = document.createElement('button');
   private readonly status = document.createElement('span');
   private busy = false;
-  /** Raised when the control hides, so a download that fails afterwards writes no stale message. */
-  private shown = 0;
   constructor(host: HTMLElement, private readonly context: () => { ha?: DiagnosticHA; entity?: string }) {
     this.button.type = 'button'; this.button.className = 'close diagnostic-download';
     this.status.setAttribute('role', 'status'); this.status.className = 'diagnostic-status';
@@ -195,12 +193,12 @@ class EufyDiagnosticControl {
     this.button.hidden = !show || ha?.user?.is_admin !== true;
     this.button.textContent = ha?.language?.startsWith('nl') ? 'Diagnose downloaden' : 'Download diagnostics';
     this.button.title = ha?.language?.startsWith('nl') ? 'Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.' : 'Download before restarting. Recent attempts are retained for fifteen minutes.';
-    if (!show) { this.status.textContent = ''; this.shown++; }
+    if (!show) this.status.textContent = '';
   }
   private async download() {
     const { ha, entity } = this.context();
     if (this.busy || !ha || ha.user?.is_admin !== true || !entity) return;
-    this.busy = true; this.button.disabled = true; this.status.textContent = ''; const shown = this.shown;
+    this.busy = true; this.button.disabled = true; this.status.textContent = '';
     const abort = new AbortController();
     let timer: number | undefined;
     try {
@@ -227,7 +225,8 @@ class EufyDiagnosticControl {
         link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       })()]);
     } catch {
-      if (shown === this.shown) this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
+      // A control hidden meanwhile, for example because the list loads again, shows no stale message.
+      if (!this.button.hidden) this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
     } finally { abort.abort(); clearTimeout(timer); this.busy = false; this.button.disabled = false; }
   }
 }

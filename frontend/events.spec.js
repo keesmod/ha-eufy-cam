@@ -92,6 +92,10 @@ test('a download that fails after the list loads again leaves no message',async(
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({status:503,json:{error:'history_incomplete'}}));
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(download).toBeVisible();
  await download.click();await page.evaluate(()=>fail());await expect(message).toContainText('Download failed.');
+ // A reload that fails again shows the button again, so a download that fails after it still explains itself.
+ await page.evaluate(()=>{window.fail=undefined;});await download.click();await expect.poll(()=>page.evaluate(()=>typeof window.fail)).toBe('function');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('could not be confirmed');await expect(download).toBeVisible();
+ await page.evaluate(()=>fail());await expect(message).toContainText('Download failed.');
 });
 test('the player keeps playing while the page scrolls the card out of view, and a hidden card stops it',async({page})=>{
  await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='4000px';document.body.append(spacer);});

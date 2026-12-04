@@ -245,8 +245,6 @@ class EufyDiagnosticControl {
     button = document.createElement('button');
     status = document.createElement('span');
     busy = false;
-    /** Raised when the control hides, so a download that fails afterwards writes no stale message. */
-    shown = 0;
     constructor(host, context) {
         this.context = context;
         this.button.type = 'button';
@@ -266,10 +264,8 @@ class EufyDiagnosticControl {
         this.button.hidden = !show || ha?.user?.is_admin !== true;
         this.button.textContent = ha?.language?.startsWith('nl') ? 'Diagnose downloaden' : 'Download diagnostics';
         this.button.title = ha?.language?.startsWith('nl') ? 'Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.' : 'Download before restarting. Recent attempts are retained for fifteen minutes.';
-        if (!show) {
+        if (!show)
             this.status.textContent = '';
-            this.shown++;
-        }
     }
     async download() {
         const { ha, entity } = this.context();
@@ -278,7 +274,6 @@ class EufyDiagnosticControl {
         this.busy = true;
         this.button.disabled = true;
         this.status.textContent = '';
-        const shown = this.shown;
         const abort = new AbortController();
         let timer;
         try {
@@ -322,7 +317,8 @@ class EufyDiagnosticControl {
                 })()]);
         }
         catch {
-            if (shown === this.shown)
+            // A control hidden meanwhile, for example because the list loads again, shows no stale message.
+            if (!this.button.hidden)
                 this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
         }
         finally {
