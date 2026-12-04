@@ -4,7 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JpegFramer } from './jpeg.js';
 import { StartNotIssued, StreamHub, STATION_LIMIT_CLOSE_CODE, type Peer } from './streams.js';
-import { PresetError, SnapshotError, StationError, guardMode, presetIndex } from './errors.js';
+import { LightError, PresetError, SnapshotError, StationError, guardMode, lightValue, presetIndex } from './errors.js';
 import { StreamDiagnostics } from './diagnostics.js';
 import { MediaRelay } from './media.js';
 import { LiveVideoDiagnostics, type LiveVideoObservation } from './live-video-diagnostics.js';
@@ -77,6 +77,9 @@ export class Eufy extends EventEmitter {
   get presets() {
     return this.backend?.presets;
   }
+  get lights() {
+    return this.backend?.lights;
+  }
   get notifications() {
     return this.backend?.notifications;
   }
@@ -103,7 +106,8 @@ export class Eufy extends EventEmitter {
   snapshotRefreshSettleMs = 1000;
   /**
    * HomeBase commands handed to the backend and not yet settled: preset moves
-   * (#229) and guard mode changes. A HomeBase recovery waits for them.
+   * (#229), floodlight commands (#360) and guard mode changes. A HomeBase
+   * recovery waits for them.
    */
   private commandsInFlight = 0;
   readonly hub = new StreamHub({
@@ -479,6 +483,17 @@ export class Eufy extends EventEmitter {
     if (!presets) throw new PresetError('not_connected');
     if (this.hub.recoveringStation || this.hub.recoveryDue) throw new PresetError('station_busy');
     await this.stationCommand(() => presets.move(serial, index));
+  }
+  /**
+   * A floodlight command (#360), under the same rules as a preset move. A
+   * running or due HomeBase recovery refuses it before any client call.
+   */
+  async setLight(serial: string, on: unknown): Promise<void> {
+    const value = lightValue(on);
+    const lights = this.lights;
+    if (!lights) throw new LightError('not_connected');
+    if (this.hub.recoveringStation || this.hub.recoveryDue) throw new LightError('station_busy');
+    await this.stationCommand(() => lights.set(serial, value));
   }
   /**
    * A guard mode change. A due recovery refuses it before any client call.

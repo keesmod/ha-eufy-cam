@@ -28,6 +28,8 @@ export interface MediaCapability {
 export type CameraCapabilities = Record<'snapshot' | 'live' | 'recordings', MediaCapability> & {
   /** Preset moves from client 0.30.3. Absent from older clients, which is unavailable (#229). */
   presets?: MediaCapability;
+  /** The floodlight switch from client 0.31.9. Absent from older clients, which is unavailable (#360). */
+  light?: MediaCapability;
 };
 export interface CameraInfo {
   serial: string;
@@ -38,6 +40,12 @@ export interface CameraInfo {
   battery: number | null;
   snapshot_received_at: string | null;
   capabilities?: CameraCapabilities;
+  /**
+   * The last on or off value the HomeBase accepted for the floodlight, null
+   * while unknown (#360). An assumed state, never read from the camera. Present
+   * only while the camera's light capability is available.
+   */
+  light?: boolean | null;
 }
 export interface StationInfo {
   serial: string;
@@ -131,6 +139,12 @@ export interface BackendPresets {
   /** Resolves once the HomeBase accepted the move, which is not move completion. */
   move(serial: string, preset: unknown): Promise<void>;
 }
+/** Floodlight commands for cameras whose `light` capability is available (#360). */
+export interface BackendLights {
+  readonly metrics: { commands: number; accepted: number; rejected: number; unconfirmed: number; refused: number };
+  /** Resolves once the HomeBase accepted the command, which is not proof of the light's state. */
+  set(serial: string, on: unknown): Promise<void>;
+}
 export interface NotificationMetrics {
   push_connected: boolean;
   received: number;
@@ -159,6 +173,7 @@ export interface Backend extends EventEmitter {
   readonly recordings: BackendRecordings;
   readonly stations: BackendStations | undefined;
   readonly presets?: BackendPresets;
+  readonly lights?: BackendLights;
   readonly notifications: { metrics: NotificationMetrics; close(): void };
   readonly pictures: Map<string, Picture>;
   login(credentials?: Credentials, options?: LoginOptions): Promise<AuthState>;

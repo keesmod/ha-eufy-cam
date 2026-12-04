@@ -75,6 +75,24 @@ export class PresetError extends Error {
     super(code);
   }
 }
+const lightStatus = {
+  invalid_light: 400,
+  capability_unavailable: 503,
+  not_connected: 503,
+  light_not_sent: 503,
+  station_busy: 409,
+  light_rejected: 502,
+  light_unconfirmed: 504,
+} as const;
+/** A floodlight command refused before the send, or after it without HomeBase acceptance (#360). */
+export class LightError extends Error {
+  constructor(
+    readonly code: keyof typeof lightStatus,
+    readonly status: number = lightStatus[code],
+  ) {
+    super(code);
+  }
+}
 /**
  * The guard modes every HomeBase accepts, in the order the inventory offers
  * them. State reports them as `modes`, which never holds 6, because
@@ -99,5 +117,10 @@ export function guardMode(value: unknown): number {
 export function presetIndex(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 3)
     throw new PresetError('invalid_preset');
+  return value;
+}
+/** The value of a light request. Only a JSON boolean, never `1`, `'on'` or `'true'`, else invalid_light. */
+export function lightValue(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new LightError('invalid_light');
   return value;
 }
