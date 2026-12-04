@@ -42,6 +42,27 @@ test('mobile layout stays within the screen',async({page})=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
  }
 });
+test('the camera, type and date fields share one height',async({page})=>{
+ // #370: WebKit ignores the height and padding of a native select, so a select without appearance:none is shorter than the date there. CI runs Chromium, so the rule itself is checked as well.
+ const fields=()=>Promise.all(['.camera','.type','.date'].map(selector=>page.locator(selector).evaluate(e=>{const s=getComputedStyle(e);return {height:e.getBoundingClientRect().height,appearance:s.appearance,arrow:s.backgroundImage};})));
+ for(const width of [1280,390]){
+  await page.setViewportSize({width,height:844});
+  const [camera,type,date]=await fields();
+  for(const select of [camera,type]){expect(select.height).toBe(date.height);expect(select.appearance).toBe('none');expect(select.arrow).toContain('gradient');}
+ }
+ // Right to left, the arrow and its room move to the left.
+ await page.evaluate(()=>{card.dir='rtl';});
+ for(const select of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>{const s=getComputedStyle(e);return [s.paddingLeft,s.paddingRight,s.backgroundPositionX];})))expect(select).toEqual(['30px','8px','12px, 17px']);
+ await page.evaluate(()=>{card.dir='';});
+ // Forced colors keep the native select, which draws its own arrow, with the same padding on both sides in both directions. WebKit reports 0px there.
+ await page.emulateMedia({forcedColors:'active'});
+ for(const select of (await fields()).slice(0,2)){expect(select.appearance).toBe('auto');expect(select.arrow).toBe('none');}
+ for(const dir of ['','rtl']){await page.evaluate(dir=>{card.dir=dir;},dir);for(const [left,right] of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>[getComputedStyle(e).paddingLeft,getComputedStyle(e).paddingRight])))expect(left).toBe(right);}
+ // An engine without :dir(), such as Safari before 16.4, drops those rules. Right to left it keeps the arrow and its room together on the right.
+ await page.emulateMedia({forcedColors:'none'});
+ await page.evaluate(()=>{card.dir='rtl';const strip=list=>{for(let i=list.cssRules.length-1;i>=0;i--){const rule=list.cssRules[i];if(rule.selectorText?.includes(':dir('))list.deleteRule(i);else if(rule.cssRules)strip(rule);}};strip(card.shadowRoot.querySelector('style').sheet);});
+ for(const select of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>{const s=getComputedStyle(e);return [s.paddingLeft,s.paddingRight,s.backgroundPositionX];})))expect(select).toEqual(['8px','30px','calc(100% - 17px), calc(100% - 12px)']);
+});
 test('a card at its six-column minimum wraps the day arrows within the card',async({page})=>{
  // #358: a sections view can make the card six columns wide, about 180 px on a 390 px phone and 200 to 240 px on a desktop. The arrows wrap instead of leaving the card.
  const fullDate=await page.locator('.date').boundingBox();
