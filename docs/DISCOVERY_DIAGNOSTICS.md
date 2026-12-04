@@ -9,6 +9,7 @@ No live stream or optional debug logging is needed to generate discovery evidenc
 
 | Collection method | Bridge | Bundled library | HA integration |
 |---|---|---|---|
+| [HomeBase 3 history pages](#homebase-3-history-pages) in `history_pages` of recording query records, and a record for a day read page by page | 0.8.55 | 0.31.10 | 0.8.64 for the download, none for the log lines |
 | [Live limit counts](#live-limit-per-camera) in `support.live_max_seconds_cameras` and the `Eufy live bound:` log lines | 0.8.55 | 0.31.9 | 0.8.64 for the download, none for the log lines |
 | [Floodlight reports](#floodlight-reports) in `support.light_reports` | 0.8.54 | 0.31.9 | 0.8.63 for the download |
 | [Unrouted push lines](#camera-events-that-never-arrive) in the `Eufy discovery:` log | 0.8.47 | 0.31.3 | No integration update needed to read bridge logs |
@@ -722,7 +723,8 @@ Since bridge 0.8.39 with client 0.30.1 and integration 0.8.48, a recording
 operation leaves a `recording_query` record in `recent_events` and in the
 bridge's `Eufy discovery:` log lines
 ([issue #152](https://github.com/keesmod/ha-eufy-cam/issues/152)). A HomeBase
-gets one only for a failed operation. The dialog's text, such as "Recordings
+gets one only for a failed operation, and since bridge 0.8.55 for a day read
+page by page, see [HomeBase 3 history pages](#homebase-3-history-pages). The dialog's text, such as "Recordings
 are unavailable for this camera right now. Try again shortly.", does not say
 why. The record does.
 
@@ -777,6 +779,8 @@ The fields that tell the cases apart:
 | `reason=history_rejected` at `validate` | The camera answered and rejected the query with the database result in `result_code` |
 | `reason=device_disconnected` at `query` | The session closed while the query waited |
 | `reason=cancelled` | The request was cancelled, by a second press or after the bridge's 60-second bound |
+| `reason=history_completeness_unconfirmed` with `history_pages=0` | The HomeBase answered a larger query with the same rows, which a HomeBase 3 reads page by page instead, or the day reached the 10,000-row bound. The card says "The complete day could not be confirmed" |
+| `history_pages` above 0 | A HomeBase 3 capped the day, and the list read it again page by page, see [HomeBase 3 history pages](#homebase-3-history-pages) |
 | `status=completed` with `rows_cipher_id` above 0 | The list worked, but downloads from a standalone camera will be refused with `recording_cipher_unavailable` |
 
 `session_open=false` means the operation had to connect the camera first. A
@@ -797,6 +801,31 @@ and no microSD card, each list ended after about a second at
 answered and rejected the query. The reporter reads -1100 as missing storage,
 which is not proven. The first attempt on the 2.3.1.6 camera, made while it was unpowered, ended at `query_stage=connect` with `stage=lookup` and `lookup_own_replies=0`.
 Reported, not independently reproduced.
+
+### HomeBase 3 history pages
+
+Some HomeBase 3 (`T8030`) firmware answers at most 100 recordings for one day.
+From bridge 0.8.55 with client 0.31.10 the list then reads the same day again
+page by page, 50 recordings per page, and shows it only when it is complete
+([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). This is not
+yet confirmed on hardware above 100 recordings.
+
+Every such list leaves a `recording_query` record, also when it succeeds. Its
+`Eufy discovery:` log line has these values among others, with the counts of
+that day:
+
+```
+"event":"recording_query","model":"T8030","query":"list","owner":"station","status":"completed","pages":4,"history_pages":3,"query_limit":50,"query_rows":22,"returned":200
+```
+
+`history_pages` is the number of pages read this way. `query_limit=50` and
+`query_rows` describe the last page, which ended the day with fewer than 50
+rows. A list that fails during these pages has `status=error` with its
+`reason`, such as `history_changed` when the day changed while it was read, and
+`returned=503`. The same outcome again in one report adds no record. A day
+under 100 recordings and every other HomeBase still leave no record when the
+list works. Integration 0.8.63 or older drops `history_pages` from the
+download, and the log lines carry it with any integration.
 
 ### Standalone recording probe
 

@@ -242,7 +242,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
 function probeAnswer(change: Partial<RecordingObservation> = {}): RecordingObservation {
   return {
     operation: 'probe', owner: 'standalone', sessionOpen: true, stage: 'validate', code: null, remoteCode: null,
-    elapsedMs: 640, pages: [{ limit: 20, elapsedMs: 600, answered: true, ackCode: 0, resultCode: 0, rows: 0 }],
+    elapsedMs: 640, pages: [{ command: 10017, limit: 20, elapsedMs: 600, answered: true, ackCode: 0, resultCode: 0, rows: 0 }], historyPages: 0,
     unhandledReplies: 0, unhandledReason: null, unhandledResultCode: null,
     rowClasses: { own: 0, otherDevice: 0, stationMismatch: 0, invalidTime: 0, otherDay: 0, cipherId: 0 },
     ...change,
@@ -1139,7 +1139,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.9');
+      assert.equal(summary.software.library,'0.31.10-beta.1');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -2407,11 +2407,11 @@ test('an unadmitted standalone row is named before a failing migration baseline 
 });
 
 // Recording operation observations of client 0.30.1 reach a recording_query record (#152).
-const silentPage = { limit: 100, elapsedMs: 15050, answered: false, ackCode: null, resultCode: null, rows: null };
+const silentPage = { command: 10006, limit: 100, elapsedMs: 15050, answered: false, ackCode: null, resultCode: null, rows: null };
 const noRows = { own: 0, otherDevice: 0, stationMismatch: 0, invalidTime: 0, otherDay: 0, cipherId: 0 };
 const observed = (change: Partial<RecordingObservation> = {}): RecordingObservation => ({
   operation: 'list', owner: 'standalone', sessionOpen: true, stage: 'query', code: null, remoteCode: null,
-  elapsedMs: 15053, pages: [silentPage], unhandledReplies: 0, unhandledReason: null, unhandledResultCode: null,
+  elapsedMs: 15053, pages: [silentPage], historyPages: 0, unhandledReplies: 0, unhandledReason: null, unhandledResultCode: null,
   rowClasses: null, ...change,
 });
 const wallRecording = {
@@ -2462,7 +2462,7 @@ const recordingFailures: [string, Operation, [string, number], Record<string, un
   ['an unparsable answer', fails({ code: 'device_request_timeout', unhandledReplies: 1, unhandledReason: 'parse_error' }, new EufyError('device_request_timeout')),
     ['recording_unavailable', 503], { unhandled_replies: 1, unhandled_reason: 'parse_error', unhandled_result_code: null }],
   ['history_rejected with its mIntRet', fails({ code: 'history_rejected', remoteCode: -1100, stage: 'validate', elapsedMs: 1210,
-    pages: [{ limit: 100, elapsedMs: 1200, answered: true, ackCode: 0, resultCode: -1100, rows: 0 }], rowClasses: noRows },
+    pages: [{ command: 10006, limit: 100, elapsedMs: 1200, answered: true, ackCode: 0, resultCode: -1100, rows: 0 }], rowClasses: noRows },
     new EufyError('history_rejected', -1100)),
     ['recording_unavailable', 503], { reason: 'history_rejected', result_code: -1100, query_stage: 'validate',
       query_answered: true, query_result_code: -1100, query_rows: 0, rows_own: 0, elapsed_ms: 1210 }],
@@ -2485,6 +2485,12 @@ const recordingFailures: [string, Operation, [string, number], Record<string, un
     ['recording_unavailable', 503], { reason: 'cancelled' }],
   ['an invalid recording row', fails({ code: 'invalid_recording', stage: 'validate', rowClasses: { ...noRows, stationMismatch: 1 } }, new EufyError('invalid_recording')),
     ['history_incomplete', 503], { reason: 'invalid_recording', rows_station_mismatch: 1, returned: 503 }],
+  ['a day whose completeness stayed unconfirmed', fails({ code: 'history_completeness_unconfirmed', stage: 'validate',
+    pages: [{ ...silentPage, answered: true, ackCode: 0, resultCode: 0, rows: 100 },
+      { ...silentPage, limit: 500, answered: true, ackCode: 0, resultCode: 0, rows: 100 }],
+    rowClasses: { ...noRows, own: 100 } }, new EufyError('history_completeness_unconfirmed')),
+    ['history_incomplete', 503], { reason: 'history_completeness_unconfirmed', query_stage: 'validate', pages: 2,
+      history_pages: 0, query_limit: 500, query_rows: 100, rows_own: 100, returned: 503 }],
   ['an error of the client that is no EufyError', fails({ code: 'unexpected_error' }, new TypeError('PRIVATE_TOKEN')),
     ['recording_unavailable', 503], { reason: 'unclassified_error' }],
   ['an error before the recording access', async () => { throw new EufyError('client_closed'); },
@@ -2549,7 +2555,7 @@ test('standalone operations are recorded, HomeBase operations only when they fai
   const f = await recordingBackend({
     list: async (options) => {
       options.onObservation?.(observed({ stage: 'validate', elapsedMs: 1840,
-        pages: [{ limit: 100, elapsedMs: 1800, answered: true, ackCode: 0, resultCode: 0, rows: 12 }],
+        pages: [{ command: 10006, limit: 100, elapsedMs: 1800, answered: true, ackCode: 0, resultCode: 0, rows: 12 }],
         rowClasses: { ...noRows, own: 9, otherDay: 3, cipherId: 9 } }));
       return { complete: true, returned: 12, recordings: [wallRecording] };
     },
@@ -2714,6 +2720,93 @@ test('recording_query records reach the Eufy discovery: log line as in the downl
     assert.equal(download.length, 1);
     assert.deepEqual(logged, download);
     assert.equal(download[0]!.ack_code, -104);
+    assert.doesNotMatch(JSON.stringify(output.mock.calls), /PRIVATE|WALL|BASE|CAM|fixture/);
+  } finally {
+    await bridge.close();
+  }
+});
+
+// ha-eufy-cam#380: client 0.31.10 reads a capped HomeBase 3 day page by page with 10011.
+const historyPage = { command: 10011, limit: 50, elapsedMs: 700, answered: true, ackCode: 0, resultCode: 0, rows: 50 };
+/** A HomeBase list that sent two 10006 pages and three 10011 pages, reported as the first two and the last two. */
+const pagedDay = (change: Partial<RecordingObservation> = {}): RecordingObservation => observed({
+  owner: 'station', stage: 'validate', elapsedMs: 4210, historyPages: 3,
+  pages: [{ ...silentPage, answered: true, ackCode: 0, resultCode: 0, rows: 100 },
+    { ...silentPage, limit: 500, answered: true, ackCode: 0, resultCode: 0, rows: 100 },
+    historyPage, { ...historyPage, rows: 22 }],
+  rowClasses: { ...noRows, own: 22 }, ...change,
+});
+test('a HomeBase list that read its capped day page by page is logged as completed, a plain one is not (#380)', async (t) => {
+  const { Eufy } = await import('../src/eufy.js');
+  const { logDiscoveryDiagnostic } = await import('../src/backend-log.js');
+  const f = fixture(undefined, undefined, true);
+  f.client.discoverDevices = async () => standaloneInventory(true);
+  let next: RecordingObservation = pagedDay();
+  let error: unknown;
+  Object.assign(f.client, {
+    listRecordings: async (_id: string, _day: string, _cameras: string[], options: RecordingOperationOptions) => {
+      options.onObservation?.(next);
+      if (error) throw error;
+      return { complete: true, returned: 122, recordings: [] };
+    },
+  });
+  const bridge = new Eufy(f.storage, 'mega', false, () => f.backend);
+  const output = t.mock.method(console, 'info', () => {});
+  bridge.on('discovery_diagnostic', logDiscoveryDiagnostic);
+  const download = () => bridge.supportReport().recent_events.filter((row) => row.event === 'recording_query');
+  const logged = () => output.mock.calls
+    .filter((call) => call.arguments[0] === 'Eufy discovery:')
+    .map((call) => JSON.parse(call.arguments[1] as string))
+    .filter((row) => row.event === 'recording_query');
+  const signal = new AbortController().signal;
+  try {
+    await bridge.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    // A plain HomeBase success, also of a client before 0.31.10, stays unrecorded.
+    next = observed({ owner: 'station', stage: 'validate', pages: [{ ...silentPage, answered: true, ackCode: 0, resultCode: 0, rows: 12 }],
+      rowClasses: { ...noRows, own: 12 } });
+    assert.equal((await bridge.recordings.list('CAM', '2026-12-04', signal)).returned, 122);
+    const { historyPages: _h, ...older } = next;
+    next = older as RecordingObservation;
+    await bridge.recordings.list('CAM', '2026-12-04', signal);
+    assert.deepEqual(download(), []);
+    // A paged day is recorded as completed, in the download and on the log line.
+    next = pagedDay();
+    assert.equal((await bridge.recordings.list('CAM', '2026-12-04', signal)).returned, 122);
+    assert.equal(download().length, 1);
+    assert.deepEqual(logged(), download());
+    const { diagnostic: _d, schema: _s, timestamp: _t, report: _r, elapsed_ms: elapsed, ...row } = download()[0]!;
+    assert.ok(Number.isInteger(elapsed));
+    assert.deepEqual(row, {
+      event: 'recording_query', device_ref: 1, model: 'T8030', query: 'list', owner: 'station', status: 'completed',
+      reason: null, result_code: null, session_open: true, query_stage: 'validate', pages: 4, history_pages: 3,
+      query_limit: 50, query_answered: true, ack_code: 0, query_result_code: 0, query_rows: 22, unhandled_replies: 0,
+      unhandled_reason: null, unhandled_result_code: null, rows_own: 22, rows_other_device: 0, rows_station_mismatch: 0,
+      rows_invalid_time: 0, rows_other_day: 0, rows_cipher_id: 0, returned: 200,
+    });
+    // The same outcome again in this report is a repeat.
+    next = pagedDay({ historyPages: 4, elapsedMs: 5120 });
+    await bridge.recordings.list('CAM', '2026-12-04', signal);
+    assert.equal(download().length, 1);
+    // A failed paged day keeps the failure's answer and record, with its history pages.
+    const failures: [string, Partial<RecordingObservation>, string][] = [
+      ['history_changed', {}, 'history_incomplete'],
+      ['invalid_history_page', { historyPages: 1, pages: [...pagedDay().pages.slice(0, 2), historyPage] }, 'history_incomplete'],
+      ['device_request_timeout', { stage: 'query', historyPages: 2,
+        pages: [...pagedDay().pages.slice(0, 3), { ...historyPage, answered: false, ackCode: null, resultCode: null, rows: null }] },
+        'recording_unavailable'],
+    ];
+    for (const [code, change, answer] of failures) {
+      next = pagedDay({ code, ...change });
+      error = new EufyError(code);
+      await assert.rejects(bridge.recordings.list('CAM', '2026-12-04', signal), { code: answer, status: 503 });
+      const failed = download().at(-1)!;
+      const reported = next.pages.at(-1)!;
+      assert.deepEqual([failed.status, failed.reason, failed.history_pages, failed.pages, failed.query_limit,
+        failed.query_answered, failed.query_rows, failed.returned],
+      ['error', code, next.historyPages, next.pages.length, 50, reported.answered, reported.rows, 503], code);
+    }
+    assert.equal(download().length, 4);
+    assert.deepEqual(logged(), download());
     assert.doesNotMatch(JSON.stringify(output.mock.calls), /PRIVATE|WALL|BASE|CAM|fixture/);
   } finally {
     await bridge.close();
@@ -2970,7 +3063,7 @@ for (const [name, thrown, reason, remote] of [
       assert.deepEqual(fields, {
         event: 'recording_query', report: 1, device_ref: 3, model: 'T84A1', query: 'probe', owner: 'standalone',
         status: 'error', reason, result_code: remote, session_open: null, query_stage: 'admission',
-        pages: 0, query_limit: 0, query_answered: false, ack_code: null, query_result_code: null, query_rows: null,
+        pages: 0, history_pages: 0, query_limit: 0, query_answered: false, ack_code: null, query_result_code: null, query_rows: null,
         unhandled_replies: 0, unhandled_reason: null, unhandled_result_code: null, rows_own: 0,
         rows_other_device: 0, rows_station_mismatch: 0, rows_invalid_time: 0, rows_other_day: 0,
         rows_cipher_id: 0, returned: null,
@@ -3044,7 +3137,7 @@ test('the device row reports the session the client last observed, closed after 
       // The client closes the session of a probe without an answer before it resolves.
       f.client.emit('station', { ...session, connected: false, commandEncryption: null });
       return probeAnswer({ stage: 'query', code: 'device_request_timeout', elapsedMs: 15031,
-        pages: [{ limit: 20, elapsedMs: 15030, answered: false, ackCode: 0, resultCode: null, rows: null }], rowClasses: null });
+        pages: [{ command: 10017, limit: 20, elapsedMs: 15030, answered: false, ackCode: 0, resultCode: null, rows: null }], rowClasses: null });
     };
     try {
       await f.backend.login(login);
@@ -3080,8 +3173,8 @@ test('each shared probe fixture row is what the bridge logs and keeps for its ob
     const observation: RecordingObservation = {
       operation: 'probe', owner: row.owner, sessionOpen: row.session_open, stage: row.query_stage, code: row.reason,
       remoteCode: row.result_code, elapsedMs: row.elapsed_ms,
-      pages: [{ limit: row.query_limit, elapsedMs: row.elapsed_ms, answered: row.query_answered, ackCode: row.ack_code,
-        resultCode: row.query_result_code, rows: row.query_rows }],
+      pages: [{ command: 10017, limit: row.query_limit, elapsedMs: row.elapsed_ms, answered: row.query_answered, ackCode: row.ack_code,
+        resultCode: row.query_result_code, rows: row.query_rows }], historyPages: row.history_pages,
       unhandledReplies: row.unhandled_replies, unhandledReason: row.unhandled_reason,
       unhandledResultCode: row.unhandled_result_code,
       rowClasses: row.query_rows === null ? null : {

@@ -35,6 +35,14 @@ interface RecordingCall {
 }
 const elapsed = (from: number) => Math.min(3600000, Math.max(0, Math.round(performance.now() - from)));
 /**
+ * Whether a list read its capped HomeBase 3 day page by page with 10011 (#380).
+ * Client 0.31.10 reports these pages as historyPages, an older client nothing.
+ */
+const pagedDay = (query: RecordingQuery, observation: RecordingObservation): boolean => {
+  const pages: unknown = observation.historyPages;
+  return query === 'list' && typeof pages === 'number' && pages > 0;
+};
+/**
  * The answer the bridge sends for a failed operation. The HTTP code and body
  * are the same as before #152. The client's original error is kept as the cause
  * for the playback diagnostics only.
@@ -154,9 +162,11 @@ export class MegaRecordings implements BackendRecordings {
   }
   /**
    * Records the client operations of one request (#152): each operation on an
-   * experimental standalone owner except a successful thumbnail, and each
-   * failed operation on any owner. A generic recording_unavailable that no
-   * client report explains is recorded with the bridge's own reason.
+   * experimental standalone owner except a successful thumbnail, each failed
+   * operation on any owner, and each list that read a capped HomeBase 3 day page
+   * by page (#380), so a successful paged read shows in the log. A generic
+   * recording_unavailable that no client report explains is recorded with the
+   * bridge's own reason.
    */
   private report(
     query: RecordingQuery,
@@ -168,7 +178,11 @@ export class MegaRecordings implements BackendRecordings {
     const returned = failure?.answer.status ?? 200;
     for (const { owner, connection, observation } of calls) {
       if (!observation) continue;
-      if (observation.code !== null || (observation.owner === 'standalone' && query !== 'thumbnail'))
+      if (
+        observation.code !== null ||
+        (observation.owner === 'standalone' && query !== 'thumbnail') ||
+        pagedDay(query, observation)
+      )
         this.record(owner, { query, observation, connection, returned });
     }
     if (
