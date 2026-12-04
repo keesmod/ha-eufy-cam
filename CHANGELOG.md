@@ -2,7 +2,7 @@
 
 ## 0.8.64 - Unreleased
 
-- A camera can get its own live limit with the app option `live_max_seconds_cameras`, also a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381)), not yet confirmed on hardware.
+- A camera can get its own live limit with the app option `live_max_seconds_cameras`, also a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381)), confirmed on hardware with a battery camera, reported working on the Video Doorbell E340 `T8214`.
 - A HomeBase 3 day with more than 100 recordings loads page by page instead of failing ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), not yet confirmed on hardware above 100 recordings.
 - Updated the client to 0.31.10-beta.1 ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)).
 

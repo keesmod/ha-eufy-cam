@@ -344,6 +344,34 @@ and the free primary session are not touched by this run, and the stop at its
 end was device-confirmed. Reported, not independently reproduced. Source:
 comments on [issue #94](https://github.com/keesmod/ha-eufy-cam/issues/94).
 
+## Dated 0.8.64 own live limit per camera
+
+On 2026-12-04 the maintainer's bench tested the option
+`live_max_seconds_cameras` from
+[issue #381](https://github.com/keesmod/ha-eufy-cam/issues/381) on one
+HomeBase 3 (T8030 firmware 3.8.9.4) with Home Assistant 2026.12.0,
+integration 0.8.64-beta.1, bridge 0.8.55-beta.1 and client 0.31.9. The option
+listed one eufyCam 3 `T8160` (firmware 3.4.3.0) that reports a battery value,
+at 300 seconds. The bridge published `live_max_seconds` 300 for that camera
+and 120 for the three other cameras. One JPEG session through Home Assistant's
+viewer, which acknowledged every frame, was still streaming at 290 s. It ended
+300.2 s after the start request and 296.3 s after the first frame, and the
+bridge then had no live camera. After the test the option was removed again.
+
+The same evening the owner of issue #381
+[reported](https://github.com/keesmod/ha-eufy-cam/issues/381#issuecomment-7425943621)
+two hardwired Video Doorbell E340 behind a HomeBase 3, each with its own limit.
+The owner named the product, not the model code. `T8214` is the only Video
+Doorbell E340 in the client's model catalogue. Both streamed for 300 seconds
+with video and audio throughout, without restarts or interruptions, and the
+limit of each camera worked as expected. The report named no versions. The
+issue, opened earlier that day, names Home Assistant 2026.12.0 on Home
+Assistant OS 18.4. Both betas with the option, integration 0.8.64-beta.1 with
+bridge 0.8.55-beta.1 and 0.8.64-beta.2 with bridge 0.8.55-beta.2, have the same
+live path. Firmware and the battery levels were not given. The owner keeps an
+eye on the battery levels in daily use. Reported, not independently reproduced
+on a `T8214`.
+
 ## Report your installation
 
 You do not need to be a developer or complete every check. There is no required
