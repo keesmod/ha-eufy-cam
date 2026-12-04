@@ -191,6 +191,16 @@ test('a day that fails to load offers Download diagnostics to an administrator u
   await page.getByRole('button',{name:'Recordings',exact:true}).click();
   await expect(download).toBeVisible();
   await expect(download).toHaveText('Download diagnostics');
+  // A failed download explains itself on lines that stay together, with room below, also when it wraps on a phone.
+  await page.setViewportSize({width:375,height:667});
+  await page.evaluate(()=>{ card._hass.callWS=async()=>{throw new Error('denied');}; });
+  await download.click();
+  const message = events(page).locator('.list-diagnostics .diagnostic-status');
+  await expect(message).toContainText('Download failed.');
+  const layout = await message.evaluate(span=>{const range=document.createRange();range.selectNodeContents(span);const lines=[...range.getClientRects()],root=span.parentElement;return {lines:lines.length,gaps:lines.slice(1).map((line,n)=>line.top-lines[n].bottom),below:parseFloat(getComputedStyle(root).paddingBottom)};});
+  expect(layout.lines).toBeGreaterThan(1);
+  for (const gap of layout.gaps) expect(gap).toBeLessThan(4);
+  expect(layout.below).toBe(12);
   await page.route('**/api/eufy_viewer/events?**', route => route.fulfill({json:{recordings:rows,complete:true}}));
   await events(page).getByRole('button',{name:'Show recordings',exact:true}).click();
   await expect(page.locator('.event')).toHaveCount(1);
