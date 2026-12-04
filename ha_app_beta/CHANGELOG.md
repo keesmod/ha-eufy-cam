@@ -1,9 +1,11 @@
 # Changelog
 
-## 0.8.55-beta.1
+## 0.8.55-beta.2
 Unreleased
 
 - A camera can get its own live limit with the option `live_max_seconds_cameras`, also a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381)), not yet confirmed on hardware.
+- A HomeBase 3 day with more than 100 recordings is read page by page instead of failing ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), not yet confirmed on hardware above 100 recordings.
+- Updated the client to 0.31.10-beta.1 ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)).
 
 Upgrade: works with every supported integration. Integrations before 0.8.64 end the live view of a listed battery camera after 125 seconds. Rollback: bridge 0.8.54.
 
