@@ -998,6 +998,7 @@ def test_recording_query_fields_keep_their_bounds_and_drop_hostile_values():
     highs = {
         "elapsed_ms": 3600000,
         "pages": 4,
+        "history_pages": 200,
         "query_limit": 10000,
         "unhandled_replies": 99,
         "returned": 599,
@@ -1007,6 +1008,7 @@ def test_recording_query_fields_keep_their_bounds_and_drop_hostile_values():
     lows = {
         "elapsed_ms": 0,
         "pages": 0,
+        "history_pages": 0,
         "query_limit": 0,
         "unhandled_replies": 0,
         "returned": 100,
@@ -1028,6 +1030,7 @@ def test_recording_query_fields_keep_their_bounds_and_drop_hostile_values():
     hostile = {
         "elapsed_ms": [-1, 3600001, *integers],
         "pages": [-1, 5, *integers],
+        "history_pages": [-1, 201, *integers],
         "query_limit": [-1, 10001, *integers],
         "unhandled_replies": [-1, 100, *integers],
         "returned": [99, 600, *integers],
@@ -1053,6 +1056,21 @@ def test_recording_query_fields_keep_their_bounds_and_drop_hostile_values():
     for value in (120001, 3600000):
         assert _fields({**cloud, "elapsed_ms": value})["elapsed_ms"] is None
     assert _fields({**row, "event": ["recording_query"]})["elapsed_ms"] == 20012
+
+
+def test_recording_query_history_pages_of_an_older_bridge_stay_absent():
+    # Bridge 0.8.55 adds history_pages (#380). An older bridge's row has none,
+    # and the download adds none.
+    row = {
+        key: value
+        for key, value in _RECORDING_QUERIES["completed_with_rows"].items()
+        if key != "history_pages"
+    }
+    assert _fields(row) == row
+    assert "history_pages" not in _fields(row)
+    paged = _RECORDING_QUERIES["paged_day"]
+    assert _fields(paged) == paged
+    assert (paged["history_pages"], paged["query_limit"]) == (3, 50)
 
 
 def test_recording_query_download_contains_no_identifiers_or_reply_text():

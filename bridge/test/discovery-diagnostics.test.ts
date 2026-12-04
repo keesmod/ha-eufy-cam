@@ -40,7 +40,7 @@ test('support report includes software, inventory, anonymous ownership, firmware
     {snapshot:capability,live:capability,recordings:capability}]]),new Map());
   const rows=f.rows();
   assert.equal(rows.length,6);
-  assert.equal(rows[0].software.library,'0.31.9');
+  assert.equal(rows[0].software.library,'0.31.10-beta.1');
   assert.equal(rows[0].software.bridge,diagnosticSoftware().bridge);
   assert.deepEqual([rows[0].cameras,rows[0].stations,rows[0].issues],[1,1,2]);
   assert.equal(rows[2].owner_ref,1);
@@ -804,12 +804,18 @@ const lookupNames = {
   foreignReplies: 'lookup_foreign_replies', nearReplies: 'lookup_near_replies', inventoryReply: 'lookup_inventory_reply',
   inventoryAddressOnSubnet: 'inventory_address_on_subnet', inventoryAddressShared: 'inventory_address_shared',
 } as const;
+/** The inner database command of a query's pages, client 0.31.10. */
+const queryCommands: Record<string, number> = { list: 10006, calendar: 10008, probe: 10017 };
 /** The client observation and connection a fixture row stands for, in the client's own names. */
 function queryReport(row: QueryRow): RecordingQueryReport {
+  // A paged HomeBase 3 day (#380) reports two 10006 pages, then its last two 10011 pages.
+  const paged = row.history_pages > 0;
   const pages = Array.from({ length: row.pages }, (_, index) => index < row.pages - 1
-    ? { limit: 100, elapsedMs: 800, answered: true, ackCode: 0, resultCode: 0, rows: 100 }
-    : { limit: row.query_limit, elapsedMs: 900, answered: row.query_answered, ackCode: row.ack_code,
-        resultCode: row.query_result_code, rows: row.query_rows });
+    ? paged && index >= 2
+      ? { command: 10011, limit: 50, elapsedMs: 600, answered: true, ackCode: 0, resultCode: 0, rows: 50 }
+      : { command: 10006, limit: 100, elapsedMs: 800, answered: true, ackCode: 0, resultCode: 0, rows: 100 }
+    : { command: paged ? 10011 : queryCommands[row.query] ?? 10006, limit: row.query_limit, elapsedMs: 900,
+        answered: row.query_answered, ackCode: row.ack_code, resultCode: row.query_result_code, rows: row.query_rows });
   const lookup = Object.fromEntries(Object.entries(lookupNames)
     .filter(([, field]) => field in row).map(([key, field]) => [key, row[field]]));
   return {
@@ -817,6 +823,7 @@ function queryReport(row: QueryRow): RecordingQueryReport {
     observation: {
       operation: row.query, owner: row.owner, sessionOpen: row.session_open, stage: row.query_stage,
       code: row.reason, remoteCode: row.result_code, elapsedMs: row.elapsed_ms, pages,
+      historyPages: row.history_pages,
       unhandledReplies: row.unhandled_replies, unhandledReason: row.unhandled_reason,
       unhandledResultCode: row.unhandled_result_code,
       rowClasses: row.query_rows === null ? null : {
@@ -846,7 +853,8 @@ test('each shared recording_query fixture row is what the bridge emits for its o
     // The fixture rows belong to the third inventory report.
     for (let n = 0; n < 3; n++) f.reporter.inventory(solo(), 'accepted', undefined, true, new Map(), new Map());
     f.lines.length = 0;
-    f.reporter.recording('PRIVATE_SOLO', queryReport(expected));
+    // A HomeBase row belongs to the HomeBase of this inventory, T8030 with ref 2.
+    f.reporter.recording(expected.owner === 'station' ? 'PRIVATE_BASE' : 'PRIVATE_SOLO', queryReport(expected));
     const [row] = recordingRows(f);
     assert.deepEqual(withoutEnvelope(row!), expected, name);
     assert.deepEqual(Object.keys(withoutEnvelope(row!)), Object.keys(expected), name);
@@ -864,7 +872,7 @@ test('a recording_query record without a client observation is a failure at admi
   f.reporter.recording('PRIVATE_BASE', { query: 'calendar', reason: 'client_closed', remoteCode: -7, elapsedMs: 12, returned: 503 });
   const [standalone, station] = recordingRows(f).map(withoutEnvelope);
   const neutral = {
-    session_open: null, query_stage: 'admission', pages: 0, query_limit: 0, query_answered: false,
+    session_open: null, query_stage: 'admission', pages: 0, history_pages: 0, query_limit: 0, query_answered: false,
     ack_code: null, query_result_code: null, query_rows: null, unhandled_replies: 0, unhandled_reason: null,
     unhandled_result_code: null, rows_own: 0, rows_other_device: 0, rows_station_mismatch: 0,
     rows_invalid_time: 0, rows_other_day: 0, rows_cipher_id: 0, returned: 503,
@@ -908,8 +916,9 @@ test('hostile recording observations keep only bounded values and never throw (#
     ...base.observation!,
     operation: 'PRIVATE', owner: 'homebase', sessionOpen: 'true', stage: 'PRIVATE_STAGE',
     code: 'PRIVATE_TOKEN', remoteCode: 2 ** 53, elapsedMs: 3600001,
-    pages: [{ limit: 10001, elapsedMs: -1, answered: 1, ackCode: -1000000, resultCode: 1.5, rows: 10001,
+    pages: [{ command: 'PRIVATE', limit: 10001, elapsedMs: -1, answered: 1, ackCode: -1000000, resultCode: 1.5, rows: 10001,
       device_sn: 'PRIVATE_SERIAL', storage_path: '/PRIVATE/path' }],
+    historyPages: 201,
     unhandledReplies: 100, unhandledReason: 'PRIVATE', unhandledResultCode: '-6006',
     rowClasses: { own: -1, otherDevice: 10001, stationMismatch: '1', invalidTime: null, otherDay: 1.5, cipherId: true },
     serial: 'PRIVATE_SERIAL', did: 'PRIVATE_DID', path: '/PRIVATE/recording.mp4', payload: '{"mIntRet":-6006}',
@@ -920,7 +929,7 @@ test('hostile recording observations keep only bounded values and never throw (#
   assert.deepEqual(withoutEnvelope(row), {
     event: 'recording_query', report: 1, device_ref: 1, model: 'T8410', query: 'list', owner: null,
     status: 'error', reason: 'unclassified_error', result_code: null, session_open: null, query_stage: null,
-    stage: 'none', elapsed_ms: null, pages: 1, query_limit: null, query_answered: null, ack_code: null,
+    stage: 'none', elapsed_ms: null, pages: 1, history_pages: null, query_limit: null, query_answered: null, ack_code: null,
     query_result_code: null, query_rows: null, unhandled_replies: null, unhandled_reason: null,
     unhandled_result_code: null, rows_own: null, rows_other_device: null, rows_station_mismatch: null,
     rows_invalid_time: null, rows_other_day: null, rows_cipher_id: null, returned: null,
@@ -938,6 +947,42 @@ test('hostile recording observations keep only bounded values and never throw (#
   const throwing = new Proxy({}, { get: () => { throw new Error('PRIVATE_TOKEN'); } }) as RecordingObservation;
   assert.equal(record({ ...base, observation: throwing }), undefined);
   assert.equal(record({ ...base, query: 'PRIVATE' as unknown as 'list' })!.query, null);
+});
+
+test('history_pages keeps the 0 to 200 pages of client 0.31.10 and is null for an older client (#380)', () => {
+  const paged = queryReport(queryRows.paged_day!);
+  const pages = (historyPages: unknown) => {
+    const f = collect();
+    f.reporter.prepare(solo());
+    f.reporter.recording('PRIVATE_BASE', { ...paged,
+      observation: { ...paged.observation!, historyPages } as unknown as RecordingObservation });
+    assert.doesNotMatch(JSON.stringify(f.reporter.report()) + f.lines.join('\n'), /PRIVATE/);
+    return recordingRows(f)[0]!.history_pages;
+  };
+  for (const value of [0, 1, 3, 200]) assert.equal(pages(value), value);
+  for (const value of [-1, 201, 1.5, '3', true, null, [3], { pages: 3 }]) assert.equal(pages(value), null, String(value));
+  // A client before 0.31.10 reports no historyPages.
+  const { historyPages: _h, ...older } = paged.observation!;
+  const f = collect();
+  f.reporter.prepare(solo());
+  f.reporter.recording('PRIVATE_BASE', { ...paged, observation: older as RecordingObservation });
+  const [row] = recordingRows(f);
+  assert.equal(row!.history_pages, null);
+  assert.ok('history_pages' in row!);
+  // The other fields of a paged list describe its last page, a 10011 page of 50 rows.
+  assert.deepEqual([row!.pages, row!.query_limit, row!.query_rows, row!.status], [4, 50, 22, 'completed']);
+});
+
+test('a paged day records once per report, changed page counts alone repeat it (#380)', () => {
+  const f = collect();
+  f.reporter.prepare(solo());
+  const paged = queryReport(queryRows.paged_day!);
+  const variant = (change: Partial<RecordingObservation>) => ({ ...paged, observation: { ...paged.observation!, ...change } });
+  f.reporter.recording('PRIVATE_BASE', paged);
+  f.reporter.recording('PRIVATE_BASE', variant({ historyPages: 4 }));
+  f.reporter.recording('PRIVATE_BASE', variant({ historyPages: 0 }));
+  f.reporter.recording('PRIVATE_BASE', variant({ historyPages: 7 }));
+  assert.deepEqual(recordingRows(f).map((row) => row.history_pages), [3, 0, 7]);
 });
 
 test('a repeated recording outcome is recorded once per owner, query and report (#152)', () => {

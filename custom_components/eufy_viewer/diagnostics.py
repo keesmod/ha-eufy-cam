@@ -118,6 +118,8 @@ _NUMBERS = {
     # What the device answered to a recording query, bridge 0.8.39. The row
     # counts are of a query page, not the discovery rows counted in rows.
     "pages": (0, 4),
+    # The 10011 pages of a capped HomeBase 3 day, bridge 0.8.55 (#380).
+    "history_pages": (0, 200),
     "query_limit": (0, 10000),
     "unhandled_replies": (0, 99),
     "returned": (100, 599),

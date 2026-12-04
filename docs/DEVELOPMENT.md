@@ -189,7 +189,7 @@ selects the record shape:
 | `cloud` | Named allowlisted operation, HTTP status, numeric result and elapsed milliseconds |
 | `connection` | Authentication or push-event phase, outcome, push status and software versions |
 | `station_connection` | Report number, anonymous device reference, model, connect/refresh/observation phase, status and validated reason code, a failed connect's `stage`, since bridge 0.8.38 the bounded lookup fields of the connect attempt behind the record, and since bridge 0.8.40 its bounded key setup fields |
-| `recording_query` | Since bridge 0.8.39 with client 0.30.1, one recording operation on its owner: report number, the owner's anonymous reference and model, operation, owner type, status, reason and result code, how far it got, the device's answer to its last query page, database replies the session could not use, row counts of an answered list and the HTTP status the bridge answered with |
+| `recording_query` | Since bridge 0.8.39 with client 0.30.1, one recording operation on its owner: report number, the owner's anonymous reference and model, operation, owner type, status, reason and result code, how far it got, the device's answer to its last query page, database replies the session could not use, row counts of an answered list, since bridge 0.8.55 the 10011 pages of a capped HomeBase 3 day, and the HTTP status the bridge answered with |
 | `fault` | Validated error code and report number when available |
 
 `report` groups discovery rows within a backend lifetime. `ref` is one-based in
@@ -340,10 +340,14 @@ successful thumbnail, and a failed operation on any owner. Since [issue
 #175](https://github.com/keesmod/ha-eufy-cam/issues/175) the only operation on a
 standalone owner is the opt-in probe, because the bridge refuses its other
 recording requests before any client call, normally with
-`capability_unavailable`. A HomeBase success is not recorded, so its recordings
-and the events timeline do not fill the ring. A request can run one operation
+`capability_unavailable`. Since bridge 0.8.55 with client 0.31.10 the bridge
+also records a successful list that read a capped HomeBase 3 day page by page,
+with `history_pages` above 0
+([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). Any other
+HomeBase success is not recorded, so its recordings and the events timeline do
+not fill the ring. A request can run one operation
 per owner, so a timeline over several HomeBases can add one record per failed
-owner. Three bridge cases have no client report. When the bridge's client is not
+or paged owner. Three bridge cases have no client report. When the bridge's client is not
 connected, each owner of the request gets a record with reason
 `client_disconnected`. When a request ends with the generic
 `recording_unavailable` and no client report explains it, for example
@@ -372,8 +376,9 @@ attempt](PLAYBACK_REPORT.md#recording-stages-and-limits) keeps the latter.
 | `query_stage` | Client `stage` | `admission`, `connect`, `query`, `validate`, `transfer` | The last stage reached, see the library API. `admission` without a client report |
 | `stage`, `inventory_address`, `lookup_*`, `inventory_address_*` | Connection callbacks | As `station_connection` | Only when the operation connected the owner: the last connection stage and the lookup of that attempt |
 | `elapsed_ms` | Client `elapsedMs`, else the bridge's own timing | 0 to 3600000 | Milliseconds of the operation. A download ends when its transfer starts |
-| `pages` | Client `pages` | 0 to 4 | Query pages sent. A calendar sends one, a thumbnail or download none |
-| `query_limit` | Last page `limit` | 0 to 10000 | Rows requested by the last page. 20 for a probe, 0 for a calendar and without a page |
+| `pages` | Client `pages` | 0 to 4 | Query pages sent. A calendar sends one, a thumbnail or download none. Since client 0.31.10 a list that sent more than four reports the first two and the last two, so this is 4 |
+| `history_pages` | Client `historyPages` | 0 to 200 | Since bridge 0.8.55 with client 0.31.10, the 10011 pages a list sent after a capped 10006 answer of a HomeBase 3. 0 when that did not happen, for every other operation and without a client report. `null` from a client before 0.31.10 |
+| `query_limit` | Last page `limit` | 0 to 10000 | Rows requested by the last page. 50 for a 10011 page, 20 for a probe, 0 for a calendar and without a page |
 | `query_answered` | Last page `answered` | Boolean | Whether the last page was answered. `false` without a page |
 | `ack_code` | Last page `ackCode` | -999999 to 999999 | The session's command result for the last page's query command, observed until the operation ends. `null` without one |
 | `query_result_code` | Last page `resultCode` | -999999 to 999999 | The answer's database result (mIntRet). `null` without an answer |
@@ -403,6 +408,21 @@ says that a download from a standalone owner will be refused with
 `rows_cipher_id` only counts records with a cipher ID. None of these values
 proves a cause on its own.
 
+Since client 0.31.10 a HomeBase 3 (`T8030`) list whose 10006 answer stayed
+capped reads the same day again with 10011 pages of 50 rows
+([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)), see
+[events timeline](PROTOCOL.md#events-timeline-030). Those pages follow the
+10006 pages, so with `history_pages` above 0 the last page is a 10011 page.
+`query_limit` is then 50, and `query_answered`, `ack_code`, `query_result_code`,
+`query_rows` and the `rows_` counts describe that page. A completed paged list
+has `query_rows` below 50, the short page that ended the day. A failed one keeps
+the page it ended on, for example with `history_changed`,
+`invalid_history_page` or `device_request_timeout`. `pages` keeps its bound of
+4, so a list that sent more pages in all reports 4. The record does not hold
+the total number of pages sent. Bridge 0.8.55 adds `history_pages` and the
+completed record. Integration 0.8.63 or older drops the field, and bridge
+0.8.54 or older sends neither.
+
 Since bridge 0.8.39 with client 0.30.1, the app option
 `standalone_recording_probe` (Docker `EUFY_STANDALONE_RECORDING_PROBE`) makes
 the login discovery call the client's `probeStandaloneRecordings` once for
@@ -422,7 +442,8 @@ probe set `query` to `null` and drop the summary field, and integration
 Apart from the standalone refusal of
 [issue #175](https://github.com/keesmod/ha-eufy-cam/issues/175) and the opt-in
 probe, the client observes only. Its queries, page sizes, timeouts, error codes
-and the session close after a failed or cancelled operation are unchanged. For
+and the session close after a failed or cancelled operation are unchanged,
+except for the 10011 pages of a capped HomeBase 3 day since client 0.31.10. For
 a HomeBase, the bridge's HTTP status codes and bodies are unchanged too. For an
 experimental standalone camera, the bridge refuses each recording request before
 any client call, with `capability_unavailable` (503). A list or calendar request
@@ -519,8 +540,8 @@ the same shape, at most sixteen rows. Each route has at most 66 `types`, and
   setup fields does not end a repeat. Since bridge 0.8.39 a `recording_query`
   record repeats the previous record of the same owner and `query` in the same
   report when every value except `elapsed_ms` is the same, with `query_rows`,
-  `unhandled_replies`, each `rows_` count and each lookup count reduced to
-  whether it is zero. A changed outcome, such as another `ack_code` or reason,
+  `history_pages`, `unhandled_replies`, each `rows_` count and each lookup
+  count reduced to whether it is zero. A changed outcome, such as another `ack_code` or reason,
   adds a record.
 - `custom_components/eufy_viewer/diagnostics.py` revalidates keys and values before
   exporting them. Unknown fields are omitted and invalid values become safe
