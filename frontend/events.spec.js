@@ -612,7 +612,7 @@ test('closing the player during the settle wait keeps the 750 ms settle for the 
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
  await holdRequests(page,'/playback?');
  await page.locator('.event').first().click();await expect.poll(()=>page.evaluate(()=>log.length)).toBe(1);
- await page.evaluate(async()=>{const q=s=>card.shadowRoot.querySelector(s),pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));q('.next').click();await pause(100);q('.close').click();await pause(50);card.shadowRoot.querySelectorAll('.event')[2].click();});
+ await page.evaluate(async()=>{const q=s=>card.shadowRoot.querySelector(s),pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));q('.next').click();await pause(100);q('.player-bar .close').click();await pause(50);card.shadowRoot.querySelectorAll('.event')[2].click();});
  await expect(page.locator('.player-status')).toHaveText('Preparing recording…');
  expect(await settleGap(page)).toBeGreaterThanOrEqual(740);
 });

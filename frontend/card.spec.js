@@ -800,6 +800,27 @@ test('live_autostart starts an inline card without a tap when it is attached in 
   expect(await page.evaluate(() => card.shadowRoot.activeElement === card._preview)).toBe(true);
 });
 
+test('live_autostart waits while Recordings is open and starts once it closes after a trigger', async ({ page }) => {
+  await attachAutostart(page);
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(1);
+  await page.evaluate(() => { card._hass.fetchWithAuth = async () => new Response(JSON.stringify({ recordings: [], complete: true })); });
+  // Recordings stops the live view. Closing it without a trigger starts nothing.
+  await page.getByRole('button', { name: 'Recordings', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => closeCount)).toBe(1);
+  await expect(page.locator('eufy-events-card .status')).toHaveText('No recordings for this camera and day.');
+  await page.getByRole('button', { name: 'Close recordings', exact: true }).click();
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+  // A trigger while Recordings is open waits until it closes.
+  await page.getByRole('button', { name: 'Recordings', exact: true }).click();
+  await expect(page.locator('eufy-events-card .status')).toHaveText('No recordings for this camera and day.');
+  await page.evaluate(() => { pageVisible(true); card.hass = { ...card._hass }; });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+  await page.getByRole('button', { name: 'Close recordings', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(2);
+});
+
 test('live_autostart is rejected outside the inline mode, and without it an inline or dialog card still waits for a tap', async ({ page }) => {
   const rejected = config => page.evaluate(config => { try { card.setConfig(config); return null; } catch (error) { return error.message; } }, config);
   expect(await rejected({ entity: 'camera.front', live_autostart: true })).toBe('live_autostart requires live_mode "inline"');

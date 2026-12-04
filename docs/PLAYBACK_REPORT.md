@@ -8,8 +8,9 @@ A bridge restart drops the bridge's rows: `support.live_audio`,
 the restart, so download before restarting the bridge for an option change.
 An HA restart drops `live_playback` and `recording_playback`.
 
-An administrator can use **Download diagnostics** after a live-view error or in
-the recording player after a preparation or playback error. The button downloads
+An administrator can use **Download diagnostics** after a live-view error, under
+the list after a day of recordings failed to load, or in the recording player
+after a preparation or playback error. The button downloads
 the same Home Assistant report as **Settings → Devices & services → Integrations
 → Eufy Security Viewer → integration entry's menu → Download diagnostics**.
 It does not start a camera, fetch another recording or renew a viewer.

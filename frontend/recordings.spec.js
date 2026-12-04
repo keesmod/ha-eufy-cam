@@ -142,6 +142,58 @@ test('the Recordings dialog closes with the camera, its recordings capability or
   expect(await page.evaluate(()=>starts)).toBe(0);
 });
 
+test('Escape closes the player first, then Recordings, and the focus returns to the Recordings button', async ({ page }) => {
+  await openRecordings(page);
+  await page.locator('.event').click();
+  await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(events(page).locator('dialog')).toBeHidden();
+  await expect(page.locator('.record-dialog')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.record-dialog')).toBeHidden();
+  await expect(events(page)).toHaveCount(0);
+  expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('close record-open');
+  expect(await page.evaluate(()=>starts)).toBe(0);
+});
+
+test('scrolling past the end of a long Recordings list keeps the page, so Recordings stays open', async ({ page }) => {
+  rows = Array.from({length:12},(_, n)=>row((n+1).toString(16).padStart(32,'0'), `2026-09-05T12:${10+n}:00`));
+  await page.setViewportSize({width:375,height:667});
+  await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='5000px';document.body.append(spacer);});
+  await openRecordings(page);
+  await page.locator('.record-dialog').hover();
+  for (let n=0;n<6;n++) await page.mouse.wheel(0,2000);
+  await expect.poll(()=>page.locator('.record-dialog').evaluate(d=>d.scrollTop)).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(()=>scrollY)).toBe(0);
+  await expect(page.locator('.record-dialog')).toBeVisible();
+});
+
+test('a day that fails to load offers Download diagnostics to an administrator until the next load', async ({ page }) => {
+  const download = events(page).locator('.list-diagnostics .diagnostic-download');
+  await page.route('**/api/eufy_viewer/events?**', route => route.fulfill({status:503,json:{error:'history_incomplete'}}));
+  await page.getByRole('button',{name:'Recordings',exact:true}).click();
+  await expect(listStatus(page)).toHaveText('The complete day could not be confirmed. Try again.');
+  // A user who is not an administrator gets no button.
+  await expect(download).toBeHidden();
+  await page.getByRole('button',{name:'Close recordings',exact:true}).click();
+  await page.evaluate(()=>{ card.hass={...card._hass,user:{is_admin:true}}; });
+  await page.getByRole('button',{name:'Recordings',exact:true}).click();
+  await expect(download).toBeVisible();
+  await expect(download).toHaveText('Download diagnostics');
+  await page.route('**/api/eufy_viewer/events?**', route => route.fulfill({json:{recordings:rows,complete:true}}));
+  await events(page).getByRole('button',{name:'Show recordings',exact:true}).click();
+  await expect(page.locator('.event')).toHaveCount(1);
+  await expect(download).toBeHidden();
+  // A playback error shows the player's own button, not the list's.
+  await page.route('**/api/eufy_viewer/playback/*?authSig=*',r=>r.fulfill({status:404}));
+  await page.locator('.event').click();
+  await expect(playerStatus(page)).toHaveText('Recordings unavailable. Load the date again.');
+  await expect(events(page).locator('dialog .diagnostic-download')).toBeVisible();
+  await expect(download).toBeHidden();
+});
+
 test('failed native video reports an error and releases the prepared recording', async ({page})=>{
   await page.route('**/api/eufy_viewer/playback/*?authSig=*',r=>r.fulfill({status:404}));
   await openRecordings(page);

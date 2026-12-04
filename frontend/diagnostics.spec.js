@@ -68,7 +68,7 @@ test('recording error exposes collection and includes the loaded card version du
   });
   await page.getByRole('button',{name:'Opnames',exact:true}).click();
   await page.locator('.event').click();
-  await expect(page.locator('eufy-events-card .diagnostic-download')).toBeVisible();
+  await expect(page.locator('eufy-events-card dialog .diagnostic-download')).toBeVisible();
   const request=await page.evaluate(()=>downloads.find(r=>r.method==='POST').path);
   const version=JSON.parse(await readFile(new URL('../custom_components/eufy_viewer/manifest.json',import.meta.url),'utf8')).version;
   expect(new URL(request,'http://eufy-test.invalid').searchParams.get('card_version')).toBe(version);

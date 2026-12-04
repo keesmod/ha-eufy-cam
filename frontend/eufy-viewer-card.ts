@@ -123,7 +123,7 @@ export class EufyViewerCard extends HTMLElement {
         dialog::backdrop{background:#000b}.bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;gap:16px}
         .close{border:0;border-radius:8px;padding:10px 14px;color:inherit;background:var(--secondary-background-color,#eee)}
         .live-status:not(:empty){padding:0 16px 12px;font-size:14px}
-        .record-open{margin-top:12px}.record-dialog{max-height:90vh;overflow:auto}
+        .record-open{margin-top:12px}/* Scrolling past the end of Recordings must not scroll the page, which would move the card out of view and close it. */.record-dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
         .frame{position:relative}.loader{position:absolute;inset:0;container-type:size;pointer-events:none}.loader[hidden]{display:none}
         .loader-body{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;justify-content:safe center;gap:12px;padding:16px;overflow:hidden;color:#fff;font-size:14px;line-height:20px;text-align:center}
         .spinner{flex:none;width:36px;height:36px;border-radius:50%;border:3px solid #ffffff40;border-top-color:#fff;animation:eufy-spin 1s linear infinite}@keyframes eufy-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation:none}}@media (forced-colors:active){.spinner{border-color:GrayText;border-top-color:CanvasText}}
