@@ -1698,8 +1698,6 @@ export class EufyEventsCard extends HTMLElement {
             select.value = cameras.includes(selected) ? selected : '';
         }
         this.q('.show').disabled = !cameras.length;
-        this.dayButtons();
-        this.offer(this.retry);
         // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint. An outage that clears a loaded day offers Show recordings.
         if (!cameras.length) {
             if (this.loadedDate)
@@ -1715,6 +1713,9 @@ export class EufyEventsCard extends HTMLElement {
             this.empty = false;
             this.q('.status').textContent = this.text.hint;
         }
+        // After the status text, so an arrow that hands its focus to the status hands it the current text.
+        this.dayButtons();
+        this.offer(this.retry);
         this.types();
     }
     /** A camera or type filter change shows the loaded day with it. While a day loads, the load applies it. */
@@ -1808,9 +1809,10 @@ export class EufyEventsCard extends HTMLElement {
     query() { return `/api/eufy_viewer/events?entities=${encodeURIComponent(this.cameras().join(','))}`; }
     /** Loads the chosen day. A wait, for a day arrow, sends the request after it. */
     load(wait = 0) {
-        this.dayButtons();
-        if (!this.cameras().length)
+        if (!this.cameras().length) {
+            this.dayButtons();
             return;
+        }
         this.closePlayer();
         this.records = [];
         this.page = 0;
@@ -1821,9 +1823,10 @@ export class EufyEventsCard extends HTMLElement {
         this.urls.clear();
         this.loadedDate = this.q('.date').value;
         const date = this.loadedDate;
-        // An arrow, or an auto_load card whose Show recordings may hand its focus to the status, shows the loading status at once.
+        // An arrow, or an auto_load card whose Show recordings may hide, shows the loading status at once, before a control hands its focus to it.
         if (wait || this.config.auto_load === true)
             this.q('.status').textContent = this.text.loading;
+        this.dayButtons();
         this.offer(false);
         this.run(async (signal) => {
             try {
@@ -1885,7 +1888,7 @@ export class EufyEventsCard extends HTMLElement {
         if ((prev.disabled && focused === prev) || (next.disabled && focused === next))
             this.keepFocus();
     }
-    /** A control that hides or disables itself under keyboard focus hands the focus to the status, which has no key actions and announces the result. */
+    /** Show recordings that hides itself, or a day arrow that disables itself, under keyboard focus hands the focus to the status, which has no key actions and announces the result. */
     keepFocus() { this.q('.status').focus({ preventScroll: true }); }
     /** #359: with auto_load, Show recordings is hidden while a load runs and after it succeeded, and shows when the card asks for a new load. */
     offer(retry) {

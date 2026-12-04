@@ -547,8 +547,12 @@ test('a keyboard tap on Show recordings or a day arrow that hides or disables it
  // Next key presses on the focused status load nothing else.
  const count=(await lists(page)).length;for(const key of ['Enter','ArrowDown',' '])await page.keyboard.press(key);await page.waitForTimeout(900);expect((await lists(page)).length).toBe(count);await expect(page.locator('.date')).toHaveValue(await page.evaluate(()=>card.today()));
  // The next day button that reaches today disables itself and hands the focus to the status too.
- await prevDay(page).focus();await page.keyboard.press('Enter');await expect(nextDay(page)).toBeEnabled();
- await nextDay(page).focus();await page.keyboard.press('Enter');await expect(nextDay(page)).toBeDisabled();expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('status');
+ await prevDay(page).focus();await page.keyboard.press('Enter');await expect(nextDay(page)).toBeEnabled();await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.evaluate(()=>{focusText.length=0;});await nextDay(page).focus();await page.keyboard.press('Enter');await expect(nextDay(page)).toBeDisabled();
+ expect(await page.evaluate(()=>[card.shadowRoot.activeElement?.className,focusText])).toEqual(['status',['Loading recordings…']]);await expect(page.locator('.status')).toContainText('105 recordings');
+ // Arrows that every camera leaving disables hand the focus to the status with its new text.
+ await page.evaluate(()=>{focusText.length=0;});await prevDay(page).focus();await outage(page);
+ expect(await page.evaluate(()=>[card.shadowRoot.activeElement?.className,focusText])).toEqual(['status',['No camera with available recordings. See the camera card for the reason.']]);
 });
 
 test('without auto_load Show recordings stays visible, and an edit that adds auto_load hides it only after a load',async({page})=>{
