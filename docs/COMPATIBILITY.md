@@ -352,11 +352,11 @@ On 2026-12-04 the maintainer's bench tested the option
 HomeBase 3 (T8030 firmware 3.8.9.4) with Home Assistant 2026.12.0,
 integration 0.8.64-beta.1, bridge 0.8.55-beta.1 and client 0.31.9. The option
 listed one eufyCam 3 `T8160` (firmware 3.4.3.0) that reports a battery value,
-at 300 seconds. The bridge published `live_max_seconds` 300 for that camera and 120
-for the three other cameras. One JPEG session through Home Assistant's viewer,
-which acknowledged every frame, was still streaming at 290 s. It ended 300.2 s
-after the start request and 296.3 s after the first frame, and the bridge then
-had no live camera. After the test the option was removed again.
+at 300 seconds. The bridge published `live_max_seconds` 300 for that camera
+and 120 for the three other cameras. One JPEG session through Home Assistant's
+viewer, which acknowledged every frame, was still streaming at 290 s. It ended
+300.2 s after the start request and 296.3 s after the first frame, and the
+bridge then had no live camera. After the test the option was removed again.
 
 The same evening the owner of issue #381
 [reported](https://github.com/keesmod/ha-eufy-cam/issues/381#issuecomment-7425943621)
