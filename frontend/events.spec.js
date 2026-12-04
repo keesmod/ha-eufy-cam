@@ -54,9 +54,10 @@ test('the camera, type and date fields share one height',async({page})=>{
  await page.evaluate(()=>{card.dir='rtl';});
  for(const select of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>{const s=getComputedStyle(e);return [s.paddingLeft,s.paddingRight,s.backgroundPositionX];})))expect(select).toEqual(['30px','8px','12px, 17px']);
  await page.evaluate(()=>{card.dir='';});
- // Forced colors keep the native select, which draws its own arrow.
+ // Forced colors keep the native select, which draws its own arrow, with the same padding on both sides in both directions. WebKit reports 0px there.
  await page.emulateMedia({forcedColors:'active'});
  for(const select of (await fields()).slice(0,2)){expect(select.appearance).toBe('auto');expect(select.arrow).toBe('none');}
+ for(const dir of ['','rtl']){await page.evaluate(dir=>{card.dir=dir;},dir);for(const [left,right] of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>[getComputedStyle(e).paddingLeft,getComputedStyle(e).paddingRight])))expect(left).toBe(right);}
 });
 test('a card at its six-column minimum wraps the day arrows within the card',async({page})=>{
  // #358: a sections view can make the card six columns wide, about 180 px on a 390 px phone and 200 to 240 px on a desktop. The arrows wrap instead of leaving the card.
