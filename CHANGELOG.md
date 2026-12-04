@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.64 - Unreleased
+
+- A camera can get its own live limit with the app option `live_max_seconds_cameras`, also a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381)), not yet confirmed on hardware.
+
+Upgrade: update the bridge to 0.8.55 first, then the integration. Rollback: 0.8.63 with bridge 0.8.54.
+
 ## 0.8.63 - 2026-12-04
 
 - Added a light that switches the floodlight of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, reported working.

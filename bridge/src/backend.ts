@@ -38,6 +38,11 @@ export interface CameraInfo {
   hardware: string;
   software: string;
   battery: number | null;
+  /**
+   * The live session cap the bridge enforces for this camera, whole seconds
+   * from 120 to 3600, since bridge 0.8.55 (#381). Integration 0.8.64 follows it.
+   */
+  live_max_seconds?: number;
   snapshot_received_at: string | null;
   capabilities?: CameraCapabilities;
   /**

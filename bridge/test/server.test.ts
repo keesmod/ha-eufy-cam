@@ -42,9 +42,14 @@ test('migration transfer requires authentication and reports only fixed refusal 
   } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server,'close'); }
 });
 
-test('state reports the configured per-station live limit', async () => {
+test('state reports the configured per-station live limit and each camera\'s own bound', async () => {
+  // Since bridge 0.8.55 every camera row carries the bound the bridge enforces for it (#381).
+  const rows = [
+    { serial: 'DOORBELL', name: 'Doorbell', model: 'T8214', hardware: '', software: '', battery: 100, live_max_seconds: 300, snapshot_received_at: null },
+    { serial: 'CAM', name: 'Camera', model: 'T8160', hardware: '', software: '', battery: 90, live_max_seconds: 120, snapshot_received_at: null },
+  ];
   const fake = Object.assign(new EventEmitter(), {
-    auth: { state: 'connected' }, backendName: 'mega', migrationError: null, inventory: () => [], accessories: () => [], pictures: new Map(),
+    auth: { state: 'connected' }, backendName: 'mega', migrationError: null, inventory: () => rows, accessories: () => [], pictures: new Map(),
     liveStreamsPerStation: 2, liveMaxSecondsMains: 1800, metrics: {}, hub: new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} }),
   });
   const server = createBridge(fake as unknown as Eufy, token, 'bridge-test');
@@ -53,7 +58,7 @@ test('state reports the configured per-station live limit', async () => {
   try {
     const response = await fetch(`http://127.0.0.1:${address.port}/v1/state`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200);
-    const state = await response.json() as { live_max_streams_per_station: number; live_max_seconds_mains: number; protocol: number; snapshot_refresh: number; preset_move: number; light_switch: number };
+    const state = await response.json() as { live_max_streams_per_station: number; live_max_seconds_mains: number; protocol: number; snapshot_refresh: number; preset_move: number; light_switch: number; cameras: { serial: string; live_max_seconds: number }[] };
     assert.equal(state.protocol, 1);
     assert.equal(state.snapshot_refresh, 1, 'The integration offers the refresh only when the bridge advertises it');
     assert.equal(state.preset_move, 1, 'The integration offers preset buttons only when the bridge advertises the route');
@@ -62,6 +67,7 @@ test('state reports the configured per-station live limit', async () => {
     assert.equal('light_metrics' in state, false, 'Without a backend there are no light metrics');
     assert.equal(state.live_max_streams_per_station, 2);
     assert.equal(state.live_max_seconds_mains, 1800);
+    assert.deepEqual(state.cameras.map(camera => [camera.serial, camera.live_max_seconds]), [['DOORBELL', 300], ['CAM', 120]]);
   } finally { server.emit('shutdown'); server.close(); await once(server, 'close'); }
 });
 

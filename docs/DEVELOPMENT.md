@@ -175,6 +175,7 @@ The bridge's Bearer-authenticated `GET /v1/diagnostics` returns:
 | `last_discovery` | Complete latest summary, device/issue rows and end record |
 | `recent_events` | At most 100 recent cloud, connection, station-connection, recording query and fault records |
 | `standalone_pushes` | Since bridge 0.8.39 with client 0.30.1, the client's numbers-only counts of pushes that name an experimental standalone camera, revalidated by the bridge, or `null` without a client. See [standalone push counts](DISCOVERY_DIAGNOSTICS.md#standalone-push-counts) |
+| `live_max_seconds_cameras` | Since bridge 0.8.55, `listed`, the number of cameras the option `live_max_seconds_cameras` lists, and `matched`, how many of them are a camera of the latest inventory, each 0 to 100, or `null` without a backend. Never a serial. Integration 0.8.64 keeps both counts, sets a value outside its bound or a `matched` above `listed` to `null`, and older integrations drop the field. See [live limit per camera](PROTOCOL.md#live-limit-per-camera-0855) |
 
 Records carry `diagnostic=discovery`, `schema=2` and a UTC `timestamp`. An `event`
 selects the record shape:

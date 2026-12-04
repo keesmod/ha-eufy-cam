@@ -328,6 +328,14 @@ WebRTC requires Home Assistant's **go2rtc integration** to be loaded and the bro
 
 Sessions have a **two-minute absolute limit** for battery cameras and by default for every camera. From bridge 0.8.22 the app option `live_max_seconds_mains` (Docker: `EUFY_LIVE_MAX_SECONDS_MAINS`, a whole number of seconds from 120 to 3600, default 120) raises that limit only for cameras the inventory reports without a battery value, verified on 2026-09-19 with one mains powered camera for a full 1800-second session, see [compatibility](COMPATIBILITY.md#dated-0827-mains-powered-live-session). From integration 0.8.27 the Home Assistant viewer follows that cap as well, before that it ended every session at 125 seconds. Continuing after the cap requires another tap, also on a card with `live_autostart`. Normal close immediately issues stop. After a network partition or frozen page the bridge expires a viewer within **10 seconds**, plus its 250 ms watchdog tick. Startup without frames expires after 20 seconds. A bridge or host hard failure cannot deliver a stop command, camera firmware/P2P behavior in that case must be verified on the intended hardware. No software can promise instantaneous physical stop across a dead network.
 
+#### Own live limit per camera
+
+From bridge 0.8.55 with integration 0.8.64 the app option `live_max_seconds_cameras` (Docker: `EUFY_LIVE_MAX_SECONDS_CAMERAS`) gives a listed camera its own limit, also a camera that reports a battery, such as a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381)). The value is a comma-separated list of `SERIAL=SECONDS` entries, for example `T8214XXXXXXXXXXX=300,T8214YYYYYYYYYYY=300`, with a whole number of seconds from 120 to 3600 and at most 100 cameras. A listed camera gets exactly its own limit, so a mains powered camera can also get a lower limit than `live_max_seconds_mains`. A camera that is not listed keeps the rules above. The serial number of a camera is shown in the eufy Security app, in the camera's settings with its device information. This is not yet confirmed on hardware.
+
+A listed battery camera streams from its battery when its power supply cannot keep up with a long live view. List only cameras on permanent power, and keep the value as low as your use needs, for example 300 seconds for a doorbell view after a ring.
+
+Update the bridge and the integration together. An older integration still ends the live view of a listed battery camera after 125 seconds, and an older bridge ignores the option. A malformed value stops the bridge at startup with an error that names the option and the position of the entry, never the value. At startup the bridge log says how many cameras are listed. A listed serial that matches no camera of the account adds one log line with the number of such serials, and **Download diagnostics** counts listed and matched cameras, never their serials.
+
 ## HomeBase accessories
 
 From integration 0.8.53 with bridge 0.8.44 the accessories of a HomeBase 3
@@ -774,8 +782,9 @@ and `audio_input` mean input bytes arrived, not that decoding succeeded.
 `frame_ack` means the viewer acknowledged a delivered frame. `viewer_timeout`
 means that acknowledgement deadline expired. `snapshot_refresh` means a
 **Refresh snapshot** press attached to that live session. `camera_timeout`
-means the camera frame deadline or the maximum viewing duration expired (120 s, or the
-configured `live_max_seconds_mains` for a camera without a battery value), so a
+means the camera frame deadline or the maximum viewing duration expired (120 s, the
+configured `live_max_seconds_mains` for a camera without a battery value, or a listed
+camera's own value from `live_max_seconds_cameras`), so a
 session that reaches the cap ends with `camera_timeout`, `stream_failure` and
 `session_end` by design. `stream_failure` is a general termination category. Encoder error, exit, invalid-data and
 decode-error categories narrow the failure without exposing raw FFmpeg text.

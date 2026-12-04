@@ -10,7 +10,7 @@ import type { Backend, AuthState, CameraInfo, Picture } from '../src/backend.js'
 import { Eufy } from '../src/eufy.js';
 import { SnapshotError } from '../src/errors.js';
 import { Storage } from '../src/storage.js';
-import { logBackendFault, logStandaloneNotAdmitted } from '../src/backend-log.js';
+import { logBackendFault, logLiveLimitUnmatched, logStandaloneNotAdmitted } from '../src/backend-log.js';
 
 function fixtureBackend(login: () => Promise<AuthState> = async () => ({ state: 'connected' })): Backend {
   const backend = Object.assign(new EventEmitter(), {
@@ -405,6 +405,28 @@ test('an unadmitted standalone camera reaches the default info logger by model c
   } finally { await bridge.close(); }
 });
 
+test('listed cameras without a match reach the default info logger by count only (#381)', async (t) => {
+  const storage = new Storage('/unused');
+  storage.read = async () => undefined;
+  storage.write = async () => {};
+  const backend = fixtureBackend();
+  const bridge = new Eufy(storage, 'mega', false, () => backend);
+  const info = t.mock.method(console, 'info', () => {});
+  bridge.on('live_limit_unmatched', logLiveLimitUnmatched);
+  try {
+    await bridge.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    backend.emit('live_limit_unmatched', 1, 2);
+    backend.emit('live_limit_unmatched', 3, 3);
+    // Values outside the counts are dropped, never logged.
+    for (const [unmatched, listed] of [[0, 2], [3, 2], [101, 101], [1.5, 2], ['1', 2], [1, 'PRIVATE'], [undefined, undefined]])
+      backend.emit('live_limit_unmatched', unmatched, listed);
+    assert.deepEqual(info.mock.calls.map(call => call.arguments), [
+      ['Eufy live bound:', '1 of the 2 cameras in live_max_seconds_cameras is not a camera of this account and keeps no own limit. Check their serials, see docs/USAGE.md'],
+      ['Eufy live bound:', '3 of the 3 cameras in live_max_seconds_cameras are not a camera of this account and keep no own limit. Check their serials, see docs/USAGE.md'],
+    ]);
+  } finally { await bridge.close(); }
+});
+
 const camera = (snapshot = true, live = true): CameraInfo => {
   const capability = (available: boolean) => ({ available, status: available ? 'experimental' as const : 'unsupported' as const, reason: available ? null : 'camera_media_unverified' });
   return { serial: 'CAM1', name: 'Fixture', model: 'T8214', hardware: '', software: '', battery: 80, snapshot_received_at: null,
@@ -762,7 +784,7 @@ test('the support report defaults the accessory evidence of a missing client to 
     }) as Backend);
     await older.login({ username: 'test@example.invalid', password: 'fixture-only', country: 'NL' });
     for (const report of [setup, older.supportReport()])
-      for (const key of ['standalone_pushes', 'accessory_observations', 'keypad_parameters', 'entry_sensor_parameters'] as const)
+      for (const key of ['standalone_pushes', 'accessory_observations', 'keypad_parameters', 'entry_sensor_parameters', 'live_max_seconds_cameras'] as const)
         assert.equal(report[key], null, key);
     await older.close();
   } finally {

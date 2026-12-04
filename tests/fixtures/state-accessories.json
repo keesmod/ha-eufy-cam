@@ -19,6 +19,7 @@
       "hardware": "1",
       "software": "3.2.7.2",
       "battery": 80,
+      "live_max_seconds": 120,
       "snapshot_received_at": null,
       "capabilities": {
         "snapshot": {"available": true, "status": "experimental"},

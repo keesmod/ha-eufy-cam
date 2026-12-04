@@ -46,7 +46,19 @@ for (const [name, content, expected] of rejected) {
 }
 console.log('Rejected app options passed: one line, no token and no file content');
 
-await writeFile(options, JSON.stringify({ token: valid, diagnostics: false }));
+// A malformed live_max_seconds_cameras reaches the bridge, which stops without echoing it (#381).
+const serial = 'T8214CANARY00001';
+await writeFile(options, JSON.stringify({ token: valid, diagnostics: false, live_max_seconds_cameras: `${serial}=60` }));
+{
+  const { output, exited } = start();
+  const [code] = await exited;
+  assert.equal(code, 1, output.stderr);
+  assert.match(output.stderr, /EUFY_LIVE_MAX_SECONDS_CAMERAS must be a comma-separated list of SERIAL=SECONDS entries/);
+  assert.ok(!`${output.stdout}${output.stderr}`.includes(serial) && !`${output.stdout}${output.stderr}`.includes(valid));
+}
+console.log('A malformed live_max_seconds_cameras stopped the bridge without echoing the value');
+
+await writeFile(options, JSON.stringify({ token: valid, diagnostics: false, live_max_seconds_cameras: ` ${serial}=300 ` }));
 const { child, output, exited } = start();
 try {
   let response;
@@ -79,4 +91,7 @@ try {
   assert.equal(code, 0, output.stderr);
   assert.ok(!`${output.stdout}${output.stderr}`.includes(valid));
   console.log('Graceful app shutdown passed without logging the token');
+  assert.match(output.stdout, /Eufy live bound: 1 listed camera has its own limit from live_max_seconds_cameras, up to 300 seconds/);
+  assert.ok(!`${output.stdout}${output.stderr}`.includes(serial));
+  console.log('live_max_seconds_cameras reached the bridge, which logged the count and no serial');
 }
