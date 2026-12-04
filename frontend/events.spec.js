@@ -97,6 +97,17 @@ test('a download that fails after the list loads again leaves no message',async(
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('could not be confirmed');await expect(download).toBeVisible();
  await page.evaluate(()=>fail());await expect(message).toContainText('Download failed.');
 });
+test('the player offers Download diagnostics after a failure and clears it for the next recording',async({page})=>{
+ const download=page.locator('dialog .diagnostic-download'),message=page.locator('dialog .diagnostic-status');
+ await page.evaluate(()=>{card.hass={...card.ha,user:{is_admin:true},callWS:async()=>{throw new Error('denied');}};});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.route('**/api/eufy_viewer/playback/*?authSig=*',route=>route.fulfill({status:404}));
+ await page.locator('.event').first().click();await expect(page.locator('.player-status')).toContainText('Load the date again');
+ await expect(download).toBeVisible();await download.click();await expect(message).toContainText('Download failed.');
+ await page.unroute('**/api/eufy_viewer/playback/*?authSig=*');
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await expect(download).toBeHidden();await expect(message).toHaveText('');
+});
 test('the player keeps playing while the page scrolls the card out of view, and a hidden card stops it',async({page})=>{
  await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='4000px';document.body.append(spacer);});
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);

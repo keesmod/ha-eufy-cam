@@ -1977,6 +1977,8 @@ export class EufyEventsCard extends HTMLElement {
         if (!record || !this.cameras().includes(record.entity_id))
             return;
         this.selected = index;
+        // Each recording starts without the diagnostics of an earlier failure, as each day load does.
+        this.diagnostics.update(false);
         const dialog = this.q('dialog');
         if (!dialog.open)
             dialog.showModal();

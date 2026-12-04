@@ -313,6 +313,8 @@ export class EufyEventsCard extends HTMLElement {
   }
   private play(index:number, restore?:RecordingPosition) {
     const records=this.filtered(),record=records[index];if(!record || !this.cameras().includes(record.entity_id))return;this.selected=index;
+    // Each recording starts without the diagnostics of an earlier failure, as each day load does.
+    this.diagnostics.update(false);
     const dialog=this.q<HTMLDialogElement>('dialog');if(!dialog.open)dialog.showModal();
     this.q('.player-title').textContent=[this.name(record.entity_id),record.start.replace('T',' '),this.kinds(record)].filter(Boolean).join(' · ');
     this.q<HTMLButtonElement>('.previous').disabled=index<=0;this.q<HTMLButtonElement>('.next').disabled=index>=records.length-1;
