@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.62 - Unreleased
+## 0.8.62 - 2026-12-04
 
 - A HomeBase security mode change recovers from a HomeBase connection that stopped answering, with one reconnect and a new read before anything is sent ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
 - A failed security mode change says why: the HomeBase did not answer, was busy, refused, did not confirm, or a newer request replaced it, or the bridge could not be reached ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)).

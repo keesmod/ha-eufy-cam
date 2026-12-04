@@ -85,8 +85,8 @@ export function liveMaxSecondsMains(value?: string): number {
 }
 /**
  * Parse EUFY_EXPERIMENTAL_STANDALONE, true or false. Unset keeps it off. With it,
- * a standalone camera whose library profile allows it, T84A1, T8410, T8410C, T8419
- * and T8424 today, tries its own local session. The hardware status per model is in
+ * a standalone camera whose library profile allows it, T84A1, T8400, T8410, T8410C,
+ * T8419 and T8424 today, tries its own local session. The hardware status per model is in
  * docs/COMPATIBILITY.md. A standalone T84A1 also delivers
  * motion and person events from client 0.30.1, without a hardware result (#185).
  */
@@ -262,26 +262,54 @@ class MegaStations implements BackendStations {
       throw new StationError('invalid_mode', 400);
     this.metrics.commands++;
     try {
-      const result = await client.setGuardMode(serial, mode, AbortSignal.timeout(30000));
+      const result = await client.setGuardMode(serial, mode, AbortSignal.timeout(GUARD_MODE_TIMEOUT_MS));
       if (!result.confirmed) throw new StationError('station_unconfirmed');
       this.states.set(serial, result.state);
       this.metrics.accepted++;
     } catch (error) {
       this.metrics.failed++;
-      if (error instanceof EufyError && error.code === 'station_busy')
-        throw new StationError('station_busy', 409);
-      if (error instanceof EufyError && error.code === 'guard_mode_rejected')
-        throw new StationError('station_rejected');
-      // The client refuses a mode this HomeBase does not accept before any send (#275).
-      if (error instanceof EufyError && error.code === 'invalid_guard_mode')
-        throw new StationError('invalid_mode', 400);
-      throw new StationError('station_unconfirmed');
+      throw error instanceof StationError ? error : new StationError(stationCode(error));
     } finally {
       this.changed();
     }
   }
   close(): void {
     this.states.clear();
+  }
+}
+/**
+ * The bridge's bound for a guard mode change (#349). The client bounds the
+ * change itself at 45 seconds, one reconnect included, so its own result
+ * arrives first. The integration waits 62 seconds for the answer.
+ */
+const GUARD_MODE_TIMEOUT_MS = 50_000;
+/**
+ * The fixed bridge code for a failed guard mode change (#349). Only
+ * guard_mode_rejected and guard_mode_unconfirmed follow a send, and a replaced
+ * change may have been sent before. Every other library code is raised before
+ * the send, so nothing changed.
+ */
+function stationCode(error: unknown): StationError['code'] {
+  // An error the library did not classify leaves open whether the command was sent.
+  if (!(error instanceof EufyError)) return 'station_unconfirmed';
+  switch (error.code) {
+    case 'guard_mode_unconfirmed':
+      return 'station_unconfirmed';
+    case 'guard_mode_rejected':
+      return 'station_rejected';
+    case 'guard_mode_superseded':
+      return 'station_superseded';
+    case 'station_busy':
+    case 'connection_busy':
+      return 'station_busy';
+    // The client refuses a mode this HomeBase does not accept before any send (#275).
+    case 'invalid_guard_mode':
+      return 'invalid_mode';
+    case 'unknown_station':
+    case 'operation_outside_hardware_scope':
+      return 'station_unavailable';
+    default:
+      return 'station_unreachable';
   }
 }
 /**

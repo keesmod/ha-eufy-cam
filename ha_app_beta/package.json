@@ -1,6 +1,6 @@
 {
   "name": "eufy-viewer-bridge",
-  "version": "0.8.53-beta.3",
+  "version": "0.8.53",
   "private": true,
   "type": "module",
   "engines": {
