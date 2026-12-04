@@ -420,7 +420,7 @@ test('the next day stops at the browser today, which follows the clock, while th
  // A five-digit year is later than today, and no step goes before the year 1.
  const setDate=value=>page.evaluate(value=>{const input=card.shadowRoot.querySelector('.date');input.value=value;input.dispatchEvent(new Event('change'));},value);
  await setDate('10000-01-01');await expect(page.locator('.date')).toHaveValue('10000-01-01');await expect(nextDay(page)).toBeDisabled();
- await setDate('0001-01-01');await prevDay(page).click();await expect(page.locator('.date')).toHaveValue('0001-01-01');await expect(nextDay(page)).toBeEnabled();
+ await setDate('0001-01-01');await expect(prevDay(page)).toBeDisabled();await page.evaluate(()=>card.step(-1));await expect(page.locator('.date')).toHaveValue('0001-01-01');await expect(nextDay(page)).toBeEnabled();
 });
 
 test.describe('in a time zone with daylight saving time',()=>{
@@ -541,9 +541,9 @@ test('a keyboard tap on Show recordings that hides it keeps the focus in the car
  await page.route('**/api/eufy_viewer/events?**',route=>{if(failed||!new URL(route.request().url()).searchParams.has('date'))return route.fallback();failed=true;return route.fulfill({status:503,json:{error:'history_incomplete'}});});
  await autoCard(page);await expect(page.locator('.status')).toHaveText('The complete day could not be confirmed. Try again.');
  await show(page).focus();await page.keyboard.press('Enter');await expect(show(page)).toBeHidden();await expect(page.locator('.status')).toContainText('105 recordings');
- expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('date');
- // A second key press on the focused date input loads nothing else.
- const count=(await lists(page)).length;await page.keyboard.press('Enter');await page.waitForTimeout(900);expect((await lists(page)).length).toBe(count);
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('status');
+ // Next key presses on the focused status load nothing else.
+ const count=(await lists(page)).length;for(const key of ['Enter','ArrowDown',' '])await page.keyboard.press(key);await page.waitForTimeout(900);expect((await lists(page)).length).toBe(count);await expect(page.locator('.date')).toHaveValue(await page.evaluate(()=>card.today()));
 });
 
 test('without auto_load Show recordings stays visible, and an edit that adds auto_load hides it only after a load',async({page})=>{
@@ -564,6 +564,10 @@ test('a day arrow while the calendar month still loads closes the calendar, and 
  let slow=true;
  await page.route('**/api/eufy_viewer/events?**',async route=>{if(slow&&new URL(route.request().url()).searchParams.has('month'))await new Promise(resolve=>setTimeout(resolve,1500));await route.fallback().catch(()=>{});});
  await fakeNow(page,2026,8,5,12,0);await autoCard(page,{});
+ // A tap in the calendar keeps it open, as before.
+ await page.locator('summary').click();await expect(page.locator('.legend')).toHaveText('Loading recordings…');
+ await page.getByRole('button',{name:'2026-09-03',exact:true}).click();await expect(page.locator('details')).toHaveAttribute('open','');await expect(page.locator('.day.chosen')).toHaveText('3');await expect.poll(()=>lastList(page)).toBe('2026-09-03');
+ await page.locator('summary').click();await expect(page.locator('details')).not.toHaveAttribute('open');await page.locator('.date').fill('2026-09-05');await expect.poll(()=>lastList(page)).toBe('2026-09-05');
  await page.locator('summary').click();await expect(page.locator('.legend')).toHaveText('Loading recordings…');
  await prevDay(page).click();await expect(page.locator('details')).not.toHaveAttribute('open');await expect(page.locator('.status')).toContainText('105 recordings · 2026-09-04');
  slow=false;await page.locator('summary').click();await expect(page.locator('.legend')).toHaveText('• Recordings on this HomeBase (all cameras)');await expect(page.locator('.marked')).toHaveCount(2);await expect(page.locator('.day.chosen')).toHaveText('4');

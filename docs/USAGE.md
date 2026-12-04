@@ -31,8 +31,8 @@ day back or forward and load that day, like a date change
 ([issue #358](https://github.com/keesmod/ha-eufy-cam/issues/358)). The next day
 button stops at today in the browser's time zone. The date picker still accepts
 any day. Quick taps load only the last day, so the HomeBase gets one request.
-An open calendar marks the new day. It closes when the month changes, and
-opening it again loads that month.
+An open calendar marks the new day. It closes when the month changes or before
+its recording days have loaded, and opening it again loads them.
 
 Requests begin with an explicit action, or with [`auto_load`](#load-recordings-when-the-view-opens) when the view opens. The card fetches at most 12 stored previews per displayed page, keeps at most 24 previews in browser memory and cancels work when hidden, disconnected or removed. Previews use the thumbnail path from the existing event, no snapshot capture or live recording is used. Calendar marks apply to all cameras on the HomeBase, and are only available to a user authorized for the entire bridge camera inventory. Filtering the timeline to a camera does not change the calendar's scope. When a camera becomes unavailable or returns, the loaded timeline leaves out or adds its recordings without a new request and closes an open recording, so a tap always plays the tapped recording.
 
