@@ -360,10 +360,11 @@ After the test the option was removed again.
 
 The same evening the owner of issue #381
 [reported](https://github.com/keesmod/ha-eufy-cam/issues/381#issuecomment-7425943621)
-two hardwired Video Doorbell E340 `T8214` behind a HomeBase 3, each with its
-own limit. Both streamed for 300 seconds with video and audio throughout,
-without restarts or interruptions, and the limit of each camera worked as
-expected. The owner named no versions. Both betas with the option,
+two hardwired Video Doorbell E340 behind a HomeBase 3, each with its own
+limit. The owner named the product, not the model code. `T8214` is the only
+Video Doorbell E340 in the client's model catalogue. Both streamed for 300
+seconds with video and audio throughout, without restarts or interruptions,
+and the limit of each camera worked as expected. The owner named no versions. Both betas with the option,
 integration 0.8.64-beta.1 with bridge 0.8.55-beta.1 and 0.8.64-beta.2 with
 bridge 0.8.55-beta.2, have the same live path. Firmware and the battery levels
 were not given. The owner keeps an eye on the battery levels in daily use.
