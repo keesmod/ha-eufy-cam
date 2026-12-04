@@ -5,9 +5,10 @@
 - Added a light that switches the floodlight of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, reported working.
 - The diagnostics download counts how the HomeBase reports the floodlight ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)).
 - Updated the client to 0.31.9 ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)).
-- The Eufy Events card's Camera and Type fields are as tall as the Date field in Safari and the iOS app, and a long camera name no longer covers the Type field ([#370](https://github.com/keesmod/ha-eufy-cam/issues/370)), not yet confirmed on hardware.
-- The Eufy Events card shows the name of a person Eufy recognized, such as Person: Peter ([#372](https://github.com/keesmod/ha-eufy-cam/issues/372)), not yet confirmed on hardware.
-- The camera card's Recordings shows the Eufy Events card for that camera, with previews, detection types and day buttons, and each opening starts at today ([#371](https://github.com/keesmod/ha-eufy-cam/issues/371)), not yet confirmed on hardware.
+- The Eufy Events card's Camera and Type fields are as tall as the Date field in Safari and the iOS app ([#370](https://github.com/keesmod/ha-eufy-cam/issues/370)), reported working.
+- A long camera name no longer covers the Eufy Events card's Type field ([#370](https://github.com/keesmod/ha-eufy-cam/issues/370)), not yet confirmed on hardware.
+- The Eufy Events card shows the name of a person Eufy recognized, such as Person: Peter ([#372](https://github.com/keesmod/ha-eufy-cam/issues/372)), reported working.
+- The camera card's Recordings shows the Eufy Events card for that camera, with previews, detection types and day buttons, and each opening starts at today ([#371](https://github.com/keesmod/ha-eufy-cam/issues/371)), reported working.
 - The Eufy Events card offers an administrator Download diagnostics when a day fails to load ([#371](https://github.com/keesmod/ha-eufy-cam/issues/371)).
 - Scrolling the page under the camera card's Recordings or the Eufy Events player no longer closes it ([#371](https://github.com/keesmod/ha-eufy-cam/issues/371)), not yet confirmed on hardware.
 
