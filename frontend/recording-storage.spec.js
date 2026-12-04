@@ -19,7 +19,7 @@ for (const kind of ['viewer', 'events']) {
     let releases = 0;
     await page.route('http://recording-test.invalid/**', async route => {
       const request = route.request(), url = new URL(request.url());
-      if (url.pathname === '/api/eufy_viewer/events' || url.pathname === '/api/eufy_viewer/recordings/camera.front') return route.fulfill({json:{recordings:[{id,entity_id:'camera.front',start:'2026-09-14T12:00:00',end:'2026-09-14T12:00:03',thumbnail:false}],returned:1,complete:true}});
+      if (url.pathname === '/api/eufy_viewer/events') return route.fulfill({json:{recordings:[{id,entity_id:'camera.front',start:'2026-09-14T12:00:00',end:'2026-09-14T12:00:03',thumbnail:false}],returned:1,complete:true}});
       if (url.pathname.endsWith('/playback')) return route.fulfill({json:{path:'/api/eufy_viewer/playback/'+id,url:'/api/eufy_viewer/playback/'+id+'?authSig=test',media:{source:'hevc',output:'h264',processing:'software',fallback:false}}});
       if (url.pathname.startsWith('/api/eufy_viewer/playback/')) {
         if (request.method() === 'DELETE') { releases++; return route.fulfill({status:204}); }
@@ -42,8 +42,8 @@ for (const kind of ['viewer', 'events']) {
       card.hass = {language:'en',connection,states:{'camera.front':{state:'idle',attributes:{viewer_card:true,friendly_name:'Front'}}},fetchWithAuth:(path,init)=>fetch(path,init)};
     }, kind);
     await page.getByRole('button',{name:kind==='viewer'?'Recordings':'Show recordings',exact:true}).click();
-    await page.locator(kind==='viewer'?'.record-row':'.event').first().click();
-    const video = page.locator(kind==='viewer'?'.record-video':'video');
+    await page.locator('.event').first().click();
+    const video = page.locator('eufy-events-card').locator('video');
     await expect.poll(()=>video.evaluate(v=>v.videoWidth)).toBe(320);
     await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);
     await expect(page.locator('.recording-media')).toHaveText('Software transcode');
@@ -53,7 +53,7 @@ for (const kind of ['viewer', 'events']) {
       await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeCloseTo(time,1);
       expect(await video.evaluate(v=>v.paused)).toBe(true);
     }
-    await page.getByRole('button',{name:kind==='viewer'?'Close recordings':'Close',exact:true}).click();
+    await page.getByRole('button',{name:'Close',exact:true}).click();
     await expect.poll(()=>releases).toBe(1);
     expect(await video.getAttribute('src')).toBeNull();
   });
@@ -72,8 +72,8 @@ for (const kind of ['viewer', 'events']) {
       card.hass={language:'en',connection:new EventTarget(),states:{'camera.front':{state:'idle',attributes:{viewer_card:true}}},fetchWithAuth:(path,init)=>fetch(path,init)};
     },kind);
     await page.getByRole('button',{name:kind==='viewer'?'Recordings':'Show recordings',exact:true}).click();
-    await page.locator(kind==='viewer'?'.record-row':'.event').first().click();
-    await expect(page.locator(kind==='viewer'?'.record-status':'.player-status')).toHaveText('Not enough recording storage. Close other recordings or try Native.');
+    await page.locator('.event').first().click();
+    await expect(page.locator('eufy-events-card .player-status')).toHaveText('Not enough recording storage. Close other recordings or try Native.');
     expect(preparations).toBe(1);
   });
 }

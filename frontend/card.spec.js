@@ -235,7 +235,9 @@ test('capability status disables media controls and never fetches unsupported sn
   await expect(page.locator('.capability')).toContainText('standalone camera transport');
   await expect(page.locator('.capability')).not.toContainText('Recordings');
   expect(await page.locator('img.snapshot').getAttribute('src')).toBeNull();
-  await page.evaluate(async () => { await card._start(); await card._loadRecordings(); await card._playRecording('a'.repeat(32)); });
+  await page.evaluate(async () => { await card._start(); card._openRecordings(); });
+  expect(await page.evaluate(() => card._recordDialog.open)).toBe(false);
+  await expect(page.locator('eufy-events-card')).toHaveCount(0);
   expect(await page.evaluate(() => calls.length)).toBe(0);
 });
 
@@ -252,8 +254,10 @@ test('standalone recordings denied while live is available keep live and never l
   await expect(page.locator('.capability')).toBeHidden();
   await expect(page.locator('.capability')).toHaveText('');
   await expect(page.getByRole('button', { name: 'Watch live' })).toBeEnabled();
-  // Even with the dialog open, the load makes no request.
-  await page.evaluate(async () => { card._recordDialog.showModal(); await card._loadRecordings(); });
+  // Opening Recordings anyway shows no dialog and makes no request.
+  await page.evaluate(() => card._openRecordings());
+  expect(await page.evaluate(() => card._recordDialog.open)).toBe(false);
+  await expect(page.locator('eufy-events-card')).toHaveCount(0);
   expect(await page.evaluate(() => fetches)).toEqual([]);
   expect(await page.evaluate(() => calls.length)).toBe(0);
   await page.evaluate(() => { card.hass = { ...card._hass, language: 'nl' }; });
