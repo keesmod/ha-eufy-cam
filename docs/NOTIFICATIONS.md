@@ -32,7 +32,8 @@ it. `unknown` means Eufy explicitly reported a stranger. `unidentified` means on
 person detection was supplied; it does not assert that the person is a stranger.
 Names such as the SDK's `Unknown` placeholder are represented as `null`.
 
-Person names are available in HA events, entity attributes and recorder history.
+Person names are available in HA events, entity attributes and recorder history,
+and the [Eufy Events card](USAGE.md#detection-types) shows them on recordings.
 Credentials, account details, PINs, verification codes, raw message text and signed
 image URLs are excluded. This integration does not perform face recognition;
 it forwards Eufy's result.

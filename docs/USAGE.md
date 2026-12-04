@@ -100,6 +100,14 @@ The values are `person`, `stranger`, `pet`, `dog`, `dog_lick`, `dog_poop`,
 `loitering`, `crying`, `sound`, `radar_motion` and `motion`, or `none` for the
 recordings without a type.
 
+From integration 0.8.63 a recording of a person whom Eufy recognized shows the
+name after the type, such as **Person: Peter**, on its tile and in the player
+title ([issue #372](https://github.com/keesmod/ha-eufy-cam/issues/372)). The
+name is the `person_name` of the camera's event, see
+[camera events](NOTIFICATIONS.md). Eufy supplies it only for a face it
+recognized, so other person recordings show **Person**. The **Type** filter
+offers types, not names.
+
 The HomeBase list of recordings that the bridge reads carries no detection
 type. On a HomeBase 3 with firmware 3.8.9.4 a person and a pet recording had
 the same record type, and the HomeBase did not answer the query that the Eufy
