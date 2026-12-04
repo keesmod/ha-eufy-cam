@@ -536,14 +536,19 @@ test('a day arrow followed by the calendar within the wait stops the day without
  await page.waitForTimeout(900);expect(await lists(page)).toEqual([]);await expect(show(page)).toBeVisible();
 });
 
-test('a keyboard tap on Show recordings that hides it keeps the focus in the card',async({page})=>{
+test('a keyboard tap on Show recordings or a day arrow that hides or disables it keeps the focus in the card',async({page})=>{
  let failed=false;
  await page.route('**/api/eufy_viewer/events?**',route=>{if(failed||!new URL(route.request().url()).searchParams.has('date'))return route.fallback();failed=true;return route.fulfill({status:503,json:{error:'history_incomplete'}});});
  await autoCard(page);await expect(page.locator('.status')).toHaveText('The complete day could not be confirmed. Try again.');
+ await page.evaluate(()=>{window.focusText=[];card.shadowRoot.querySelector('.status').addEventListener('focus',e=>focusText.push(e.target.textContent));});
  await show(page).focus();await page.keyboard.press('Enter');await expect(show(page)).toBeHidden();await expect(page.locator('.status')).toContainText('105 recordings');
- expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('status');
+ expect(await page.evaluate(()=>[card.shadowRoot.activeElement?.className,focusText])).toEqual(['status',['Loading recordings…']]);
+ expect(await page.locator('.status').evaluate(e=>getComputedStyle(e).outlineStyle)).toBe('solid');
  // Next key presses on the focused status load nothing else.
  const count=(await lists(page)).length;for(const key of ['Enter','ArrowDown',' '])await page.keyboard.press(key);await page.waitForTimeout(900);expect((await lists(page)).length).toBe(count);await expect(page.locator('.date')).toHaveValue(await page.evaluate(()=>card.today()));
+ // The next day button that reaches today disables itself and hands the focus to the status too.
+ await prevDay(page).focus();await page.keyboard.press('Enter');await expect(nextDay(page)).toBeEnabled();
+ await nextDay(page).focus();await page.keyboard.press('Enter');await expect(nextDay(page)).toBeDisabled();expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('status');
 });
 
 test('without auto_load Show recordings stays visible, and an edit that adds auto_load hides it only after a load',async({page})=>{
