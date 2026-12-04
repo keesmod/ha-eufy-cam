@@ -42,6 +42,8 @@ export class EufyViewerCard extends HTMLElement {
   private _fallbackSupported = false;
   private _rtcSubscription?: number;
   private _observer?: IntersectionObserver;
+  /** Closes Recordings when the card is no longer rendered, for example in a hidden view. An open modal there would block the page without showing. */
+  private _rendered?: ResizeObserver;
   private _preview: HTMLButtonElement;
   private _snapshot: HTMLImageElement;
   private _live: HTMLImageElement;
@@ -218,15 +220,18 @@ export class EufyViewerCard extends HTMLElement {
     this._observer = new IntersectionObserver(entries => {
       this._visible = entries[entries.length - 1]?.isIntersecting ?? false;
       if (first) { first = false; this._autostartPending = true; }
-      // Scrolling out of view stops the live view unless autostart keeps it, and closes open recordings. Scrolling back into view is not a trigger of its own.
+      // Scrolling out of view stops the live view unless autostart keeps it. Scrolling back into view is not a trigger of its own.
+      // Recordings stays open, because the modal stays on screen while the page scrolls under it.
       if (this._visible) this._autostart();
-      else { if (!this._keepsOutOfView()) this._stop(); this._closeRecordings(); }
+      else if (!this._keepsOutOfView()) this._stop();
     });
     this._observer.observe(this);
+    this._rendered = new ResizeObserver(() => { if (!this.getClientRects().length) this._closeRecordings(); });
+    this._rendered.observe(this);
     this._render();
   }
   disconnectedCallback() {
-    this._stop(); this._closeRecordings(); this._observer?.disconnect();
+    this._stop(); this._closeRecordings(); this._observer?.disconnect(); this._rendered?.disconnect();
     document.removeEventListener("visibilitychange", this._visibility);
     window.removeEventListener("pagehide", this._pagehide);
     this._hass?.connection?.removeEventListener("disconnected", this._disconnected);

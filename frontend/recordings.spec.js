@@ -123,7 +123,7 @@ test('a failed or empty day says so in English and Dutch, and Show recordings tr
   await expect(events(page).getByRole('button',{name:'Opnames tonen',exact:true})).toBeVisible();
 });
 
-test('the Recordings dialog closes with the camera, its recordings capability or the view', async ({ page }) => {
+test('the Recordings dialog closes with the camera, its recordings capability or a hidden card, not when the page scrolls under it', async ({ page }) => {
   const set = (state, recordings) => page.evaluate(([state, recordings]) => { card.hass = { ...card._hass, states: { ...card._hass.states, 'camera.front': { state, attributes: { viewer_card:true, friendly_name:'Front', ...(recordings ? { capabilities: { recordings } } : {}) } } } }; }, [state, recordings]);
   await openRecordings(page);
   await set('unavailable');
@@ -137,7 +137,22 @@ test('the Recordings dialog closes with the camera, its recordings capability or
   // A Home Assistant update reaches the Events card, which then shows Dutch.
   await page.evaluate(()=>{ card.hass={...card._hass,language:'nl'}; });
   await expect(events(page).locator('.type option').first()).toHaveText('Alle typen');
-  await page.evaluate(()=>{ card.style.display='block';card.style.marginTop='3000px'; });
+  // The modal stays on screen while the page scrolls the card out of view, and keeps playing.
+  await page.evaluate(()=>{ card.style.marginTop='3000px'; });
+  await expect.poll(()=>page.evaluate(()=>card._visible)).toBe(false);
+  await expect(page.locator('.record-dialog')).toBeVisible();
+  await page.locator('.event').click();
+  await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  await expect(events(page).locator('dialog')).toBeVisible();
+  // A card that is no longer rendered, here after it already left the view, closes Recordings, so no hidden modal blocks the page.
+  await page.evaluate(()=>{ card.style.display='none'; });
+  await expect(page.locator('.record-dialog')).toBeHidden();await expect(events(page)).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
+  await page.evaluate(()=>{ card.style.display='';card.style.marginTop='';card.hass={...card._hass,language:'en'}; });
+  // The same from in view.
+  await openRecordings(page);
+  await page.evaluate(()=>{ card.style.display='none'; });
   await expect(page.locator('.record-dialog')).toBeHidden();await expect(events(page)).toHaveCount(0);
   expect(await page.evaluate(()=>starts)).toBe(0);
 });

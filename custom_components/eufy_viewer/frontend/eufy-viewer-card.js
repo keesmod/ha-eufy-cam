@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.63-beta.2";
+const EUFY_VIEWER_CARD_VERSION = "0.8.63-beta.3";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -245,6 +245,8 @@ class EufyDiagnosticControl {
     button = document.createElement('button');
     status = document.createElement('span');
     busy = false;
+    /** Raised when the control hides, so a download that fails afterwards writes no stale message. */
+    shown = 0;
     constructor(host, context) {
         this.context = context;
         this.button.type = 'button';
@@ -264,8 +266,10 @@ class EufyDiagnosticControl {
         this.button.hidden = !show || ha?.user?.is_admin !== true;
         this.button.textContent = ha?.language?.startsWith('nl') ? 'Diagnose downloaden' : 'Download diagnostics';
         this.button.title = ha?.language?.startsWith('nl') ? 'Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.' : 'Download before restarting. Recent attempts are retained for fifteen minutes.';
-        if (!show)
+        if (!show) {
             this.status.textContent = '';
+            this.shown++;
+        }
     }
     async download() {
         const { ha, entity } = this.context();
@@ -274,6 +278,7 @@ class EufyDiagnosticControl {
         this.busy = true;
         this.button.disabled = true;
         this.status.textContent = '';
+        const shown = this.shown;
         const abort = new AbortController();
         let timer;
         try {
@@ -317,7 +322,8 @@ class EufyDiagnosticControl {
                 })()]);
         }
         catch {
-            this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
+            if (shown === this.shown)
+                this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
         }
         finally {
             abort.abort();
@@ -349,6 +355,8 @@ export class EufyViewerCard extends HTMLElement {
     _fallbackSupported = false;
     _rtcSubscription;
     _observer;
+    /** Closes Recordings when the card is no longer rendered, for example in a hidden view. An open modal there would block the page without showing. */
+    _rendered;
     _preview;
     _snapshot;
     _live;
@@ -560,22 +568,24 @@ export class EufyViewerCard extends HTMLElement {
                 first = false;
                 this._autostartPending = true;
             }
-            // Scrolling out of view stops the live view unless autostart keeps it, and closes open recordings. Scrolling back into view is not a trigger of its own.
+            // Scrolling out of view stops the live view unless autostart keeps it. Scrolling back into view is not a trigger of its own.
+            // Recordings stays open, because the modal stays on screen while the page scrolls under it.
             if (this._visible)
                 this._autostart();
-            else {
-                if (!this._keepsOutOfView())
-                    this._stop();
-                this._closeRecordings();
-            }
+            else if (!this._keepsOutOfView())
+                this._stop();
         });
         this._observer.observe(this);
+        this._rendered = new ResizeObserver(() => { if (!this.getClientRects().length)
+            this._closeRecordings(); });
+        this._rendered.observe(this);
         this._render();
     }
     disconnectedCallback() {
         this._stop();
         this._closeRecordings();
         this._observer?.disconnect();
+        this._rendered?.disconnect();
         document.removeEventListener("visibilitychange", this._visibility);
         window.removeEventListener("pagehide", this._pagehide);
         this._hass?.connection?.removeEventListener("disconnected", this._disconnected);
@@ -1412,6 +1422,8 @@ export class EufyEventsCard extends HTMLElement {
     /** Download diagnostics under the status, for an administrator after a day failed to load. It reports the integration entry of the camera in the filter, or of the first camera. The player has its own. */
     listDiagnostics;
     observer;
+    /** Stops the work when the card is no longer rendered, for example in a hidden view, also with the player open. */
+    rendered;
     cameraKey = '';
     typeKey = '';
     /** The chosen detection type: '' for all, 'none' for recordings without a type. It starts at the detection option. */
@@ -1464,7 +1476,7 @@ export class EufyEventsCard extends HTMLElement {
         this.shadowRoot.innerHTML = `<style>
       :host{display:block}*{box-sizing:border-box}[hidden]{display:none!important}ha-card{display:block;padding:20px;border-radius:16px;color:var(--primary-text-color,#152028);background:var(--card-background-color,#fff)}
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.status:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
-      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label{display:grid;gap:5px;font-size:13px}.filters select,.filters input,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370: WebKit ignores the height and padding of a native select, so the selects draw their own arrow and match the date field. */.filters select{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters select:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters select{-webkit-appearance:auto;appearance:auto;padding-right:8px;background-image:none}.filters select:dir(rtl){padding-left:8px}}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}.event{padding:0;overflow:hidden;text-align:left;background:transparent}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}.meta{padding:10px;display:grid;gap:5px}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
+      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its select within the card instead of covering the type filter. */.filters>label{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters select,.filters input,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370: WebKit ignores the height and padding of a native select, so the selects draw their own arrow and match the date field. */.filters select{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters select:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters select{-webkit-appearance:auto;appearance:auto;padding-right:8px;background-image:none}.filters select:dir(rtl){padding-left:8px}}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}.event{padding:0;overflow:hidden;text-align:left;background:transparent}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}.meta{padding:10px;display:grid;gap:5px}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
       dialog{width:min(1000px,95vw);max-width:95vw;overscroll-behavior:contain;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-status{padding:0 16px 12px}video{display:block;width:100%;max-height:65vh;background:#10161e}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
       @media(max-width:450px){ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters label:first-child{flex:1;min-width:130px}.event-time,.event-type{font-size:11px}}
       /* #371: inside the camera card's Recordings dialog, which names the camera, the card has no heading, frame or camera filter. */
@@ -1563,13 +1575,17 @@ export class EufyEventsCard extends HTMLElement {
         this.autoPending = true;
         this.outageArmed = false;
         this.inView = false;
+        // Out of view, the card stops its work, except an open player: the modal stays on screen while the page scrolls under it.
         this.observer = new IntersectionObserver(entries => { this.inView = entries[entries.length - 1]?.isIntersecting === true; if (this.inView)
             this.autoLoad();
-        else
+        else if (!this.q('dialog').open)
             this.stop(); });
         this.observer.observe(this);
+        this.rendered = new ResizeObserver(() => { if (!this.getClientRects().length)
+            this.stop(); });
+        this.rendered.observe(this);
     }
-    disconnectedCallback() { this.autoPending = false; this.inView = false; this.controls.disconnect(); this.stop(); this.observer?.disconnect(); document.removeEventListener('visibilitychange', this.visibilityChanged); window.removeEventListener('pagehide', this.leave); this.ha?.connection.removeEventListener('disconnected', this.leave); }
+    disconnectedCallback() { this.autoPending = false; this.inView = false; this.controls.disconnect(); this.stop(); this.observer?.disconnect(); this.rendered?.disconnect(); document.removeEventListener('visibilitychange', this.visibilityChanged); window.removeEventListener('pagehide', this.leave); this.ha?.connection.removeEventListener('disconnected', this.leave); }
     labels() {
         this.controls.update();
         for (const element of Array.from(this.shadowRoot.querySelectorAll('[data-text]')))

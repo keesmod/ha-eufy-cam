@@ -78,6 +78,44 @@ test('Download diagnostics under the list takes no room until a day fails, follo
  await page.locator('.camera').selectOption('camera.garden');await download.click();await expect.poll(()=>page.evaluate(()=>window.asked)).toBe('camera.garden');
  await outage(page);await expect(download).toBeHidden();
 });
+test('a download that fails after the list loads again leaves no message',async({page})=>{
+ const download=page.locator('.list-diagnostics .diagnostic-download'),message=page.locator('.list-diagnostics .diagnostic-status');
+ await page.evaluate(()=>{card.hass={...card.ha,user:{is_admin:true},callWS:()=>new Promise((_resolve,reject)=>{window.fail=()=>reject(new Error('denied'));})};});
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({status:503,json:{error:'history_incomplete'}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(download).toBeVisible();
+ await download.click();await expect.poll(()=>page.evaluate(()=>typeof window.fail)).toBe('function');
+ await page.unroute('**/api/eufy_viewer/events?**');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.evaluate(()=>fail());await page.waitForTimeout(200);
+ await expect(message).toHaveText('');await expect(download).toBeHidden();
+ // Without a reload in between, the failure still explains itself.
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({status:503,json:{error:'history_incomplete'}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(download).toBeVisible();
+ await download.click();await page.evaluate(()=>fail());await expect(message).toContainText('Download failed.');
+});
+test('the player keeps playing while the page scrolls the card out of view, and a hidden card stops it',async({page})=>{
+ await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='4000px';document.body.append(spacer);});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await page.evaluate(()=>{card.style.display='block';card.style.marginTop='3000px';});
+ await expect.poll(()=>page.evaluate(()=>card.inView)).toBe(false);await page.waitForTimeout(300);
+ await expect(page.locator('dialog')).toBeVisible();expect(await page.locator('video').evaluate(v=>v.paused)).toBe(false);
+ expect(await page.evaluate(()=>released.length)).toBe(0);
+ await page.evaluate(()=>{card.style.display='none';});
+ await expect(page.locator('dialog')).toBeHidden();await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
+ expect(await page.locator('video').getAttribute('src')).toBeNull();
+});
+test('a long camera name shortens the camera filter within the card instead of covering the type filter',async({page})=>{
+ await page.evaluate(()=>{card.hass={...card.ha,states:{...card.ha.states,'camera.front':{state:'idle',attributes:{viewer_card:true,friendly_name:'Front door camera above the garage entrance'}}}};});
+ const fullDate=await page.locator('.date').boundingBox();
+ for(const [width,cardWidth] of [[390,0],[390,180],[1280,240]]){
+  await page.setViewportSize({width,height:844});await page.evaluate(cardWidth=>{card.style.width=cardWidth?cardWidth+'px':'';},cardWidth);
+  const layout=await page.evaluate(()=>{const q=s=>card.shadowRoot.querySelector(s),c=q('ha-card'),r=c.getBoundingClientRect(),s=getComputedStyle(c),camera=q('.camera').getBoundingClientRect(),type=q('.type').getBoundingClientRect();return {overflow:c.scrollWidth>c.clientWidth,right:r.right-parseFloat(s.paddingRight),camera:camera.right,overlap:camera.left<type.right&&type.left<camera.right&&camera.top<type.bottom&&type.top<camera.bottom};});
+  expect(layout.overflow).toBe(false);expect(layout.overlap).toBe(false);expect(layout.camera).toBeLessThanOrEqual(layout.right+.5);
+  expect(Math.abs((await page.locator('.date').boundingBox()).width-fullDate.width)).toBeLessThan(1);
+  await page.locator('.camera').selectOption('camera.front');await expect(page.locator('.camera')).toHaveValue('camera.front');await page.locator('.camera').selectOption('');
+ }
+});
 test('a card at its six-column minimum wraps the day arrows within the card',async({page})=>{
  // #358: a sections view can make the card six columns wide, about 180 px on a 390 px phone and 200 to 240 px on a desktop. The arrows wrap instead of leaving the card.
  const fullDate=await page.locator('.date').boundingBox();
