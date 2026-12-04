@@ -225,7 +225,8 @@ class EufyDiagnosticControl {
         link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       })()]);
     } catch {
-      this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
+      // A control hidden meanwhile, for example because the list loads again, shows no stale message.
+      if (!this.button.hidden) this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
     } finally { abort.abort(); clearTimeout(timer); this.busy = false; this.button.disabled = false; }
   }
 }
