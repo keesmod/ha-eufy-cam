@@ -6,7 +6,7 @@ the [installation guide](INSTALLATION.md#troubleshooting).
 
 ## Events timeline
 
-**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, a [detection type](#detection-types) filter, date selection, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default.
+**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, a [detection type](#detection-types) filter, date selection with previous and next day buttons, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default.
 
 The card has no visual editor. Set its options in the card's code editor:
 
@@ -25,6 +25,14 @@ auto_load: true
 | `title` | text | Optional heading. The default is **Events**, or **Gebeurtenissen** when Home Assistant uses Dutch. |
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
 | `detection` | a detection type such as `person`, `pet`, `vehicle` or `ring`, or `none` | Optional. Opens the card with this type chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
+
+From integration 0.8.62 the **‹** and **›** buttons next to the date step one
+day back or forward and load that day, like a date change
+([issue #358](https://github.com/keesmod/ha-eufy-cam/issues/358)). The next day
+button stops at today in the browser's time zone. The date picker still accepts
+any day. Quick taps load only the last day, so the HomeBase gets one request.
+An open calendar marks the new day. It closes when the month changes or before
+its recording days have loaded, and opening it again loads them.
 
 Requests begin with an explicit action, or with [`auto_load`](#load-recordings-when-the-view-opens) when the view opens. The card fetches at most 12 stored previews per displayed page, keeps at most 24 previews in browser memory and cancels work when hidden, disconnected or removed. Previews use the thumbnail path from the existing event, no snapshot capture or live recording is used. Calendar marks apply to all cameras on the HomeBase, and are only available to a user authorized for the entire bridge camera inventory. Filtering the timeline to a camera does not change the calendar's scope. When a camera becomes unavailable or returns, the loaded timeline leaves out or adds its recordings without a new request and closes an open recording, so a tap always plays the tapped recording.
 
@@ -54,6 +62,14 @@ cameras that are back at that moment. Until you pick another
 date, the day is today. Each load sends the same requests as a tap: the day's
 list and up to 12 previews. When no camera has available recordings as the view
 opens, the card loads once one becomes available while the view stays open.
+
+From integration 0.8.62 a card with `auto_load: true` hides **Show recordings**
+while it loads and after a load that worked
+([issue #359](https://github.com/keesmod/ha-eufy-cam/issues/359)). The button
+returns when the card asks you to load again: after a day that failed to load,
+after "Stopped", after a recording link expired, or after the cameras were
+unavailable. Recording links expire 15 minutes after a load. A date change, a
+day button or a day in the calendar loads without the button.
 
 The bridge runs one recordings request at a time and no recordings request
 while a camera is live. While a camera is live, an automatic load shows "Close
