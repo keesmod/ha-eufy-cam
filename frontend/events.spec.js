@@ -50,6 +50,10 @@ test('the camera, type and date fields share one height',async({page})=>{
   const [camera,type,date]=await fields();
   for(const select of [camera,type]){expect(select.height).toBe(date.height);expect(select.appearance).toBe('none');expect(select.arrow).toContain('gradient');}
  }
+ // Right to left, the arrow and its room move to the left.
+ await page.evaluate(()=>{card.dir='rtl';});
+ for(const select of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>{const s=getComputedStyle(e);return [s.paddingLeft,s.paddingRight,s.backgroundPositionX];})))expect(select).toEqual(['30px','8px','12px, 17px']);
+ await page.evaluate(()=>{card.dir='';});
  // Forced colors keep the native select, which draws its own arrow.
  await page.emulateMedia({forcedColors:'active'});
  for(const select of (await fields()).slice(0,2)){expect(select.appearance).toBe('auto');expect(select.arrow).toBe('none');}
