@@ -419,6 +419,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   recording playback and person events working behind a HomeBase 3 on
   integration 0.8.60 with bridge 0.8.51. Standalone motion events were not
   tested. Reported, not independently reproduced.
+- **eufyCam 2 `T8114-Z`, type 9**, recognized behind a HomeBase 3 from
+  bridge 0.8.53 with client 0.31.8, after
+  [issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352). Snapshot,
+  live view and recordings use the HomeBase 3 owner and firmware checks, as for
+  `T8114`. The reporter has not yet tested a bridge with this change.
 - **Video Doorbell S4 `T8215`, type 97**, recognized behind a HomeBase 3 from
   bridge 0.8.42 with client 0.30.4, after
   [issue #252](https://github.com/keesmod/ha-eufy-cam/issues/252). Snapshot,

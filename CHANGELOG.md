@@ -8,6 +8,7 @@
 - The Eufy Events card has previous and next day buttons next to the date ([#358](https://github.com/keesmod/ha-eufy-cam/issues/358)), not yet confirmed on hardware.
 - With `auto_load: true` the Eufy Events card shows Show recordings only when you need to load again ([#359](https://github.com/keesmod/ha-eufy-cam/issues/359)), not yet confirmed on hardware.
 - A standalone Indoor Cam 2K `T8400` can use the `experimental_standalone` option ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
+- Added the eufyCam 2 `T8114-Z` on a HomeBase 3 ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
 - The camera card hides its Recordings button for a camera without recordings, such as a standalone camera ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
 - The camera card's Recordings date follows today until you pick a date, and a day without recordings names the day it checked ([#357](https://github.com/keesmod/ha-eufy-cam/issues/357)), not yet confirmed on hardware.
 - Updated the client to 0.31.8 ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349), [#352](https://github.com/keesmod/ha-eufy-cam/issues/352)).

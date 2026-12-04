@@ -428,6 +428,20 @@ with snapshots, live view, recordings and person events, as
 [COMPATIBILITY.md](COMPATIBILITY.md) describes. Reported, not independently
 reproduced.
 
+On 2026-12-04 the reporter of [issue #352][352] logged a camera that the issue
+names `T8114`, connected through a HomeBase 3. The bridge logged
+`Eufy backend: unsupported_device device_model=T8114-Z device_type=9`, and the
+camera did not appear in Home Assistant. The report gives no integration,
+bridge or client version, no camera or HomeBase firmware and no discovery
+report. Client 0.31.8, included in bridge 0.8.53, admits exactly `T8114-Z`
+with type 9 under the H3 media policy of `T8114`, which checks the actual
+HomeBase 3 owner and its firmware. Under another parent, such as a HomeBase 2,
+its `device` row shows `relationship=unsupported` with
+`relationship_reason=unsupported_station`. `T8114Z` without the hyphen, longer
+suffixes and other types stay `unsupported_device`. The client's
+[model matrix][352-matrix] records the reported tuple. Not tested on hardware
+with this integration.
+
 [152]: https://github.com/keesmod/ha-eufy-cam/issues/152
 [152-records]: https://github.com/keesmod/ha-eufy-cam/issues/152#issuecomment-6208097780
 [168]: https://github.com/keesmod/ha-eufy-cam/issues/168
@@ -459,6 +473,8 @@ reproduced.
 [319-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8419-indoor-cam-c210-0316
 [327]: https://github.com/keesmod/ha-eufy-cam/issues/327
 [327-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8140-z-0317
+[352]: https://github.com/keesmod/ha-eufy-cam/issues/352
+[352-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8114-z-0318
 
 `ref`, `owner_ref` and `device_ref` are anonymous references within a report.
 `inventory_row` is a separate zero-based source position. Use the `report` number
