@@ -413,8 +413,9 @@ capped reads the same day again with 10011 pages of 50 rows
 ([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)), see
 [events timeline](PROTOCOL.md#events-timeline-030). Those pages follow the
 10006 pages, so with `history_pages` above 0 the last page is a 10011 page.
-`query_limit` is then 50, and `query_answered`, `ack_code`, `query_result_code`,
-`query_rows` and the `rows_` counts describe that page. A completed paged list
+`query_limit` is then 50, and `query_answered`, `ack_code`, `query_result_code`
+and `query_rows` describe that page. The `rows_` counts keep describing the
+latest answered page, a 10011 page once one was answered. A completed paged list
 has `query_rows` below 50, the short page that ended the day. A failed one keeps
 the page it ended on, for example with `history_changed`,
 `invalid_history_page` or `device_request_timeout`. `pages` keeps its bound of
