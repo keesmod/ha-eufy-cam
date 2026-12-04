@@ -9,9 +9,11 @@ const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
   en: { person:'Person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
 };
 const EVENTS_TEXT = {
-  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noType:'Zonder type', noneType:'Geen opnames van dit type op deze dag voor deze camera.' },
-  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noType:'No type', noneType:'No recordings of this type for this camera and day.' }
+  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noType:'Zonder type', noneType:'Geen opnames van dit type op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag' },
+  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noType:'No type', noneType:'No recordings of this type for this camera and day.', dayPrev:'Previous day', dayNext:'Next day' }
 };
+/** #358: a day arrow waits this long for another click before it loads, so a run of clicks sends one HomeBase query. A cancelled query still gets the 750 ms settle. */
+const DAY_STEP_WAIT = 500;
 
 /** Finite HomeBase browsing. No live sessions or polling. A load starts on a user action, or with auto_load once per trigger. */
 export class EufyEventsCard extends HTMLElement {
@@ -49,12 +51,15 @@ export class EufyEventsCard extends HTMLElement {
   private previewing = false;
   /** The cameras the tiles were rendered for. */
   private renderedCameras = '';
+  /** #359: the card asks for a new load, after an error, a stop or an outage that cleared the day. With auto_load, Show recordings shows only then. */
+  private retry = false;
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
   private get text() { return EVENTS_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en']; }
   private cameras() { return Object.keys(this.ha?.states ?? {}).filter(id => id.startsWith('camera.') && this.ha!.states[id].attributes.viewer_card && this.ha!.states[id].attributes.capabilities?.recordings?.available !== false && (!this.config.entities || this.config.entities.includes(id))).sort(); }
-  private today() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; }
+  private today() { return this.dayOf(new Date()); }
+  private dayOf(date: Date) { return `${String(date.getFullYear()).padStart(4,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
   private name(id: string) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
   private kind(type: string) { return DETECTION_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en'][type] ?? type; }
   private kinds(record: StoredEvent) { return (record.detections ?? []).map(type => this.kind(type)).join(' · '); }
@@ -68,10 +73,10 @@ export class EufyEventsCard extends HTMLElement {
     this.shadowRoot!.innerHTML = `<style>
       :host{display:block}*{box-sizing:border-box}[hidden]{display:none!important}ha-card{display:block;padding:20px;border-radius:16px;color:var(--primary-text-color,#152028);background:var(--card-background-color,#fff)}
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
-      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label{display:grid;gap:5px;font-size:13px}.filters select,.filters input,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}.event{padding:0;overflow:hidden;text-align:left;background:transparent}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}.meta{padding:10px;display:grid;gap:5px}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
+      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label{display:grid;gap:5px;font-size:13px}.filters select,.filters input,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}.event{padding:0;overflow:hidden;text-align:left;background:transparent}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}.meta{padding:10px;display:grid;gap:5px}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
       dialog{width:min(1000px,95vw);max-width:95vw;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-status{padding:0 16px 12px}video{display:block;width:100%;max-height:65vh;background:#10161e}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
       @media(max-width:450px){ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters label:first-child{flex:1;min-width:130px}.event-time,.event-type{font-size:11px}}
-    </style><ha-card><h2></h2><div class="filters"><label><span data-text="camera"></span><select class="camera"></select></label><label><span data-text="type"></span><select class="type"></select></label><label><span data-text="date"></span><input class="date" type="date"></label><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><button class="close" data-text="close"></button></div><div class="player-status" role="status" aria-live="polite"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
+    </style><ha-card><h2></h2><div class="filters"><label><span data-text="camera"></span><select class="camera"></select></label><label><span data-text="type"></span><select class="type"></select></label><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><button class="close" data-text="close"></button></div><div class="player-status" role="status" aria-live="polite"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
     this.diagnostics = new EufyDiagnosticControl(this.q('dialog'), () => ({ ha: this.ha, entity: this.filtered()[this.selected]?.entity_id }));
     this.controls = new EufyRecordingControls(this.q('dialog'), () => this.ha?.language, () => {
       if (this.q<HTMLDialogElement>('dialog').open) { const v = this.q<HTMLVideoElement>('video'); this.play(this.selected, { time: v.currentTime, paused: !v.hidden && v.paused }); }
@@ -81,7 +86,9 @@ export class EufyEventsCard extends HTMLElement {
     this.q('.show').onclick = () => this.load();
     this.q('.camera').onchange = () => this.filterChanged();
     this.q('.type').onchange = () => { this.type=this.q<HTMLSelectElement>('.type').value; this.filterChanged(); };
-    this.q('.date').onchange = () => { this.q<HTMLInputElement>('.month').value=this.q<HTMLInputElement>('.date').value.slice(0,7); this.load(); };
+    this.q('.date').onchange = () => this.setDate(this.q<HTMLInputElement>('.date').value);
+    this.q('.day-prev').onclick = () => this.step(-1);
+    this.q('.day-next').onclick = () => this.step(1);
     this.q<HTMLDetailsElement>('details').ontoggle = () => { if(this.q<HTMLDetailsElement>('details').open) this.loadCalendar(); };
     this.q('.month').onchange = () => this.loadCalendar();
     this.q('.page-prev').onclick = () => { this.page--; this.run(signal=>this.renderEvents(signal)); };
@@ -100,6 +107,8 @@ export class EufyEventsCard extends HTMLElement {
     const detection=config.detection ?? '', changed=detection!==(this.config.detection ?? '');
     this.stop(); this.config={...config}; this.cameraKey='';
     if (changed) { this.type=detection; this.page=0; }
+    // An attached card that never loaded and has no automatic load armed, for example after an edit that adds auto_load, keeps Show recordings.
+    if (this.isConnected && !this.autoPending && !this.loadedDate) this.retry=true;
     this.labels();
     if (changed && this.records.length) this.run(signal=>this.renderEvents(signal));
   }
@@ -133,11 +142,12 @@ export class EufyEventsCard extends HTMLElement {
     this.controls.update();
     for(const element of Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('[data-text]')))element.textContent=this.text[element.dataset.text as keyof typeof this.text];
     this.q('h2').textContent=this.config.title||this.text.title;this.q('.month').setAttribute('aria-label',this.text.month);
+    for(const [selector,key] of [['.day-prev','dayPrev'],['.day-next','dayNext']] as const){const button=this.q(selector);button.setAttribute('aria-label',this.text[key]);button.title=this.text[key];}
     const cameras=this.cameras(), key=JSON.stringify(cameras.map(id=>[id,this.name(id)]))+this.text.all;
     if(key!==this.cameraKey){this.cameraKey=key;const select=this.q<HTMLSelectElement>('.camera'), selected=select.value;select.replaceChildren();for(const id of ['',...cameras]){const option=document.createElement('option');option.value=id;option.textContent=id?this.name(id):this.text.all;select.append(option);}select.value=cameras.includes(selected)?selected:'';}
-    this.q<HTMLButtonElement>('.show').disabled=!cameras.length;
-    // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint.
-    if (!cameras.length) { this.stop(); this.empty=true; this.records=[]; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
+    this.q<HTMLButtonElement>('.show').disabled=!cameras.length;this.dayButtons();this.offer(this.retry);
+    // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint. An outage that clears a loaded day offers Show recordings.
+    if (!cameras.length) { if (this.loadedDate) this.offer(true); this.stop(); this.empty=true; this.records=[]; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
     else if (this.empty) { this.empty=false; this.q('.status').textContent=this.text.hint; }
     this.types();
   }
@@ -164,14 +174,14 @@ export class EufyEventsCard extends HTMLElement {
   private clearVideo() {const v=this.q<HTMLVideoElement>('video');v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.controls.update(undefined,false);}
   private closePlayer() {this.controller?.abort();this.clearVideo();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();}
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
-  private stop(all=true) {const interrupted=this.active;this.closePlayer();const cameras=this.cameras();for(const [id,url] of this.urls)if(all||!this.records.some(r=>r.id===id&&cameras.includes(r.entity_id))){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted)this.q('.status').textContent=this.text.stopped;}
-  private run(action: (signal:AbortSignal)=>Promise<void>) {
-    const settling=this.active;this.controller?.abort();this.clearVideo();
+  private stop(all=true) {const interrupted=this.active;this.closePlayer();const cameras=this.cameras();for(const [id,url] of this.urls)if(all||!this.records.some(r=>r.id===id&&cameras.includes(r.entity_id))){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
+    const settle=Math.max(wait,this.active?750:0);this.controller?.abort();this.clearVideo();
     const controller=this.controller=new AbortController();this.active=true;
     this.job=this.job.catch(()=>{}).then(async()=>{
       try{
-        // Let HA observe our cancelled socket before starting another P2P operation.
-        if(settling)await new Promise(resolve=>setTimeout(resolve,750));
+        // Let HA observe our cancelled socket before starting another P2P operation. A day arrow also waits for another click. A newer action ends the wait at once and waits itself.
+        if(settle&&!controller.signal.aborted)await new Promise(resolve=>{const timer=setTimeout(resolve,settle);controller.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve(undefined);},{once:true});});
         // An early return still reaches finally, so a job cancelled while it waits does not leave active set.
         if(controller.signal.aborted || !this.isConnected || document.visibilityState!=='visible')return;
         await action(controller.signal);
@@ -179,28 +189,61 @@ export class EufyEventsCard extends HTMLElement {
       finally{if(this.controller===controller)this.active=false;}
     });
   }
-  private failure(error: unknown) {this.diagnostics.update();if(error instanceof RecordingCodecError && recordingMode() === "native")return this.controls.codecError();const code=error instanceof Error?error.message:'';return code==='recording_storage_unavailable'?this.text.storage:code==='live_busy'?this.text.live:code==='live_stopping'?this.text.stopping:code==='recording_busy'?this.text.busy:code==='recording_expired'?this.text.expired:code==='history_incomplete'?this.text.incomplete:this.text.error;}
+  /** Maps an error to its text. An expired recording link or an unknown failure asks to load the date again, so it offers Show recordings (#359). */
+  private failure(error: unknown) {this.diagnostics.update();if(error instanceof RecordingCodecError && recordingMode() === "native")return this.controls.codecError();const code=error instanceof Error?error.message:'';const text=code==='recording_storage_unavailable'?this.text.storage:code==='live_busy'?this.text.live:code==='live_stopping'?this.text.stopping:code==='recording_busy'?this.text.busy:code==='recording_expired'?this.text.expired:code==='history_incomplete'?this.text.incomplete:this.text.error;if(text===this.text.expired||text===this.text.error)this.offer(true);return text;}
   private async fetch(path: string, signal:AbortSignal) {signal.throwIfAborted();const response=await this.ha!.fetchWithAuth(path,{signal});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error);}return response;}
   private query() {return `/api/eufy_viewer/events?entities=${encodeURIComponent(this.cameras().join(','))}`;}
-  private load() {
+  /** Loads the chosen day. A wait, for a day arrow, shows the loading status at once and sends the request after it. */
+  private load(wait=0) {
+    this.dayButtons();
     if (!this.cameras().length) return;
     this.closePlayer();this.records=[];this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;
     for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();
-    this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;
+    this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;this.offer(false);
+    if(wait)this.q('.status').textContent=this.text.loading;
     this.run(async signal=>{
       try{
         this.q('.status').textContent=this.text.loading;
         const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
         if(data.complete!==true || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!this.cameras().includes(r.entity_id)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
         this.records=data.recordings.map((r:StoredEvent)=>({...r,detections:Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[]}));this.types();
-      }finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
+      }catch(error){if(!signal.aborted)this.offer(true);throw error;}finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
       await this.renderEvents(signal);
-    });
+    },wait);
     this.pendingLoad=this.controller;
+  }
+  /** #358: steps one local calendar day from the chosen day, never past the browser's today. Noon keeps the step clear of a daylight saving change, and setFullYear keeps years below 100. */
+  private step(delta: number) {
+    if(!this.cameras().length)return;
+    const [year,month,day]=(this.q<HTMLInputElement>('.date').value||this.today()).split('-').map(Number), date=new Date(2000,0,1,12);date.setFullYear(year,month-1,day+delta);
+    const next=this.dayOf(date);
+    if(delta>0&&next>this.today())return;
+    this.setDate(next,DAY_STEP_WAIT);
+  }
+  /** A chosen day: the month follows it, an open calendar marks it, then the day loads. An open calendar of another month closes, because its marks belong to that month. */
+  private setDate(value: string, wait=0) {
+    const details=this.q<HTMLDetailsElement>('details'), month=this.q<HTMLInputElement>('.month');
+    this.q<HTMLInputElement>('.date').value=value;
+    if(month.value!==value.slice(0,7)){month.value=value.slice(0,7);details.open=false;}else if(details.open)this.renderCalendar();
+    this.load(wait);
+  }
+  /** #358: the day arrows need a camera. The next day stops at the browser's today. */
+  private dayButtons() {
+    const none=!this.cameras().length, date=this.q<HTMLInputElement>('.date').value;
+    this.q<HTMLButtonElement>('.day-prev').disabled=none;this.q<HTMLButtonElement>('.day-next').disabled=none||!date||date>=this.today();
+  }
+  /** #359: with auto_load, Show recordings is hidden while a load runs and after it succeeded, and shows when the card asks for a new load. */
+  private offer(retry: boolean) {
+    this.retry=retry;const show=this.q<HTMLButtonElement>('.show'), hide=this.config.auto_load===true&&!retry;
+    // A tap on Show recordings hides it. Focus moves to the previous day button, so a keyboard user stays in the card.
+    if(hide&&this.shadowRoot!.activeElement===show)this.q('.day-prev').focus();
+    show.hidden=hide;
   }
   private loadCalendar() {
     if (!this.cameras().length) return;
     const month=this.q<HTMLInputElement>('.month').value;
+    // The calendar cancels a day list that has not arrived, or previews still loading. Show recordings continues them.
+    if(this.pendingLoad&&!this.pendingLoad.signal.aborted){this.q('.status').textContent=this.text.stopped;this.offer(true);}else if(this.previewing)this.offer(true);
     this.run(async signal=>{
       this.days.clear();this.renderCalendar();this.q('.legend').textContent=this.text.loading;
       try{const data=await(await this.fetch(`${this.query()}&month=${month}`,signal)).json();signal.throwIfAborted();if(!Array.isArray(data.days)||data.days.length>31)throw new Error();this.days=new Set(data.days);this.renderCalendar();this.q('.legend').textContent=this.text.calendarHint;}
@@ -212,7 +255,7 @@ export class EufyEventsCard extends HTMLElement {
     for(let i=0;i<7;i++){const label=document.createElement('span');label.className='weekday';label.textContent=new Date(2026,8,7+i).toLocaleDateString(this.ha?.language,{weekday:'narrow'});root.append(label);}
     for(let i=0;i<(start.getDay()+6)%7;i++)root.append(document.createElement('span'));
     const count=new Date(start.getFullYear(),start.getMonth()+1,0).getDate();
-    for(let n=1;n<=count;n++){const day=`${month}-${String(n).padStart(2,'0')}`,button=document.createElement('button');button.className='day'+(this.days.has(day)?' marked':'')+(this.q<HTMLInputElement>('.date').value===day?' chosen':'');button.textContent=String(n);button.setAttribute('aria-label',day+(this.days.has(day)?` · ${this.text.results}`:''));button.onclick=()=>{this.q<HTMLInputElement>('.date').value=day;this.renderCalendar();this.load();};root.append(button);}
+    for(let n=1;n<=count;n++){const day=`${month}-${String(n).padStart(2,'0')}`,button=document.createElement('button');button.className='day'+(this.days.has(day)?' marked':'')+(this.q<HTMLInputElement>('.date').value===day?' chosen':'');button.textContent=String(n);button.setAttribute('aria-label',day+(this.days.has(day)?` · ${this.text.results}`:''));button.onclick=()=>this.setDate(day);root.append(button);}
   }
   /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
   private renderList() {
@@ -234,7 +277,7 @@ export class EufyEventsCard extends HTMLElement {
       signal.throwIfAborted();
       try{let url=this.urls.get(record.id);if(!url){const response=await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`,signal);if(!response.headers.get('content-type')?.startsWith('image/jpeg')){preview.textContent=this.text.noThumb;continue;}const blob=await response.blob();signal.throwIfAborted();if(!blob.size||blob.size>2*1024*1024){preview.textContent=this.text.noThumb;continue;}url=URL.createObjectURL(blob);this.urls.set(record.id,url);while(this.urls.size>24){const first=this.urls.keys().next().value!;URL.revokeObjectURL(this.urls.get(first)!);this.urls.delete(first);}}
         const image=document.createElement('img');image.alt='';image.src=url;preview.replaceChildren(image);
-      }catch(error){if(signal.aborted)throw error;preview.textContent=this.text.noThumb;}
+      }catch(error){if(signal.aborted)throw error;if(error instanceof Error&&error.message==='recording_expired')this.offer(true);preview.textContent=this.text.noThumb;}
     }}finally{
       this.previewing=false;
       // Cameras that changed while the previews loaded: the tiles follow without a request. A stop keeps its status, a newer job sets its own.

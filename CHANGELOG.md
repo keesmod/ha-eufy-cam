@@ -5,6 +5,8 @@
 - A HomeBase security mode change recovers from a HomeBase connection that stopped answering, with one reconnect and a new read before anything is sent ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
 - A failed security mode change says why: the HomeBase did not answer, was busy, refused, did not confirm, or a newer request replaced it, or the bridge could not be reached ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)).
 - The Eufy Events card shows the detection type of each recording from its Eufy notification, and filters on it ([#353](https://github.com/keesmod/ha-eufy-cam/issues/353)), not yet confirmed on hardware.
+- The Eufy Events card has previous and next day buttons next to the date ([#358](https://github.com/keesmod/ha-eufy-cam/issues/358)), not yet confirmed on hardware.
+- With `auto_load: true` the Eufy Events card shows Show recordings only when you need to load again ([#359](https://github.com/keesmod/ha-eufy-cam/issues/359)), not yet confirmed on hardware.
 - A standalone Indoor Cam 2K `T8400` can use the `experimental_standalone` option ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
 - The camera card hides its Recordings button for a camera without recordings, such as a standalone camera ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
 - The camera card's Recordings date follows today until you pick a date, and a day without recordings names the day it checked ([#357](https://github.com/keesmod/ha-eufy-cam/issues/357)), not yet confirmed on hardware.
