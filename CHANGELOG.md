@@ -5,6 +5,7 @@
 - Added a light that switches the floodlight of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, reported working.
 - The diagnostics download counts how the HomeBase reports the floodlight ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)).
 - Updated the client to 0.31.9 ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)).
+- The Eufy Events card's Camera and Type fields are as tall as the Date field in Safari and the iOS app ([#370](https://github.com/keesmod/ha-eufy-cam/issues/370)), not yet confirmed on hardware.
 
 Upgrade: update the bridge to 0.8.54 first, then the integration. Rollback: 0.8.62 with bridge 0.8.53.
 

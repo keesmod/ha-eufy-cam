@@ -42,6 +42,18 @@ test('mobile layout stays within the screen',async({page})=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
  }
 });
+test('the camera, type and date fields share one height',async({page})=>{
+ // #370: WebKit ignores the height and padding of a native select, so a select without appearance:none is shorter than the date there. CI runs Chromium, so the rule itself is checked as well.
+ const fields=()=>Promise.all(['.camera','.type','.date'].map(selector=>page.locator(selector).evaluate(e=>{const s=getComputedStyle(e);return {height:e.getBoundingClientRect().height,appearance:s.appearance,arrow:s.backgroundImage};})));
+ for(const width of [1280,390]){
+  await page.setViewportSize({width,height:844});
+  const [camera,type,date]=await fields();
+  for(const select of [camera,type]){expect(select.height).toBe(date.height);expect(select.appearance).toBe('none');expect(select.arrow).toContain('gradient');}
+ }
+ // Forced colors keep the native select, which draws its own arrow.
+ await page.emulateMedia({forcedColors:'active'});
+ for(const select of (await fields()).slice(0,2)){expect(select.appearance).toBe('auto');expect(select.arrow).toBe('none');}
+});
 test('a card at its six-column minimum wraps the day arrows within the card',async({page})=>{
  // #358: a sections view can make the card six columns wide, about 180 px on a 390 px phone and 200 to 240 px on a desktop. The arrows wrap instead of leaving the card.
  const fullDate=await page.locator('.date').boundingBox();
