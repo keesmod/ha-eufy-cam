@@ -58,6 +58,10 @@ test('the camera, type and date fields share one height',async({page})=>{
  await page.emulateMedia({forcedColors:'active'});
  for(const select of (await fields()).slice(0,2)){expect(select.appearance).toBe('auto');expect(select.arrow).toBe('none');}
  for(const dir of ['','rtl']){await page.evaluate(dir=>{card.dir=dir;},dir);for(const [left,right] of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>[getComputedStyle(e).paddingLeft,getComputedStyle(e).paddingRight])))expect(left).toBe(right);}
+ // An engine without :dir(), such as Safari before 16.4, drops those rules. Right to left it keeps the arrow and its room together on the right.
+ await page.emulateMedia({forcedColors:'none'});
+ await page.evaluate(()=>{card.dir='rtl';const strip=list=>{for(let i=list.cssRules.length-1;i>=0;i--){const rule=list.cssRules[i];if(rule.selectorText?.includes(':dir('))list.deleteRule(i);else if(rule.cssRules)strip(rule);}};strip(card.shadowRoot.querySelector('style').sheet);});
+ for(const select of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>{const s=getComputedStyle(e);return [s.paddingLeft,s.paddingRight,s.backgroundPositionX];})))expect(select).toEqual(['8px','30px','calc(100% - 17px), calc(100% - 12px)']);
 });
 test('a card at its six-column minimum wraps the day arrows within the card',async({page})=>{
  // #358: a sections view can make the card six columns wide, about 180 px on a 390 px phone and 200 to 240 px on a desktop. The arrows wrap instead of leaving the card.
