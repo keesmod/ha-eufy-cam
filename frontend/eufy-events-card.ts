@@ -26,6 +26,8 @@ export class EufyEventsCard extends HTMLElement {
   private controller?: AbortController;
   private job: Promise<void> = Promise.resolve();
   private active = false;
+  /** The performance.now() time before which no job starts its request, so HA observes a cancelled socket first. A stop during the settle wait keeps it. */
+  private settleUntil = 0;
   private urls = new Map<string,string>();
   private playback = new EufyRecordingPlayback();
   private controls: EufyRecordingControls;
@@ -180,12 +182,15 @@ export class EufyEventsCard extends HTMLElement {
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
   private stop(all=true) {const interrupted=this.active;this.closePlayer();const cameras=this.cameras();for(const [id,url] of this.urls)if(all||!this.records.some(r=>r.id===id&&cameras.includes(r.entity_id))){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
-    const settle=Math.max(wait,this.active?750:0);this.controller?.abort();this.clearVideo();
+    const settling=this.active;this.controller?.abort();this.clearVideo();
     const controller=this.controller=new AbortController();this.active=true;
     this.job=this.job.catch(()=>{}).then(async()=>{
       try{
-        // Let HA observe our cancelled socket before starting another P2P operation. A day arrow also waits for another click. A newer action ends the wait at once and waits itself.
-        if(settle&&!controller.signal.aborted)await new Promise(resolve=>{const timer=setTimeout(resolve,settle);controller.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve(undefined);},{once:true});});
+        // Let HA observe our cancelled socket before starting another P2P operation. Every later job honours the settle, so a stop during this wait does not shorten it. A day arrow also waits for another click.
+        if(settling)this.settleUntil=Math.max(this.settleUntil,performance.now()+750);
+        const delay=Math.max(wait,this.settleUntil-performance.now());
+        // Any abort ends this job's wait at once. A newer action waits itself.
+        if(delay>0&&!controller.signal.aborted)await new Promise(resolve=>{const timer=setTimeout(resolve,delay);controller.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve(undefined);},{once:true});});
         // An early return still reaches finally, so a job cancelled while it waits does not leave active set.
         if(controller.signal.aborted || !this.isConnected || document.visibilityState!=='visible')return;
         await action(controller.signal);

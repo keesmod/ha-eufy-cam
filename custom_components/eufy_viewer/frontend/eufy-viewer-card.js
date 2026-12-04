@@ -1514,6 +1514,8 @@ export class EufyEventsCard extends HTMLElement {
     controller;
     job = Promise.resolve();
     active = false;
+    /** The performance.now() time before which no job starts its request, so HA observes a cancelled socket first. A stop during the settle wait keeps it. */
+    settleUntil = 0;
     urls = new Map();
     playback = new EufyRecordingPlayback();
     controls;
@@ -1770,16 +1772,20 @@ export class EufyEventsCard extends HTMLElement {
         this.offer(true);
     } }
     run(action, wait = 0) {
-        const settle = Math.max(wait, this.active ? 750 : 0);
+        const settling = this.active;
         this.controller?.abort();
         this.clearVideo();
         const controller = this.controller = new AbortController();
         this.active = true;
         this.job = this.job.catch(() => { }).then(async () => {
             try {
-                // Let HA observe our cancelled socket before starting another P2P operation. A day arrow also waits for another click. A newer action ends the wait at once and waits itself.
-                if (settle && !controller.signal.aborted)
-                    await new Promise(resolve => { const timer = setTimeout(resolve, settle); controller.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(undefined); }, { once: true }); });
+                // Let HA observe our cancelled socket before starting another P2P operation. Every later job honours the settle, so a stop during this wait does not shorten it. A day arrow also waits for another click.
+                if (settling)
+                    this.settleUntil = Math.max(this.settleUntil, performance.now() + 750);
+                const delay = Math.max(wait, this.settleUntil - performance.now());
+                // Any abort ends this job's wait at once. A newer action waits itself.
+                if (delay > 0 && !controller.signal.aborted)
+                    await new Promise(resolve => { const timer = setTimeout(resolve, delay); controller.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(undefined); }, { once: true }); });
                 // An early return still reaches finally, so a job cancelled while it waits does not leave active set.
                 if (controller.signal.aborted || !this.isConnected || document.visibilityState !== 'visible')
                     return;

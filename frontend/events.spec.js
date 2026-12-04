@@ -552,6 +552,26 @@ test('a day arrow followed by the calendar within the wait stops the day without
  await page.waitForTimeout(900);expect(await lists(page)).toEqual([]);await expect(show(page)).toBeVisible();
 });
 
+// Holds every request whose path contains match until it is aborted, and logs when each one starts and aborts.
+const holdRequests=(page,match)=>page.evaluate(match=>{window.log=[];const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>path.includes(match)?new Promise((_resolve,reject)=>{const entry={start:performance.now()};log.push(entry);init.signal.addEventListener('abort',()=>{entry.abort=performance.now();reject(new DOMException('Aborted','AbortError'));});}):original(path,init);},match);
+// The time from the abort of the first held request to the start of the second.
+const settleGap=async page=>{await expect.poll(()=>page.evaluate(()=>log.length)).toBe(2);return page.evaluate(()=>log[1].start-log[0].abort);};
+test('a stop during the settle wait keeps the 750 ms settle for the cancelled day list',async({page})=>{
+ await holdRequests(page,'&date=');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect.poll(()=>page.evaluate(()=>log.length)).toBe(1);
+ await page.evaluate(async()=>{const q=s=>card.shadowRoot.querySelector(s),pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));q('.day-prev').click();await pause(100);window.dispatchEvent(new Event('pagehide'));await pause(50);q('.show').click();});
+ await expect(page.locator('.status')).toHaveText('Loading recordings…');
+ expect(await settleGap(page)).toBeGreaterThanOrEqual(740);
+});
+test('closing the player during the settle wait keeps the 750 ms settle for the cancelled playback',async({page})=>{
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ await holdRequests(page,'/playback?');
+ await page.locator('.event').first().click();await expect.poll(()=>page.evaluate(()=>log.length)).toBe(1);
+ await page.evaluate(async()=>{const q=s=>card.shadowRoot.querySelector(s),pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));q('.next').click();await pause(100);q('.close').click();await pause(50);card.shadowRoot.querySelectorAll('.event')[2].click();});
+ await expect(page.locator('.player-status')).toHaveText('Preparing recording…');
+ expect(await settleGap(page)).toBeGreaterThanOrEqual(740);
+});
+
 test('a keyboard tap on Show recordings or a day arrow that hides or disables it keeps the focus in the card',async({page})=>{
  let failed=false;
  await page.route('**/api/eufy_viewer/events?**',route=>{if(failed||!new URL(route.request().url()).searchParams.has('date'))return route.fallback();failed=true;return route.fulfill({status:503,json:{error:'history_incomplete'}});});
