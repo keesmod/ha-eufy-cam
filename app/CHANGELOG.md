@@ -4,6 +4,7 @@
 
 - A HomeBase security mode change recovers from a HomeBase connection that stopped answering, with one reconnect and a new read before anything is sent, and reports a distinct error code for each failure ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
 - A standalone Indoor Cam 2K `T8400` can use the `experimental_standalone` option ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
+- Added the eufyCam 2 `T8114-Z` on a HomeBase 3 ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
 - Updated the client to 0.31.8 ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349), [#352](https://github.com/keesmod/ha-eufy-cam/issues/352)).
 
 Upgrade: works with every supported integration. Rollback: bridge 0.8.52.
