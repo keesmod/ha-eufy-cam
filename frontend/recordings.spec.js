@@ -64,6 +64,58 @@ test('stop recovery message distinguishes closed viewers from active viewers', a
   await expect(page.locator('.record-status')).toHaveText('Recording unavailable. Load the date again.');
 });
 
+test('the Recordings date follows today until a date is chosen', async ({ page }) => {
+  const lists = () => page.evaluate(() => urls.filter(path => path.startsWith('/api/eufy_viewer/recordings/') && !path.includes('/playback')));
+  await page.evaluate(() => {
+    const Real = Date; window.now = new Real(2026, 8, 5, 23, 59).valueOf();
+    window.Date = class extends Real { constructor(...args) { super(...(args.length ? args : [window.now])); } static now() { return window.now; } };
+    // A card built on the earlier day, as on a page left open overnight.
+    const fresh = document.createElement('eufy-viewer-card'); fresh.setConfig({ entity: 'camera.front' }); card.replaceWith(fresh); fresh.hass = card._hass; window.card = fresh;
+  });
+  await expect(page.locator('.record-date')).toHaveValue('2026-09-05');
+  await page.evaluate(() => { window.now = new Date(2026, 8, 6, 8, 0).valueOf(); });
+  await page.getByRole('button', { name: 'Recordings', exact: true }).click();
+  await expect.poll(lists).toEqual(['/api/eufy_viewer/recordings/camera.front?date=2026-09-06']);
+  await expect(page.locator('.record-date')).toHaveValue('2026-09-06');
+  await expect(page.locator('.record-row')).toHaveCount(1);
+  // A date the user picked is kept when Recordings opens again on a later day.
+  await page.locator('.record-date').fill('2026-09-01');
+  await page.getByRole('button', { name: 'Show recordings', exact: true }).click();
+  await expect.poll(() => lists().then(paths => paths.at(-1))).toBe('/api/eufy_viewer/recordings/camera.front?date=2026-09-01');
+  await page.getByRole('button', { name: 'Close recordings', exact: true }).click();
+  await page.evaluate(() => { window.now = new Date(2026, 8, 7, 8, 0).valueOf(); });
+  await page.getByRole('button', { name: 'Recordings', exact: true }).click();
+  await expect.poll(() => lists().then(paths => paths.length)).toBe(3);
+  expect((await lists()).at(-1)).toBe('/api/eufy_viewer/recordings/camera.front?date=2026-09-01');
+  await expect(page.locator('.record-date')).toHaveValue('2026-09-01');
+  expect(await page.evaluate(() => starts)).toBe(0);
+});
+
+test('an empty day names the checked date in English and Dutch', async ({ page }) => {
+  // Each list waits until the test releases it.
+  let held = 0, resolveHeld = () => {};
+  await page.route('**/api/eufy_viewer/recordings/**', async route => { await new Promise(resolve => { resolveHeld = resolve; held++; }); await route.fulfill({ json: { recordings: [], returned: 0 } }); });
+  const release = async count => { await expect.poll(() => held).toBe(count); resolveHeld(); };
+  await page.getByRole('button', { name: 'Recordings', exact: true }).click();
+  const today = await page.locator('.record-date').inputValue();
+  await expect(page.locator('.record-status')).toHaveText('Loading recordings…');
+  await release(1);
+  await expect(page.locator('.record-status')).toHaveText(`No recordings for this camera on ${today}.`);
+  // The text names the day the request checked, also when the date field changed while it ran.
+  await page.locator('.record-date').fill('2026-09-05');
+  await page.getByRole('button', { name: 'Show recordings', exact: true }).click();
+  await expect(page.locator('.record-status')).toHaveText('Loading recordings…');
+  await page.locator('.record-date').fill('2026-09-06');
+  await release(2);
+  await expect(page.locator('.record-status')).toHaveText('No recordings for this camera on 2026-09-05.');
+  await expect(page.locator('.record-row')).toHaveCount(0);
+  await page.evaluate(() => { card.hass = { ...card._hass, language: 'nl' }; });
+  await page.getByRole('button', { name: 'Opnames tonen', exact: true }).click();
+  await expect(page.locator('.record-status')).toHaveText('Opnames laden…');
+  await release(3);
+  await expect(page.locator('.record-status')).toHaveText('Geen opnames voor deze camera op 2026-09-06.');
+});
+
 test('list texts name the camera rather than a HomeBase, in English and Dutch', async ({ page }) => {
   await page.getByRole('button',{name:'Recordings',exact:true}).click();
   await expect(page.locator('.record-status')).toHaveText('1 recordings returned · Device time');

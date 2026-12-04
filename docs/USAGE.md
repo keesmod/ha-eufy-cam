@@ -112,7 +112,10 @@ camera's event entity in the Home Assistant recorder, with these limits:
 - UI-only integration setup, reauthentication, endpoint reconfiguration, verification-code and captcha flows.
 - Camera entities show Eufy's latest received snapshot, image requests never start a camera.
 - A visual-editor Lovelace card starts live video after a click or keyboard activation. Supported clients use WebRTC with optional listen-only audio, clients without WebRTC use JPEG video. The live view opens as a popup dialog, or inside the card with `live_mode: inline`, see [card options](#card-options). Until the first frame arrives, a spinner with the status, such as **Connecting…**, covers the video area.
-- Choose **Recordings → Date → Show recordings** to play an existing HomeBase event in Home Assistant. This reads stored events, it does not record a new live stream.
+- Choose **Recordings → Date → Show recordings** to play an existing HomeBase event in Home Assistant. This reads stored events, it does not record a new live stream. The date starts on today. From integration 0.8.62:
+  - A date the card filled in itself moves to the new day when you open **Recordings** on a later day. A date you picked stays ([issue #357](https://github.com/keesmod/ha-eufy-cam/issues/357)).
+  - A day without recordings names the date it checked, for example "No recordings for this camera on 2026-12-04" ([issue #357](https://github.com/keesmod/ha-eufy-cam/issues/357)).
+  - A camera whose recordings are not available, such as a [standalone camera](#experimental-standalone-cameras), has no **Recordings** button ([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352)).
 - Closing the live view, leaving the dashboard, hiding the tab, disconnecting or failing to process frames releases the viewer.
 - Multiple viewers of a camera share one upstream stream. Closing one viewer does not interrupt the others.
 - By default one camera per HomeBase is live at a time. A second camera on the same HomeBase is refused until the first live view has stopped, and its card says that another camera on this HomeBase is live. The bridge option `live_max_streams_per_station` raises that limit, see [live cameras per HomeBase](#live-cameras-per-homebase).
@@ -496,9 +499,11 @@ Neither reading is proven.
 From integration 0.8.48 with bridge 0.8.39 and client 0.30.1
 ([issue #175](https://github.com/keesmod/ha-eufy-cam/issues/175)), the
 recordings of a standalone T84A1, T8400, T8410, T8410C, T8419 or T8424 on the experimental route
-show as not available, with reason `standalone_recordings_unverified`. The
-card disables its Recordings button and shows "Recordings: not available on
-the standalone camera connection", in Dutch "Opnames: niet beschikbaar via de
+show as not available, with reason `standalone_recordings_unverified`. From
+integration 0.8.62 the camera card hides its Recordings button for such a camera
+([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352)). Integration
+0.8.48 to 0.8.61 disables the button and shows "Recordings: not available on the
+standalone camera connection", in Dutch "Opnames: niet beschikbaar via de
 standalone cameraverbinding". Opening the recordings no longer waits about 15
 seconds before it fails, because the bridge refuses each list, calendar,
 thumbnail and download before any request reaches the camera. The events card

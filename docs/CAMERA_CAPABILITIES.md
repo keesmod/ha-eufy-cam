@@ -17,13 +17,15 @@ stop/cancel. Runtime operation guards remain authoritative.
 The camera card displays useful reasons for unavailable operations. The generic
 experimental software status remains in HA attributes. It is not a per-camera
 hardware verdict and does not produce a warning on every card.
-Unavailable live and recording buttons are disabled. Unsupported snapshots are
-not requested. HA rejects direct viewer and recording requests before contacting
-the bridge. The bridge also refuses unsupported live sessions, cached snapshot
-routes, history/calendar and recording downloads/thumbnails. Cleanup remains
-available for already owned streams. The event card omits unavailable recording
-cameras and explains when none remain. Unknown optional fields are ignored and
-older bridge messages without capabilities preserve existing behavior.
+An unavailable live button is disabled. From integration 0.8.62 the camera card
+hides its Recordings button when recordings are not available, and shows no note
+for it. Unsupported snapshots are not requested. HA rejects direct viewer and
+recording requests before contacting the bridge. The bridge also refuses
+unsupported live sessions, cached snapshot routes, history/calendar and
+recording downloads/thumbnails. Cleanup remains available for already owned
+streams. The event card omits unavailable recording cameras and explains when
+none remain. Unknown optional fields are ignored and older bridge messages
+without capabilities preserve existing behavior.
 
 The **Refresh snapshot** button of integration 0.8.48 with bridge 0.8.39
 requires both the snapshot and the live capability, because a refresh wakes the

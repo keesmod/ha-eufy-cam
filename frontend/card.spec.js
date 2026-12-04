@@ -231,8 +231,9 @@ test('capability status disables media controls and never fetches unsupported sn
     card.hass = card._hass;
   });
   await expect(page.getByRole('button', { name: 'Watch live' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Recordings', exact: true })).toBeDisabled();
+  await expect(page.locator('.record-open')).toBeHidden();
   await expect(page.locator('.capability')).toContainText('standalone camera transport');
+  await expect(page.locator('.capability')).not.toContainText('Recordings');
   expect(await page.locator('img.snapshot').getAttribute('src')).toBeNull();
   await page.evaluate(async () => { await card._start(); await card._loadRecordings(); await card._playRecording('a'.repeat(32)); });
   expect(await page.evaluate(() => calls.length)).toBe(0);
@@ -246,17 +247,53 @@ test('standalone recordings denied while live is available keep live and never l
     card._hass.states['camera.front'].attributes.capabilities = { snapshot: allowed, live: allowed, recordings: { available: false, status: 'unsupported', reason: 'standalone_recordings_unverified' } };
     card.hass = card._hass;
   });
-  await expect(page.getByRole('button', { name: 'Recordings', exact: true })).toBeDisabled();
-  await expect(page.locator('.capability')).toHaveText('Recordings: not available on the standalone camera connection');
+  // The Recordings button is hidden, and no note explains a missing button.
+  await expect(page.locator('.record-open')).toBeHidden();
+  await expect(page.locator('.capability')).toBeHidden();
+  await expect(page.locator('.capability')).toHaveText('');
   await expect(page.getByRole('button', { name: 'Watch live' })).toBeEnabled();
   // Even with the dialog open, the load makes no request.
   await page.evaluate(async () => { card._recordDialog.showModal(); await card._loadRecordings(); });
   expect(await page.evaluate(() => fetches)).toEqual([]);
   expect(await page.evaluate(() => calls.length)).toBe(0);
   await page.evaluate(() => { card.hass = { ...card._hass, language: 'nl' }; });
-  await expect(page.locator('.capability')).toHaveText('Opnames: niet beschikbaar via de standalone cameraverbinding');
+  await expect(page.locator('.capability')).toHaveText('');
+  await expect(page.locator('.record-open')).toBeHidden();
   expect(await page.evaluate(() => card._recordDialog.open)).toBe(false);
   await expect(page.getByRole('button', { name: 'Live bekijken' })).toBeEnabled();
+});
+
+test('the Recordings button stays for unknown or available recordings, returns with the capability and stays disabled for an unavailable camera', async ({ page }) => {
+  const recordings = page.locator('.record-open');
+  const set = (state, capabilities) => page.evaluate(([state, capabilities]) => {
+    const attributes = { ...card._hass.states['camera.front'].attributes };
+    if (capabilities === undefined) delete attributes.capabilities; else attributes.capabilities = capabilities;
+    card.hass = { ...card._hass, states: { 'camera.front': { state, attributes } } };
+  }, [state, capabilities]);
+  // A bridge that reports no capabilities, or none for recordings, keeps the enabled button.
+  await expect(recordings).toBeVisible();
+  await expect(recordings).toBeEnabled();
+  await set('idle', {});
+  await expect(recordings).toBeVisible();
+  await expect(recordings).toBeEnabled();
+  const allowed = { available: true, status: 'experimental', reason: null };
+  await set('idle', { snapshot: allowed, live: allowed });
+  await expect(recordings).toBeVisible();
+  await expect(recordings).toBeEnabled();
+  await set('idle', { snapshot: allowed, live: allowed, recordings: { available: false, status: 'unsupported', reason: 'standalone_recordings_unverified' } });
+  await expect(recordings).toBeHidden();
+  await set('idle', { snapshot: allowed, live: allowed, recordings: allowed });
+  await expect(recordings).toBeVisible();
+  await expect(recordings).toBeEnabled();
+  // An unavailable camera keeps a visible but disabled button, also when Home Assistant drops its attributes.
+  await set('unavailable', { snapshot: allowed, live: allowed, recordings: allowed });
+  await expect(recordings).toBeVisible();
+  await expect(recordings).toBeDisabled();
+  await set('unavailable', undefined);
+  await expect(recordings).toBeVisible();
+  await expect(recordings).toBeDisabled();
+  await expect(page.locator('.capability')).toHaveText('');
+  expect(await page.evaluate(() => calls.length)).toBe(0);
 });
 
 test('experimental software does not claim missing hardware verification or start live', async ({ page }) => {
