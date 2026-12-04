@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 const child = spawn(process.execPath, ['dist/main.js'], { stdio: 'inherit' });
+// Registered at once, so an exit while the test waits keeps its code for the finally block.
+const exited = once(child, 'exit');
 try {
   let response;
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -22,7 +24,6 @@ try {
   assert.equal((await fetch('http://127.0.0.1:8080/v1/state')).status, 401);
   console.log('Container startup, authentication and empty-account state passed');
 } finally {
-  const exited = once(child, 'exit');
   child.kill('SIGTERM');
   const [code] = await exited;
   assert.equal(code, 0);
