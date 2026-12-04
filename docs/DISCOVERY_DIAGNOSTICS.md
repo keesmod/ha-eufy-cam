@@ -440,8 +440,12 @@ HomeBase 3 owner and its firmware. Under another parent, such as a HomeBase 2,
 its `device` row shows `relationship=unsupported` with
 `relationship_reason=unsupported_station`. `T8114Z` without the hyphen, longer
 suffixes and other types stay `unsupported_device`. The client's
-[model matrix][352-matrix] records the reported tuple. Not tested on hardware
-with this integration.
+[model matrix][352-matrix] records the reported tuple. After integration
+0.8.62-beta.3 and 0.8.62 with client 0.31.8 came out, the reporter wrote
+"working perfect" on 2026-12-04, without saying which of the two ran. That
+counts as discovery, snapshots, live view, recordings and events working, as
+[COMPATIBILITY.md](COMPATIBILITY.md) describes. Reported, not independently
+reproduced.
 
 [152]: https://github.com/keesmod/ha-eufy-cam/issues/152
 [152-records]: https://github.com/keesmod/ha-eufy-cam/issues/152#issuecomment-6208097780

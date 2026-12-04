@@ -295,7 +295,7 @@ The camera entity shows the sky picture only until a newer image arrives, so the
 
 #### Floodlight
 
-From integration 0.8.63 with bridge 0.8.54 a Floodlight Cam E340 (`T8425`) on a HomeBase 3 gets a light entity, **Floodlight** ([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). This is experimental and not yet confirmed on hardware. It switches the floodlight on or off. Brightness, motion-activated light, light schedules and the app's other light settings are not provided, and no other floodlight or spotlight model gets the entity. It appears only with bridge 0.8.54 or newer and only for cameras whose light capability is available, see [camera capabilities](CAMERA_CAPABILITIES.md).
+From integration 0.8.63 with bridge 0.8.54 a Floodlight Cam E340 (`T8425`) on a HomeBase 3 gets a light entity, **Floodlight** ([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). It switches the floodlight on or off. This is experimental. On 2026-12-04 switching the light on and off was [reported](https://github.com/keesmod/ha-eufy-cam/issues/360#issuecomment-7411625960) working on one HomeBase 3 with several `T8425`, on beta 0.8.63-beta.1, the only build with the light, inferred because the owner named no version. Firmware was not given. Reported, not independently reproduced. Brightness, motion-activated light, light schedules and the app's other light settings are not provided, and no other floodlight or spotlight model gets the entity. It appears only with bridge 0.8.54 or newer and only for cameras whose light capability is available, see [camera capabilities](CAMERA_CAPABILITIES.md).
 
 Know these limits before you use it in an automation:
 
@@ -433,10 +433,10 @@ its own local session. The T8410 needs bridge 0.8.35 or newer, the T8410C
 bridge 0.8.38 or newer, the T8424 bridge 0.8.40 or newer, the T8419 bridge
 0.8.50 or newer ([issue #319](https://github.com/keesmod/ha-eufy-cam/issues/319),
 reported working without details) and the T8400 bridge 0.8.53 or newer
-([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352), not yet
-confirmed on hardware). The option is off by default. Only these six models
-are included, and no other camera or HomeBase changes. Update the integration to 0.8.43 or newer
-before turning it on.
+([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352), reported
+working for snapshot and live view). The option is off by default. Only these
+six models are included, and no other camera or HomeBase changes. Update the
+integration to 0.8.43 or newer before turning it on.
 
 Any other standalone camera that the bundled library keeps at
 `standalone_transport_unverified` stays there with the option on, because the
@@ -483,6 +483,10 @@ On 2026-10-27 a standalone T8424 with firmware 2.1.1.5 was reported with a
 snapshot and live video with audio working on bridge 0.8.40, without command
 encryption
 ([report](https://github.com/keesmod/eufy-mega-client/issues/142#issuecomment-6436025222)).
+On 2026-12-04 another owner wrote that a standalone T8400 and a standalone
+T8410 work, without firmware or versions
+([report](https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7401950253)).
+For both cameras that counts as snapshot and live view working.
 These results are reported, not independently reproduced.
 Recordings that would need a cloud key cannot be downloaded. From bridge 0.8.39
 with client 0.30.1 a standalone T84A1 delivers motion and person events, see

@@ -242,8 +242,9 @@ refused. A body that is not a JSON object or is larger than 8192 bytes gets 400
 
 Only a camera whose `light` capability is available can switch, see
 [camera capabilities](CAMERA_CAPABILITIES.md). With client 0.31.9 that is only
-the Floodlight Cam E340 `T8425` on a HomeBase 3. This is experimental and not
-yet confirmed on hardware. The client sends the command of the vendored
+the Floodlight Cam E340 `T8425` on a HomeBase 3. This is experimental.
+Switching on and off was reported working on one HomeBase 3 on 2026-12-04, see
+[floodlight](USAGE.md#floodlight). The client sends the command of the vendored
 `Station.switchLight`, see its
 [floodlight light](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#floodlight-light-0319).
 The bridge hands a command to the client once. It never retries or queues a
