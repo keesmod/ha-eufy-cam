@@ -10,7 +10,12 @@ try {
     catch { await new Promise(resolve => setTimeout(resolve, 100)); }
   }
   assert.equal(response?.status, 200);
-  const state = await response.json();
+  let state = await response.json();
+  // The bridge listens before it restores, so an early read can see 'connecting' while it finds no saved login. Wait for that to settle.
+  for (let attempt = 0; attempt < 50 && state.auth === 'connecting'; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    state = await (await fetch('http://127.0.0.1:8080/v1/state', { headers: { Authorization: `Bearer ${process.env.EUFY_BRIDGE_TOKEN}` } })).json();
+  }
   assert.equal(state.protocol, 1);
   assert.equal(state.auth, 'unconfigured');
   assert.deepEqual(state.cameras, []);
