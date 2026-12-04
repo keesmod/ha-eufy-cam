@@ -63,6 +63,21 @@ test('the camera, type and date fields share one height',async({page})=>{
  await page.evaluate(()=>{card.dir='rtl';const strip=list=>{for(let i=list.cssRules.length-1;i>=0;i--){const rule=list.cssRules[i];if(rule.selectorText?.includes(':dir('))list.deleteRule(i);else if(rule.cssRules)strip(rule);}};strip(card.shadowRoot.querySelector('style').sheet);});
  for(const select of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>{const s=getComputedStyle(e);return [s.paddingLeft,s.paddingRight,s.backgroundPositionX];})))expect(select).toEqual(['8px','30px','calc(100% - 17px), calc(100% - 12px)']);
 });
+test('Download diagnostics under the list takes no room until a day fails, follows the camera filter and goes with the cameras',async({page})=>{
+ const download=page.locator('.list-diagnostics .diagnostic-download');
+ const gap=()=>page.evaluate(()=>{const q=s=>card.shadowRoot.querySelector(s);return q('.tiles').getBoundingClientRect().top-q('.status').getBoundingClientRect().bottom;});
+ await page.evaluate(()=>{card.hass={...card.ha,user:{is_admin:true},callWS:async message=>{window.asked=message.entity_id;throw new Error('denied');}};});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ // Without the button, the status keeps its usual distance to the tiles.
+ await expect(download).toBeHidden();expect(await gap()).toBeCloseTo(16,0);
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({status:503,json:{error:'history_incomplete'}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('could not be confirmed');
+ await expect(download).toBeVisible();
+ // It reports the entry of the first camera, or of the camera in the filter.
+ await download.click();await expect.poll(()=>page.evaluate(()=>window.asked)).toBe('camera.front');
+ await page.locator('.camera').selectOption('camera.garden');await download.click();await expect.poll(()=>page.evaluate(()=>window.asked)).toBe('camera.garden');
+ await outage(page);await expect(download).toBeHidden();
+});
 test('a card at its six-column minimum wraps the day arrows within the card',async({page})=>{
  // #358: a sections view can make the card six columns wide, about 180 px on a 390 px phone and 200 to 240 px on a desktop. The arrows wrap instead of leaving the card.
  const fullDate=await page.locator('.date').boundingBox();

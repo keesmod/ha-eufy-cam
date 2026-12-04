@@ -168,6 +168,15 @@ test('scrolling past the end of a long Recordings list keeps the page, so Record
   await page.waitForTimeout(300);
   expect(await page.evaluate(()=>scrollY)).toBe(0);
   await expect(page.locator('.record-dialog')).toBeVisible();
+  // The same for the player on top of it.
+  await page.locator('.event').last().click();
+  await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+  await events(page).locator('dialog').hover();
+  for (let n=0;n<6;n++) await page.mouse.wheel(0,2000);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(()=>scrollY)).toBe(0);
+  await expect(events(page).locator('dialog')).toBeVisible();
+  await expect(page.locator('.record-dialog')).toBeVisible();
 });
 
 test('a day that fails to load offers Download diagnostics to an administrator until the next load', async ({ page }) => {
