@@ -1541,6 +1541,8 @@ export class EufyEventsCard extends HTMLElement {
     renderedCameras = '';
     /** #359: the card asks for a new load, after an error, a stop or an outage that cleared the day. With auto_load, Show recordings shows only then. */
     retry = false;
+    /** The month the calendar finished loading, with its recording days or its error. */
+    marked = '';
     visibilityChanged = () => { if (document.visibilityState !== 'visible')
         this.stop();
     else {
@@ -1750,7 +1752,7 @@ export class EufyEventsCard extends HTMLElement {
         const input = this.q('.date'), date = this.today();
         if (input.value === this.autoDate && date !== this.autoDate) {
             input.value = this.autoDate = date;
-            this.q('.month').value = date.slice(0, 7);
+            this.syncCalendar(date);
         }
         this.load();
     }
@@ -1852,35 +1854,41 @@ export class EufyEventsCard extends HTMLElement {
         const [year, month, day] = (this.q('.date').value || this.today()).split('-').map(Number), date = new Date(2000, 0, 1, 12);
         date.setFullYear(year, month - 1, day + delta);
         const next = this.dayOf(date);
-        if (delta > 0 && next > this.today())
+        if (date.getFullYear() < 1 || (delta > 0 && this.later(next, this.today())))
             return;
         this.setDate(next, DAY_STEP_WAIT);
     }
-    /** A chosen day: the month follows it, an open calendar marks it, then the day loads. An open calendar of another month closes, because its marks belong to that month. */
-    setDate(value, wait = 0) {
+    /** A chosen day: the month and an open calendar follow it, then the day loads. */
+    setDate(value, wait = 0) { this.q('.date').value = value; this.syncCalendar(value); this.load(wait); }
+    /** The month input follows the chosen day. An open calendar marks the day while it shows the recording days of its month. Otherwise it closes, and opening it again loads them. */
+    syncCalendar(value) {
         const details = this.q('details'), month = this.q('.month');
-        this.q('.date').value = value;
         if (month.value !== value.slice(0, 7)) {
             month.value = value.slice(0, 7);
             details.open = false;
         }
-        else if (details.open)
-            this.renderCalendar();
-        this.load(wait);
+        else if (details.open) {
+            if (this.marked === month.value)
+                this.renderCalendar();
+            else
+                details.open = false;
+        }
     }
+    /** Whether day a comes after day b. A year can have more than four digits. */
+    later(a, b) { return a.length !== b.length ? a.length > b.length : a > b; }
     /** #358: the day arrows need a camera. The next day stops at the browser's today. */
     dayButtons() {
         const none = !this.cameras().length, date = this.q('.date').value;
         this.q('.day-prev').disabled = none;
-        this.q('.day-next').disabled = none || !date || date >= this.today();
+        this.q('.day-next').disabled = none || !date || !this.later(this.today(), date);
     }
     /** #359: with auto_load, Show recordings is hidden while a load runs and after it succeeded, and shows when the card asks for a new load. */
     offer(retry) {
         this.retry = retry;
         const show = this.q('.show'), hide = this.config.auto_load === true && !retry;
-        // A tap on Show recordings hides it. Focus moves to the previous day button, so a keyboard user stays in the card.
+        // A tap on Show recordings hides it. Focus moves to the date input, so a keyboard user stays in the card and a second key press changes nothing.
         if (hide && this.shadowRoot.activeElement === show)
-            this.q('.day-prev').focus();
+            this.q('.date').focus();
         show.hidden = hide;
     }
     loadCalendar() {
@@ -1894,6 +1902,7 @@ export class EufyEventsCard extends HTMLElement {
         }
         else if (this.previewing)
             this.offer(true);
+        this.marked = '';
         this.run(async (signal) => {
             this.days.clear();
             this.renderCalendar();
@@ -1904,12 +1913,15 @@ export class EufyEventsCard extends HTMLElement {
                 if (!Array.isArray(data.days) || data.days.length > 31)
                     throw new Error();
                 this.days = new Set(data.days);
+                this.marked = month;
                 this.renderCalendar();
                 this.q('.legend').textContent = this.text.calendarHint;
             }
             catch (error) {
-                if (!signal.aborted)
+                if (!signal.aborted) {
+                    this.marked = month;
                     this.q('.legend').textContent = this.text.calendarError;
+                }
             }
         });
     }

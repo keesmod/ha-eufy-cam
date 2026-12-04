@@ -53,6 +53,8 @@ export class EufyEventsCard extends HTMLElement {
   private renderedCameras = '';
   /** #359: the card asks for a new load, after an error, a stop or an outage that cleared the day. With auto_load, Show recordings shows only then. */
   private retry = false;
+  /** The month the calendar finished loading, with its recording days or its error. */
+  private marked = '';
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
@@ -168,7 +170,7 @@ export class EufyEventsCard extends HTMLElement {
     if (!this.inView || !this.isConnected || document.visibilityState!=='visible' || !this.cameras().length) return;
     this.autoPending=false;
     const input=this.q<HTMLInputElement>('.date'), date=this.today();
-    if(input.value===this.autoDate && date!==this.autoDate){input.value=this.autoDate=date;this.q<HTMLInputElement>('.month').value=date.slice(0,7);}
+    if(input.value===this.autoDate && date!==this.autoDate){input.value=this.autoDate=date;this.syncCalendar(date);}
     this.load();
   }
   private clearVideo() {const v=this.q<HTMLVideoElement>('video');v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.controls.update(undefined,false);}
@@ -217,26 +219,28 @@ export class EufyEventsCard extends HTMLElement {
     if(!this.cameras().length)return;
     const [year,month,day]=(this.q<HTMLInputElement>('.date').value||this.today()).split('-').map(Number), date=new Date(2000,0,1,12);date.setFullYear(year,month-1,day+delta);
     const next=this.dayOf(date);
-    if(delta>0&&next>this.today())return;
+    if(date.getFullYear()<1||(delta>0&&this.later(next,this.today())))return;
     this.setDate(next,DAY_STEP_WAIT);
   }
-  /** A chosen day: the month follows it, an open calendar marks it, then the day loads. An open calendar of another month closes, because its marks belong to that month. */
-  private setDate(value: string, wait=0) {
+  /** A chosen day: the month and an open calendar follow it, then the day loads. */
+  private setDate(value: string, wait=0) {this.q<HTMLInputElement>('.date').value=value;this.syncCalendar(value);this.load(wait);}
+  /** The month input follows the chosen day. An open calendar marks the day while it shows the recording days of its month. Otherwise it closes, and opening it again loads them. */
+  private syncCalendar(value: string) {
     const details=this.q<HTMLDetailsElement>('details'), month=this.q<HTMLInputElement>('.month');
-    this.q<HTMLInputElement>('.date').value=value;
-    if(month.value!==value.slice(0,7)){month.value=value.slice(0,7);details.open=false;}else if(details.open)this.renderCalendar();
-    this.load(wait);
+    if(month.value!==value.slice(0,7)){month.value=value.slice(0,7);details.open=false;}else if(details.open){if(this.marked===month.value)this.renderCalendar();else details.open=false;}
   }
+  /** Whether day a comes after day b. A year can have more than four digits. */
+  private later(a: string, b: string) {return a.length!==b.length?a.length>b.length:a>b;}
   /** #358: the day arrows need a camera. The next day stops at the browser's today. */
   private dayButtons() {
     const none=!this.cameras().length, date=this.q<HTMLInputElement>('.date').value;
-    this.q<HTMLButtonElement>('.day-prev').disabled=none;this.q<HTMLButtonElement>('.day-next').disabled=none||!date||date>=this.today();
+    this.q<HTMLButtonElement>('.day-prev').disabled=none;this.q<HTMLButtonElement>('.day-next').disabled=none||!date||!this.later(this.today(),date);
   }
   /** #359: with auto_load, Show recordings is hidden while a load runs and after it succeeded, and shows when the card asks for a new load. */
   private offer(retry: boolean) {
     this.retry=retry;const show=this.q<HTMLButtonElement>('.show'), hide=this.config.auto_load===true&&!retry;
-    // A tap on Show recordings hides it. Focus moves to the previous day button, so a keyboard user stays in the card.
-    if(hide&&this.shadowRoot!.activeElement===show)this.q('.day-prev').focus();
+    // A tap on Show recordings hides it. Focus moves to the date input, so a keyboard user stays in the card and a second key press changes nothing.
+    if(hide&&this.shadowRoot!.activeElement===show)this.q('.date').focus();
     show.hidden=hide;
   }
   private loadCalendar() {
@@ -244,10 +248,11 @@ export class EufyEventsCard extends HTMLElement {
     const month=this.q<HTMLInputElement>('.month').value;
     // The calendar cancels a day list that has not arrived, or previews still loading. Show recordings continues them.
     if(this.pendingLoad&&!this.pendingLoad.signal.aborted){this.q('.status').textContent=this.text.stopped;this.offer(true);}else if(this.previewing)this.offer(true);
+    this.marked='';
     this.run(async signal=>{
       this.days.clear();this.renderCalendar();this.q('.legend').textContent=this.text.loading;
-      try{const data=await(await this.fetch(`${this.query()}&month=${month}`,signal)).json();signal.throwIfAborted();if(!Array.isArray(data.days)||data.days.length>31)throw new Error();this.days=new Set(data.days);this.renderCalendar();this.q('.legend').textContent=this.text.calendarHint;}
-      catch(error){if(!signal.aborted)this.q('.legend').textContent=this.text.calendarError;}
+      try{const data=await(await this.fetch(`${this.query()}&month=${month}`,signal)).json();signal.throwIfAborted();if(!Array.isArray(data.days)||data.days.length>31)throw new Error();this.days=new Set(data.days);this.marked=month;this.renderCalendar();this.q('.legend').textContent=this.text.calendarHint;}
+      catch(error){if(!signal.aborted){this.marked=month;this.q('.legend').textContent=this.text.calendarError;}}
     });
   }
   private renderCalendar() {

@@ -384,6 +384,8 @@ test('a camera that leaves after the player closed shows the count, not a stop',
 const fakeNow=(page,...parts)=>page.evaluate(parts=>{const Real=window.RealDate??=Date;window.now=new Real(...parts).valueOf();window.Date=class extends Real{constructor(...args){super(...(args.length?args:[window.now]));}static now(){return window.now;}};},parts);
 const prevDay=page=>page.getByRole('button',{name:'Previous day',exact:true}),nextDay=page=>page.getByRole('button',{name:'Next day',exact:true});
 const lastList=page=>lists(page).then(dates=>dates.at(-1));
+// Taps an arrow several times in one browser task, so every tap lands inside the wait on a slow runner too.
+const tapArrow=(page,selector,times)=>page.evaluate(([selector,times])=>{for(let n=0;n<times;n++)card.shadowRoot.querySelector(selector).click();},[selector,times]);
 
 // #358: previous and next day arrows next to the date.
 test('day arrows step one calendar day across a month and a year, sync the month and load it like a date change',async({page})=>{
@@ -394,9 +396,9 @@ test('day arrows step one calendar day across a month and a year, sync the month
  await prevDay(page).click();await expect(page.locator('.date')).toHaveValue('2026-08-31');await expect(page.locator('.month')).toHaveValue('2026-08');await expect(page.locator('details')).not.toHaveAttribute('open');
  await expect(page.locator('.status')).toContainText('105 recordings · 2026-08-31');expect(await lists(page)).toEqual(['2026-08-31']);await expect(nextDay(page)).toBeEnabled();
  // The same month keeps the calendar open and marks the new day.
- await page.locator('summary').click();await expect(page.locator('.day.chosen')).toHaveText('31');
+ await page.locator('summary').click();await expect(page.locator('.day.chosen')).toHaveText('31');await expect(page.locator('.legend')).toHaveText('• Recordings on this HomeBase (all cameras)');
  await prevDay(page).click();await expect(page.locator('details')).toHaveAttribute('open','');await expect(page.locator('.day.chosen')).toHaveText('30');await expect.poll(()=>lastList(page)).toBe('2026-08-30');
- await nextDay(page).click();await nextDay(page).click();await expect(page.locator('.date')).toHaveValue('2026-09-01');await expect(page.locator('.month')).toHaveValue('2026-09');await expect(page.locator('details')).not.toHaveAttribute('open');await expect(nextDay(page)).toBeDisabled();
+ await tapArrow(page,'.day-next',2);await expect(page.locator('.date')).toHaveValue('2026-09-01');await expect(page.locator('.month')).toHaveValue('2026-09');await expect(page.locator('details')).not.toHaveAttribute('open');await expect(nextDay(page)).toBeDisabled();
  await expect(page.locator('.status')).toContainText('105 recordings · 2026-09-01');expect(await lists(page)).toEqual(['2026-08-31','2026-08-30','2026-09-01']);
  await page.locator('.date').fill('2026-01-01');await expect.poll(()=>lastList(page)).toBe('2026-01-01');
  await prevDay(page).click();await expect(page.locator('.date')).toHaveValue('2025-12-31');await expect(page.locator('.month')).toHaveValue('2025-12');await expect.poll(()=>lastList(page)).toBe('2025-12-31');await expect(page.locator('.status')).toContainText('105 recordings · 2025-12-31');
@@ -415,6 +417,10 @@ test('the next day stops at the browser today, which follows the clock, while th
  const count=(await lists(page)).length;await page.evaluate(()=>card.step(1));await page.waitForTimeout(900);
  expect((await lists(page)).length).toBe(count);await expect(page.locator('.date')).toHaveValue('2026-09-10');
  await prevDay(page).click();await expect(page.locator('.date')).toHaveValue('2026-09-09');await expect(nextDay(page)).toBeDisabled();
+ // A five-digit year is later than today, and no step goes before the year 1.
+ const setDate=value=>page.evaluate(value=>{const input=card.shadowRoot.querySelector('.date');input.value=value;input.dispatchEvent(new Event('change'));},value);
+ await setDate('10000-01-01');await expect(page.locator('.date')).toHaveValue('10000-01-01');await expect(nextDay(page)).toBeDisabled();
+ await setDate('0001-01-01');await prevDay(page).click();await expect(page.locator('.date')).toHaveValue('0001-01-01');await expect(nextDay(page)).toBeEnabled();
 });
 
 test.describe('in a time zone with daylight saving time',()=>{
@@ -433,7 +439,7 @@ test.describe('in a time zone with daylight saving time',()=>{
 test('rapid day arrow clicks show the loading day at once and send one list request for the last day',async({page})=>{
  await fakeNow(page,2026,8,5,12,0);await autoCard(page,{});
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.preview img')).toHaveCount(12);
- for(let n=0;n<4;n++)await prevDay(page).click();
+ await tapArrow(page,'.day-prev',4);
  await expect(page.locator('.date')).toHaveValue('2026-09-01');await expect(page.locator('.status')).toHaveText('Loading recordings…');await expect(page.locator('.event')).toHaveCount(0);
  await expect(page.locator('.status')).toContainText('105 recordings · 2026-09-01');await page.waitForTimeout(900);
  expect(await lists(page)).toEqual(['2026-09-05','2026-09-01']);
@@ -485,9 +491,9 @@ test('auto_load shows Show recordings after a stop, also during a day arrow wait
  await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(show(page)).toBeVisible();await page.waitForTimeout(900);expect((await lists(page)).length).toBe(count);
 });
 
-test('auto_load shows Show recordings after an expired recording link, not after a playback error that a tap on the tile retries',async({page})=>{
+test('auto_load shows Show recordings after an expired recording link or a playback error that asks to load the date again, not after one that a tap on the tile retries',async({page})=>{
  let playback='recording_busy',thumbnail;
- await page.route('**/recordings/**/playback?**',route=>route.fulfill({status:playback==='recording_busy'?409:410,json:{error:playback}}));
+ await page.route('**/recordings/**/playback?**',route=>playback==='gateway'?route.fulfill({status:502,body:'HomeBase recording request failed'}):route.fulfill({status:playback==='recording_busy'?409:410,json:{error:playback}}));
  await page.route('**/thumbnail',route=>thumbnail?route.fulfill({status:410,json:{error:thumbnail}}):route.fallback());
  await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.preview img')).toHaveCount(12);await expect(show(page)).toBeHidden();
  await page.locator('.event').first().click();await expect(page.locator('.player-status')).toHaveText('Another recording is being prepared. Try again shortly.');
@@ -495,6 +501,9 @@ test('auto_load shows Show recordings after an expired recording link, not after
  playback='recording_expired';await page.locator('.event').first().click();await expect(page.locator('.player-status')).toHaveText('Recording link expired. Load the date again.');
  await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('.status')).toHaveText('Recording link expired. Load the date again.');await expect(show(page)).toBeVisible();
  await show(page).click();await expect(show(page)).toBeHidden();await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.preview img')).toHaveCount(12);
+ playback='gateway';await page.locator('.event').first().click();await expect(page.locator('.player-status')).toHaveText('Recordings unavailable. Load the date again.');
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(show(page)).toBeVisible();
+ await show(page).click();await expect(show(page)).toBeHidden();await expect(page.locator('.preview img')).toHaveCount(12);
  // Previews of the next page whose links expired offer the button too.
  thumbnail='recording_expired';await page.getByRole('button',{name:'Next page',exact:true}).click();await expect(page.locator('.preview').first()).toHaveText('No preview available');await expect(show(page)).toBeVisible();await expect(page.locator('.status')).toContainText('105 recordings');
 });
@@ -532,7 +541,9 @@ test('a keyboard tap on Show recordings that hides it keeps the focus in the car
  await page.route('**/api/eufy_viewer/events?**',route=>{if(failed||!new URL(route.request().url()).searchParams.has('date'))return route.fallback();failed=true;return route.fulfill({status:503,json:{error:'history_incomplete'}});});
  await autoCard(page);await expect(page.locator('.status')).toHaveText('The complete day could not be confirmed. Try again.');
  await show(page).focus();await page.keyboard.press('Enter');await expect(show(page)).toBeHidden();await expect(page.locator('.status')).toContainText('105 recordings');
- expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('day-prev');
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('date');
+ // A second key press on the focused date input loads nothing else.
+ const count=(await lists(page)).length;await page.keyboard.press('Enter');await page.waitForTimeout(900);expect((await lists(page)).length).toBe(count);
 });
 
 test('without auto_load Show recordings stays visible, and an edit that adds auto_load hides it only after a load',async({page})=>{
@@ -547,4 +558,25 @@ test('without auto_load Show recordings stays visible, and an edit that adds aut
  // A card that never loaded has no automatic load armed after the edit, so it keeps the button.
  await autoCard(page,{});await expect.poll(()=>page.evaluate(()=>card.inView)).toBe(true);
  await page.evaluate(()=>card.setConfig({auto_load:true}));await expect(show(page)).toBeVisible();await expect(page.locator('.status')).toHaveText('Choose a day to view existing HomeBase recordings.');
+});
+
+test('a day arrow while the calendar month still loads closes the calendar, and opening it again loads the month',async({page})=>{
+ let slow=true;
+ await page.route('**/api/eufy_viewer/events?**',async route=>{if(slow&&new URL(route.request().url()).searchParams.has('month'))await new Promise(resolve=>setTimeout(resolve,1500));await route.fallback().catch(()=>{});});
+ await fakeNow(page,2026,8,5,12,0);await autoCard(page,{});
+ await page.locator('summary').click();await expect(page.locator('.legend')).toHaveText('Loading recordings…');
+ await prevDay(page).click();await expect(page.locator('details')).not.toHaveAttribute('open');await expect(page.locator('.status')).toContainText('105 recordings · 2026-09-04');
+ slow=false;await page.locator('summary').click();await expect(page.locator('.legend')).toHaveText('• Recordings on this HomeBase (all cameras)');await expect(page.locator('.marked')).toHaveCount(2);await expect(page.locator('.day.chosen')).toHaveText('4');
+ // A calendar that could not load its days stays open as a day grid.
+ await page.route('**/api/eufy_viewer/events?**',route=>new URL(route.request().url()).searchParams.has('month')?route.fulfill({status:403,json:{}}):route.fallback());
+ await page.locator('.month').fill('2026-08');await expect(page.locator('.legend')).toHaveText('Recording days unavailable for this user or HomeBase.');
+ await page.getByRole('button',{name:'2026-08-31',exact:true}).click();await expect(page.locator('details')).toHaveAttribute('open','');await expect(page.locator('.day.chosen')).toHaveText('31');
+ await prevDay(page).click();await expect(page.locator('details')).toHaveAttribute('open','');await expect(page.locator('.day.chosen')).toHaveText('30');await expect.poll(()=>lastList(page)).toBe('2026-08-30');
+});
+
+test('auto_load that follows today into a new month closes the open calendar of the old month',async({page})=>{
+ await fakeNow(page,2026,8,30,22,0);await autoCard(page);await expect.poll(()=>lists(page)).toEqual(['2026-09-30']);await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.locator('summary').click();await expect(page.locator('.legend')).toHaveText('• Recordings on this HomeBase (all cameras)');await expect(page.locator('.day.chosen')).toHaveText('30');
+ await page.evaluate(()=>{window.now=new Date(2026,9,1,8,0).valueOf();});await pageVisible(page,false);await pageVisible(page,true);
+ await expect.poll(()=>lastList(page)).toBe('2026-10-01');await expect(page.locator('.month')).toHaveValue('2026-10');await expect(page.locator('details')).not.toHaveAttribute('open');
 });
