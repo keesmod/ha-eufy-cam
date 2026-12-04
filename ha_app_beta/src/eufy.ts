@@ -9,7 +9,7 @@ import { StreamDiagnostics } from './diagnostics.js';
 import { MediaRelay } from './media.js';
 import { LiveVideoDiagnostics, type LiveVideoObservation } from './live-video-diagnostics.js';
 import { Storage } from './storage.js';
-import { MegaBackend } from './mega-backend.js';
+import { MegaBackend, liveCeilingSeconds } from './mega-backend.js';
 import { migrationInventory, MigrationError, parseMigrationInventory } from './migration.js';
 import type {
   AccessoryInfo,
@@ -102,6 +102,8 @@ export class Eufy extends EventEmitter {
   liveStreamsPerStation = 1;
   /** Configured session cap in seconds for cameras without a battery value, reported in state. */
   liveMaxSecondsMains = 120;
+  /** Configured own session caps in seconds of listed cameras, for the evidence window (#381). */
+  liveMaxSecondsCameras: ReadonlyMap<string, number> = new Map();
   /** A refresh keeps a frame this long after its first, while a waking camera may still adjust exposure. */
   snapshotRefreshSettleMs = 1000;
   /**
@@ -335,6 +337,7 @@ export class Eufy extends EventEmitter {
     backend.on('backend_fault', (code, detail) =>
       this.emit('backend_fault', code, ...(detail ? [detail] : [])));
     backend.on('standalone_not_admitted', (model) => this.emit('standalone_not_admitted', model));
+    backend.on('live_limit_unmatched', (unmatched, listed) => this.emit('live_limit_unmatched', unmatched, listed));
     backend.on('notification', (event) => this.emit('notification', event));
     backend.on('disconnected', () => this.hub.close());
     backend.on('camera-removed', (serial) => {
@@ -580,7 +583,7 @@ export class Eufy extends EventEmitter {
     const setup = this.setupDiagnostics.report();
     const report = this.backend?.supportReport?.() ?? this.failedSupportReport ?? setup;
     // The failed report keeps the counts of its closed client, the setup report has none (#185).
-    return {...report, standalone_pushes: report.standalone_pushes ?? null, accessory_observations: report.accessory_observations ?? null, keypad_parameters: report.keypad_parameters ?? null, entry_sensor_parameters: report.entry_sensor_parameters ?? null, live_video: this.liveVideo.report(this.liveMaxSecondsMains * 1000 + 900_000), cache_age_ms: report === this.failedSupportReport ? Math.max(0, Math.round(performance.now() - this.failedSupportAt)) : 0, software: diagnosticSoftware(), generated_at:setup.generated_at, recent_events:
+    return {...report, standalone_pushes: report.standalone_pushes ?? null, accessory_observations: report.accessory_observations ?? null, keypad_parameters: report.keypad_parameters ?? null, entry_sensor_parameters: report.entry_sensor_parameters ?? null, live_max_seconds_cameras: report.live_max_seconds_cameras ?? null, live_video: this.liveVideo.report(liveCeilingSeconds(this.liveMaxSecondsMains, this.liveMaxSecondsCameras) * 1000 + 900_000), cache_age_ms: report === this.failedSupportReport ? Math.max(0, Math.round(performance.now() - this.failedSupportAt)) : 0, software: diagnosticSoftware(), generated_at:setup.generated_at, recent_events:
       report === setup ? setup.recent_events : [...report.recent_events, ...setup.recent_events]
         .sort((a,b) => String(a.timestamp).localeCompare(String(b.timestamp))).slice(-100)};
   }
