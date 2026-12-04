@@ -42,6 +42,22 @@ test('mobile layout stays within the screen',async({page})=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
  }
 });
+test('a card at its six-column minimum wraps the day arrows within the card',async({page})=>{
+ // #358: a sections view can make the card six columns wide, about 180 px on a 390 px phone and 200 to 240 px on a desktop. The arrows wrap instead of leaving the card.
+ const fullDate=await page.locator('.date').boundingBox();
+ const before=(a,b)=>a.y+a.height<=b.y+1||(Math.abs(a.y+a.height-b.y-b.height)<2&&a.x+a.width<=b.x);
+ for(const [width,cardWidth] of [[390,180],[1280,200],[1280,240]]){
+  await page.setViewportSize({width,height:844});await page.evaluate(cardWidth=>{card.style.width=cardWidth+'px';},cardWidth);
+  const content=await page.locator('ha-card').evaluate(c=>{const r=c.getBoundingClientRect(),s=getComputedStyle(c);return {left:r.left+parseFloat(s.paddingLeft),right:r.right-parseFloat(s.paddingRight),overflow:c.scrollWidth>c.clientWidth};});
+  expect(content.overflow).toBe(false);
+  for(const selector of ['.camera','.type','.day-prev','.date','.day-next','.show']){const box=await page.locator(selector).boundingBox();expect(box.x).toBeGreaterThanOrEqual(content.left-.5);expect(box.x+box.width).toBeLessThanOrEqual(content.right+.5);}
+  // The date keeps its full width and the arrows keep their size and the reading order.
+  const [prev,date,next]=await Promise.all(['.day-prev','.date','.day-next'].map(selector=>page.locator(selector).boundingBox()));
+  expect(Math.abs(date.width-fullDate.width)).toBeLessThan(1);expect(prev.width).toBeGreaterThanOrEqual(42);expect(next.width).toBeGreaterThanOrEqual(42);
+  expect(before(prev,date)).toBe(true);expect(before(date,next)).toBe(true);
+  await prevDay(page).click({trial:true});await page.locator('.date').click({trial:true});await show(page).click({trial:true});
+ }
+});
 
 test('events player recovers a late codec error once and reports a repeated failure',async({page})=>{
  await page.evaluate(()=>{HTMLVideoElement.prototype.canPlayType=()=>'probably';});
