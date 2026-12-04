@@ -1,0 +1,111 @@
+{
+  "description": "Synthetic counts shared by the bridge and integration tests (#360). client is the client's lightReportStatus, support is the bridge's light_reports projection.",
+  "client": {
+    "routes": {
+      "data": {
+        "targets": {
+          "light_camera": 2,
+          "other_camera": 0,
+          "no_camera": 1
+        },
+        "values": {
+          "on": 2,
+          "off": 1,
+          "other": 0
+        },
+        "channels": {
+          "3": 2,
+          "0": 1
+        }
+      },
+      "camera_info": {
+        "targets": {
+          "light_camera": 4,
+          "other_camera": 1,
+          "no_camera": 0
+        },
+        "values": {
+          "on": 1,
+          "off": 3,
+          "other": 1
+        },
+        "channels": {
+          "3": 4,
+          "5": 1
+        }
+      },
+      "hub_notify": {
+        "targets": {
+          "light_camera": 0,
+          "other_camera": 0,
+          "no_camera": 0
+        },
+        "values": {
+          "on": 0,
+          "off": 0,
+          "other": 0
+        },
+        "channels": {}
+      }
+    }
+  },
+  "support": {
+    "data": {
+      "targets": {
+        "light_camera": 2,
+        "other_camera": 0,
+        "no_camera": 1
+      },
+      "values": {
+        "on": 2,
+        "off": 1,
+        "other": 0
+      },
+      "channels": [
+        {
+          "channel": 0,
+          "count": 1
+        },
+        {
+          "channel": 3,
+          "count": 2
+        }
+      ]
+    },
+    "camera_info": {
+      "targets": {
+        "light_camera": 4,
+        "other_camera": 1,
+        "no_camera": 0
+      },
+      "values": {
+        "on": 1,
+        "off": 3,
+        "other": 1
+      },
+      "channels": [
+        {
+          "channel": 3,
+          "count": 4
+        },
+        {
+          "channel": 5,
+          "count": 1
+        }
+      ]
+    },
+    "hub_notify": {
+      "targets": {
+        "light_camera": 0,
+        "other_camera": 0,
+        "no_camera": 0
+      },
+      "values": {
+        "on": 0,
+        "off": 0,
+        "other": 0
+      },
+      "channels": []
+    }
+  }
+}

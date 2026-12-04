@@ -12,6 +12,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.eufy_viewer.api import (
+    LIGHT_ERRORS,
     PRESET_ERRORS,
     SNAPSHOT_ERRORS,
     STATION_ERRORS,
@@ -24,6 +25,7 @@ from custom_components.eufy_viewer.api import (
 from custom_components.eufy_viewer.button import preset_error_key
 from custom_components.eufy_viewer.const import DOMAIN
 from custom_components.eufy_viewer.diagnostics import video_report
+from custom_components.eufy_viewer.light import light_error_key
 
 from .conftest import STATE
 from .test_config_flow import DATA
@@ -165,6 +167,8 @@ def test_every_error_code_has_a_message_in_each_language():
         | {f"guard_mode_{code}" for code in STATION_ERRORS}
         | {"guard_mode_unavailable", "guard_mode_bridge_unreachable"}
         | {"guard_mode_failed"}
+        | {light_error_key(code) for code in LIGHT_ERRORS}
+        | {"light_bridge_unreachable", "light_failed"}
     )
     assert {preset_error_key(code) for code in PRESET_ERRORS} == {
         "preset_capability_unavailable",
@@ -182,6 +186,7 @@ def test_every_error_code_has_a_message_in_each_language():
         assert all(row["message"].endswith(".") for row in data["exceptions"].values())
         assert data["entity"]["button"]["refresh_snapshot"]["name"]
         assert "{number}" in data["entity"]["button"]["preset"]["name"]
+        assert data["entity"]["light"]["floodlight"]["name"]
 
 
 def test_diagnostics_keep_the_snapshot_refresh_pipeline_event():

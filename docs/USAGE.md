@@ -226,7 +226,7 @@ On supported clients, live viewing uses **WebRTC video with listen-only audio** 
 
 From bridge 0.8.41 live video and audio play on the camera's own clock with a 0.7 s buffer ([#231](https://github.com/keesmod/ha-eufy-cam/issues/231)). Each camera key frame can take half a second to arrive over P2P, which earlier bridges showed as a short freeze every two seconds ([#230](https://github.com/keesmod/ha-eufy-cam/issues/230)). The buffer adds up to 0.7 s of latency. The app option `live_smoothing: false` (Docker: `EUFY_LIVE_SMOOTHING=false`) keeps the lower latency with those freezes. The Docker variable accepts `true`, the default, or `false`, and other values stop the bridge at startup.
 
-A normal HA camera card/more-info dialog shows snapshots only. Use the companion card for live video. Talkback, new live recordings, HLS, permanent RTSP and pan and tilt control other than [preset moves](#preset-positions) are not provided. Use **Recordings** on a companion card to choose a date and play an existing HomeBase recording. The date and times are HomeBase-local. Clips are downloaded on demand into private temporary files, then played as MP4. Close or navigation cancels preparation. No Eufy Cloud subscription is required for these local files.
+A normal HA camera card/more-info dialog shows snapshots only. Use the companion card for live video. Talkback, new live recordings, HLS, permanent RTSP, pan and tilt control other than [preset moves](#preset-positions) and light control other than the [floodlight](#floodlight) switch are not provided. Use **Recordings** on a companion card to choose a date and play an existing HomeBase recording. The date and times are HomeBase-local. Clips are downloaded on demand into private temporary files, then played as MP4. Close or navigation cancels preparation. No Eufy Cloud subscription is required for these local files.
 
 #### Preset positions
 
@@ -292,6 +292,20 @@ When the move to the sky or the refresh fails, Home Assistant skips the rest of 
 The move back runs 30 seconds later, also after a failed or skipped group. By then the live session of the refresh has normally stopped. The press can still be refused while live view runs on that HomeBase with the default limit of 1, or while the bridge recovers a HomeBase. It is skipped without an error while the button is unavailable. It repeats the same absolute position, which is harmless, but wakes a battery camera once more. Remove the last delay and press if your camera always turns back by itself. As a further safeguard, add a second automation that presses **Move to preset 1** at sunset.
 
 The camera entity shows the sky picture only until a newer image arrives, so the automation keeps a copy in the media folder, `/media` on Home Assistant OS, which `camera.snapshot` may write to by default. After the first run, add the **Local file** integration for `/media/garden_sky.jpg` and show its camera on the dashboard. Home Assistant serves it through its authenticated camera proxy. Do not use `/config/www`, which Home Assistant serves at `/local` without login and with a 31-day browser cache.
+
+#### Floodlight
+
+From integration 0.8.63 with bridge 0.8.54 a Floodlight Cam E340 (`T8425`) on a HomeBase 3 gets a light entity, **Floodlight** ([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). This is experimental and not yet confirmed on hardware. It switches the floodlight on or off. Brightness, motion-activated light, light schedules and the app's other light settings are not provided, and no other floodlight or spotlight model gets the entity. It appears only with bridge 0.8.54 or newer and only for cameras whose light capability is available, see [camera capabilities](CAMERA_CAPABILITIES.md).
+
+Know these limits before you use it in an automation:
+
+- The state is assumed. It shows the last value the HomeBase accepted, not what the light does. It does not follow a change made in the Eufy app, by motion or by a schedule. It is unknown after a bridge restart and after a command the HomeBase did not confirm. Entity rows therefore show separate on and off buttons instead of a toggle.
+- A command ends when the HomeBase accepts it. Whether the light stays on or turns itself off after a while is not known yet.
+- Home Assistant sends one floodlight command of this bridge at a time. It holds the next floodlight command until the running one ends, then sends it. This covers every floodlight of the bridge, also on different HomeBases. A command the HomeBase does not answer can take up to about 50 seconds. A tap on Off right after an On that the HomeBase does not answer can therefore reach the HomeBase almost a minute later. An automation that switches several floodlights sends them one after another, so one HomeBase that does not answer delays the others.
+- The bridge refuses a command, and never queues it, while the HomeBase is busy with live view, a recording or another command, such as a preset move or a guard mode change, and while the bridge recovers a HomeBase. Home Assistant then shows an error that says why. With the default `live_max_streams_per_station` of 1 every live view and every **Refresh snapshot** on that HomeBase blocks the light until its live session has stopped, and so does an inline card with `live_autostart`. With a value of 2 or more the light can switch during live view, see [live cameras per HomeBase](#live-cameras-per-homebase).
+- When the HomeBase does not confirm a command, the light may still have switched. The bridge never repeats a command by itself.
+
+**Download diagnostics** counts how the HomeBase reports the light, see [floodlight reports](DISCOVERY_DIAGNOSTICS.md#floodlight-reports). Add that download to a report about the floodlight.
 
 #### Live cameras per HomeBase
 

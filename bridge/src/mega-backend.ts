@@ -28,6 +28,8 @@ import {
   standalonePushReport,
   accessoryObservationReport,
   snapshotRefreshReport,
+  lightReportsReport,
+  type LightReportsReport,
   type SnapshotRefreshReport,
   keypadParametersReport,
   entrySensorParametersReport,
@@ -42,12 +44,13 @@ import { RecordingTranscoder } from './recording-media.js';
 import { LivePacing } from './camera-clock.js';
 import { LiveAudioUnits, LiveEldAudio, type LiveEldOptions } from './live-eld-audio.js';
 import { MegaRecordings } from './mega-recordings.js';
-import { PresetError, RecordingError, StationError, extraGuardModes, guardMode, guardModes, presetIndex } from './errors.js';
+import { LightError, PresetError, RecordingError, StationError, extraGuardModes, guardMode, guardModes, lightValue, presetIndex } from './errors.js';
 import type { LiveAdmission } from './streams.js';
 import type {
   AccessoryInfo,
   AccessoryReadingInfo,
   Backend,
+  BackendLights,
   BackendPresets,
   BackendStations,
   Credentials,
@@ -376,6 +379,83 @@ class MegaPresets implements BackendPresets {
   }
 }
 
+/**
+ * The fixed bridge code for a failed floodlight command (#360). Only
+ * light_rejected and light_unconfirmed can follow a send. Every other library
+ * code is raised before it, so nothing switched.
+ */
+function lightCode(error: unknown): LightError['code'] {
+  // An error the library did not classify leaves open whether the command was sent.
+  if (!(error instanceof EufyError)) return 'light_unconfirmed';
+  switch (error.code) {
+    case 'light_switch_unconfirmed':
+      return 'light_unconfirmed';
+    case 'light_switch_rejected':
+      return 'light_rejected';
+    case 'station_busy':
+    case 'connection_busy':
+      return 'station_busy';
+    case 'operation_outside_hardware_scope':
+    case 'camera_media_unverified':
+    case 'unknown_camera':
+      return 'capability_unavailable';
+    case 'invalid_light_value':
+      return 'invalid_light';
+    default:
+      return 'light_not_sent';
+  }
+}
+/**
+ * Floodlight commands (#360). The library owns admission, the busy rule, the
+ * single send and its 40-second result bound. The bridge refuses a camera
+ * without an available light capability before the client and never retries or
+ * queues a command. A result is HomeBase acceptance, not the light's state.
+ */
+class MegaLights implements BackendLights {
+  /** Requests that reached the client, then their outcome. Numbers only. */
+  readonly metrics = { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 };
+  /**
+   * The last value the HomeBase accepted per camera, an assumed state. An
+   * unconfirmed command makes it unknown, because the light may have switched.
+   * A refusal or a rejection leaves it. It lives as long as the process.
+   */
+  private readonly accepted = new Map<string, boolean | null>();
+  constructor(
+    private client: () => EufyMegaClient | undefined,
+    /** True only for a known camera whose last light capability is available. */
+    private admitted: (serial: string) => boolean,
+    private changed: () => void,
+  ) {}
+  /** The assumed state of a camera's light, null while unknown. */
+  state(serial: string): boolean | null {
+    return this.accepted.get(serial) ?? null;
+  }
+  async set(serial: string, on: unknown): Promise<void> {
+    const value = lightValue(on);
+    const client = this.client();
+    if (!client?.connected) throw new LightError('not_connected');
+    if (!this.admitted(serial)) throw new LightError('capability_unavailable');
+    this.metrics.commands++;
+    try {
+      // Room for a connect before the client's own 40-second bound. An abort
+      // after the send still ends unconfirmed in the client.
+      await client.setLight(serial, value, AbortSignal.timeout(50000));
+      this.accepted.set(serial, value);
+      this.metrics.accepted++;
+    } catch (error) {
+      const code = lightCode(error);
+      if (code === 'light_rejected') this.metrics.rejected++;
+      else if (code === 'light_unconfirmed') {
+        this.metrics.unconfirmed++;
+        this.accepted.set(serial, null);
+      } else this.metrics.refused++;
+      throw new LightError(code);
+    } finally {
+      this.changed();
+    }
+  }
+}
+
 /** Only library-owned types enter the bridge. This adapter has no SDK fallback. */
 export class MegaBackend extends EventEmitter implements Backend {
   private client?: EufyMegaClient;
@@ -407,6 +487,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   readonly recordings: MegaRecordings;
   readonly stations: MegaStations;
   readonly presets: MegaPresets;
+  readonly lights: MegaLights;
   constructor(
     private storage: Storage,
     private readonly liveBusy: () => boolean | 'live_busy' | 'live_stopping',
@@ -456,8 +537,17 @@ export class MegaBackend extends EventEmitter implements Backend {
       (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.presets?.available === true,
       () => this.emit('change'),
     );
+    this.lights = new MegaLights(
+      () => this.client,
+      (serial) => this.lightAvailable(serial),
+      () => this.emit('change'),
+    );
   }
-  supportReport() { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveMaxSecondsMains * 1000 + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh() }; }
+  /** True only for a known camera whose last light capability is available (#360). */
+  private lightAvailable(serial: string): boolean {
+    return this.hasCamera(serial) && this.capabilities.get(serial)?.light?.available === true;
+  }
+  supportReport() { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveMaxSecondsMains * 1000 + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports() }; }
   /**
    * The parameters and battery codes the client saw for each admitted keypad
    * (#286) or entry sensor (#306), revalidated at this library boundary and
@@ -504,6 +594,19 @@ export class MegaBackend extends EventEmitter implements Backend {
     if (!this.client) return null;
     try {
       return snapshotRefreshReport(this.client.snapshotRefreshStatus);
+    } catch {
+      return null;
+    }
+  }
+  /**
+   * The client's light report counts (#360), revalidated at this library
+   * boundary. Null without a client or before client 0.31.9. A getter that
+   * throws gives null and never fails the download.
+   */
+  private lightReports(): LightReportsReport | null {
+    if (!this.client) return null;
+    try {
+      return lightReportsReport(this.client.lightReportStatus);
     } catch {
       return null;
     }
@@ -1053,6 +1156,8 @@ export class MegaBackend extends EventEmitter implements Backend {
         battery: d.battery,
         capabilities: this.capabilities.get(d.id),
         snapshot_received_at: this.pictures.get(d.id)?.received ?? null,
+        // The assumed light state only where HA may show a light (#360).
+        ...(this.lightAvailable(d.id) ? { light: this.lights.state(d.id) } : {}),
       }));
   }
   hasCamera(serial: string): boolean {

@@ -707,6 +707,50 @@ def snapshot_refresh_report(raw: Any) -> dict[str, Any] | None:
     }
 
 
+# How the bridge's client saw the floodlight reported, bridge 0.8.54 with client
+# 0.31.9 (#360). Counts by route, target, value and channel number only.
+_LIGHT_ROUTES = ("data", "camera_info", "hub_notify")
+_LIGHT_TARGETS = ("light_camera", "other_camera", "no_camera")
+_LIGHT_VALUES = ("on", "off", "other")
+# At most 16 channel numbers per route, plus other.
+_LIGHT_CHANNELS = 17
+
+
+def _light_channels(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    rows: list[dict[str, Any]] = []
+    for row in raw[:_LIGHT_CHANNELS]:
+        if not isinstance(row, dict):
+            continue
+        channel, count = row.get("channel"), row.get("count")
+        if not (type(count) is int and _PUSH_COUNT[0] <= count <= _PUSH_COUNT[1]):
+            continue
+        if (type(channel) is int and 0 <= channel <= 255) or channel == "other":
+            rows.append({"channel": channel, "count": count})
+    return rows
+
+
+def light_reports_report(raw: Any) -> dict[str, Any] | None:
+    """Keep the floodlight report counts, bounded integers and enums only."""
+    if not isinstance(raw, dict):
+        return None
+    result: dict[str, Any] = {}
+    for route in _LIGHT_ROUTES:
+        counts = raw.get(route)
+        counts = counts if isinstance(counts, dict) else {}
+        result[route] = {
+            "targets": _bounded(
+                counts.get("targets"), dict.fromkeys(_LIGHT_TARGETS, _PUSH_COUNT)
+            ),
+            "values": _bounded(
+                counts.get("values"), dict.fromkeys(_LIGHT_VALUES, _PUSH_COUNT)
+            ),
+            "channels": _light_channels(counts.get("channels")),
+        }
+    return result
+
+
 def standalone_pushes_report(raw: Any) -> dict[str, Any] | None:
     """Keep the bridge's standalone push counts, bounded integers only."""
     if not isinstance(raw, dict):
@@ -812,6 +856,8 @@ def support_report(
     )
     # Null for a bridge before 0.8.47-beta.3 or a client before 0.31.3-beta.3.
     result["snapshot_refresh"] = snapshot_refresh_report(raw.get("snapshot_refresh"))
+    # Null for a bridge before 0.8.54 or a client before 0.31.9.
+    result["light_reports"] = light_reports_report(raw.get("light_reports"))
     return result
 
 

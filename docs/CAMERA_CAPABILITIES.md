@@ -46,6 +46,17 @@ only for an available capability on a bridge that advertises `preset_move: 1`.
 The bridge refuses a move for any other camera with `capability_unavailable`
 before the client is called, see [preset moves](PROTOCOL.md#preset-moves-0841).
 
+Bridge 0.8.54 with client 0.31.9 adds an optional `light` capability with the
+same fields ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)). The
+client reports it available only for the Floodlight Cam E340 `T8425` on a
+HomeBase 3. This is experimental and not yet confirmed on hardware. Every other
+camera reports it unsupported, with reason `operation_outside_hardware_scope` or
+an earlier failure. An older client omits the field. A missing field means
+unavailable. Integration 0.8.63 shows the floodlight only for an available
+capability on a bridge that advertises `light_switch: 1`. The bridge refuses a
+command for any other camera with `capability_unavailable` before the client is
+called, see [floodlight](PROTOCOL.md#floodlight-0854).
+
 Standalone connection owners remain camera devices. Only actual station devices
 produce HomeBase inventory. A failed station connection does not prevent camera
 inventory setup. Camera credentials, sessions and lifecycle remain separate from

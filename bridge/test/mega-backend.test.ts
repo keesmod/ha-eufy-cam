@@ -108,6 +108,8 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
   const probes: { id: string; options: unknown }[] = [];
   // Each preset move the backend hands the client (#229).
   const moves: { id: string; preset: number; signal: AbortSignal | undefined }[] = [];
+  // Each floodlight command the backend hands the client (#360).
+  const switches: { id: string; on: boolean; signal: AbortSignal | undefined }[] = [];
   const state = {
     id: 'BASE',
     connected: true,
@@ -161,6 +163,10 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     moveToPreset: async (id: string, preset: number, signal?: AbortSignal) => {
       moves.push({ id, preset, signal });
       return { preset, elapsedMs: 5 };
+    },
+    setLight: async (id: string, on: boolean, signal?: AbortSignal) => {
+      switches.push({ id, on, signal });
+      return { on, elapsedMs: 5 };
     },
     startLive: async (id: string, options?: { maxDurationMs?: number; onProgress?: (progress: { stage: string; elapsedMs: number }) => void; onFrameTiming?: (timing: unknown) => void }) => {
       calls.push('start');
@@ -226,7 +232,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     smoothing,
     ports,
   );
-  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves };
+  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, switches };
 }
 /** The client's observation of a standalone probe answered with an empty page (#178). */
 function probeAnswer(change: Partial<RecordingObservation> = {}): RecordingObservation {
@@ -902,7 +908,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.8');
+      assert.equal(summary.software.library,'0.31.9-beta.1');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -3776,6 +3782,267 @@ test('the support report carries the client snapshot refresh counts, revalidated
     assert.equal(f.backend.supportReport().snapshot_refresh, null);
     observation = undefined;
     assert.equal(f.backend.supportReport().snapshot_refresh, null, 'a client before 0.31.3-beta.3 has no getter');
+  } finally {
+    await f.backend.close();
+  }
+});
+
+const lightAvailable = { available: true, status: 'experimental' as const, reason: null };
+type Capability = { available: boolean; status: 'experimental' | 'unsupported'; reason: string | null };
+/** A fixture whose camera reports the given light capability, or none like client 0.31.8 (#360). */
+function lightFixture(light?: Capability) {
+  const f = fixture();
+  const media = f.client.getCameraCapabilities;
+  f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), ...(light ? { light } : {}) });
+  return f;
+}
+const switched = (f: ReturnType<typeof fixture>) => f.switches.map(({ id, on }) => [id, on]);
+test('a light command reaches the client once with a 50-second signal and sets the assumed state on acceptance (#360)', async (t) => {
+  const f = lightFixture(lightAvailable);
+  const timeouts: number[] = [];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    timeouts.push(ms);
+    return timeout(ms);
+  });
+  try {
+    await assert.rejects(f.backend.lights.set('CAM', true), { code: 'not_connected', status: 503 });
+    await f.backend.login(presetLogin);
+    // The client's capability reaches the inventory unchanged, so HA can gate on it.
+    assert.deepEqual(f.backend.inventory()[0]?.capabilities?.light, lightAvailable);
+    // Nothing was accepted yet, so the state is unknown, also after a login.
+    assert.equal(f.backend.inventory()[0]?.light, null);
+    let changes = 0;
+    f.backend.on('change', () => {
+      changes++;
+      // The state frame of the change already carries the accepted value.
+      assert.equal(f.backend.inventory()[0]?.light, f.switches.at(-1)?.on);
+    });
+    timeouts.length = 0;
+    for (const on of [true, false, false, true]) {
+      await f.backend.lights.set('CAM', on);
+      assert.equal(f.backend.inventory()[0]?.light, on);
+    }
+    assert.deepEqual(switched(f), [['CAM', true], ['CAM', false], ['CAM', false], ['CAM', true]]);
+    assert.ok(f.switches.every(({ signal }) => signal instanceof AbortSignal && !signal.aborted));
+    assert.deepEqual(timeouts, [50000, 50000, 50000, 50000]);
+    assert.equal(changes, 4);
+    assert.deepEqual(f.backend.lights.metrics, { commands: 4, accepted: 4, rejected: 0, unconfirmed: 0, refused: 0 });
+    // A preset move is a separate operation and leaves the light alone.
+    assert.deepEqual(f.moves, []);
+  } finally {
+    await f.backend.close();
+  }
+});
+test('a light command is refused before the client for a non-boolean, a camera without the light capability or no connection (#360)', async () => {
+  for (const light of [undefined, { available: false, status: 'unsupported' as const, reason: 'operation_outside_hardware_scope' }]) {
+    const f = lightFixture(light);
+    try {
+      await f.backend.login(presetLogin);
+      // A camera without an available light capability has no light state.
+      assert.equal('light' in f.backend.inventory()[0]!, false);
+      let changes = 0;
+      f.backend.on('change', () => changes++);
+      for (const bad of [undefined, null, 1, 0, 'true', 'on', 'ON', [true], {}, Number.NaN])
+        await assert.rejects(f.backend.lights.set('CAM', bad), { code: 'invalid_light', status: 400 }, String(bad));
+      // A camera reported without the light, like by client 0.31.8, is unavailable, as are unknown serials and HomeBases.
+      for (const serial of ['CAM', 'OTHER', 'BASE'])
+        await assert.rejects(f.backend.lights.set(serial, true), { code: 'capability_unavailable', status: 503 }, serial);
+      f.client.connected = false;
+      await assert.rejects(f.backend.lights.set('CAM', false), { code: 'not_connected', status: 503 });
+      assert.deepEqual(f.switches, []);
+      assert.equal(changes, 0);
+      assert.deepEqual(f.backend.lights.metrics, { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 });
+    } finally {
+      await f.backend.close();
+    }
+  }
+});
+test('a refreshed light capability gates the next command and its state without a client call (#360)', async () => {
+  let light: Capability = lightAvailable;
+  const f = fixture();
+  const media = f.client.getCameraCapabilities;
+  f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), light });
+  try {
+    await f.backend.login(presetLogin);
+    await f.backend.lights.set('CAM', true);
+    assert.equal(f.backend.inventory()[0]?.light, true);
+    light = { available: false, status: 'unsupported', reason: 'camera_media_unverified' };
+    // The device event refreshes the capability in the background.
+    f.client.emit('device', devices[1]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.backend.inventory()[0]?.capabilities?.light?.available, false);
+    assert.equal('light' in f.backend.inventory()[0]!, false);
+    await assert.rejects(f.backend.lights.set('CAM', false), { code: 'capability_unavailable' });
+    assert.deepEqual(switched(f), [['CAM', true]]);
+    // A capability that returns shows the last accepted value again.
+    light = lightAvailable;
+    f.client.emit('device', devices[1]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.backend.inventory()[0]?.light, true);
+  } finally {
+    await f.backend.close();
+  }
+});
+test('every library failure of a light command becomes a fixed code, is counted once and is never retried (#360)', async () => {
+  const f = lightFixture(lightAvailable);
+  try {
+    await f.backend.login(presetLogin);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    const cases: [unknown, string, number][] = [
+      [new EufyError('light_switch_unconfirmed', -133), 'light_unconfirmed', 504],
+      [new EufyError('light_switch_unconfirmed', -134), 'light_unconfirmed', 504],
+      [new EufyError('light_switch_unconfirmed'), 'light_unconfirmed', 504],
+      [new EufyError('light_switch_rejected', -1), 'light_rejected', 502],
+      [new EufyError('station_busy'), 'station_busy', 409],
+      [new EufyError('connection_busy'), 'station_busy', 409],
+      [new EufyError('operation_outside_hardware_scope'), 'capability_unavailable', 503],
+      [new EufyError('camera_media_unverified'), 'capability_unavailable', 503],
+      [new EufyError('unknown_camera'), 'capability_unavailable', 503],
+      [new EufyError('invalid_light_value'), 'invalid_light', 400],
+      [new EufyError('cancelled'), 'light_not_sent', 503],
+      [new EufyError('light_switch_failed'), 'light_not_sent', 503],
+      [new EufyError('connection_timeout'), 'light_not_sent', 503],
+      [new EufyError('unknown_station'), 'light_not_sent', 503],
+      [new EufyError('invalid_connection_credentials'), 'light_not_sent', 503],
+      // Whether an unclassified failure sent the command is unknown.
+      [new Error('PRIVATE detail'), 'light_unconfirmed', 504],
+    ];
+    for (const [failure, code, status] of cases) {
+      const label = `${(failure as EufyError).code ?? 'Error'} -> ${code}`;
+      // Each case starts from an accepted on.
+      f.client.setLight = async (id: string, on: boolean) => ({ on, elapsedMs: id.length });
+      await f.backend.lights.set('CAM', true);
+      let calls = 0;
+      f.client.setLight = async () => {
+        calls++;
+        throw failure;
+      };
+      await assert.rejects(
+        f.backend.lights.set('CAM', false),
+        (error: Error & { code?: string; status?: number }) =>
+          error.code === code && error.status === status && error.message === code,
+        label,
+      );
+      // The bridge never retries, also not after an unconfirmed or unclassified failure.
+      assert.equal(calls, 1, label);
+      // Only an unconfirmed command may have switched, so only it makes the state unknown.
+      assert.equal(f.backend.inventory()[0]?.light, code === 'light_unconfirmed' ? null : true, label);
+    }
+    assert.equal(changes, cases.length * 2);
+    assert.deepEqual(f.backend.lights.metrics, { commands: 32, accepted: 16, rejected: 1, unconfirmed: 4, refused: 11 });
+  } finally {
+    await f.backend.close();
+  }
+});
+test('the assumed light state is per camera and starts unknown in a new bridge (#360)', async () => {
+  const floodlight: Device = { ...devices[1]!, id: 'LIGHT2', name: 'Second floodlight', model: 'T8425', battery: null };
+  const f = lightFixture(lightAvailable);
+  f.client.discoverDevices = async () => ({ devices: [...devices, floodlight], relationships: [], issues: [] });
+  try {
+    await f.backend.login(presetLogin);
+    await f.backend.lights.set('LIGHT2', true);
+    assert.deepEqual(f.backend.inventory().map(({ serial, light }) => [serial, light]), [['CAM', null], ['LIGHT2', true]]);
+  } finally {
+    await f.backend.close();
+  }
+  const restarted = lightFixture(lightAvailable);
+  try {
+    await restarted.backend.login(presetLogin);
+    assert.equal(restarted.backend.inventory()[0]?.light, null);
+  } finally {
+    await restarted.backend.close();
+  }
+});
+test('a light command during a running HomeBase recovery is refused before the client (#360)', async (t) => {
+  let recover!: () => void;
+  const { f, bridge, recoveries, ticks } = await stoppingBridge(t, () => new Promise((resolve) => {
+    recover = () => resolve({ confirmed: true, reason: 'device' });
+  }), (f) => {
+    const media = f.client.getCameraCapabilities;
+    f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), light: lightAvailable });
+  });
+  await ticks(3);
+  assert.deepEqual(recoveries, ['CAM']);
+  assert.equal(bridge.hub.recoveringStation, true);
+  await assert.rejects(bridge.setLight('CAM', true), { code: 'station_busy', status: 409 });
+  // A request that is invalid anyway keeps its own code.
+  await assert.rejects(bridge.setLight('CAM', 'on'), { code: 'invalid_light', status: 400 });
+  assert.deepEqual(f.switches, [], 'No refused command reaches the client');
+  assert.deepEqual(f.backend.lights.metrics, { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 });
+  recover();
+  await settle();
+  assert.equal(bridge.hub.recoveringStation, false);
+  await bridge.setLight('CAM', true);
+  assert.deepEqual(switched(f), [['CAM', true]]);
+  assert.deepEqual(f.backend.lights.metrics, { commands: 1, accepted: 1, rejected: 0, unconfirmed: 0, refused: 0 });
+});
+test('a HomeBase recovery waits for a light command in flight and starts on a later tick (#360)', async (t) => {
+  const { f, bridge, recoveries, ticks } = await stoppingBridge(t, confirmed, (f) => {
+    const media = f.client.getCameraCapabilities;
+    f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), light: lightAvailable });
+  });
+  let answer!: () => void;
+  f.client.setLight = async (id: string, on: boolean, signal?: AbortSignal) => {
+    f.switches.push({ id, on, signal });
+    // Only the first command hangs, so a command that wrongly passes the guard fails the test at once.
+    if (f.switches.length > 1) return { on, elapsedMs: 1 };
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    return { on, elapsedMs: 30000 };
+  };
+  const command = bridge.setLight('CAM', true);
+  await settle();
+  assert.deepEqual(switched(f), [['CAM', true]]);
+  // Well past the third stop attempt the command still holds the HomeBase.
+  await ticks(6);
+  assert.deepEqual(recoveries, [], 'No recovery races a light command in flight');
+  assert.equal(bridge.hub.recoveringStation, false);
+  // The due recovery refuses new commands, so they cannot postpone it without bound.
+  assert.equal(bridge.hub.recoveryDue, true);
+  await assert.rejects(bridge.setLight('CAM', false), { code: 'station_busy', status: 409 });
+  await assert.rejects(bridge.movePreset('CAM', 1), { code: 'station_busy', status: 409 });
+  assert.deepEqual(switched(f), [['CAM', true]], 'The refused command never reaches the client');
+  answer();
+  await command;
+  assert.equal(f.backend.inventory()[0]?.light, true);
+  assert.deepEqual(recoveries, []);
+  await ticks(1);
+  assert.deepEqual(recoveries, ['CAM']);
+  assert.deepEqual(bridge.hub.recoveryMetrics, { recovery_attempts: 1, recovery_completed: 1, recovery_failed: 0 });
+  assert.equal(bridge.hub.phase('CAM'), undefined);
+  assert.deepEqual(switched(f), [['CAM', true]]);
+});
+test('a light command while a camera is stopping and no recovery runs reaches the client once (#360)', async (t) => {
+  const { f, bridge, recoveries, ticks } = await stoppingBridge(t, confirmed, (f) => {
+    const media = f.client.getCameraCapabilities;
+    f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), light: lightAvailable });
+  });
+  assert.equal(bridge.hub.recoveryDue, false, 'The stop attempts are not done yet');
+  await bridge.setLight('CAM', false);
+  assert.deepEqual(switched(f), [['CAM', false]]);
+  await ticks(3);
+  assert.deepEqual(recoveries, ['CAM']);
+  assert.deepEqual(switched(f), [['CAM', false]]);
+});
+test('the support report carries the client light report counts, revalidated (#360)', async () => {
+  const shared = JSON.parse(readFileSync(new URL('../../tests/fixtures/light-report-diagnostics.json', import.meta.url), 'utf8'));
+  const f = fixture();
+  let observation: unknown = shared.client;
+  Object.defineProperty(f.client, 'lightReportStatus', { get: () => {
+    if (observation instanceof Error) throw observation;
+    return observation;
+  }, configurable: true });
+  try {
+    assert.equal(f.backend.supportReport().light_reports, null, 'no client before login');
+    await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    assert.deepEqual(f.backend.supportReport().light_reports, shared.support);
+    observation = new Error('PRIVATE');
+    assert.equal(f.backend.supportReport().light_reports, null);
+    observation = undefined;
+    assert.equal(f.backend.supportReport().light_reports, null, 'a client before 0.31.9 has no getter');
   } finally {
     await f.backend.close();
   }
