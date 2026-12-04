@@ -423,7 +423,13 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   bridge 0.8.53 with client 0.31.8, after
   [issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352). Snapshot,
   live view and recordings use the HomeBase 3 owner and firmware checks, as for
-  `T8114`. The reporter has not yet tested a bridge with this change.
+  `T8114`. On 2026-12-04 the owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7410122127)
+  the camera "working perfect" behind a HomeBase 3. That counts as discovery,
+  snapshots, live view, recordings and events working. The owner did not say
+  whether integration 0.8.62-beta.3 or 0.8.62 ran. Both have client 0.31.8 and
+  the same runtime. Camera and HomeBase firmware were not given. Reported, not
+  independently reproduced.
 - **Video Doorbell S4 `T8215`, type 97**, recognized behind a HomeBase 3 from
   bridge 0.8.42 with client 0.30.4, after
   [issue #252](https://github.com/keesmod/ha-eufy-cam/issues/252). Snapshot,
@@ -495,7 +501,13 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   and recordings are unsupported. With it, its recordings show as not
   available with `standalone_recordings_unverified`, and it gets no events,
   guard mode or alarm state. A T8400 behind a HomeBase 3 keeps its HomeBase 3
-  route. Not yet confirmed on hardware.
+  route. On 2026-12-04 the owner
+  [wrote](https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7401950253)
+  that the standalone T8400 works with the option. This was after beta
+  integration 0.8.62-beta.2 with bridge 0.8.53-beta.2 and client
+  0.31.8-beta.2 came out. The owner named no versions, so these are inferred. The route offers only snapshot and live
+  view, so both count as reported working. Firmware was not given. Reported,
+  not independently reproduced.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor
@@ -584,7 +596,9 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   the T8410 from bridge 0.8.35, the T8410C from bridge 0.8.38, the T8424 from
   bridge 0.8.40, the T8419 from bridge 0.8.50 and the T8400 from bridge 0.8.53.
   The T8419 owner reported the camera working without details, see the C210
-  entry above. No T8400 result is recorded yet. A reporter had a snapshot
+  entry above. On 2026-12-04 the issue #352 owner wrote that a standalone
+  T8400 and a standalone T8410 work, without firmware or versions, see the
+  T8400 entry above. A reporter had a snapshot
   and live video working on a
   standalone T8410 with firmware 2.3.2.4 on 2026-10-13, and live video on one
   with firmware 2.3.1.6 on 2026-10-15, after that camera had first ended its
@@ -650,8 +664,12 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
 - **Floodlight Cam E340 `T8425`, type 47**, behind a HomeBase 3 gets a
   **Floodlight** light from integration 0.8.63 with bridge 0.8.54 and client
   0.31.9 ([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). It
-  switches the light on or off. This is software only and not yet confirmed on
-  hardware. Whether a HomeBase 3 accepts the command, whether the light stays on
-  and whether the HomeBase reports the light's state are not known. The
+  switches the light on or off. On 2026-12-04 an owner with several `T8425`
+  on one HomeBase 3
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/360#issuecomment-7411625960)
+  the light "working perfect" on beta 0.8.63-beta.1 with bridge
+  0.8.54-beta.1. That counts as switching on and off working. Firmware was not
+  given. Whether the light stays on and whether the HomeBase reports the
+  light's state are not known. Reported, not independently reproduced. The
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
   light. See [floodlight](USAGE.md#floodlight).
