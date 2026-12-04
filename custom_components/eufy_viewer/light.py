@@ -28,8 +28,10 @@ from .const import DOMAIN
 from .coordinator import EufyConfigEntry, EufyCoordinator
 from .entity import EufyEntity
 
-# One command at a time. The bridge refuses a second command for the same
-# HomeBase with station_busy and never queues it.
+# One command at a time. Home Assistant holds the next floodlight command of
+# this config entry, on any HomeBase, until the running one ends, then sends
+# it. The bridge refuses a command while another source keeps the HomeBase
+# busy with station_busy and never queues it.
 PARALLEL_UPDATES = 1
 
 

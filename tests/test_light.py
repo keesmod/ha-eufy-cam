@@ -1,5 +1,6 @@
 """Floodlight on and off (issue #360): protocol, client errors and the light."""
 
+import asyncio
 import copy
 import json
 from pathlib import Path
@@ -393,6 +394,57 @@ async def test_turn_on_and_turn_off_each_send_one_command(hass, bridge):
             "light", "toggle", {"entity_id": LIGHT}, blocking=True
         )
         switch.assert_awaited_once_with("CAM123", True)
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_home_assistant_holds_the_next_command_until_the_first_ends(hass, bridge):
+    """PARALLEL_UPDATES = 1 holds, never refuses, a second command (USAGE.md).
+
+    It covers every floodlight of the config entry. The integration does not
+    know a camera's HomeBase, so a second camera stands for another HomeBase.
+    """
+    data = light_state(light=False)
+    data["cameras"].append(
+        {**data["cameras"][0], "serial": "CAM456", "name": "Back yard"}
+    )
+    sent: list[tuple[str, bool]] = []
+    first_sent = asyncio.Event()
+    release = asyncio.Event()
+
+    async def held(serial: str, on: bool) -> None:
+        sent.append((serial, on))
+        if len(sent) == 1:
+            first_sent.set()
+            await release.wait()
+            raise BridgeLightError("light_unconfirmed", 504)
+
+    def call(service: str, entity_id: str) -> asyncio.Task:
+        return hass.async_create_task(
+            hass.services.async_call(
+                "light", service, {"entity_id": entity_id}, blocking=True
+            )
+        )
+
+    with patch(START), patch(SET, AsyncMock(side_effect=held)):
+        entry = await setup_bridge(hass, bridge, data)
+        first = call("turn_on", LIGHT)
+        await first_sent.wait()
+        later = [
+            call("turn_on", "light.back_yard_floodlight"),
+            call("turn_off", LIGHT),
+        ]
+        for _ in range(20):
+            await asyncio.sleep(0)
+        # Both wait for the running command. Neither is sent nor refused.
+        assert sent == [("CAM123", True)]
+        assert not any(task.done() for task in later)
+        release.set()
+        with pytest.raises(HomeAssistantError) as raised:
+            await first
+        assert raised.value.translation_key == "light_unconfirmed"
+        await asyncio.gather(*later)
+        # Each held command is sent once after the first ended.
+        assert sent == [("CAM123", True), ("CAM456", True), ("CAM123", False)]
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
