@@ -9,6 +9,7 @@ No live stream or optional debug logging is needed to generate discovery evidenc
 
 | Collection method | Bridge | Bundled library | HA integration |
 |---|---|---|---|
+| [Live limit counts](#live-limit-per-camera) in `support.live_max_seconds_cameras` and the `Eufy live bound:` log lines | 0.8.55 | 0.31.9 | 0.8.64 for the download, none for the log lines |
 | [Floodlight reports](#floodlight-reports) in `support.light_reports` | 0.8.54 | 0.31.9 | 0.8.63 for the download |
 | [Unrouted push lines](#camera-events-that-never-arrive) in the `Eufy discovery:` log | 0.8.47 | 0.31.3 | No integration update needed to read bridge logs |
 | [Entry sensor parameters](#entry-sensor-parameters) in `support.entry_sensor_parameters` | 0.8.47 | 0.31.3 | 0.8.56 for the download |
@@ -1073,6 +1074,35 @@ the bridge app and wait until the HomeBase is connected. Switch the light once
 in the Eufy app and once in Home Assistant, then download the diagnostics. Copy
 `support.light_reports` with `support.software` into the issue, together with
 what the light did.
+
+### Live limit per camera
+
+From bridge 0.8.55 with integration 0.8.64 the download has
+`support.live_max_seconds_cameras`
+([issue #381](https://github.com/keesmod/ha-eufy-cam/issues/381)). It counts
+the cameras that the app option `live_max_seconds_cameras` lists, see
+[own live limit per camera](USAGE.md#own-live-limit-per-camera). It holds
+numbers only, never a serial. It is `null` without a backend, for example
+before the first login, and with an older bridge. An older integration drops it.
+
+| Field | Meaning |
+|---|---|
+| `listed` | The cameras the option lists, 0 to 100. 0 when the option is unset |
+| `matched` | Of those, the cameras of the latest inventory, 0 to `listed` |
+
+`matched` below `listed` after startup has completed means that some listed
+serials are not a camera of this account, for example a mistyped serial. The
+camera that was meant keeps its normal limit. The bridge then also logs their
+number once after discovery, with the serials left out:
+
+```
+Eufy live bound: 1 of the 2 cameras in live_max_seconds_cameras is not a camera of this account and keeps no own limit. Check their serials, see docs/USAGE.md
+```
+
+Compare the serials in the option with the eufy Security app, then restart the
+bridge app. Each row of `cameras` in the download also has
+`live_bound_seconds`, the limit in seconds that Home Assistant applies to that
+camera's live view.
 
 ### HomeBase accessories
 
