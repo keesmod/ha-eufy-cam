@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.8.54-beta.1
-Unreleased
+## 0.8.54
+2026-12-04
 
-- Added switching the floodlight of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, not yet confirmed on hardware.
+- Added switching the floodlight of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, reported working.
 - The support download counts how the HomeBase reports the floodlight ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)).
 - Updated the client to 0.31.9 ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)).
 
