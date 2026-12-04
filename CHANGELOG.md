@@ -6,6 +6,8 @@
 - A failed security mode change says why: the HomeBase did not answer, was busy, refused, did not confirm, or a newer request replaced it, or the bridge could not be reached ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)).
 - The Eufy Events card shows the detection type of each recording from its Eufy notification, and filters on it ([#353](https://github.com/keesmod/ha-eufy-cam/issues/353)), not yet confirmed on hardware.
 - A standalone Indoor Cam 2K `T8400` can use the `experimental_standalone` option ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
+- The camera card hides its Recordings button for a camera without recordings, such as a standalone camera ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
+- The camera card's Recordings date follows today until you pick a date, and a day without recordings names the day it checked ([#357](https://github.com/keesmod/ha-eufy-cam/issues/357)), not yet confirmed on hardware.
 - Updated the client to 0.31.8 ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349), [#352](https://github.com/keesmod/ha-eufy-cam/issues/352)).
 
 Upgrade: update the bridge to 0.8.53 first, then the integration. Rollback: 0.8.61 with bridge 0.8.52.
