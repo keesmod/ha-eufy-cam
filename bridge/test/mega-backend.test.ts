@@ -22,6 +22,9 @@ import {
   accessoryInfo,
   liveStreamsPerStation,
   liveMaxSecondsMains,
+  liveMaxSecondsCameras,
+  liveMaxSecondsCamerasNotice,
+  liveCeilingSeconds,
   experimentalStandalone,
   standaloneRecordingProbe,
   recordingProbeNotice,
@@ -102,7 +105,7 @@ test('recording cancellation before the media handle arrives is counted and rele
   assert.equal(recordings.busy, false);
   assert.equal(recordings.metrics.cancelled, 1);
 });
-function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts) {
+function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts, cameras?: ReadonlyMap<string, number>) {
   const calls: string[] = [];
   // Each standalone recording probe the backend asks the client for (#178).
   const probes: { id: string; options: unknown }[] = [];
@@ -231,6 +234,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     probe,
     smoothing,
     ports,
+    cameras,
   );
   return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, switches };
 }
@@ -281,6 +285,233 @@ test('the mains bound reaches the client as the ceiling and applies only to came
     } finally {
       await f.backend.close();
     }
+  }
+});
+// Serials of the #381 tests. They stand in for private values and must never reach an error or a log line.
+const LISTED = 'T8214PRIVATE0001';
+const OTHER = 'T8214PRIVATE0002';
+test('EUFY_LIVE_MAX_SECONDS_CAMERAS lists SERIAL=SECONDS entries, unset or blank lists none (#381)', () => {
+  for (const blank of [undefined, '', '   ']) assert.deepEqual([...liveMaxSecondsCameras(blank)], []);
+  assert.deepEqual([...liveMaxSecondsCameras(`${LISTED}=300`)], [[LISTED, 300]]);
+  assert.deepEqual([...liveMaxSecondsCameras(` ${LISTED} = 120 ,${OTHER}=3600 `)], [[LISTED, 120], [OTHER, 3600]]);
+  assert.deepEqual([...liveMaxSecondsCameras('a_B-9=600')], [['a_B-9', 600]]);
+  assert.deepEqual([...liveMaxSecondsCameras(`${'S'.repeat(64)}=600`)], [['S'.repeat(64), 600]]);
+  const hundred = Array.from({ length: 100 }, (_, index) => `CAM${index}=300`).join(',');
+  assert.equal(liveMaxSecondsCameras(hundred).size, 100);
+});
+test('EUFY_LIVE_MAX_SECONDS_CAMERAS refuses every malformed entry without echoing the value (#381)', () => {
+  const rejected: [string, RegExp][] = [
+    [`${LISTED}=119`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=3601`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=0300`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=300.5`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=3e2`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=-300`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}:300`, /entry 1 is not SERIAL=SECONDS/],
+    ['=300', /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=300=300`, /entry 1 is not SERIAL=SECONDS/],
+    ['T8214 PRIVATE=300', /entry 1 is not SERIAL=SECONDS/],
+    ['T8214.PRIVATE=300', /entry 1 is not SERIAL=SECONDS/],
+    ['T8214/PRIVATE=300', /entry 1 is not SERIAL=SECONDS/],
+    [`${'S'.repeat(65)}=300`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=300,`, /entry 2 is not SERIAL=SECONDS/],
+    [`${LISTED}=300,,${OTHER}=300`, /entry 2 is not SERIAL=SECONDS/],
+    [`,${LISTED}=300`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=300;${OTHER}=300`, /entry 1 is not SERIAL=SECONDS/],
+    [`${LISTED}=300,${OTHER}=600,${LISTED}=900`, /entry 3 repeats a serial/],
+    [Array.from({ length: 101 }, (_, index) => `PRIVATE${index}=300`).join(','), /more than 100 entries/],
+  ];
+  for (const [value, reason] of rejected) {
+    assert.throws(() => liveMaxSecondsCameras(value), (error: Error) => {
+      assert.match(error.message, /^EUFY_LIVE_MAX_SECONDS_CAMERAS must be a comma-separated list of SERIAL=SECONDS entries, such as T8214XXXXXXXXXXX=300, /);
+      assert.match(error.message, reason, value);
+      assert.doesNotMatch(error.message, /PRIVATE|S{65}/, 'the value is never echoed');
+      return true;
+    });
+  }
+});
+test('the backend refuses a camera map outside the parser\'s bounds (#381)', () => {
+  const make = (cameras: unknown) => new MegaBackend(new Storage('/unused'), () => false, undefined, undefined, 1, 120, false, false, true, undefined, cameras as ReadonlyMap<string, number>);
+  for (const bad of [new Map([[LISTED, 119]]), new Map([[LISTED, 3601]]), new Map([[LISTED, 300.5]]), new Map([['bad serial', 300]]), new Map([['', 300]]), new Map(Array.from({ length: 101 }, (_, index) => [`CAM${index}`, 300])), { get: () => 300 }])
+    assert.throws(() => make(bad), /liveMaxSecondsCameras must map at most 100 camera serials to whole numbers of seconds from 120 to 3600/);
+  assert.equal(make(new Map([[LISTED, 3600]])).liveCeilingMs, 3_600_000);
+  assert.equal(make(undefined).liveCeilingMs, 120_000, 'no listed camera keeps the mains bound');
+});
+test('the ceiling is the mains bound or the highest listed bound, and the notice counts without serials (#381)', () => {
+  assert.equal(liveCeilingSeconds(120, new Map()), 120);
+  assert.equal(liveCeilingSeconds(1800, new Map([[LISTED, 300]])), 1800);
+  assert.equal(liveCeilingSeconds(120, new Map([[LISTED, 300], [OTHER, 600]])), 600);
+  assert.equal(liveMaxSecondsCamerasNotice(new Map()), undefined);
+  assert.equal(liveMaxSecondsCamerasNotice(new Map([[LISTED, 300]])), 'Eufy live bound: 1 listed camera has its own limit from live_max_seconds_cameras, up to 300 seconds, also with a battery value, see docs/USAGE.md');
+  assert.equal(liveMaxSecondsCamerasNotice(new Map([[LISTED, 300], [OTHER, 600]])), 'Eufy live bound: 2 listed cameras have their own limit from live_max_seconds_cameras, up to 600 seconds, also with a battery value, see docs/USAGE.md');
+});
+test('a listed camera gets exactly its own bound, battery or not, and every other camera keeps the earlier rule (#381)', async () => {
+  // LISTED is a battery doorbell, MAINS a listed mains camera that is lowered,
+  // OPEN an unlisted mains camera and CAM an unlisted battery camera.
+  const doorbell: Device = { ...devices[1]!, id: LISTED, name: 'Doorbell', model: 'T8214', battery: 100 };
+  const lowered: Device = { ...devices[1]!, id: 'MAINS', name: 'Mains', model: 'T8416', battery: null };
+  const open: Device = { ...devices[1]!, id: 'OPEN', name: 'Open', model: 'T8416', battery: null };
+  const cameras = new Map([[LISTED, 300], ['MAINS', 600], ['BASE', 900], ['MISSING', 1200]]);
+  const f = fixture(4, 1800, undefined, undefined, undefined, undefined, cameras);
+  f.client.discoverDevices = async () => ({ devices: [...devices, doorbell, lowered, open], relationships: [], issues: [] });
+  try {
+    await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    // The client accepts every bound up to the highest of the mains and the listed ones.
+    assert.equal(f.options[0]?.liveUpperBoundMs, 1_800_000);
+    assert.equal(f.backend.liveBoundMs(LISTED), 300_000, 'a listed battery camera gets its own bound');
+    assert.equal(f.backend.liveBoundMs('MAINS'), 600_000, 'a listed mains camera is lowered to its own bound');
+    assert.equal(f.backend.liveBoundMs('OPEN'), 1_800_000, 'an unlisted mains camera keeps the mains bound');
+    assert.equal(f.backend.liveBoundMs('CAM'), 120_000, 'an unlisted battery camera keeps 120 seconds');
+    assert.equal(f.backend.liveBoundMs('BASE'), 120_000, 'a listed station is no camera');
+    assert.equal(f.backend.liveBoundMs('MISSING'), 120_000, 'a listed serial outside the inventory is no camera');
+    assert.equal(f.backend.liveBoundMs('UNKNOWN'), 120_000);
+    assert.deepEqual(
+      f.backend.inventory().map((row) => [row.serial, row.live_max_seconds]),
+      [['CAM', 120], [LISTED, 300], ['MAINS', 600], ['OPEN', 1800]],
+    );
+    // The hub passes the camera's own bound, and a caller may only lower it.
+    await f.backend.startLive(LISTED, f.backend.liveBoundMs(LISTED));
+    await f.backend.startLive('MAINS', 3_600_000);
+    await f.backend.startLive('OPEN');
+    await f.backend.startLive('CAM', 3_600_000);
+    assert.deepEqual(f.bounds, [300_000, 600_000, 1_800_000, 120_000]);
+    for (const serial of [LISTED, 'MAINS', 'OPEN', 'CAM']) await f.backend.stopLive(serial);
+    await f.backend.startLive(LISTED, 200_000);
+    await f.backend.startLive(LISTED.toLowerCase()).catch(() => {});
+    assert.deepEqual(f.bounds.slice(4), [200_000], 'serials match exactly');
+    await f.backend.stopLive(LISTED);
+  } finally {
+    await f.backend.close();
+  }
+});
+test('a listed bound above the mains bound raises the client ceiling to it (#381)', async () => {
+  for (const [mains, listed, ceiling] of [[120, 300, 300_000], [600, 300, 600_000], [120, 3600, 3_600_000]] as const) {
+    const f = fixture(undefined, mains, undefined, undefined, undefined, undefined, new Map([['CAM', listed]]));
+    try {
+      await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+      assert.equal(f.options[0]?.liveUpperBoundMs, ceiling);
+      assert.equal(f.backend.liveCeilingMs, ceiling);
+      await f.backend.startLive('CAM');
+      assert.deepEqual(f.bounds, [listed * 1000]);
+      await f.backend.stopLive('CAM');
+    } finally {
+      await f.backend.close();
+    }
+  }
+});
+test('the ceiling of a listed camera passes the shipped client\'s own bound check (#381)', async () => {
+  // The client throws invalid_live_bound for a ceiling outside 120000 to 3600000.
+  for (const cameras of [new Map([['CAM', 300]]), new Map([['CAM', 3600]])]) {
+    const backend = new MegaBackend(new Storage('/unused'), () => false, undefined, undefined, 1, 120, false, false, true, undefined, cameras);
+    const client = new EufyMegaClient({
+      liveUpperBoundMs: backend.liveCeilingMs,
+      credentials: { email: 'fixture@example.invalid', password: 'fixture', country: 'NL' },
+      sessionStore: { load: async () => undefined, save: async () => {} },
+    });
+    await client.shutdown();
+  }
+});
+test('the support report counts listed and matched cameras, and an unmatched serial is logged once by count (#381)', async () => {
+  const doorbell: Device = { ...devices[1]!, id: LISTED, name: 'Doorbell', model: 'T8214', battery: 100 };
+  const f = fixture(undefined, undefined, undefined, undefined, undefined, undefined, new Map([[LISTED, 300], [OTHER, 300], ['BASE', 300]]));
+  f.client.discoverDevices = async () => ({ devices: [...devices, doorbell], relationships: [], issues: [] });
+  const unmatched: unknown[][] = [];
+  f.backend.on('live_limit_unmatched', (...args) => unmatched.push(args));
+  try {
+    assert.deepEqual(f.backend.supportReport().live_max_seconds_cameras, { listed: 3, matched: 0 }, 'nothing matches before discovery');
+    await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    const report = f.backend.supportReport();
+    assert.deepEqual(report.live_max_seconds_cameras, { listed: 3, matched: 1 }, 'a station is no camera');
+    assert.deepEqual(unmatched, [[2, 3]]);
+    // A later discovery logs nothing again.
+    await (f.backend as unknown as { discover(): Promise<void> }).discover();
+    assert.deepEqual(unmatched, [[2, 3]]);
+    assert.doesNotMatch(JSON.stringify(report), /PRIVATE/);
+  } finally {
+    await f.backend.close();
+  }
+  for (const cameras of [undefined, new Map([['CAM', 300]])]) {
+    const g = fixture(undefined, undefined, undefined, undefined, undefined, undefined, cameras);
+    let logged = 0;
+    g.backend.on('live_limit_unmatched', () => logged++);
+    try {
+      await g.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+      assert.deepEqual(g.backend.supportReport().live_max_seconds_cameras, { listed: cameras?.size ?? 0, matched: cameras?.size ?? 0 });
+      assert.equal(logged, 0, 'every listed camera matched');
+    } finally {
+      await g.backend.close();
+    }
+  }
+});
+test('the live evidence windows cover a listed camera above the mains bound (#381)', async () => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = fixture(undefined, undefined, undefined, undefined, undefined, undefined, new Map([['CAM', 600]]));
+  const bridge = new Eufy(f.storage, 'mega', false, () => f.backend);
+  bridge.liveMaxSecondsCameras = new Map([['CAM', 600]]);
+  try {
+    await bridge.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    const windows: number[] = [];
+    const audio = (f.backend as unknown as { liveAudio: { report(window: number): unknown } }).liveAudio;
+    const report = audio.report.bind(audio);
+    audio.report = (window: number) => { windows.push(window); return report(window); };
+    const video = bridge.liveVideo.report.bind(bridge.liveVideo);
+    bridge.liveVideo.report = (window: number) => { windows.push(window); return video(window); };
+    const download = bridge.supportReport();
+    assert.deepEqual(windows, [600_000 + 900_000, 600_000 + 900_000]);
+    assert.deepEqual(download.live_max_seconds_cameras, { listed: 1, matched: 1 });
+  } finally {
+    await bridge.close();
+  }
+});
+test('a listed battery camera publishes, caps and starts with the same bound end to end (#381)', async () => {
+  const { Eufy } = await import('../src/eufy.js');
+  const { createBridge } = await import('../src/server.js');
+  const { once } = await import('node:events');
+  const doorbell: Device = { ...devices[1]!, id: LISTED, name: 'Doorbell', model: 'T8214', battery: 100 };
+  const cameras = liveMaxSecondsCameras(`${LISTED}=300`);
+  const f = fixture(undefined, undefined, undefined, undefined, undefined, undefined, cameras);
+  f.client.discoverDevices = async () => ({ devices: [...devices, doorbell], relationships: [], issues: [] });
+  // An unknown codec ends the session before any encoder starts, so no FFmpeg is needed.
+  const start = f.client.startLive;
+  f.client.startLive = async (id, options) => {
+    const handle = await start(id, options);
+    return { ...handle, metadata: { ...handle.metadata, videoCodec: 'none' } };
+  };
+  const bridge = new Eufy(f.storage, 'mega', false, () => f.backend);
+  bridge.liveMaxSecondsCameras = cameras;
+  const token = 'x'.repeat(32);
+  const server = createBridge(bridge, token, 'bridge-test');
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  try {
+    await bridge.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    const state = (await (await fetch(`http://127.0.0.1:${address.port}/v1/state`, { headers: { Authorization: `Bearer ${token}` } })).json()) as {
+      live_max_seconds_mains: number;
+      cameras: { serial: string; battery: number | null; live_max_seconds: number }[];
+    };
+    assert.equal(state.live_max_seconds_mains, 120, 'the top-level mains bound stays as it was');
+    const row = state.cameras.find((camera) => camera.serial === LISTED)!;
+    assert.equal(row.battery, 100);
+    assert.equal(row.live_max_seconds, 300);
+    assert.equal(state.cameras.find((camera) => camera.serial === 'CAM')?.live_max_seconds, 120);
+    const ended = new Promise<string>((resolve) => {
+      bridge.hub.attach(LISTED, { bufferedAmount: 0, send: () => {}, close: (_code, reason) => resolve(reason) });
+    });
+    // The hub's cap is private. Read it for this check only.
+    const sessions = (bridge.hub as unknown as { cameras: Map<string, { cap: number }> }).cameras;
+    const cap = sessions.get(LISTED)?.cap;
+    assert.equal(await ended, 'Unsupported codec');
+    assert.equal(cap, row.live_max_seconds * 1000, 'the hub caps at the published bound');
+    assert.deepEqual(f.bounds, [row.live_max_seconds * 1000], 'the client stops at the published bound');
+  } finally {
+    server.emit('shutdown');
+    server.closeAllConnections();
+    server.close();
+    await bridge.close();
   }
 });
 test('the library\'s live start stages reach the caller unchanged', async () => {

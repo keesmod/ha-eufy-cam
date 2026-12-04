@@ -287,6 +287,9 @@ class CameraInfo:
     # The last on or off value the HomeBase accepted for the floodlight, an
     # assumed state. None while unknown and from bridges before 0.8.54 (#360).
     light: bool | None = None
+    # The live session cap the bridge enforces for this camera, whole seconds
+    # from 120 to 3600. None from bridges before 0.8.55 (#381).
+    live_max_seconds: int | None = None
 
     def permits(self, feature: str) -> bool:
         """Preserve older bridges while honoring explicit software admission."""
@@ -535,14 +538,33 @@ class BridgeState:
     def live_bound_seconds(self, serial: str) -> int:
         """Mirror the bridge's cap for one camera.
 
-        Only a camera the inventory reports without a battery value may run to
-        the configured mains bound. A battery camera, or a camera that has left
-        the inventory, keeps the default.
+        A camera that has left the inventory keeps the default. From bridge
+        0.8.55 each camera row carries its own cap, which can exceed 120 s also
+        for a battery camera that the bridge option lists (#381). For an older
+        bridge only a camera without a battery value may run to the configured
+        mains bound, and a battery camera keeps the default.
         """
         camera = self.cameras.get(serial)
-        if camera is None or camera.battery is not None:
+        if camera is None:
+            return LIVE_BOUND_DEFAULT_SECONDS
+        if camera.live_max_seconds is not None:
+            return camera.live_max_seconds
+        if camera.battery is not None:
             return LIVE_BOUND_DEFAULT_SECONDS
         return self.live_max_seconds_mains
+
+    def live_ceiling_seconds(self) -> int:
+        """Return the longest cap any camera of this bridge may run to."""
+        return max(
+            [
+                self.live_max_seconds_mains,
+                *(
+                    camera.live_max_seconds
+                    for camera in self.cameras.values()
+                    if camera.live_max_seconds is not None
+                ),
+            ]
+        )
 
     @classmethod
     def parse(cls, data: Any) -> BridgeState:
@@ -627,14 +649,24 @@ class BridgeState:
                 light = item.get("light")
                 if light is not None and type(light) is not bool:
                     raise ValueError
+                # Optional, bridges before 0.8.55 send no own cap (#381).
+                live_max_seconds = item.get("live_max_seconds")
+                if live_max_seconds is not None and (
+                    type(live_max_seconds) is not int
+                    or not LIVE_BOUND_DEFAULT_SECONDS
+                    <= live_max_seconds
+                    <= LIVE_BOUND_MAX_SECONDS
+                ):
+                    raise ValueError
                 cameras[serial] = CameraInfo(
                     **{
                         key: item[key]
                         for key in CameraInfo.__dataclass_fields__
-                        if key not in ("capabilities", "light")
+                        if key not in ("capabilities", "light", "live_max_seconds")
                     },
                     capabilities=capabilities,
                     light=light,
+                    live_max_seconds=live_max_seconds,
                 )
             stations = {}
             items = data.get("stations", [])

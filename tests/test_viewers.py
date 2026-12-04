@@ -283,6 +283,15 @@ async def test_relay_timeout_follows_the_bridge_cap_for_the_camera(
         mains = replace(coordinator.data.cameras["CAM123"], battery=None)
         coordinator.data = replace(coordinator.data, cameras={"CAM123": mains})
         assert viewer.relay_timeout() == 1805
+        # From bridge 0.8.55 the camera's own bound wins over the battery
+        # rule, so a listed battery camera runs longer and a listed mains
+        # camera can be lowered (#381).
+        listed = replace(mains, battery=100, live_max_seconds=300)
+        coordinator.data = replace(coordinator.data, cameras={"CAM123": listed})
+        assert viewer.relay_timeout() == 305
+        lowered = replace(mains, live_max_seconds=600)
+        coordinator.data = replace(coordinator.data, cameras={"CAM123": lowered})
+        assert viewer.relay_timeout() == 605
         # A camera that left the inventory falls back to the default.
         coordinator.data = replace(coordinator.data, cameras={})
         assert viewer.relay_timeout() == 125

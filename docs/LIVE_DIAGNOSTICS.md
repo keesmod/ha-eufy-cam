@@ -12,8 +12,8 @@ as received. No bridge restart, session reset or repeated login is needed to
 collect this report. The card must have loaded the updated integration resource.
 
 The report keeps the last eight WebRTC attempts per integration in memory.
-The download includes an attempt for the bridge's configured live session cap
-plus fifteen minutes after the attempt started (integration 0.8.28 and bridge
+The download includes an attempt for the bridge's longest configured live
+session cap plus fifteen minutes after the attempt started (integration 0.8.28 and bridge
 0.8.23, fifteen minutes in total before that), so a session that ran to the
 cap can still be downloaded for fifteen minutes after its end. The bridge's
 live audio rows follow the same window.
@@ -388,7 +388,7 @@ input less precisely than `input` itself. `assessment.findings` adds a
 stopped more than 6 s before the end, naming each point with its age.
 
 Bridge rows live in the bridge's memory: the last eight sessions, each kept
-for the configured live cap plus fifteen minutes, and a bridge restart drops
+for the longest configured live cap plus fifteen minutes, and a bridge restart drops
 them all. Download before restarting the bridge for an option change. The
 row contains no URLs, serials, encoder text or media bytes. Local tests cover
 the counters against real FFmpeg output, the gap measurement, the frozen age

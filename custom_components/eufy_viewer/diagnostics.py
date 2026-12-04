@@ -768,6 +768,21 @@ def standalone_pushes_report(raw: Any) -> dict[str, Any] | None:
     }
 
 
+def live_max_seconds_cameras_report(raw: Any) -> dict[str, int | None] | None:
+    """Keep the numbers of listed and matched live limit cameras (#381)."""
+    if not isinstance(raw, dict):
+        return None
+    listed = raw.get("listed")
+    listed = listed if type(listed) is int and 0 <= listed <= 100 else None
+    matched = raw.get("matched")
+    matched = (
+        matched
+        if type(matched) is int and 0 <= matched <= (100 if listed is None else listed)
+        else None
+    )
+    return {"listed": listed, "matched": matched}
+
+
 def support_report(
     raw: Any, window_ms: int = EVIDENCE_GRACE_SECONDS * 1000
 ) -> dict[str, Any]:
@@ -858,6 +873,10 @@ def support_report(
     result["snapshot_refresh"] = snapshot_refresh_report(raw.get("snapshot_refresh"))
     # Null for a bridge before 0.8.54 or a client before 0.31.9.
     result["light_reports"] = light_reports_report(raw.get("light_reports"))
+    # Null for a bridge before 0.8.55 or without a backend.
+    result["live_max_seconds_cameras"] = live_max_seconds_cameras_report(
+        raw.get("live_max_seconds_cameras")
+    )
     return result
 
 
@@ -940,9 +959,10 @@ async def async_get_config_entry_diagnostics(
         )
     )
     integration = await async_get_integration(hass, DOMAIN)
-    # The bridge's configured cap is the longest any camera on it may run.
+    # The longest cap of any camera on the bridge, a listed camera's own
+    # included (#381), so a session that ran to it stays in the window.
     window = (
-        coordinator.data.live_max_seconds_mains
+        coordinator.data.live_ceiling_seconds()
         if coordinator
         else LIVE_BOUND_DEFAULT_SECONDS
     ) + EVIDENCE_GRACE_SECONDS
@@ -976,6 +996,8 @@ async def async_get_config_entry_diagnostics(
                 "software": _version(info.software),
                 "has_battery": info.battery is not None,
                 "has_snapshot": info.snapshot_received_at is not None,
+                # The cap the relay follows for this camera (#381).
+                "live_bound_seconds": coordinator.data.live_bound_seconds(info.serial),
             }
             for info in list(coordinator.data.cameras.values())[:99]
         ]

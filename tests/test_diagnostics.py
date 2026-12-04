@@ -450,6 +450,13 @@ async def test_download_keeps_live_evidence_for_the_cap_plus_fifteen_minutes(has
     assert "recent_live_playback_not_recorded" not in result["assessment"].get(
         "missing_evidence", []
     )
+    # A listed battery camera with its own 1800 s cap widens the window the
+    # same way while the mains bound stays at 120 s (#381).
+    listed = {**STATE, "cameras": [{**STATE["cameras"][0], "live_max_seconds": 1800}]}
+    entry.runtime_data = runtime(BridgeState.parse(listed))
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert [live["acks"] for live in result["live_playback"]] == [2, 3]
+    assert [row["attempt"] for row in result["support"]["live_audio"]] == [2, 3]
     # A bridge at the default cap keeps the fifteen-minute window plus 120 s.
     entry.runtime_data = runtime(BridgeState.parse(STATE))
     result = await async_get_config_entry_diagnostics(hass, entry)
@@ -1576,4 +1583,63 @@ async def test_download_keeps_snapshot_refresh_from_the_bridge(hass):
     ):
         result = await async_get_config_entry_diagnostics(hass, entry)
     assert result["support"]["snapshot_refresh"] == _SNAPSHOT
+    assert "PRIVATE" not in json.dumps(result)
+
+
+async def test_download_camera_rows_carry_the_bound_the_relay_follows(hass):
+    """Each camera row says its live bound, never a serial or a name (#381)."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="PRIVATE", data=DATA)
+    entry.add_to_hass(hass)
+    camera = STATE["cameras"][0]
+    state = BridgeState.parse(
+        {
+            **STATE,
+            "live_max_seconds_mains": 1800,
+            "cameras": [
+                {**camera, "serial": "PRIVATE_LISTED", "live_max_seconds": 300},
+                {**camera, "serial": "PRIVATE_BATTERY", "name": "PRIVATE_NAME"},
+                {**camera, "serial": "PRIVATE_MAINS", "battery": None},
+            ],
+        }
+    )
+    entry.runtime_data = SimpleNamespace(
+        api=SimpleNamespace(request=AsyncMock(side_effect=BridgeError("down"))),
+        data=state,
+        live_diagnostics=[],
+        viewers={},
+        last_update_success=True,
+        recording_diagnostics=SimpleNamespace(
+            report=lambda: {"schema": 1, "attempts": [], "expired": 0}
+        ),
+    )
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert [
+        (row["has_battery"], row["live_bound_seconds"]) for row in result["cameras"]
+    ] == [(True, 300), (True, 120), (False, 1800)]
+    assert "PRIVATE" not in json.dumps(result["cameras"])
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ({"listed": 3, "matched": 1}, {"listed": 3, "matched": 1}),
+        ({"listed": 0, "matched": 0}, {"listed": 0, "matched": 0}),
+        ({"listed": 100, "matched": 100}, {"listed": 100, "matched": 100}),
+        ({"listed": 2, "matched": 3}, {"listed": 2, "matched": None}),
+        ({"listed": 101, "matched": 1}, {"listed": None, "matched": 1}),
+        ({"listed": True, "matched": False}, {"listed": None, "matched": None}),
+        ({"listed": "3", "matched": 1.0}, {"listed": None, "matched": None}),
+        ({"listed": -1, "matched": 101}, {"listed": None, "matched": None}),
+        ({"serials": ["PRIVATE"]}, {"listed": None, "matched": None}),
+        (None, None),
+        ([3, 1], None),
+        ("PRIVATE", None),
+    ],
+)
+def test_live_limit_camera_counts_are_bounded_numbers(raw, expected):
+    """The download keeps the listed and matched counts only (#381)."""
+    report = {"schema": 2, "last_discovery": [], "recent_events": []}
+    assert support_report(report)["live_max_seconds_cameras"] is None
+    result = support_report({**report, "live_max_seconds_cameras": raw})
+    assert result["live_max_seconds_cameras"] == expected
     assert "PRIVATE" not in json.dumps(result)

@@ -1004,6 +1004,22 @@ async def test_custom_ha_stun_overrides_default_and_provider_removal(hass):
     ]
 
 
+async def test_webrtc_relay_follows_the_camera_own_bound(
+    hass, hass_ws_client, rtc_setup
+):
+    """A listed battery camera's own bound reaches the WebRTC relay (#381)."""
+    client, viewer = await open_viewer(hass, hass_ws_client)
+    coordinator = viewer.coordinator
+    assert viewer.relay_timeout() == 125
+    camera = coordinator.data.cameras["CAM123"]
+    assert camera.battery is not None
+    listed = replace(camera, live_max_seconds=300)
+    coordinator.data = replace(coordinator.data, cameras={"CAM123": listed})
+    assert viewer.relay_timeout() == 305
+    await client.close()
+    await hass.async_block_till_done()
+
+
 async def test_relay_ends_at_its_own_bound_without_a_bridge_close(
     hass, hass_ws_client, rtc_setup
 ):

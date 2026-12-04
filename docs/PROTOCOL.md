@@ -4,7 +4,7 @@ Control routes require `Authorization: Bearer <bridge token>`. The media-only ro
 
 | Endpoint | Meaning | Camera side effect |
 |---|---|---|
-| `GET /v1/state` | Protocol version, stable bridge ID, account state, cached camera inventory, HomeBase accessories, configured live limit per HomeBase | None |
+| `GET /v1/state` | Protocol version, stable bridge ID, account state, cached camera inventory with each camera's live cap, HomeBase accessories, configured live limit per HomeBase | None |
 | `POST /v1/login` | Account credentials or verification/captcha response | Login/discovery only |
 | `GET /v1/snapshot/{serial}` | Cached JPEG/PNG; 404 if absent | None |
 | `POST /v1/stations/{serial}/mode` | Changes the HomeBase guard mode, body `{"mode": N}` with `N` from 0 to 5, 47 or 63, the HomeBase's `modes` in `/v1/state`, or a mode in its `extra_modes`, see [HomeBase accessories](#homebase-accessories-and-guard-mode-off-0844). Returns `{"accepted": true}` once the HomeBase confirmed it. A due HomeBase recovery refuses it, see [preset moves](#preset-moves-0841). Error codes and bounds: [guard mode errors](#guard-mode-errors-and-bounds-0853) | None |
@@ -19,7 +19,7 @@ Control routes require `Authorization: Bearer <bridge token>`. The media-only ro
 
 The HA-side `eufy_viewer/watch` subscription accepts `entity_id` and optional `transport` (`jpeg`, the compatibility default, or `webrtc`). Frames carry the subscription ID, sequence and base64 JPEG. `eufy_viewer/ack` accepts the subscription and sequence, bound to the requesting HA connection. HA's normal `unsubscribe_events` releases the viewer.
 
-Limits: 5 MB cached snapshot, 1 MB state message, 256 KB live JPEG, 4 viewers per camera, `live_max_streams_per_station` live cameras per HomeBase (default 1, up to 4, one client P2P session per concurrent camera), 8 camera slots at the bridge (including quarantined stops), 40 bridge sockets, 4 watches per HA connection and 16 per HA config entry. No media auto-reconnect. Watchdog tick 250 ms; first-frame timeout 20 s; processed-frame lease 10 s; absolute cap 120 s, or `live_max_seconds_mains` (120 to 3600 s, default 120) for a camera without a battery value. The HA relay bounds itself by the same cap for the camera plus 5 s. Live audio rows in `/v1/diagnostics` and the HA download's playback reports stay for the configured cap plus 15 minutes after the attempt started.
+Limits: 5 MB cached snapshot, 1 MB state message, 256 KB live JPEG, 4 viewers per camera, `live_max_streams_per_station` live cameras per HomeBase (default 1, up to 4, one client P2P session per concurrent camera), 8 camera slots at the bridge (including quarantined stops), 40 bridge sockets, 4 watches per HA connection and 16 per HA config entry. No media auto-reconnect. Watchdog tick 250 ms; first-frame timeout 20 s; processed-frame lease 10 s; absolute cap 120 s, or `live_max_seconds_mains` (120 to 3600 s, default 120) for a camera without a battery value, or a listed camera's own value from `live_max_seconds_cameras`, see [live limit per camera](#live-limit-per-camera-0855). The HA relay bounds itself by the same cap for the camera plus 5 s. Live audio rows in `/v1/diagnostics` and the HA download's playback reports stay for the longest configured cap plus 15 minutes after the attempt started.
 
 Upstream references used independently:
 
@@ -293,6 +293,42 @@ and their outcomes `accepted`, `rejected`, `unconfirmed` and `refused`. A
 refusal by the bridge itself is not counted. The support download has
 `light_reports`, see
 [floodlight reports](DISCOVERY_DIAGNOSTICS.md#floodlight-reports).
+
+## Live limit per camera, 0.8.55
+
+Every camera row of `/v1/state` carries `live_max_seconds`, the cap in whole
+seconds from 120 to 3600 that the bridge enforces for that camera
+([issue #381](https://github.com/keesmod/ha-eufy-cam/issues/381)). The
+top-level `live_max_seconds_mains` stays unchanged. The bridge decides the cap
+per camera:
+
+| Camera | Cap |
+|---|---|
+| Listed in `EUFY_LIVE_MAX_SECONDS_CAMERAS` (app option `live_max_seconds_cameras`) | Exactly its listed seconds, with or without a battery value |
+| Not listed, with a battery value | 120 s |
+| Not listed, without a battery value | `live_max_seconds_mains` |
+| A serial that is no camera of the inventory | 120 s |
+
+The option is a comma-separated list of `SERIAL=SECONDS` entries, at most 100,
+each with a serial of `[A-Za-z0-9_-]{1,64}` and a whole number of seconds from
+120 to 3600. A malformed value stops the bridge at startup with an error that
+names the entry's position, never the value. The client's `liveUpperBoundMs`
+is the highest of `live_max_seconds_mains` and every listed value, and each
+start passes the camera's own cap as `maxDurationMs`. The live hub, the client
+STOP and the published `live_max_seconds` use the same number. A caller can
+only lower a camera's cap, and no HTTP parameter can raise it.
+
+Integration 0.8.64 bounds its relay by `live_max_seconds` plus 5 s. Without the
+field, from an older bridge, it keeps the earlier rule: 120 s for a camera with
+a battery value and `live_max_seconds_mains` for one without. An older
+integration ignores the field, so it still ends the relay of a listed battery
+camera after 125 s. Update both together.
+
+`/v1/diagnostics` adds `live_max_seconds_cameras`, `{"listed": N, "matched": M}`
+with the number of listed cameras and how many of them are a camera of the
+latest inventory, each from 0 to 100, or `null` without a backend. When some
+listed serials match no camera, the bridge logs their number once after
+discovery. Neither carries a serial.
 
 ## HomeBase accessories and guard mode Off, 0.8.44
 

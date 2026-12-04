@@ -14,6 +14,7 @@ from custom_components.eufy_viewer.api import (
 from custom_components.eufy_viewer.recording_file import RecordingFile
 
 from .conftest import STATE
+from .test_accessories import _legacy_parser
 
 
 @pytest.mark.parametrize(
@@ -426,3 +427,83 @@ def test_state_reports_the_mains_live_bound_and_the_camera_rule():
     for value in (119, 3601, True, "1800", 1800.0, None):
         with pytest.raises(BridgeError):
             BridgeState.parse({**STATE, "live_max_seconds_mains": value})
+
+
+def _camera(**changes):
+    return {**STATE["cameras"][0], **changes}
+
+
+def test_state_parses_each_camera_own_live_bound():
+    """Bridge 0.8.55 sends the bound it enforces per camera (#381)."""
+    assert BridgeState.parse(STATE).cameras["CAM123"].live_max_seconds is None
+    explicit_none = BridgeState.parse(
+        {**STATE, "cameras": [_camera(live_max_seconds=None)]}
+    )
+    assert explicit_none.cameras["CAM123"].live_max_seconds is None
+    for value in (120, 300, 3600):
+        state = BridgeState.parse(
+            {**STATE, "cameras": [_camera(live_max_seconds=value)]}
+        )
+        assert state.cameras["CAM123"].live_max_seconds == value
+    for value in (True, False, 119, 3601, 0, -300, "300", 300.0, [300], {"s": 300}):
+        with pytest.raises(BridgeError):
+            BridgeState.parse({**STATE, "cameras": [_camera(live_max_seconds=value)]})
+
+
+def test_live_bound_follows_the_camera_own_bound_before_the_battery_rule():
+    """A listed battery camera runs to its own bound, a listed mains one too."""
+    state = BridgeState.parse(
+        {
+            **STATE,
+            "live_max_seconds_mains": 1800,
+            "cameras": [
+                _camera(serial="LISTED", battery=100, live_max_seconds=300),
+                _camera(serial="LOWERED", battery=None, live_max_seconds=600),
+                _camera(serial="BATTERY", battery=72),
+                _camera(serial="MAINS", battery=None),
+                _camera(serial="DEFAULT", battery=50, live_max_seconds=120),
+            ],
+        }
+    )
+    assert state.live_bound_seconds("LISTED") == 300
+    assert state.live_bound_seconds("LOWERED") == 600
+    # Without the field, as from a bridge before 0.8.55, the battery rule stays.
+    assert state.live_bound_seconds("BATTERY") == 120
+    assert state.live_bound_seconds("MAINS") == 1800
+    assert state.live_bound_seconds("DEFAULT") == 120
+    assert state.live_bound_seconds("UNKNOWN") == 120
+    assert state.live_ceiling_seconds() == 1800
+    raised = BridgeState.parse({**STATE, "cameras": [_camera(live_max_seconds=2400)]})
+    assert raised.live_ceiling_seconds() == 2400
+    assert BridgeState.parse(STATE).live_ceiling_seconds() == 120
+
+
+def test_rolling_upgrade_of_the_camera_own_live_bound():
+    """Old and new parsers both accept frames of either bridge (#381)."""
+    new_frame = {
+        **STATE,
+        "live_max_seconds_mains": 1800,
+        "cameras": [
+            _camera(serial="LISTED", battery=100, live_max_seconds=300),
+            _camera(serial="MAINS", battery=None, live_max_seconds=1800),
+        ],
+    }
+    # An older integration ignores the field and keeps its battery rule, so it
+    # still ends a listed battery camera's relay after 125 s. Both components
+    # must be updated for the own bound to work in Home Assistant.
+    legacy = _legacy_parser().parse(new_frame)
+    assert set(legacy.cameras) == {"LISTED", "MAINS"}
+    assert legacy.live_bound_seconds("LISTED") == 120
+    assert legacy.live_bound_seconds("MAINS") == 1800
+    new = BridgeState.parse(new_frame)
+    assert new.live_bound_seconds("LISTED") == 300
+    assert new.live_bound_seconds("MAINS") == 1800
+    # A bridge before 0.8.55 sends no field, and the new parser keeps the
+    # battery rule of the older integration.
+    old_frame = copy.deepcopy(new_frame)
+    for row in old_frame["cameras"]:
+        del row["live_max_seconds"]
+    old = BridgeState.parse(old_frame)
+    assert old.live_bound_seconds("LISTED") == 120
+    assert old.live_bound_seconds("MAINS") == 1800
+    assert old.live_ceiling_seconds() == 1800
