@@ -15,13 +15,15 @@ interface HAConnection extends EventTarget {
 }
 interface HA { user?: { is_admin?: boolean }; fetchWithAuth(path: string, init?: RequestInit): Promise<Response>; language: string; connection: HAConnection; states: Record<string, CameraState>; callWS(message: Record<string, unknown>): Promise<{ accepted: boolean }> }
 interface CardDefinition { type: string; name: string; description: string; preview: boolean }
+/** The Eufy Events card from the same bundle, as the Recordings dialog uses it. */
+interface EmbeddedEvents extends HTMLElement { hass: HA; setConfig(config: { entities: string[]; auto_load: boolean }): void }
 interface EntityPicker extends HTMLElement { label: string; includeDomains: string[]; hass: HA; value: string; entityFilter: (entity: CameraState) => boolean }
 declare global { interface Window { customCards: CardDefinition[] } }
 
 /** Eufy Viewer: snapshots at rest, a single explicit user gesture per live session. */
 const TEXT = {
-  en: { battery: "Battery", recording_storage_unavailable: "Not enough recording storage. Close other recordings or try Native.", capability_unavailable: "This media operation is unavailable for the camera connection.", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", date: "Date", load: "Show recordings", loading: "Loading recordings…", preparing: "Preparing recording…", empty: "No recordings for this camera on {date}.", recordingError: "Recording unavailable. Load the date again.", live_busy: "A live viewer is still open. Close it and load the date again.", live_stopping: "The previous live session is still stopping. Wait a moment and load the date again.", recording_busy: "Another recording is being prepared. Wait a moment and try again.", recording_expired: "This recording link has expired. Load the date again.", recording_unavailable: "Recordings are unavailable for this camera right now. Try again shortly.", closeRecordings: "Close recordings", results: "recordings returned", homebaseTime: "Device time", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped." },
-  nl: { battery: "Batterij", recording_storage_unavailable: "Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.", capability_unavailable: "Deze mediafunctie is niet beschikbaar voor de cameraverbinding.", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", date: "Datum", load: "Opnames tonen", loading: "Opnames laden…", preparing: "Opname voorbereiden…", empty: "Geen opnames voor deze camera op {date}.", recordingError: "Opname niet beschikbaar. Laad de datum opnieuw.", live_busy: "Er staat nog een livebeeld open. Sluit dit en laad de datum opnieuw.", live_stopping: "De vorige live-sessie wordt nog afgesloten. Wacht even en laad de datum opnieuw.", recording_busy: "Er wordt al een opname voorbereid. Wacht even en probeer opnieuw.", recording_expired: "Deze opnamelink is verlopen. Laad de datum opnieuw.", recording_unavailable: "Opnames zijn nu niet beschikbaar voor deze camera. Probeer het zo opnieuw.", closeRecordings: "Opnames sluiten", results: "opnames teruggegeven", homebaseTime: "Apparaattijd", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen." },
+  en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped." },
+  nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen." },
 };
 
 export class EufyViewerCard extends HTMLElement {
@@ -48,17 +50,9 @@ export class EufyViewerCard extends HTMLElement {
   private _loader: HTMLElement;
   private _sound: HTMLButtonElement;
   private _recordDialog: HTMLDialogElement;
-  private _recordVideo: HTMLVideoElement;
-  private _recordDate: HTMLInputElement;
-  /** The date the card filled in itself. While the date input still holds it, opening Recordings moves it to today. */
-  private _recordAutoDate = "";
-  private _recordAbort?: AbortController;
-  private _recordPlayback = new EufyRecordingPlayback();
-  private _recordGeneration = 0;
-  private _recordId?: string;
-  private _recordControls: EufyRecordingControls;
+  /** #371: while Recordings is open, an Events card for this camera. Each opening makes a new one, so it starts at today and closing ends all its work. */
+  private _events?: EmbeddedEvents;
   private _liveDiagnostics: EufyDiagnosticControl;
-  private _recordDiagnostics: EufyDiagnosticControl;
   private _rtc?: RTCPeerConnection;
   private _rtcCandidates: RTCIceCandidateInit[] = [];
   private _iceEvidence = new WeakMap<RTCPeerConnection, Record<string, string | number | boolean>>();
@@ -117,7 +111,7 @@ export class EufyViewerCard extends HTMLElement {
         .preview:focus-visible,.close:focus-visible{outline:3px solid var(--primary-color,#03a9f4);outline-offset:-3px}
         .capability{padding:10px 16px;color:var(--secondary-text-color);font-size:12px;line-height:1.5}.capability:empty{display:none}
         .snapshot,.live{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#10161e}
-        .snapshot[hidden],.empty[hidden],.live[hidden],.sound[hidden],.pause[hidden],.halt[hidden],.record-video[hidden],.record-open[hidden]{display:none}.empty{display:grid;place-items:center;aspect-ratio:16/9;padding:24px;color:var(--secondary-text-color);font-size:13px;background:var(--secondary-background-color,#18212b)}
+        .snapshot[hidden],.empty[hidden],.live[hidden],.sound[hidden],.pause[hidden],.halt[hidden],.record-open[hidden]{display:none}.empty{display:grid;place-items:center;aspect-ratio:16/9;padding:24px;color:var(--secondary-text-color);font-size:13px;background:var(--secondary-background-color,#18212b)}
         .play{position:absolute;right:16px;bottom:16px;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#0008;font-size:20px;color:white;pointer-events:none}.preview:disabled{cursor:default}.preview:disabled .play{display:none}
         .preview[hidden],.stage[hidden],.paused[hidden]{display:none}.stage.inline{background:#10161e}.stage.inline:not([hidden]){display:flex;flex-direction:column}.stage.inline img.live:not([src]){visibility:hidden}.stage.inline .bar{order:1}
         .stage.inline .bar,.bar.paused{justify-content:flex-end;flex-wrap:wrap;gap:4px;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
@@ -129,8 +123,7 @@ export class EufyViewerCard extends HTMLElement {
         dialog::backdrop{background:#000b}.bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;gap:16px}
         .close{border:0;border-radius:8px;padding:10px 14px;color:inherit;background:var(--secondary-background-color,#eee)}
         .live-status:not(:empty){padding:0 16px 12px;font-size:14px}
-        .record-open{margin-top:12px}.record-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;padding:0 16px 12px}.record-filters label{display:grid;gap:5px;font-size:13px}input{font:inherit;padding:8px;border:1px solid var(--divider-color,#aaa);border-radius:8px;background:transparent;color:inherit}
-        .record-status{padding:0 16px 12px;font-size:14px}.record-list{max-height:40vh;overflow:auto;padding:0 16px 16px;display:grid;gap:8px}.record-row{text-align:left;min-height:44px}.record-video{width:100%;max-height:45vh;background:#10161e;display:block}.record-dialog{max-height:90vh;overflow:auto}
+        .record-open{margin-top:12px}/* Scrolling past the end of Recordings must not scroll the page, which would move the card out of view and close it. */.record-dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
         .frame{position:relative}.loader{position:absolute;inset:0;container-type:size;pointer-events:none}.loader[hidden]{display:none}
         .loader-body{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;justify-content:safe center;gap:12px;padding:16px;overflow:hidden;color:#fff;font-size:14px;line-height:20px;text-align:center}
         .spinner{flex:none;width:36px;height:36px;border-radius:50%;border:3px solid #ffffff40;border-top-color:#fff;animation:eufy-spin 1s linear infinite}@keyframes eufy-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation:none}}@media (forced-colors:active){.spinner{border-color:GrayText;border-top-color:CanvasText}}
@@ -144,17 +137,10 @@ export class EufyViewerCard extends HTMLElement {
         <div class="capability" role="note"></div><div class="meta"><div class="head"><div class="name"></div><span class="battery" role="img" hidden><svg viewBox="0 0 28 14" aria-hidden="true" focusable="false"><rect class="battery-body" x="1" y="1" width="23" height="12" rx="2.5"/><rect class="battery-cap" x="25" y="4.5" width="2.5" height="5" rx="1"/><rect class="battery-fill" x="3" y="3" width="0" height="8" rx="1"/></svg><span class="battery-level"></span></span></div><div class="status" role="status" aria-live="polite"></div><button class="close record-open" type="button"></button></div>
       </ha-card>
       <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><div class="frame"><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video><div class="loader" aria-hidden="true" hidden><div class="loader-body"><span class="spinner"></span><span class="loader-text"></span></div></div></div></div></dialog>
-      <dialog class="record-dialog" aria-labelledby="record-title"><div class="bar"><span id="record-title"></span><button class="close record-close" type="button"></button></div><div class="record-filters"><label><span class="date-label"></span><input type="date" class="record-date"></label><button class="close record-load" type="button"></button></div><div class="record-status" role="status" aria-live="polite"></div><video class="record-video" playsinline controls hidden></video><div class="record-list"></div></dialog>`;
+      <dialog class="record-dialog" aria-labelledby="record-title"><div class="bar"><span id="record-title"></span><button class="close record-close" type="button"></button></div></dialog>`;
     this._recordDialog = this.shadowRoot!.querySelector<HTMLDialogElement>(".record-dialog")!;
-    this._recordVideo = this.shadowRoot!.querySelector<HTMLVideoElement>(".record-video")!;
-    this._recordDate = this.shadowRoot!.querySelector<HTMLInputElement>(".record-date")!;
-    this._recordControls = new EufyRecordingControls(this._recordDialog, () => this._hass?.language, () => {
-      if (this._recordDialog.open && this._recordId) void this._playRecording(this._recordId, { time: this._recordVideo.currentTime, paused: !this._recordVideo.hidden && this._recordVideo.paused });
-    });
-    this._recordDate.value = this._recordAutoDate = this._today();
-    this.shadowRoot!.querySelector(".record-open")!.addEventListener("click", () => { this._stop(); this._followToday(); this._recordDialog.showModal(); void this._loadRecordings(); });
+    this.shadowRoot!.querySelector(".record-open")!.addEventListener("click", () => this._openRecordings());
     this.shadowRoot!.querySelector(".record-close")!.addEventListener("click", () => this._closeRecordings());
-    this.shadowRoot!.querySelector(".record-load")!.addEventListener("click", () => { void this._loadRecordings(); });
     this._recordDialog.addEventListener("cancel", e => { e.preventDefault(); this._closeRecordings(); });
     this._recordDialog.addEventListener("close", () => this._closeRecordings());
     this._preview = this.shadowRoot!.querySelector<HTMLButtonElement>(".preview")!;
@@ -182,7 +168,6 @@ export class EufyViewerCard extends HTMLElement {
     // Escape closes the modal dialog through its cancel event. An inline live view closes on Escape while it has focus.
     this._stage.addEventListener("keydown", event => { if (event.key === "Escape" && this._inline && this._open) { event.preventDefault(); this._stop(); } });
     this._liveDiagnostics = new EufyDiagnosticControl(this.shadowRoot!.querySelector(".meta")!, () => ({ ha: this._hass, entity: this._config?.entity }));
-    this._recordDiagnostics = new EufyDiagnosticControl(this._recordDialog, () => ({ ha: this._hass, entity: this._config?.entity }));
     this._preview.addEventListener("click", () => { void this._start(true); });
     this._stopButton.addEventListener("click", () => this._stop());
     this._dialog.addEventListener("cancel", event => { event.preventDefault(); this._stop(); });
@@ -218,13 +203,12 @@ export class EufyViewerCard extends HTMLElement {
       if (this.isConnected) hass.connection?.addEventListener("disconnected", this._disconnected);
     }
     this._hass = hass;
-    this._recordControls.update();
+    if (this._events) this._events.hass = hass;
     this._render();
   }
   getCardSize() { return 4; }
   getGridOptions() { return { columns: 12, rows: "auto", min_columns: 6 }; }
   connectedCallback() {
-    this._recordControls.connect();
     document.addEventListener("visibilitychange", this._visibility);
     window.addEventListener("pagehide", this._pagehide);
     this._hass?.connection?.addEventListener("disconnected", this._disconnected);
@@ -242,7 +226,6 @@ export class EufyViewerCard extends HTMLElement {
     this._render();
   }
   disconnectedCallback() {
-    this._recordControls.disconnect();
     this._stop(); this._closeRecordings(); this._observer?.disconnect();
     document.removeEventListener("visibilitychange", this._visibility);
     window.removeEventListener("pagehide", this._pagehide);
@@ -261,7 +244,7 @@ export class EufyViewerCard extends HTMLElement {
     const recordOpen = this.shadowRoot!.querySelector<HTMLButtonElement>(".record-open")!;
     recordOpen.hidden = capabilities?.recordings?.available === false;
     recordOpen.disabled = !available || recordOpen.hidden;
-    for (const [selector, value] of [[".record-open",text.recordings],["#record-title",text.recordings],[".record-close",text.closeRecordings],[".record-load",text.load],[".date-label",text.date]]) this.shadowRoot!.querySelector<HTMLElement>(selector!)!.textContent = value!;
+    for (const [selector, value] of [[".record-open",text.recordings],[".record-close",text.closeRecordings]]) this.shadowRoot!.querySelector<HTMLElement>(selector!)!.textContent = value!;
     this._preview.setAttribute("aria-label", text.live);
     this.shadowRoot!.querySelector<HTMLElement>(".stop")!.textContent = text.close;
     this._pauseButton.textContent = text.pause; this._resumeButton.textContent = text.resume;
@@ -305,70 +288,19 @@ export class EufyViewerCard extends HTMLElement {
     if (reason === "invalid_connection_credentials") return nl ? "bruikbare lokale verbindingsgegevens ontbreken" : "usable local connection credentials are missing";
     return nl ? "niet beschikbaar voor deze cameraverbinding" : "unavailable for this camera connection";
   }
-  /** The browser's local date as YYYY-MM-DD, as in the Events card. */
-  _today() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`; }
-  /** Opening Recordings moves a date the card filled in itself to today, as the Events card does with auto_load. A date the user picked is kept. */
-  _followToday() { const today = this._today(); if (this._recordDate.value === this._recordAutoDate && today !== this._recordAutoDate) this._recordDate.value = this._recordAutoDate = today; }
-  _recordStatus(text: string) { this.shadowRoot!.querySelector<HTMLElement>(".record-status")!.textContent = text; }
-  _clearRecording() {
-    this._recordGeneration++; this._recordAbort?.abort(); this._recordAbort = undefined;
-    this._recordVideo.pause(); this._recordVideo.removeAttribute("src"); this._recordVideo.load(); this._recordVideo.hidden = true;
-    this._recordPlayback.clear(); this._recordControls.update(undefined, false);
+  /** #371: Recordings shows the Events card for this camera, with its previews, detection types, date and player. It loads today's recordings when the dialog opens. */
+  _openRecordings() {
+    if (!this._hass || !this._config || this._recordDialog.open || !this._permits("recordings")) return;
+    this._stop();
+    const events = this._events = document.createElement("eufy-events-card") as EmbeddedEvents;
+    events.setAttribute("embedded", "");
+    events.setConfig({ entities: [this._config.entity], auto_load: true });
+    events.hass = this._hass;
+    this._recordDialog.append(events);
+    this._recordDialog.showModal();
   }
-  _closeRecordings() { this._recordId = undefined; this._clearRecording(); if (this._recordDialog?.open) { this._recordDialog.close(); this._autostart(); } }
-  async _recordingResponse(response: Response) {
-    if (response.ok) return;
-    const data = await response.json().catch(() => ({}));
-    const allowed = ["recording_storage_unavailable", "live_busy", "live_stopping", "recording_busy", "recording_expired", "recording_unavailable", "capability_unavailable"];
-    throw new Error(allowed.includes(data.error) ? data.error : "recordingError");
-  }
-  _recordingFailure(error: unknown) {
-    this._recordDiagnostics.update(true);
-    if (error instanceof RecordingCodecError && recordingMode() === "native") return this._recordControls.codecError();
-    const code = error instanceof Error ? error.message : "recordingError";
-    const text = this._text();
-    return ["recording_storage_unavailable", "live_busy", "live_stopping", "recording_busy", "recording_expired", "recording_unavailable", "capability_unavailable"].includes(code) ? text[code as keyof typeof text] : text.recordingError;
-  }
-  async _loadRecordings() {
-    this._recordId = undefined; this._recordControls.update();
-    if (!this._permits("recordings")) return;
-    this._clearRecording(); const generation = this._recordGeneration;
-    const list = this.shadowRoot!.querySelector<HTMLElement>(".record-list")!; list.replaceChildren();
-    if (!this._recordDialog.open || !this._hass || !this._config) return;
-    const controller = this._recordAbort = new AbortController(); this._recordStatus(this._text().loading);
-    // The empty text names the day this request checked.
-    const date = this._recordDate.value;
-    try {
-      const response = await this._hass.fetchWithAuth(`/api/eufy_viewer/recordings/${this._config.entity}?date=${encodeURIComponent(date)}`, { signal: controller.signal });
-      await this._recordingResponse(response);
-      const data = await response.json();
-      if (generation !== this._recordGeneration || !this._recordDialog.open) return;
-      if (!Array.isArray(data.recordings) || data.recordings.length > 10000) throw new Error("Invalid history");
-      this._recordStatus(data.recordings.length ? `${data.recordings.length} ${this._text().results} · ${this._text().homebaseTime}` : this._text().empty.replace("{date}", date));
-      for (const record of data.recordings) {
-        if (!/^[a-f0-9]{32}$/.test(record.id) || typeof record.start !== "string" || typeof record.end !== "string") throw new Error("Invalid recording");
-        const button = document.createElement("button"); button.type = "button"; button.className = "close record-row";
-        button.textContent = `▶ ${record.start.replace("T"," ")} – ${record.end.split("T")[1] ?? ""}`;
-        button.addEventListener("click", () => { void this._playRecording(record.id); }); list.append(button);
-      }
-    } catch (error) { if (generation === this._recordGeneration && this._recordDialog.open) this._recordStatus(this._recordingFailure(error)); }
-  }
-  async _playRecording(id: string, restore?: RecordingPosition) {
-    if (!this._permits("recordings")) return;
-    this._clearRecording(); const generation = this._recordGeneration;
-    if (!this._hass || !this._config || !this._recordDialog.open) return;
-    this._recordId = id;
-    const controller = this._recordAbort = new AbortController(); this._recordStatus(this._text().preparing);
-    try {
-      await this._recordPlayback.play(this._hass, this._config.entity, id, this._recordVideo, controller.signal, (state, error) => {
-        if (generation !== this._recordGeneration || !this._recordDialog.open || controller.signal.aborted) return;
-        if (state === 'failed') { this._clearRecording(); this._recordStatus(this._recordingFailure(error)); }
-        else { this._recordStatus(state === 'preparing' ? this._text().preparing : ''); this._recordControls.update(this._recordPlayback.media, state === 'playing'); }
-      }, restore);
-      if (generation !== this._recordGeneration || controller.signal.aborted) return;
-      this._recordStatus(""); this._recordControls.update(this._recordPlayback.media, true);
-    } catch (error) { if (generation === this._recordGeneration && this._recordDialog.open) { this._clearRecording(); this._recordStatus(this._recordingFailure(error)); } }
-  }
+  /** Removing the Events card cancels its requests and releases its previews and recording. */
+  _closeRecordings() { const events = this._events; this._events = undefined; events?.remove(); if (this._recordDialog?.open) { this._recordDialog.close(); this._autostart(); } }
   /** The battery level from the camera attributes: an icon whose fill width and colour follow the level, and the percentage as text. A camera without a valid value, or an unavailable camera, shows nothing. */
   _battery(level: unknown, label: string) {
     const battery = this.shadowRoot!.querySelector<HTMLElement>(".battery")!;

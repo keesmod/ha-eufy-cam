@@ -235,7 +235,9 @@ test('capability status disables media controls and never fetches unsupported sn
   await expect(page.locator('.capability')).toContainText('standalone camera transport');
   await expect(page.locator('.capability')).not.toContainText('Recordings');
   expect(await page.locator('img.snapshot').getAttribute('src')).toBeNull();
-  await page.evaluate(async () => { await card._start(); await card._loadRecordings(); await card._playRecording('a'.repeat(32)); });
+  await page.evaluate(async () => { await card._start(); card._openRecordings(); });
+  expect(await page.evaluate(() => card._recordDialog.open)).toBe(false);
+  await expect(page.locator('eufy-events-card')).toHaveCount(0);
   expect(await page.evaluate(() => calls.length)).toBe(0);
 });
 
@@ -252,8 +254,10 @@ test('standalone recordings denied while live is available keep live and never l
   await expect(page.locator('.capability')).toBeHidden();
   await expect(page.locator('.capability')).toHaveText('');
   await expect(page.getByRole('button', { name: 'Watch live' })).toBeEnabled();
-  // Even with the dialog open, the load makes no request.
-  await page.evaluate(async () => { card._recordDialog.showModal(); await card._loadRecordings(); });
+  // Opening Recordings anyway shows no dialog and makes no request.
+  await page.evaluate(() => card._openRecordings());
+  expect(await page.evaluate(() => card._recordDialog.open)).toBe(false);
+  await expect(page.locator('eufy-events-card')).toHaveCount(0);
   expect(await page.evaluate(() => fetches)).toEqual([]);
   expect(await page.evaluate(() => calls.length)).toBe(0);
   await page.evaluate(() => { card.hass = { ...card._hass, language: 'nl' }; });
@@ -794,6 +798,27 @@ test('live_autostart starts an inline card without a tap when it is attached in 
   await expect.poll(() => page.evaluate(() => closeCount)).toBe(2);
   expect(await page.evaluate(() => state())).toEqual({ open: false, stage: false, preview: true, paused: false, pause: false, stop: false, calls: 2, closes: 2 });
   expect(await page.evaluate(() => card.shadowRoot.activeElement === card._preview)).toBe(true);
+});
+
+test('live_autostart waits while Recordings is open and starts once it closes after a trigger', async ({ page }) => {
+  await attachAutostart(page);
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(1);
+  await page.evaluate(() => { card._hass.fetchWithAuth = async () => new Response(JSON.stringify({ recordings: [], complete: true })); });
+  // Recordings stops the live view. Closing it without a trigger starts nothing.
+  await page.getByRole('button', { name: 'Recordings', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => closeCount)).toBe(1);
+  await expect(page.locator('eufy-events-card .status')).toHaveText('No recordings for this camera and day.');
+  await page.getByRole('button', { name: 'Close recordings', exact: true }).click();
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+  // A trigger while Recordings is open waits until it closes.
+  await page.getByRole('button', { name: 'Recordings', exact: true }).click();
+  await expect(page.locator('eufy-events-card .status')).toHaveText('No recordings for this camera and day.');
+  await page.evaluate(() => { pageVisible(true); card.hass = { ...card._hass }; });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+  await page.getByRole('button', { name: 'Close recordings', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(2);
 });
 
 test('live_autostart is rejected outside the inline mode, and without it an inline or dialog card still waits for a tap', async ({ page }) => {

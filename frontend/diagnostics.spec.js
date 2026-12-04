@@ -63,12 +63,12 @@ test('recording error exposes collection and includes the loaded card version du
   await page.evaluate(()=>{
     card._hass.fetchWithAuth=async(path,init)=>{
       downloads.push({path,method:init?.method});
-      return init?.method==='POST'?new Response(JSON.stringify({error:'recording_storage_unavailable'}),{status:503}):new Response(JSON.stringify({recordings:[{id:'a'.repeat(32),start:'2026-09-15T10:00:00',end:'2026-09-15T10:00:01'}]}));
+      return init?.method==='POST'?new Response(JSON.stringify({error:'recording_storage_unavailable'}),{status:503}):new Response(JSON.stringify({recordings:[{entity_id:'camera.front',id:'a'.repeat(32),start:'2026-09-15T10:00:00',end:'2026-09-15T10:00:01',thumbnail:false}],complete:true}));
     };
   });
   await page.getByRole('button',{name:'Opnames',exact:true}).click();
-  await page.locator('.record-row').click();
-  await expect(page.locator('.record-dialog .diagnostic-download')).toBeVisible();
+  await page.locator('.event').click();
+  await expect(page.locator('eufy-events-card dialog .diagnostic-download')).toBeVisible();
   const request=await page.evaluate(()=>downloads.find(r=>r.method==='POST').path);
   const version=JSON.parse(await readFile(new URL('../custom_components/eufy_viewer/manifest.json',import.meta.url),'utf8')).version;
   expect(new URL(request,'http://eufy-test.invalid').searchParams.get('card_version')).toBe(version);
