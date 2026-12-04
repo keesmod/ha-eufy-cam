@@ -1,5 +1,5 @@
 import { RecordingTranscoder, recordingAcceleration, logRecordingDiagnostic } from './recording-media.js';
-import { MegaBackend, liveStreamsPerStation, liveMaxSecondsMains, experimentalStandalone, standaloneRecordingProbe, recordingProbeNotice, localP2pPorts, localP2pPortsNotice } from './mega-backend.js';
+import { MegaBackend, liveStreamsPerStation, liveMaxSecondsMains, liveMaxSecondsCameras, liveMaxSecondsCamerasNotice, experimentalStandalone, standaloneRecordingProbe, recordingProbeNotice, localP2pPorts, localP2pPortsNotice } from './mega-backend.js';
 import { liveAcceleration, liveRateControl } from './live-transcoder.js';
 import { liveSmoothing } from './camera-clock.js';
 import { randomUUID } from "node:crypto";
@@ -7,7 +7,7 @@ import {backendName} from "./backend.js";
 import { Eufy } from "./eufy.js";
 import { createBridge } from "./server.js";
 import { Storage } from "./storage.js";
-import { logBackendFault, logDiscoveryDiagnostic, logStandaloneNotAdmitted } from "./backend-log.js";
+import { logBackendFault, logDiscoveryDiagnostic, logLiveLimitUnmatched, logStandaloneNotAdmitted } from "./backend-log.js";
 
 const token = process.env.EUFY_BRIDGE_TOKEN;
 if (!token || token.length < 32) throw new Error("EUFY_BRIDGE_TOKEN must contain at least 32 characters");
@@ -15,6 +15,7 @@ const acceleration = liveAcceleration(process.env.EUFY_LIVE_ACCELERATION);
 const rateControl = liveRateControl(process.env.EUFY_LIVE_MAX_BITRATE);
 const stationLimit = liveStreamsPerStation(process.env.EUFY_LIVE_MAX_STREAMS_PER_STATION);
 const mainsSeconds = liveMaxSecondsMains(process.env.EUFY_LIVE_MAX_SECONDS_MAINS);
+const cameraSeconds = liveMaxSecondsCameras(process.env.EUFY_LIVE_MAX_SECONDS_CAMERAS);
 const smoothing = liveSmoothing(process.env.EUFY_LIVE_SMOOTHING);
 const standalone = experimentalStandalone(process.env.EUFY_EXPERIMENTAL_STANDALONE);
 const recordingProbe = standaloneRecordingProbe(process.env.EUFY_STANDALONE_RECORDING_PROBE);
@@ -28,12 +29,15 @@ const storage = new Storage(process.env.EUFY_DATA_DIR ?? "/data");
 let id = await storage.read("bridge-id");
 if (!id) { id = randomUUID(); await storage.write("bridge-id", id); }
 const eufy = new Eufy(storage,selectedBackend, process.env.EUFY_DIAGNOSTICS === "true",
-  (storage, busy) => new MegaBackend(storage, busy, undefined, recordingMedia, stationLimit, mainsSeconds, standalone, recordingProbe, smoothing, localPorts));
+  (storage, busy) => new MegaBackend(storage, busy, undefined, recordingMedia, stationLimit, mainsSeconds, standalone, recordingProbe, smoothing, localPorts, cameraSeconds));
 eufy.media.acceleration = acceleration;
 eufy.media.rateControl = rateControl;
 eufy.liveStreamsPerStation = stationLimit;
 eufy.liveMaxSecondsMains = mainsSeconds;
-if (mainsSeconds > 120) console.info(`Eufy live bound: up to ${mainsSeconds} seconds for cameras without a battery value, 120 seconds for battery cameras, see docs/USAGE.md`);
+eufy.liveMaxSecondsCameras = cameraSeconds;
+if (mainsSeconds > 120) console.info(`Eufy live bound: up to ${mainsSeconds} seconds for cameras without a battery value, 120 seconds for battery cameras${cameraSeconds.size ? ' that live_max_seconds_cameras does not list' : ''}, see docs/USAGE.md`);
+const camerasNotice = liveMaxSecondsCamerasNotice(cameraSeconds);
+if (camerasNotice) console.info(camerasNotice);
 if (!smoothing) console.info("Eufy live smoothing off: live video follows the arrival time, with a short freeze at each camera key frame");
 if (stationLimit > 1) console.info(`Eufy live limit: up to ${stationLimit} concurrent live cameras per HomeBase, see docs/USAGE.md`);
 if (standalone) console.info("Eufy experimental standalone cameras enabled: a standalone T84A1, T8400, T8410, T8410C, T8419 or T8424 tries its own local session. T84A1 motion and person events are experimental too, see docs/USAGE.md");
@@ -45,6 +49,7 @@ if (eufy.diagnostics.enabled) console.info("Eufy media diagnostics enabled. Disa
 eufy.on("backend_fault", logBackendFault);
 eufy.on("discovery_diagnostic", logDiscoveryDiagnostic);
 eufy.on("standalone_not_admitted", logStandaloneNotAdmitted);
+eufy.on("live_limit_unmatched", logLiveLimitUnmatched);
 eufy.on("storage_error", () => console.error("Unable to persist bridge session"));
 eufy.on("restore_retry", () => console.error("Eufy session restore failed; retrying when the network is ready"));
 const server = createBridge(eufy, token, id);

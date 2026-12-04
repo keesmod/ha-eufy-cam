@@ -670,6 +670,14 @@ export function entrySensorParametersReport(inventoryRow: unknown, value: unknow
   return accessoryParametersReport(entrySensorCodeKeys, inventoryRow, value);
 }
 const accessoryCategories: ReadonlySet<string> = new Set(['entry_sensor', 'keypad', 'chime']);
+/**
+ * How many cameras the option live_max_seconds_cameras lists, 0 to 100, and
+ * how many of them are a camera of the latest inventory (#381). Counts only.
+ */
+export interface LiveMaxSecondsCamerasReport {
+  listed: number;
+  matched: number;
+}
 export interface SupportReport {
   /** Standalone push counts of the running client, null without one (#185). */
   standalone_pushes?: StandalonePushReport | null;
@@ -681,6 +689,8 @@ export interface SupportReport {
   entry_sensor_parameters?: AccessoryParameterReport[] | null;
   /** Light report counts of the running client, null without one or before client 0.31.9 (#360). */
   light_reports?: LightReportsReport | null;
+  /** The listed and matched cameras of live_max_seconds_cameras, null without a backend (#381). */
+  live_max_seconds_cameras?: LiveMaxSecondsCamerasReport | null;
   cache_age_ms?: number;
   recording?: ReturnType<import("./recording-diagnostics.js").RecordingDiagnostics["report"]>;
   software?: ReturnType<typeof diagnosticSoftware>;

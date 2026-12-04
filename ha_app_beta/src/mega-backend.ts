@@ -39,6 +39,7 @@ import {
   type AccessoryObservationReport,
   type RecordingQueryReport,
   type StandalonePushReport,
+  type LiveMaxSecondsCamerasReport,
 } from './discovery-diagnostics.js';
 import { RecordingTranscoder } from './recording-media.js';
 import { LivePacing } from './camera-clock.js';
@@ -85,6 +86,51 @@ export function liveMaxSecondsMains(value?: string): number {
   if (seconds < 120 || seconds > 3600)
     throw new Error('EUFY_LIVE_MAX_SECONDS_MAINS must be a whole number of seconds from 120 to 3600');
   return seconds;
+}
+/** At most this many cameras in EUFY_LIVE_MAX_SECONDS_CAMERAS, as many as the state frame carries (#381). */
+export const LIVE_MAX_SECONDS_CAMERAS_LIMIT = 100;
+/** A camera serial as the integration accepts it in the state frame. */
+const CAMERA_SERIAL = /^[A-Za-z0-9_-]{1,64}$/;
+const liveCamerasError = (reason: string) =>
+  new Error(
+    `EUFY_LIVE_MAX_SECONDS_CAMERAS must be a comma-separated list of SERIAL=SECONDS entries, such as T8214XXXXXXXXXXX=300, with a camera serial of letters, digits, _ or -, a whole number of seconds from 120 to 3600, each serial once and at most ${LIVE_MAX_SECONDS_CAMERAS_LIMIT} entries (${reason})`,
+  );
+/**
+ * Parse EUFY_LIVE_MAX_SECONDS_CAMERAS, comma-separated SERIAL=SECONDS entries
+ * such as T8214XXXXXXXXXXX=300 (#381). Each listed camera gets exactly its own
+ * session cap, also when it reports a battery. Unset or blank lists none. An
+ * error names the entry by position only, because serials are private.
+ */
+export function liveMaxSecondsCameras(value?: string): ReadonlyMap<string, number> {
+  const cameras = new Map<string, number>();
+  const text = value?.trim() ?? '';
+  if (text === '') return cameras;
+  const entries = text.split(',');
+  if (entries.length > LIVE_MAX_SECONDS_CAMERAS_LIMIT) throw liveCamerasError(`more than ${LIVE_MAX_SECONDS_CAMERAS_LIMIT} entries`);
+  entries.forEach((entry, index) => {
+    const match = /^([^=\s]+)\s*=\s*([1-9]\d{2,3})$/.exec(entry.trim());
+    const serial = match?.[1] ?? '';
+    const seconds = match ? Number(match[2]) : 0;
+    if (!CAMERA_SERIAL.test(serial) || seconds < 120 || seconds > 3600)
+      throw liveCamerasError(`entry ${index + 1} is not SERIAL=SECONDS`);
+    if (cameras.has(serial)) throw liveCamerasError(`entry ${index + 1} repeats a serial`);
+    cameras.set(serial, seconds);
+  });
+  return cameras;
+}
+/**
+ * The longest session any camera may get, in seconds: the mains bound or the
+ * highest listed one (#381). The client accepts no start above it, and the
+ * live evidence windows cover it.
+ */
+export function liveCeilingSeconds(mains: number, cameras: ReadonlyMap<string, number>): number {
+  return Math.max(mains, ...cameras.values());
+}
+/** The startup line for the listed cameras, none without one. Counts only, never a serial (#381). */
+export function liveMaxSecondsCamerasNotice(cameras: ReadonlyMap<string, number>): string | undefined {
+  if (!cameras.size) return undefined;
+  const count = cameras.size === 1 ? '1 listed camera has its own limit' : `${cameras.size} listed cameras have their own limit`;
+  return `Eufy live bound: ${count} from live_max_seconds_cameras, up to ${Math.max(...cameras.values())} seconds, also with a battery value, see docs/USAGE.md`;
 }
 /**
  * Parse EUFY_EXPERIMENTAL_STANDALONE, true or false. Unset keeps it off. With it,
@@ -476,6 +522,8 @@ export class MegaBackend extends EventEmitter implements Backend {
   liveEld: LiveEldOptions = {};
   private closed = false;
   private ready = false;
+  /** Whether the listed cameras without a match were logged (#381). */
+  private unmatchedReported = false;
   private readonly liveAudio = new LiveAudioDiagnostics();
   private readonly discoveryDiagnostics = new DiscoveryDiagnostics((line) =>
     this.emit('discovery_diagnostic', line),
@@ -506,12 +554,23 @@ export class MegaBackend extends EventEmitter implements Backend {
     readonly liveSmoothing = true,
     /** Forwarded to the client as its localP2pPorts range (#323). */
     readonly localP2pPorts?: LocalP2pPorts,
+    /** Own session cap in seconds, 120 to 3600, per listed camera serial, battery or not (#381). */
+    readonly liveMaxSecondsCameras: ReadonlyMap<string, number> = new Map(),
   ) {
     super();
     if (!Number.isInteger(liveStreamsPerStation) || liveStreamsPerStation < 1 || liveStreamsPerStation > 4)
       throw new Error('liveStreamsPerStation must be a whole number from 1 to 4');
     if (!Number.isInteger(liveMaxSecondsMains) || liveMaxSecondsMains < 120 || liveMaxSecondsMains > 3600)
       throw new Error('liveMaxSecondsMains must be a whole number of seconds from 120 to 3600');
+    if (
+      !(liveMaxSecondsCameras instanceof Map) ||
+      liveMaxSecondsCameras.size > LIVE_MAX_SECONDS_CAMERAS_LIMIT ||
+      [...liveMaxSecondsCameras].some(
+        ([serial, seconds]) =>
+          typeof serial !== 'string' || !CAMERA_SERIAL.test(serial) || !Number.isInteger(seconds) || seconds < 120 || seconds > 3600,
+      )
+    )
+      throw new Error('liveMaxSecondsCameras must map at most 100 camera serials to whole numbers of seconds from 120 to 3600');
     this.on('backend_fault', (code) => this.discoveryDiagnostics.fault(code));
     this.recordings = new MegaRecordings(
       () => this.client,
@@ -547,7 +606,20 @@ export class MegaBackend extends EventEmitter implements Backend {
   private lightAvailable(serial: string): boolean {
     return this.hasCamera(serial) && this.capabilities.get(serial)?.light?.available === true;
   }
-  supportReport() { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveMaxSecondsMains * 1000 + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports() }; }
+  supportReport() { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), live_max_seconds_cameras: this.listedCameras() }; }
+  /** The longest session any camera may get, in milliseconds: the client's ceiling and the evidence window (#381). */
+  get liveCeilingMs(): number {
+    return liveCeilingSeconds(this.liveMaxSecondsMains, this.liveMaxSecondsCameras) * 1000;
+  }
+  /**
+   * How many cameras live_max_seconds_cameras lists and how many of them are a
+   * camera of the latest inventory (#381). Counts only, never a serial.
+   */
+  private listedCameras(): LiveMaxSecondsCamerasReport {
+    let matched = 0;
+    for (const serial of this.liveMaxSecondsCameras.keys()) if (this.hasCamera(serial)) matched++;
+    return { listed: this.liveMaxSecondsCameras.size, matched };
+  }
   /**
    * The parameters and battery codes the client saw for each admitted keypad
    * (#286) or entry sensor (#306), revalidated at this library boundary and
@@ -649,7 +721,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       this.client = this.factory({
         diagnostics: (event) => this.discoveryDiagnostics.cloud(event),
         maxLiveStreamsPerStation: this.liveStreamsPerStation,
-        liveUpperBoundMs: this.liveMaxSecondsMains * 1000,
+        // The highest bound of any camera, so a listed camera above the mains bound starts (#381).
+        liveUpperBoundMs: this.liveCeilingMs,
         experimentalStandalone: this.experimentalStandalone,
         ...(this.localP2pPorts ? { localP2pPorts: { ...this.localP2pPorts } } : {}),
         credentials: {
@@ -774,6 +847,7 @@ export class MegaBackend extends EventEmitter implements Backend {
           this.emit('camera-removed', device.id);
         }
       this.devices = next;
+      this.reportUnmatchedCameras();
       // Accessories have no owner of their own and no media. Their readings come
       // from the HomeBase sessions below and the push stream (#275).
       // Rows and readings are built aside and replace the previous ones at once,
@@ -874,6 +948,18 @@ export class MegaBackend extends EventEmitter implements Backend {
         this.standaloneRecordingProbe,
       );
     }
+  }
+  /**
+   * Once per backend, after the first discovery in which some cameras of
+   * live_max_seconds_cameras are not in the inventory, emit how many, so a
+   * mistyped serial shows in the log (#381). Counts only, never a serial.
+   */
+  private reportUnmatchedCameras(): void {
+    if (this.unmatchedReported) return;
+    const { listed, matched } = this.listedCameras();
+    if (matched === listed) return;
+    this.unmatchedReported = true;
+    this.emit('live_limit_unmatched', listed - matched, listed);
   }
   /**
    * Issue #178: one read-only recording query to an experimental standalone
@@ -1040,12 +1126,18 @@ export class MegaBackend extends EventEmitter implements Backend {
     return owned < this.liveStreamsPerStation ? true : 'station_limit';
   }
   /**
-   * Only a camera the inventory reports without a battery value may stream up
-   * to the configured bound. A camera with a battery keeps 120 seconds.
+   * A camera that live_max_seconds_cameras lists gets exactly its own bound,
+   * with or without a battery value, so a listed mains camera can also be
+   * lowered (#381). Otherwise only a camera the inventory reports without a
+   * battery value may stream up to the mains bound, and a camera with a
+   * battery keeps 120 seconds. Anything that is no camera keeps 120 seconds.
    */
   liveBoundMs(serial: string): number {
     const device = this.devices.get(serial);
-    if (device?.kind !== 'camera' || device.battery !== null) return LIVE_BOUND_DEFAULT_MS;
+    if (device?.kind !== 'camera') return LIVE_BOUND_DEFAULT_MS;
+    const listed = this.liveMaxSecondsCameras.get(serial);
+    if (listed !== undefined) return listed * 1000;
+    if (device.battery !== null) return LIVE_BOUND_DEFAULT_MS;
     return this.liveMaxSecondsMains * 1000;
   }
   async startLive(serial: string, maxDurationMs?: number, onProgress?: (progress: LiveStartProgress) => void): Promise<void> {
@@ -1154,6 +1246,8 @@ export class MegaBackend extends EventEmitter implements Backend {
         hardware: d.hardware ?? '',
         software: d.firmware ?? '',
         battery: d.battery,
+        // The bound the bridge enforces for this camera, in whole seconds (#381).
+        live_max_seconds: Math.round(this.liveBoundMs(d.id) / 1000),
         capabilities: this.capabilities.get(d.id),
         snapshot_received_at: this.pictures.get(d.id)?.received ?? null,
         // The assumed light state only where HA may show a light (#360).
