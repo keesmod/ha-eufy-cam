@@ -2,6 +2,7 @@
 
 A HomeBase 3 does not store the detection type in the recording rows that the
 bridge lists, so the type comes from the camera's event entity history (#353).
+The names of people Eufy recognized come from the same history (#372).
 """
 
 from __future__ import annotations
@@ -60,17 +61,42 @@ def _moment(value: Any) -> datetime | None:
     return moment if moment is not None and moment.tzinfo is not None else None
 
 
-def occurrences(states: Iterable[State]) -> list[tuple[datetime, str]]:
-    """Distinct notifications of one event entity, oldest first."""
-    found: dict[tuple[str, str], datetime] = {}
+def _name(attributes: Mapping[str, Any]) -> str | None:
+    """The name of a person Eufy recognized, as the coordinator admits it."""
+    name = attributes.get("person_name")
+    if (
+        attributes.get("event_type") != "person"
+        or attributes.get("recognition") != "known"
+        or not isinstance(name, str)
+        or not 1 <= len(name) <= 128
+        or any(ord(char) < 32 or ord(char) == 127 for char in name)
+    ):
+        return None
+    return name
+
+
+def occurrences(states: Iterable[State]) -> list[tuple[datetime, str, str | None]]:
+    """Distinct notifications of one event entity, oldest first, with the name of
+    a recognized person."""
+    found: dict[tuple[str, str], tuple[datetime, str | None]] = {}
     for state in states:
         kind = state.attributes.get("event_type")
         if kind not in TYPES:
             continue
         moment = _moment(state.attributes.get("occurred_at")) or _moment(state.state)
-        if moment is not None:
-            found.setdefault((state.state, kind), moment)
-    return sorted((moment, kind) for (_, kind), moment in found.items())
+        if moment is None:
+            continue
+        key = (state.state, kind)
+        first = found.get(key)
+        found[key] = (
+            (moment, _name(state.attributes))
+            if first is None
+            else (first[0], first[1] or _name(state.attributes))
+        )
+    return sorted(
+        ((moment, kind, name) for (_, kind), (moment, name) in found.items()),
+        key=lambda notice: (notice[0], notice[1]),
+    )
 
 
 def _local(value: Any, zone: tzinfo) -> datetime | None:
@@ -85,10 +111,11 @@ def _local(value: Any, zone: tzinfo) -> datetime | None:
 
 def assign(
     recordings: list[dict[str, Any]],
-    notifications: Mapping[str, list[tuple[datetime, str]]],
+    notifications: Mapping[str, list[tuple[datetime, str, str | None]]],
     zone: tzinfo,
 ) -> None:
-    """Set `detections` on every recording, from its camera's notifications.
+    """Set `detections` and `persons` on every recording, from its camera's
+    notifications. `persons` lists the recognized names in order of notification.
 
     Recording times are HomeBase local time without an offset. They are read in
     `zone`, Home Assistant's time zone, which must match the HomeBase's.
@@ -96,6 +123,7 @@ def assign(
     clips: dict[str, list[tuple[datetime, datetime, dict[str, Any]]]] = {}
     for recording in recordings:
         recording["detections"] = []
+        recording["persons"] = []
         start, end = (_local(recording.get(k), zone) for k in ("start", "end"))
         if start is not None and end is not None:
             clips.setdefault(recording["entity_id"], []).append((start, end, recording))
@@ -103,13 +131,15 @@ def assign(
     for entity_id, camera_clips in clips.items():
         camera_clips.sort(key=lambda clip: clip[0])
         starts = [clip[0] for clip in camera_clips]
-        for moment, kind in notifications.get(entity_id, []):
+        for moment, kind, name in notifications.get(entity_id, []):
             index = bisect.bisect_right(starts, moment + EARLY) - 1
             if index < 0:
                 continue
             start, end, recording = camera_clips[index]
             if moment <= max(start, end) + LATE:
                 found.setdefault(id(recording), set()).add(kind)
+                if name is not None and name not in recording["persons"]:
+                    recording["persons"].append(name)
     for recording in recordings:
         kinds = found.get(id(recording), set())
         if kinds - set(GENERIC):
@@ -119,7 +149,7 @@ def assign(
 
 async def notifications_for(
     request: web.Request, cameras: Mapping[str, str], day: str
-) -> dict[str, list[tuple[datetime, str]]]:
+) -> dict[str, list[tuple[datetime, str, str | None]]]:
     """Recorded notifications per camera entity for one HomeBase day.
 
     `cameras` maps a camera serial to its authorized camera entity. A camera

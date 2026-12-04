@@ -1,4 +1,5 @@
-"""#353: recordings get detection types from recorded Eufy notifications."""
+"""#353, #372: recordings get detection types and recognized names from recorded
+Eufy notifications."""
 
 import asyncio
 import threading
@@ -22,9 +23,11 @@ ZONE = ZoneInfo("Europe/Amsterdam")
 URL = "/api/eufy_viewer/events?entities=camera.front_door&date=2026-12-03"
 
 
-def state(when: str, kind: str, occurred: str | None = None) -> State:
+def state(when: str, kind: str, occurred: str | None = None, **extra) -> State:
     return State(
-        "event.front_door", when, {"event_type": kind, "occurred_at": occurred}
+        "event.front_door",
+        when,
+        {"event_type": kind, "occurred_at": occurred, **extra},
     )
 
 
@@ -51,9 +54,64 @@ def test_occurrences_are_distinct_typed_and_prefer_the_reported_time():
         ]
     )
     assert found == [
-        (utc("2026-12-03T03:45:22"), "pet"),
-        (utc("2026-12-03T07:00:00"), "ring"),
-        (utc("2026-12-03T07:11:18.820"), "person"),
+        (utc("2026-12-03T03:45:22"), "pet", None),
+        (utc("2026-12-03T07:00:00"), "ring", None),
+        (utc("2026-12-03T07:11:18.820"), "person", None),
+    ]
+
+
+def test_occurrences_keep_only_the_name_of_a_recognized_person():
+    known = {"recognition": "known"}
+    found = occurrences(
+        [
+            state("2026-12-03T07:00:00+00:00", "person", person_name="Peter", **known),
+            # The same notification written first without and then with its name.
+            state("2026-12-03T07:01:00+00:00", "person", **known),
+            state("2026-12-03T07:01:00+00:00", "person", person_name="Anna", **known),
+            # Not a recognized person, or a name the coordinator would refuse.
+            state(
+                "2026-12-03T07:02:00+00:00",
+                "person",
+                person_name="Bob",
+                recognition="unidentified",
+            ),
+            state("2026-12-03T07:03:00+00:00", "stranger", person_name="Bob", **known),
+            state("2026-12-03T07:04:00+00:00", "person", person_name="", **known),
+            state(
+                "2026-12-03T07:05:00+00:00", "person", person_name="x" * 129, **known
+            ),
+            state("2026-12-03T07:06:00+00:00", "person", person_name="Bo\nb", **known),
+            state("2026-12-03T07:07:00+00:00", "person", person_name=7, **known),
+            state(
+                "2026-12-03T07:07:10+00:00", "person", person_name="Bo\x7fb", **known
+            ),
+            state(
+                "2026-12-03T07:07:20+00:00", "person", person_name="y" * 128, **known
+            ),
+            # Two notifications at one moment sort without comparing their names.
+            state(
+                "2026-12-03T07:08:00+00:00",
+                "person",
+                "2026-12-03T07:09:00+00:00",
+                person_name="Zoe",
+                **known,
+            ),
+            state("2026-12-03T07:09:00+00:00", "person", **known),
+        ]
+    )
+    assert found == [
+        (utc("2026-12-03T07:00:00"), "person", "Peter"),
+        (utc("2026-12-03T07:01:00"), "person", "Anna"),
+        (utc("2026-12-03T07:02:00"), "person", None),
+        (utc("2026-12-03T07:03:00"), "stranger", None),
+        (utc("2026-12-03T07:04:00"), "person", None),
+        (utc("2026-12-03T07:05:00"), "person", None),
+        (utc("2026-12-03T07:06:00"), "person", None),
+        (utc("2026-12-03T07:07:00"), "person", None),
+        (utc("2026-12-03T07:07:10"), "person", None),
+        (utc("2026-12-03T07:07:20"), "person", "y" * 128),
+        (utc("2026-12-03T07:09:00"), "person", "Zoe"),
+        (utc("2026-12-03T07:09:00"), "person", None),
     ]
 
 
@@ -72,18 +130,18 @@ def test_each_notification_labels_the_newest_clip_that_started_before_it():
         {
             "camera.front_door": [
                 # Before the first clip of the day: no clip to label.
-                (utc("2026-12-03T05:00:00"), "person"),
-                (utc("2026-12-03T06:16:25"), "person"),
+                (utc("2026-12-03T05:00:00"), "person", None),
+                (utc("2026-12-03T06:16:25"), "person", None),
                 # Within two seconds before a clip starts: that clip.
-                (utc("2026-12-03T06:16:33.500"), "pet"),
-                (utc("2026-12-03T06:16:39"), "motion"),
+                (utc("2026-12-03T06:16:33.500"), "pet", None),
+                (utc("2026-12-03T06:16:39"), "motion", None),
                 # 30 s after the end of the newest earlier clip: still that clip.
-                (utc("2026-12-03T08:00:40"), "ring"),
+                (utc("2026-12-03T08:00:40"), "ring", None),
                 # Later than 30 s after it ended: no clip.
-                (utc("2026-12-03T09:00:41"), "vehicle"),
-                (utc("2026-12-03T09:00:01"), "motion"),
+                (utc("2026-12-03T09:00:41"), "vehicle", None),
+                (utc("2026-12-03T09:00:01"), "motion", None),
             ],
-            "camera.other": [(utc("2026-12-03T06:16:25"), "vehicle")],
+            "camera.other": [(utc("2026-12-03T06:16:25"), "vehicle", None)],
         },
         ZONE,
     )
@@ -106,12 +164,12 @@ def test_generic_motion_shows_only_without_a_specific_type_and_order_is_stable()
         recordings,
         {
             "camera.front_door": [
-                (utc("2026-12-03T07:00:05"), "motion"),
-                (utc("2026-12-03T07:00:10"), "pet"),
-                (utc("2026-12-03T07:00:20"), "person"),
-                (utc("2026-12-03T07:00:30"), "person"),
-                (utc("2026-12-03T08:00:05"), "radar_motion"),
-                (utc("2026-12-03T08:00:06"), "motion"),
+                (utc("2026-12-03T07:00:05"), "motion", None),
+                (utc("2026-12-03T07:00:10"), "pet", None),
+                (utc("2026-12-03T07:00:20"), "person", None),
+                (utc("2026-12-03T07:00:30"), "person", None),
+                (utc("2026-12-03T08:00:05"), "radar_motion", None),
+                (utc("2026-12-03T08:00:06"), "motion", None),
             ]
         },
         ZONE,
@@ -120,13 +178,39 @@ def test_generic_motion_shows_only_without_a_specific_type_and_order_is_stable()
     assert recordings[1]["detections"] == ["radar_motion", "motion"]
 
 
-def record(hass, entity_id: str, when: str, kind: str) -> None:
+def test_recognized_names_label_their_clip_once_in_order():
+    recordings = [
+        clip("2026-12-03T08:00:00", "2026-12-03T08:01:00"),
+        clip("2026-12-03T09:00:00", "2026-12-03T09:00:20"),
+        clip("2026-12-03T10:00:00", "2026-12-03T10:00:20"),
+        clip("not a time", "2026-12-03T10:00:20"),
+    ]
+    assign(
+        recordings,
+        {
+            "camera.front_door": [
+                (utc("2026-12-03T07:00:05"), "person", "Peter"),
+                (utc("2026-12-03T07:00:10"), "person", None),
+                (utc("2026-12-03T07:00:20"), "person", "Anna"),
+                (utc("2026-12-03T07:00:30"), "person", "Peter"),
+                (utc("2026-12-03T08:00:05"), "pet", None),
+                # Later than 30 s after the last clip ended: no clip, so no name.
+                (utc("2026-12-03T09:01:00"), "person", "Peter"),
+            ]
+        },
+        ZONE,
+    )
+    assert [r["persons"] for r in recordings] == [["Peter", "Anna"], [], [], []]
+    assert [r["detections"] for r in recordings] == [["person"], ["pet"], [], []]
+
+
+def record(hass, entity_id: str, when: str, kind: str, **extra) -> None:
     """Write a notification as recorded at its own time, not at the test's time."""
     moment = datetime.fromisoformat(when)
     hass.states.async_set(
         entity_id,
         when,
-        {"event_type": kind, "occurred_at": None},
+        {"event_type": kind, "occurred_at": None, **extra},
         timestamp=moment.timestamp(),
     )
     assert hass.states.get(entity_id).last_updated == moment
@@ -139,7 +223,14 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
     event = er.async_get(hass).async_get_entity_id("event", DOMAIN, "CAM123_event")
     assert event
     record(hass, event, "2026-12-03T03:45:23.980+00:00", "pet")
-    record(hass, event, "2026-12-03T07:11:18.820+00:00", "person")
+    record(
+        hass,
+        event,
+        "2026-12-03T07:11:18.820+00:00",
+        "person",
+        recognition="known",
+        person_name="Peter",
+    )
     record(hass, event, "2026-12-03T07:11:21+00:00", "motion")
     record(hass, event, "2026-12-03T12:00:00+00:00", "ring")
     await hass.async_block_till_done()
@@ -166,6 +257,8 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
             "2026-12-03T08:11:14": ["person"],
             "2026-12-03T09:00:00": [],
         }
+        # #372: the recorder keeps the name of a recognized person.
+        assert [r["persons"] for r in data["recordings"]] == [[], ["Peter"], []]
 
         # A user who may read the camera but not its event entity gets no types.
         permissions = Mock()
@@ -179,6 +272,7 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
             assert response.status == 200
             data = await response.json()
             assert [r["detections"] for r in data["recordings"]] == [[], [], []]
+            assert [r["persons"] for r in data["recordings"]] == [[], [], []]
 
         # A failing recorder query leaves the list intact, without types.
         with patch(

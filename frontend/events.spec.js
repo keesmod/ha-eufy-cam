@@ -233,6 +233,30 @@ test('detection types label the tiles and filter the list together with the came
  expect(await typeOptions(page)).toEqual([['','Alle typen'],['person','Persoon'],['pet','Huisdier'],['none','Zonder type']]);await expect(page.locator('.type')).toHaveValue('none');
  await page.locator('.date').fill('2026-09-06');await page.locator('.date').dispatchEvent('change');await expect(page.locator('.status')).toContainText('30 opnames');await expect(page.locator('.type')).toHaveValue('none');
 });
+// #372: the names of people Eufy recognized, from the same notifications.
+test('a recognized person shows the names on the tile and in the player title',async({page})=>{
+ const named=[
+  {...rows[0],detections:['person','pet'],persons:['Peter','Anna']},
+  {...rows[1],detections:['person'],persons:['Zoë']},
+  // Names only label a person type. Invalid names and a value that is not a list are left out. The length counts characters, as the integration does.
+  {...rows[2],detections:['pet'],persons:['Peter']},
+  {...rows[3],detections:['person'],persons:['','x'.repeat(129),'Bo\nb','Bo\u007fb',7,null,'😀'.repeat(128)]},
+  {...rows[4],detections:['person'],persons:'Peter'},
+  {...rows[5],detections:['stranger'],persons:['Peter']},
+  {...rows[6],detections:['person']},
+ ];
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:named,complete:true}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('7 recordings');
+ expect(await page.evaluate(()=>card.records.map(r=>r.persons))).toEqual([['Peter','Anna'],['Zoë'],[],['😀'.repeat(128)],[],[],[]]);
+ const tiles=page.locator('.event-type');
+ await expect(tiles).toHaveText(['Person: Peter, Anna · Pet','Person: Zoë','Pet','Person: '+'😀'.repeat(128),'Person','Unknown person','Person']);
+ await page.locator('.event').first().click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Person: Peter, Anna · Pet');
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ // The type filter offers types, not names. Dutch names the type before the name.
+ expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['stranger','Unknown person'],['pet','Pet']]);
+ await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});await page.locator('.type').selectOption('person');
+ await expect(tiles).toHaveText(['Persoon: Peter, Anna · Huisdier','Persoon: Zoë','Persoon: '+'😀'.repeat(128),'Persoon','Persoon']);
+});
 test('the detection option preselects a type, also one the day does not have, and is validated',async({page})=>{
  await autoCard(page,{detection:'person'});await expect(page.locator('.type')).toHaveValue('person');
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.type')).toHaveValue('person');

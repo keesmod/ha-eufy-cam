@@ -1,9 +1,11 @@
 interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean }>; viewer_card?: boolean; friendly_name?: string } }
 interface EventsHA { user?: { is_admin?: boolean }; callWS(message: Record<string, unknown>): Promise<unknown>; language: string; states: Record<string, EventCamera>; connection: EventTarget; fetchWithAuth(path: string, init?: RequestInit): Promise<Response> }
 interface EventsConfig { entities?: string[]; title?: string; auto_load?: boolean; detection?: string }
-interface StoredEvent { entity_id: string; id: string; start: string; end: string; thumbnail: boolean; detections?: string[] }
+interface StoredEvent { entity_id: string; id: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[] }
 /** #353: detection types from the Eufy notifications Home Assistant recorded for a recording, most specific first. */
 const DETECTIONS: readonly string[] = ['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion'];
+/** #372: the name of a person Eufy recognized, as the integration admits it: 1 to 128 characters without control characters. */
+const PERSON_NAME = /^[^\x00-\x1f\x7f]{1,128}$/u;
 const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
   nl: { person:'Persoon', stranger:'Onbekende persoon', pet:'Huisdier', dog:'Hond', dog_lick:'Likkende hond', dog_poop:'Poepende hond', vehicle:'Voertuig', ring:'Aangebeld', package_delivered:'Pakket bezorgd', package_taken:'Pakket meegenomen', package_stranded:'Pakket achtergebleven', loitering:'Rondhangen', crying:'Huilen', sound:'Geluid', radar_motion:'Radarbeweging', motion:'Beweging' },
   en: { person:'Person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
@@ -66,7 +68,8 @@ export class EufyEventsCard extends HTMLElement {
   private dayOf(date: Date) { return `${String(date.getFullYear()).padStart(4,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
   private name(id: string) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
   private kind(type: string) { return DETECTION_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en'][type] ?? type; }
-  private kinds(record: StoredEvent) { return (record.detections ?? []).map(type => this.kind(type)).join(' · '); }
+  /** The detection types of a recording. A recognized person shows the names, such as Person: Peter (#372). */
+  private kinds(record: StoredEvent) { return (record.detections ?? []).map(type => type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type)).join(' · '); }
   private filtered() { const camera = this.q<HTMLSelectElement>('.camera').value, type = this.type; return this.records.filter(r => this.cameras().includes(r.entity_id) && (!camera || r.entity_id === camera) && (!type || (type === 'none' ? !r.detections?.length : r.detections?.includes(type) === true))); }
   static getStubConfig() { return {}; }
   getCardSize() { return 8; }
@@ -216,7 +219,7 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.status').textContent=this.text.loading;
         const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
         if(data.complete!==true || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!this.cameras().includes(r.entity_id)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
-        this.records=data.recordings.map((r:StoredEvent)=>({...r,detections:Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[]}));this.types();
+        this.records=data.recordings.map((r:StoredEvent)=>{const detections=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[];return {...r,detections,persons:detections.includes('person')&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[]};});this.types();
       }catch(error){if(!signal.aborted)this.offer(true);throw error;}finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
       await this.renderEvents(signal);
     },wait);
