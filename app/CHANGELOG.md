@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.53 - Unreleased
+## 0.8.53 - 2026-12-04
 
 - A HomeBase security mode change recovers from a HomeBase connection that stopped answering, with one reconnect and a new read before anything is sent, and reports a distinct error code for each failure ([#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
 - A standalone Indoor Cam 2K `T8400` can use the `experimental_standalone` option ([#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
