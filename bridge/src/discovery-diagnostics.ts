@@ -551,6 +551,58 @@ export function snapshotRefreshReport(value: unknown): SnapshotRefreshReport | n
     downloads: [...downloads.values()],
   };
 }
+/** The routes, targets and values of the client's light report counts, client 0.31.9 (#360). */
+export const lightReportRoutes = ['data', 'camera_info', 'hub_notify'] as const;
+export const lightReportTargets = ['light_camera', 'other_camera', 'no_camera'] as const;
+export const lightReportValues = ['on', 'off', 'other'] as const;
+/** The client keeps 16 channels per route, then `other`. */
+export const LIGHT_REPORT_CHANNELS = 16;
+export interface LightReportCountsReport {
+  targets: Record<(typeof lightReportTargets)[number], number | null>;
+  values: Record<(typeof lightReportValues)[number], number | null>;
+  /** By channel number 0 to 255, ascending, then `other`. */
+  channels: { channel: number | 'other'; count: number }[];
+}
+export type LightReportsReport = Record<(typeof lightReportRoutes)[number], LightReportCountsReport>;
+function lightReportChannels(value: unknown): LightReportCountsReport['channels'] {
+  const channels = record(value);
+  if (!channels || Array.isArray(channels)) return [];
+  const numeric: { channel: number; count: number }[] = [];
+  for (const [key, raw] of Object.entries(channels)) {
+    const count = pushCount(raw);
+    if (count !== null && /^(?:0|[1-9][0-9]{0,2})$/.test(key) && Number(key) <= 255)
+      numeric.push({ channel: Number(key), count });
+  }
+  numeric.sort((a, b) => a.channel - b.channel);
+  const other = pushCount(channels.other);
+  return [...numeric.slice(0, LIGHT_REPORT_CHANNELS), ...(other === null ? [] : [{ channel: 'other' as const, count: other }])];
+}
+/**
+ * Project the client's `lightReportStatus` for the support report (#360). It
+ * crosses a library boundary, so only the known routes, targets and values
+ * leave, each as a bounded integer or null, and the channels as numbers. Null
+ * without an observation, as before client 0.31.9.
+ */
+export function lightReportsReport(value: unknown): LightReportsReport | null {
+  const observation = record(value);
+  const routes = record(observation?.routes);
+  if (!observation || Array.isArray(observation) || !routes || Array.isArray(routes)) return null;
+  return Object.fromEntries(
+    lightReportRoutes.map((route) => {
+      const counts = record(routes[route]);
+      const targets = record(counts?.targets);
+      const values = record(counts?.values);
+      return [
+        route,
+        {
+          targets: Object.fromEntries(lightReportTargets.map((key) => [key, pushCount(targets?.[key])])),
+          values: Object.fromEntries(lightReportValues.map((key) => [key, pushCount(values?.[key])])),
+          channels: lightReportChannels(counts?.channels),
+        },
+      ];
+    }),
+  ) as LightReportsReport;
+}
 /** The routes of the client's accessory parameters (#286, #306). */
 export const accessoryParameterRoutes = ['cloud', 'camera_info', 'hub_notify'] as const;
 /** The battery keys whose raw values the client keeps for a keypad (#286). */
@@ -627,6 +679,8 @@ export interface SupportReport {
   keypad_parameters?: AccessoryParameterReport[] | null;
   /** Parameters and battery codes of each entry sensor, null without a client or before client 0.31.3 (#306). */
   entry_sensor_parameters?: AccessoryParameterReport[] | null;
+  /** Light report counts of the running client, null without one or before client 0.31.9 (#360). */
+  light_reports?: LightReportsReport | null;
   cache_age_ms?: number;
   recording?: ReturnType<import("./recording-diagnostics.js").RecordingDiagnostics["report"]>;
   software?: ReturnType<typeof diagnosticSoftware>;

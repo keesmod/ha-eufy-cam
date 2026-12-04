@@ -24,8 +24,9 @@ from .recording_file import (
 _LOGGER = logging.getLogger(__name__)
 
 
-# The bound of one bridge request. The bridge answers a guard mode change within
-# 50 s and a preset move within 50 s, so their results arrive inside it (#349).
+# The bound of one bridge request. The bridge answers a guard mode change, a
+# preset move and a floodlight command within 50 s each, so their results
+# arrive inside it (#349, #360).
 REQUEST_TIMEOUT = 62
 
 
@@ -172,6 +173,39 @@ async def check_preset_error(response: aiohttp.ClientResponse) -> None:
         raise BridgePresetError(code, response.status)
 
 
+class BridgeLightError(BridgeError):
+    """An allowlisted floodlight command failure safe to display to the user."""
+
+    def __init__(self, code: str, status: int) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+# Mirrors the bridge's LightError statuses (#360). A code with another status
+# stays generic. The integration validates the value itself, so invalid_light
+# is not displayed.
+LIGHT_ERRORS = {
+    "capability_unavailable": 503,
+    "not_connected": 503,
+    "light_not_sent": 503,
+    "station_busy": 409,
+    "light_rejected": 502,
+    "light_unconfirmed": 504,
+    "not_found": 404,
+}
+
+
+async def check_light_error(response: aiohttp.ClientResponse) -> None:
+    """Forward only known codes, never arbitrary bridge error details."""
+    if response.status not in LIGHT_ERRORS.values():
+        return
+    data = json.loads(await read_bounded(response.content, 4096))
+    code = data.get("error") if isinstance(data, dict) else None
+    if isinstance(code, str) and LIGHT_ERRORS.get(code) == response.status:
+        raise BridgeLightError(code, response.status)
+
+
 class BridgeStationError(BridgeError):
     """An allowlisted guard mode failure safe to display to the user."""
 
@@ -250,6 +284,9 @@ class CameraInfo:
     battery: float | None
     snapshot_received_at: str | None
     capabilities: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # The last on or off value the HomeBase accepted for the floodlight, an
+    # assumed state. None while unknown and from bridges before 0.8.54 (#360).
+    light: bool | None = None
 
     def permits(self, feature: str) -> bool:
         """Preserve older bridges while honoring explicit software admission."""
@@ -493,6 +530,7 @@ class BridgeState:
     preset_move: bool = False
     accessories: dict[str, AccessoryInfo] = field(default_factory=dict)
     accessories_dropped: int = 0
+    light_switch: bool = False
 
     def live_bound_seconds(self, serial: str) -> int:
         """Mirror the bridge's cap for one camera.
@@ -550,9 +588,10 @@ class BridgeState:
                 raw_capabilities = item.get("capabilities", {})
                 if not isinstance(raw_capabilities, dict):
                     raise ValueError
-                # Bridges before 0.8.41 report no presets. Gate on its explicit
-                # availability, never on permits(), which admits an absent key.
-                for feature in ("snapshot", "live", "recordings", "presets"):
+                # Bridges before 0.8.41 report no presets and bridges before
+                # 0.8.54 no light. Gate on their explicit availability, never on
+                # permits(), which admits an absent key.
+                for feature in ("snapshot", "live", "recordings", "presets", "light"):
                     if feature not in raw_capabilities:
                         continue
                     raw = raw_capabilities[feature]
@@ -584,13 +623,18 @@ class BridgeState:
                         }
                         else None,
                     }
+                # Optional, so a state from an older bridge still parses.
+                light = item.get("light")
+                if light is not None and type(light) is not bool:
+                    raise ValueError
                 cameras[serial] = CameraInfo(
                     **{
                         key: item[key]
                         for key in CameraInfo.__dataclass_fields__
-                        if key != "capabilities"
+                        if key not in ("capabilities", "light")
                     },
                     capabilities=capabilities,
+                    light=light,
                 )
             stations = {}
             items = data.get("stations", [])
@@ -677,6 +721,8 @@ class BridgeState:
                 type(data.get("preset_move")) is int and data["preset_move"] == 1,
                 accessories,
                 dropped,
+                light_switch=type(data.get("light_switch")) is int
+                and data["light_switch"] == 1,
             )
         except (KeyError, TypeError, ValueError) as err:
             raise BridgeError("Invalid bridge protocol") from err
@@ -744,6 +790,8 @@ class BridgeClient:
                             await check_snapshot_error(response)
                         if re.fullmatch(r"/v1/cameras/[^/]+/preset", path):
                             await check_preset_error(response)
+                        if re.fullmatch(r"/v1/cameras/[^/]+/light", path):
+                            await check_light_error(response)
                         if re.fullmatch(r"/v1/stations/[^/]+/mode", path):
                             await check_station_error(response)
                         if path == "/v1/login":
@@ -828,6 +876,19 @@ class BridgeClient:
         )
         if not isinstance(result, dict) or result.get("accepted") is not True:
             raise BridgeError("HomeBase did not confirm the preset move")
+
+    async def set_light(self, serial: str, on: bool) -> None:
+        """Switch the floodlight on or off once and never retry it (#360).
+
+        The bridge answers once the HomeBase accepted the command, which is not
+        proof of the light's state. It bounds the wait inside this request's
+        timeout.
+        """
+        if type(on) is not bool:
+            raise BridgeError("Invalid light value")
+        result = await self.request("POST", f"/v1/cameras/{serial}/light", {"on": on})
+        if not isinstance(result, dict) or result.get("accepted") is not True:
+            raise BridgeError("HomeBase did not confirm the light command")
 
     async def recording_thumbnail(self, serial: str, recording_id: str) -> bytes:
         """Thumbnails retain their small independent response budget."""

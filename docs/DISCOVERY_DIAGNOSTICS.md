@@ -9,6 +9,7 @@ No live stream or optional debug logging is needed to generate discovery evidenc
 
 | Collection method | Bridge | Bundled library | HA integration |
 |---|---|---|---|
+| [Floodlight reports](#floodlight-reports) in `support.light_reports` | 0.8.54 | 0.31.9 | 0.8.63 for the download |
 | [Unrouted push lines](#camera-events-that-never-arrive) in the `Eufy discovery:` log | 0.8.47 | 0.31.3 | No integration update needed to read bridge logs |
 | [Entry sensor parameters](#entry-sensor-parameters) in `support.entry_sensor_parameters` | 0.8.47 | 0.31.3 | 0.8.56 for the download |
 | [Keypad parameters](#keypad-parameters) in `support.keypad_parameters` | 0.8.47 | 0.31.3 | 0.8.56 for the download |
@@ -1044,6 +1045,30 @@ still held the HomeBase so the refresh kept waiting, the answer was an error
 
 Copy `support.snapshot_refresh` with `support.software` into the issue,
 together with whether the snapshot changed.
+
+### Floodlight reports
+
+From bridge 0.8.54 with client 0.31.9 the download has `support.light_reports`
+([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). It counts the
+floodlight reports that the primary HomeBase sessions received, by route. Extra
+live sessions are not counted. It holds fixed words, channel numbers and counts
+only, with no serial, name or time. It is `null` without a client and with an
+older bridge. The counts never change the light's state in Home Assistant. They
+show whether and how a HomeBase 3 reports the light of a Floodlight Cam E340
+`T8425`, see [floodlight](USAGE.md#floodlight).
+
+| Field | Meaning |
+|---|---|
+| `data`, `camera_info`, `hub_notify` | The route: the light message (P2P 1400), parameter 1400 in the HomeBase's device information, or parameter 1400 in a hub notify update (P2P 1829) |
+| `targets` | `light_camera` (a camera whose model has the light switch), `other_camera` (another camera of that HomeBase) or `no_camera` (a channel without a camera, such as the HomeBase's own) |
+| `values` | `on`, `off` or `other` (a value that reads as neither) |
+| `channels` | `{channel, count}` by channel number, at most 16, then `other` |
+
+The counts start at 0 when the bridge restarts. To check one floodlight, restart
+the bridge app and wait until the HomeBase is connected. Switch the light once
+in the Eufy app and once in Home Assistant, then download the diagnostics. Copy
+`support.light_reports` with `support.software` into the issue, together with
+what the light did.
 
 ### HomeBase accessories
 

@@ -9,6 +9,7 @@ Control routes require `Authorization: Bearer <bridge token>`. The media-only ro
 | `GET /v1/snapshot/{serial}` | Cached JPEG/PNG; 404 if absent | None |
 | `POST /v1/stations/{serial}/mode` | Changes the HomeBase guard mode, body `{"mode": N}` with `N` from 0 to 5, 47 or 63, the HomeBase's `modes` in `/v1/state`, or a mode in its `extra_modes`, see [HomeBase accessories](#homebase-accessories-and-guard-mode-off-0844). Returns `{"accepted": true}` once the HomeBase confirmed it. A due HomeBase recovery refuses it, see [preset moves](#preset-moves-0841). Error codes and bounds: [guard mode errors](#guard-mode-errors-and-bounds-0853) | None |
 | `POST /v1/cameras/{serial}/preset` | Moves the camera to a saved preset, body `{"preset": 0..3}`, returns `{"accepted": true}` once the HomeBase accepted it, see [preset moves](#preset-moves-0841) | Moves the camera. Never starts live view |
+| `POST /v1/cameras/{serial}/light` | Switches the camera's floodlight, body `{"on": true}` or `{"on": false}`, returns `{"accepted": true}` once the HomeBase accepted it, see [floodlight](#floodlight-0854) | Switches the light. Never starts live view |
 | `POST /v1/snapshot/{serial}/refresh` | Stores a fresh live frame as the snapshot and returns `{snapshot_received_at}`, see [snapshot refresh](#snapshot-refresh-0839) | Wakes the camera as an internal live viewer with the same admission, limits and confirmed stop. Joins a running session without starting or stopping it |
 | `WS /v1/events` | Initial state followed by push updates | None |
 | `GET /v1/media/{grant}` | Existing MPEG-TS feed, 256-bit grant | Cannot start or renew; closes when owning viewer ends |
@@ -228,6 +229,69 @@ retried. After a 502 or 504 the camera may have moved. Failures use allowlisted 
 `preset_metrics` in `/v1/state` counts the `commands` that reached the client
 and their outcomes `accepted`, `rejected`, `unconfirmed` and `refused`. A
 refusal by the bridge itself is not counted.
+
+## Floodlight, 0.8.54
+
+`/v1/state` advertises `light_switch: 1`, and integration 0.8.63 offers its
+floodlight only then
+([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)).
+`POST /v1/cameras/{serial}/light` takes `{"on": true}` or `{"on": false}`. The
+bridge accepts only a JSON boolean. A value such as `1`, `"on"` or `"true"` is
+refused. A body that is not a JSON object or is larger than 8192 bytes gets 400
+`request_failed`, as on the other routes.
+
+Only a camera whose `light` capability is available can switch, see
+[camera capabilities](CAMERA_CAPABILITIES.md). With client 0.31.9 that is only
+the Floodlight Cam E340 `T8425` on a HomeBase 3. This is experimental and not
+yet confirmed on hardware. The client sends the command of the vendored
+`Station.switchLight`, see its
+[floodlight light](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#floodlight-light-0319).
+The bridge hands a command to the client once. It never retries or queues a
+command. Success is HTTP 200 with `{"accepted": true}`. It means that the
+HomeBase accepted the command. It does not prove that the light switched.
+
+Each camera row whose `light` capability is available also has `light`. It is
+the last value the HomeBase accepted, `true` or `false`, or `null` while
+unknown. This is an assumed state, never read from the camera. It is `null`
+after a bridge restart and after a `light_unconfirmed` failure. A refusal and a
+`light_rejected` failure keep it. A change made in the Eufy app, by motion or by
+a schedule does not change it. Rows of other cameras have no `light` field.
+Older integrations ignore the field and the flag.
+
+The busy and recovery rules of [preset moves](#preset-moves-0841) apply
+unchanged. The client refuses a command with `station_busy` while a command, a
+recording operation, or a live start or stream on the primary session holds the
+HomeBase. With the default `live_max_streams_per_station` of 1, a command during
+live view on any camera of that HomeBase is therefore refused. The bridge also
+refuses a command, before any client call, while a HomeBase recovery runs or is
+due. A recovery waits for a command in flight.
+
+The client waits at most 40 seconds for the HomeBase after the send. The bridge
+bounds the whole command, the connection included, at 50 seconds. A client that
+closes the request does not cancel the command, because a sent command cannot be
+recalled. After an unconfirmed command the client closes the HomeBase session,
+so that no queued copy is sent later.
+
+A 409 or 503 refusal came before the send. It switched nothing and can be
+retried. After a 504 the light may have switched. Failures use allowlisted JSON
+error codes:
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `invalid_light` | `on` is not a JSON boolean |
+| 404 | `not_found` | The camera is not in the inventory |
+| 409 | `station_busy` | A command, a recording or a live session holds the HomeBase, or its connection is busy, or the bridge recovers a HomeBase after an unconfirmed live stop or such a recovery is due |
+| 502 | `light_rejected` | The HomeBase answered with a non-zero code |
+| 503 | `capability_unavailable` | The camera's `light` capability is unavailable |
+| 503 | `not_connected` | The Eufy account or backend is not connected |
+| 503 | `light_not_sent` | The client could not send the command, for example because the HomeBase connection failed |
+| 504 | `light_unconfirmed` | No acceptance arrived after the send. The light may still have switched |
+
+`light_metrics` in `/v1/state` counts the `commands` that reached the client
+and their outcomes `accepted`, `rejected`, `unconfirmed` and `refused`. A
+refusal by the bridge itself is not counted. The support download has
+`light_reports`, see
+[floodlight reports](DISCOVERY_DIAGNOSTICS.md#floodlight-reports).
 
 ## HomeBase accessories and guard mode Off, 0.8.44
 

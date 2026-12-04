@@ -28,8 +28,10 @@ Anker.
 
 A SoloCam S340 (`T8170`) on a HomeBase 3 gets experimental buttons that move
 it to a preset saved in the Eufy app, see [preset positions](docs/USAGE.md#preset-positions).
-Talkback, other pan and tilt control, recording live video, HLS and permanent
-RTSP streams are not provided.
+A Floodlight Cam E340 (`T8425`) on a HomeBase 3 gets an experimental light that
+switches its floodlight on or off, see [floodlight](docs/USAGE.md#floodlight).
+Talkback, other pan and tilt control, other light control, recording live
+video, HLS and permanent RTSP streams are not provided.
 See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-limits).
 
 ## Before you start

@@ -647,3 +647,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   preset 1 and whether a move starts a recording in the Eufy app are not known.
   No other pan and tilt camera gets preset buttons. See
   [preset positions](USAGE.md#preset-positions).
+- **Floodlight Cam E340 `T8425`, type 47**, behind a HomeBase 3 gets a
+  **Floodlight** light from integration 0.8.63 with bridge 0.8.54 and client
+  0.31.9 ([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). It
+  switches the light on or off. This is software only and not yet confirmed on
+  hardware. Whether a HomeBase 3 accepts the command, whether the light stays on
+  and whether the HomeBase reports the light's state are not known. The
+  Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
+  light. See [floodlight](USAGE.md#floodlight).

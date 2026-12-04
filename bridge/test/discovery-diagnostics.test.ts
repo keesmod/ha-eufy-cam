@@ -10,6 +10,8 @@ import {
   entrySensorParametersReport,
   snapshotRefreshReport,
   SNAPSHOT_REFRESH_ROWS,
+  lightReportsReport,
+  LIGHT_REPORT_CHANNELS,
   type RecordingQueryReport,
 } from '../src/discovery-diagnostics.js';
 
@@ -38,7 +40,7 @@ test('support report includes software, inventory, anonymous ownership, firmware
     {snapshot:capability,live:capability,recordings:capability}]]),new Map());
   const rows=f.rows();
   assert.equal(rows.length,6);
-  assert.equal(rows[0].software.library,'0.31.8');
+  assert.equal(rows[0].software.library,'0.31.9-beta.1');
   assert.equal(rows[0].software.bridge,diagnosticSoftware().bridge);
   assert.deepEqual([rows[0].cameras,rows[0].stations,rows[0].issues],[1,1,2]);
   assert.equal(rows[2].owner_ref,1);
@@ -1140,4 +1142,33 @@ test('snapshot refresh counts become the shared integration fixture, by model, e
   // Bounded lists: more distinct rows than the bound are left out.
   const many=Object.fromEntries(Array.from({length:40},(_,i)=>[`T90${String(i).padStart(2,'0')}`,{rows:{push:rows({no_row:1,homebase_path:1,unchanged_path:1})}}]));
   assert.equal(snapshotRefreshReport({replies:{},models:many})!.rows.length,SNAPSHOT_REFRESH_ROWS);
+});
+
+// #360: the client's light report counts, with the channels as a sorted list.
+test('light report counts become the shared integration fixture, by route, enums, channel numbers and counts only (#360)', () => {
+  const shared=JSON.parse(readFileSync(new URL('../../tests/fixtures/light-report-diagnostics.json',import.meta.url),'utf8'));
+  assert.deepEqual(lightReportsReport(shared.client),shared.support);
+  for (const value of [null,undefined,'PRIVATE',5,[],{},{routes:[]},{routes:'PRIVATE'}]) assert.equal(lightReportsReport(value),null,JSON.stringify(value));
+  const hostile={
+    serial:'PRIVATE_SERIAL',
+    routes:{
+      data:{targets:{light_camera:2**31,other_camera:'1',no_camera:3,PRIVATE:1},values:{on:-1,off:1.5,other:2},channels:{'7':1,'01':5,'256':2,'-1':1,'1e2':1,PRIVATE_SERIAL:4,other:3,'2':2**31}},
+      camera_info:'PRIVATE',
+      PRIVATE_ROUTE:{targets:{light_camera:9}},
+    },
+  };
+  const report=lightReportsReport(hostile)!;
+  const empty={targets:{light_camera:null,other_camera:null,no_camera:null},values:{on:null,off:null,other:null},channels:[]};
+  assert.deepEqual(report,{
+    data:{targets:{light_camera:null,other_camera:null,no_camera:3},values:{on:null,off:null,other:2},channels:[{channel:7,count:1},{channel:'other',count:3}]},
+    camera_info:empty,
+    hub_notify:empty,
+  });
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
+  // At most 16 channels per route, the lowest first, then other.
+  const many=Object.fromEntries(Array.from({length:40},(_,i)=>[String(39-i),1]));
+  const channels=lightReportsReport({routes:{hub_notify:{channels:{...many,other:2}}}})!.hub_notify.channels;
+  assert.equal(channels.length,LIGHT_REPORT_CHANNELS+1);
+  assert.deepEqual(channels.slice(0,2),[{channel:0,count:1},{channel:1,count:1}]);
+  assert.deepEqual(channels.at(-1),{channel:'other',count:2});
 });

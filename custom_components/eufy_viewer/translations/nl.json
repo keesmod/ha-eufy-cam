@@ -98,6 +98,11 @@
       "preset": {
         "name": "Naar voorinstelling {number}"
       }
+    },
+    "light": {
+      "floodlight": {
+        "name": "Schijnwerper"
+      }
     }
   },
   "exceptions": {
@@ -181,6 +186,33 @@
     },
     "guard_mode_failed": {
       "message": "De beveiligingsmodus kon niet worden gewijzigd. Controleer de verbinding met de bridge."
+    },
+    "light_capability_unavailable": {
+      "message": "Deze camera kan via de huidige verbinding zijn schijnwerper niet schakelen."
+    },
+    "light_not_connected": {
+      "message": "De bridge is niet met Eufy verbonden. Er is niets verstuurd."
+    },
+    "light_not_sent": {
+      "message": "De bridge kon de HomeBase niet bereiken. Er is niets verstuurd."
+    },
+    "light_station_busy": {
+      "message": "De HomeBase is bezig met live beeld, een opname of een ander commando, of de bridge herstelt een live beeld. Er is niets verstuurd. Probeer het later opnieuw."
+    },
+    "light_rejected": {
+      "message": "De HomeBase weigerde het commando."
+    },
+    "light_unconfirmed": {
+      "message": "De HomeBase bevestigde het commando niet. De schijnwerper kan toch geschakeld zijn, dus de status is nu onbekend."
+    },
+    "light_not_found": {
+      "message": "De bridge kent deze camera niet."
+    },
+    "light_bridge_unreachable": {
+      "message": "Home Assistant kon de bridge niet bereiken, of de bridge antwoordde niet op tijd. Controleer de bridge-app."
+    },
+    "light_failed": {
+      "message": "De schijnwerper kon niet worden geschakeld. Controleer de verbinding met de bridge."
     }
   }
 }

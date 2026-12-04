@@ -98,6 +98,11 @@
       "preset": {
         "name": "Move to preset {number}"
       }
+    },
+    "light": {
+      "floodlight": {
+        "name": "Floodlight"
+      }
     }
   },
   "exceptions": {
@@ -181,6 +186,33 @@
     },
     "guard_mode_failed": {
       "message": "Could not change the security mode. Check the bridge connection."
+    },
+    "light_capability_unavailable": {
+      "message": "This camera cannot switch its floodlight on its current connection."
+    },
+    "light_not_connected": {
+      "message": "The bridge is not connected to Eufy. Nothing was sent."
+    },
+    "light_not_sent": {
+      "message": "The bridge could not reach the HomeBase. Nothing was sent."
+    },
+    "light_station_busy": {
+      "message": "The HomeBase is busy with live view, a recording or another command, or the bridge is recovering a live view. Nothing was sent. Try again later."
+    },
+    "light_rejected": {
+      "message": "The HomeBase refused the command."
+    },
+    "light_unconfirmed": {
+      "message": "The HomeBase did not confirm the command. The floodlight may still have switched, so its state is now unknown."
+    },
+    "light_not_found": {
+      "message": "The bridge does not know this camera."
+    },
+    "light_bridge_unreachable": {
+      "message": "Home Assistant could not reach the bridge, or the bridge did not answer in time. Check the bridge app."
+    },
+    "light_failed": {
+      "message": "Could not switch the floodlight. Check the bridge connection."
     }
   }
 }
