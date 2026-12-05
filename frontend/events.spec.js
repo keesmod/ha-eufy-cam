@@ -173,6 +173,17 @@ test('a late codec recovery turns Download off until the H.264 recording plays, 
   `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=true&card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`,
   `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`]);
 });
+test('a late playback failure writes its message before a focused Download hands the focus to the player status',async({page})=>{
+ const download=page.getByRole('button',{name:'Download',exact:true});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await page.evaluate(()=>{const status=card.shadowRoot.querySelector('.player-status');status.addEventListener('focus',()=>{window.handoff=status.textContent;});});
+ await download.focus();
+ await page.locator('video').evaluate(v=>{Object.defineProperty(v,'error',{configurable:true,value:{code:2}});v.dispatchEvent(new Event('error'));delete v.error;});
+ await expect(download).toBeDisabled();await expect(page.locator('.player-status')).toContainText('Load the date again');
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ expect(await page.evaluate(()=>window.handoff)).toContain('Load the date again');
+});
 test('Next or Previous that turns off at the end of the list hands the focus to the player status, and another Enter does nothing',async({page})=>{
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
  const focused=()=>page.evaluate(()=>card.shadowRoot.activeElement?.className);
