@@ -807,8 +807,9 @@ Reported, not independently reproduced.
 Some HomeBase 3 (`T8030`) firmware answers at most 100 recordings for one day.
 From bridge 0.8.55 with client 0.31.10 the list then reads the same day again
 page by page, 50 recordings per page, and shows it only when it is complete
-([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). This is not
-yet confirmed on hardware above 100 recordings.
+([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). One owner
+reported a day above 100 recordings loading with firmware 3.8.8.0, see
+[compatibility](COMPATIBILITY.md#dated-0864-homebase-3-day-above-100-recordings).
 
 Every such list leaves a `recording_query` record, also when it succeeds. Its
 `Eufy discovery:` log line has these values among others, with the counts of
@@ -826,6 +827,10 @@ rows. A list that fails during these pages has `status=error` with its
 under 100 recordings and every other HomeBase still leave no record when the
 list works. Integration 0.8.63 or older drops `history_pages` from the
 download, and the log lines carry it with any integration.
+
+The record is written when the day is read, so later log lines can push it out
+of view. Search the full bridge log for `recording_query` after opening such a
+day. **Download diagnostics** also keeps it in `support.recent_events`.
 
 ### Standalone recording probe
 
