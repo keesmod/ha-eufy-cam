@@ -14,8 +14,8 @@ test.beforeEach(async ({ page }) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/eufy_viewer/events') return route.fulfill({json:url.searchParams.has('month')?{days:[],scope:'homebase'}:{recordings:rows,complete:true}});
     if (url.pathname.endsWith('/thumbnail')) return route.fulfill({contentType:'image/jpeg',body:jpeg});
-    if (url.pathname.endsWith('/playback')) { const recording = url.pathname.split('/').at(-2); return route.fulfill({json:{path:'/api/eufy_viewer/playback/'+recording,url:'/api/eufy_viewer/playback/'+recording+'?authSig=test'}}); }
-    if (url.pathname.startsWith('/api/eufy_viewer/playback/')) return route.request().method()==='DELETE' ? route.fulfill({status:204}) : route.fulfill({contentType:'video/mp4',headers:{'Accept-Ranges':'bytes'},body:mp4});
+    if (url.pathname.endsWith('/playback')) { const recording = url.pathname.split('/').at(-2); return route.fulfill({json:{path:'/api/eufy_viewer/playback/'+recording,url:'/api/eufy_viewer/playback/'+recording+'?authSig=test',download_url:'/api/eufy_viewer/playback/'+recording+'/download?authSig=save',expires_in:300}}); }
+    if (url.pathname.startsWith('/api/eufy_viewer/playback/')) return route.request().method()==='DELETE' ? route.fulfill({status:204}) : route.fulfill({contentType:'video/mp4',headers:{'Accept-Ranges':'bytes',...(url.pathname.endsWith('/download')?{'Content-Disposition':'attachment'}:{})},body:mp4});
     return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body></body></html>'});
   });
   await page.goto('http://eufy-test.invalid');
@@ -81,6 +81,20 @@ test('leaving during media preparation aborts the request and cannot reopen a la
   await expect(page.locator('.record-dialog')).toBeHidden();
   await expect(events(page)).toHaveCount(0);
   expect(await page.evaluate(()=>starts)).toBe(0);
+});
+
+// #387: Playwright routes do not serve a download from a link, so it ends cancelled. Its download event still names the URL and file.
+test('Recordings offers Download for the playing recording, named after the camera and time', async ({ page }) => {
+  await openRecordings(page);
+  await page.locator('.event').click();
+  await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+  const [file] = await Promise.all([page.waitForEvent('download'), events(page).getByRole('button',{name:'Download',exact:true}).click()]);
+  expect(file.suggestedFilename()).toBe('front_2026-09-05_12-06-33.mp4');
+  expect(new URL(file.url()).pathname).toBe(`/api/eufy_viewer/playback/${id}/download`);
+  await expect(playerStatus(page)).toHaveText('');
+  expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')).length)).toBe(1);
+  await closeAll(page);
+  await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
 });
 
 test('each opening starts at today, and a chosen date lasts until Recordings closes', async ({ page }) => {

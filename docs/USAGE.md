@@ -131,6 +131,26 @@ camera's event entity in the Home Assistant recorder, with these limits:
   motion**. On the tested HomeBase 3 each notification came 3 to 10 seconds
   after its recording began.
 
+### Download a recording
+
+From integration 0.8.64 the player of the Eufy Events card and of the camera
+card's **Recordings** has a **Download** button
+([issue #387](https://github.com/keesmod/ha-eufy-cam/issues/387)). It saves the
+recording that plays as an MP4 file, named after the camera and the HomeBase
+time, such as `front_door_2026-09-05_12-06-33.mp4`.
+
+- The file is the one the player prepared, in the chosen
+  [playback format](INSTALLATION.md#recording-playback-format). **Native** can save H.265
+  video, which not every video player opens. **H.264** plays almost
+  everywhere.
+- Download reads no video from the HomeBase again. The button works once the
+  recording plays.
+- The link ends five minutes after the recording was prepared. Open the
+  recording again to download it after that.
+- Where the file goes is up to the browser. In the Home Assistant Companion
+  app the download is not yet confirmed. An app that does not save it opens
+  the file outside Home Assistant instead.
+
 ## What it does
 
 - UI-only integration setup, reauthentication, endpoint reconfiguration, verification-code and captcha flows.

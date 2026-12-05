@@ -31,6 +31,10 @@ from .recording_file import (
 from .recordings import camera_access, serve
 
 PLAYBACK_SECONDS = 300
+# A player reads byte ranges, so one response stays short. A download (#387)
+# sends the whole file in one response, also over a slow remote connection.
+RESPONSE_SECONDS = 65
+DOWNLOAD_SECONDS = 300
 
 
 @dataclass
@@ -90,7 +94,7 @@ class PlaybackView(HomeAssistantView):
 
     def add(
         self, request: web.Request, entity_id: str, body: RecordingFile
-    ) -> dict[str, str]:
+    ) -> dict[str, str | int]:
         """Sign only for the authenticated caller, never HA's content user."""
         refresh_token_id = request.get(KEY_HASS_REFRESH_TOKEN_ID)
         if not refresh_token_id:
@@ -99,11 +103,11 @@ class PlaybackView(HomeAssistantView):
             raise BridgeError("Invalid recording size")
         playback_id = uuid4().hex
         path = f"/api/eufy_viewer/playback/{playback_id}"
-        url = async_sign_path(
-            request.app[KEY_HASS],
-            path,
-            timedelta(seconds=PLAYBACK_SECONDS),
-            refresh_token_id=refresh_token_id,
+        hass, lifetime = request.app[KEY_HASS], timedelta(seconds=PLAYBACK_SECONDS)
+        url = async_sign_path(hass, path, lifetime, refresh_token_id=refresh_token_id)
+        # The same file as an attachment, so the card can offer it for saving.
+        download_url = async_sign_path(
+            hass, f"{path}/download", lifetime, refresh_token_id=refresh_token_id
         )
         entry_id = camera_access(request, entity_id)[0].entry.entry_id
         body.retain()
@@ -116,7 +120,12 @@ class PlaybackView(HomeAssistantView):
                 PLAYBACK_SECONDS, self.remove, playback_id
             ),
         )
-        return {"url": url, "path": path}
+        return {
+            "url": url,
+            "path": path,
+            "download_url": download_url,
+            "expires_in": PLAYBACK_SECONDS,
+        }
 
     def owned(self, request: web.Request, playback_id: str) -> Playback:
         """A signed URL still passes HA authentication and current permissions."""
@@ -134,7 +143,7 @@ class PlaybackView(HomeAssistantView):
         return await self.send(request, session.body)
 
     async def send(
-        self, request: web.Request, body: RecordingFile
+        self, request: web.Request, body: RecordingFile, *, download: bool = False
     ) -> web.StreamResponse:
         """Bound readers and stream ranges without retaining full response bytes."""
         size = body.size
@@ -143,6 +152,9 @@ class PlaybackView(HomeAssistantView):
             "Accept-Ranges": "bytes",
             "Referrer-Policy": "no-referrer",
         }
+        if download:
+            # No filename: the card names the file after the camera and time.
+            headers["Content-Disposition"] = "attachment"
         start, stop, status = 0, size, 200
         if "Range" in request.headers:
             try:
@@ -170,7 +182,9 @@ class PlaybackView(HomeAssistantView):
         self.readers += 1
         body.retain()
         try:
-            async with asyncio.timeout(65):
+            async with asyncio.timeout(
+                DOWNLOAD_SECONDS if download else RESPONSE_SECONDS
+            ):
                 await response.prepare(request)
                 if request.method != "HEAD":
                     while start < stop:
@@ -203,6 +217,23 @@ class PlaybackView(HomeAssistantView):
         self.owned(request, playback_id)
         self.remove(playback_id, "released")
         return web.Response(status=204)
+
+
+class PlaybackDownloadView(HomeAssistantView):
+    """Save the prepared recording as a file, without touching the HomeBase."""
+
+    url = "/api/eufy_viewer/playback/{playback_id}/download"
+    name = "api:eufy_viewer:playback_download"
+    requires_auth = True
+
+    def __init__(self, playback: PlaybackView) -> None:
+        self.playback = playback
+
+    async def get(self, request: web.Request, playback_id: str) -> web.StreamResponse:
+        """The same owner, permission and expiry as the player's URL."""
+        session = self.playback.owned(request, playback_id)
+        camera_access(request, session.entity_id)
+        return await self.playback.send(request, session.body, download=True)
 
 
 class PreparePlaybackView(HomeAssistantView):
