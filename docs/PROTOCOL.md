@@ -265,9 +265,11 @@ changed the value. A refusal and a `light_rejected` failure keep it. The bridge
 never writes a requested value itself. A new discovery keeps the value. When
 the client replaced the camera, for example because its HomeBase or channel
 changed, the bridge's read of the camera's row makes it `null`. When that read
-fails, the previous value stays until the client's next `device` event. Whether a HomeBase 3 reports a change made in the Eufy app or by motion
-is not yet confirmed on hardware. Rows of other cameras have no `light` field.
-Older integrations ignore the field and the flag.
+fails, the previous value stays until the client's next `device` event. On
+2026-12-05 one owner reported that the value follows a change made in the Eufy
+app or by motion on a HomeBase 3, see [floodlight](USAGE.md#floodlight). Rows of
+other cameras have no `light` field. Older integrations ignore the field and the
+flag.
 
 The busy and recovery rules of [preset moves](#preset-moves-0841) apply
 unchanged. The client refuses a command with `station_busy` while a command, a

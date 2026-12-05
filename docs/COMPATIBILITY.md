@@ -720,7 +720,15 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   the light "working perfect" on beta 0.8.63-beta.1 with bridge
   0.8.54-beta.1, the only build with the light, inferred because the owner
   named no version. That counts as switching on and off working. Firmware was not
-  given. Whether the light stays on and whether the HomeBase reports the
-  light's state are not known. Reported, not independently reproduced. The
+  given. Reported, not independently reproduced. From integration 0.8.64 with
+  bridge 0.8.55 and client 0.31.10 the light shows the state the HomeBase
+  reports ([issue #388](https://github.com/keesmod/ha-eufy-cam/issues/388)).
+  On 2026-12-05 the same owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7437928810)
+  that the state follows a bridge restart, a change made in the Eufy app and
+  [motion](https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7441172623),
+  and that only the switched floodlight of two changes, on beta
+  0.8.64-beta.4, inferred because the owner named no version. Whether the
+  light stays on is not known. The
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
   light. See [floodlight](USAGE.md#floodlight).
