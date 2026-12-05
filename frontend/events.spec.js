@@ -2,6 +2,8 @@ import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 const source=await readFile(new URL('../custom_components/eufy_viewer/frontend/eufy-viewer-card.js',import.meta.url),'utf8');
+// The card sends its own version, so the expected requests follow the manifest.
+const cardVersion=JSON.parse(await readFile(new URL('../custom_components/eufy_viewer/manifest.json',import.meta.url),'utf8')).version;
 const mp4=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=15','-t','2','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
 const jpeg=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=teal:s=320x180','-frames:v','1','-f','image2pipe','pipe:1']);
 // #353: 35 person, 15 pet (5 of them also person), 60 without a notification, one unknown type that the card drops.
@@ -121,7 +123,7 @@ test('Download saves the playing recording without a new preparation, and the pr
  await expect(download).toBeEnabled();await expect(download).toHaveAttribute('title','Save this recording as an MP4 file');
  const record=await page.evaluate(()=>card.filtered()[card.selected]);
  const [file]=await Promise.all([page.waitForEvent('download'),download.click()]);
- expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=false&card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`]);
+ expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=false&card_version=${cardVersion}&start=${encodeURIComponent(record.start)}`]);
  expect(new URL(file.url()).pathname).toBe(`/api/eufy_viewer/playback/${record.id}/download`);
  expect(saved).toEqual([file.url()]);
  // The player stays open and playing, and nothing was prepared again.
@@ -170,8 +172,8 @@ test('a late codec recovery turns Download off until the H.264 recording plays, 
  await expect(page.locator('.player-status')).toHaveText('');await expect(download).toBeEnabled();
  const record=await page.evaluate(()=>card.filtered()[card.selected]);
  expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([
-  `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=true&card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`,
-  `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`]);
+  `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=true&card_version=${cardVersion}&start=${encodeURIComponent(record.start)}`,
+  `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?card_version=${cardVersion}&start=${encodeURIComponent(record.start)}`]);
 });
 test('a late playback failure writes its message before a focused Download hands the focus to the player status',async({page})=>{
  const download=page.getByRole('button',{name:'Download',exact:true});
