@@ -148,8 +148,10 @@ time, such as `front_door_2026-09-05_12-06-33.mp4`.
   recording plays.
 - The link ends five minutes after the recording was prepared. Open the
   recording again to download it after that.
-- Where the file goes is up to the browser. Download in the Home Assistant
-  Companion apps is not yet confirmed.
+- Where the file goes is up to the browser. On 2026-12-05 one owner reported
+  Download working with integration 0.8.64-beta.3 on an iPad, an iPhone and a
+  Mac mini ([issue #387](https://github.com/keesmod/ha-eufy-cam/issues/387)).
+  Whether that was a browser or the Home Assistant Companion app was not given.
 
 ## What it does
 
