@@ -372,6 +372,24 @@ live path. Firmware and the battery levels were not given. The owner keeps an
 eye on the battery levels in daily use. Reported, not independently reproduced
 on a `T8214`.
 
+## Dated 0.8.64 HomeBase 3 day above 100 recordings
+
+On 2026-12-05 the owner of
+[issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)
+[reported](https://github.com/keesmod/ha-eufy-cam/issues/380#issuecomment-7428003243)
+that a recording day above 100 recordings loads on a HomeBase 3 (T8030
+firmware 3.8.8.0) with integration 0.8.64-beta.2, bridge 0.8.55-beta.2 and
+client 0.31.10-beta.1. The issue names Home Assistant 2026.12.0 on Home
+Assistant OS. The same HomeBase also records two Indoor Cam `T8W11C`, which
+the bridge does not support. On 2026-12-04, from about 16:39 local time, every
+list of that day failed with `history_completeness_unconfirmed`. The bridge log
+showed 100 rows at a count of 500, 20 of the supported cameras and 80 of other
+devices. With the betas that day loads. One camera listed 16 recordings, the
+same as the eufy app, and the three supported cameras 35 together. The owner
+found no `recording_query` record of that day in the bridge log, so its number
+of history pages was not seen. Reported, not independently reproduced. The
+days of the maintainer's HomeBase 3 stay under 100 recordings.
+
 ## Report your installation
 
 You do not need to be a developer or complete every check. There is no required
