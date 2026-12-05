@@ -262,10 +262,10 @@ the client ends with `light_switch_unconfirmed`, which the bridge answers with
 `light_unconfirmed`, makes it `null` again, unless a light message or hub notify
 from the HomeBase came after the send and no later device information reply
 changed the value. A refusal and a `light_rejected` failure keep it. The bridge
-never writes a requested value itself. A new discovery keeps the value. It
-becomes `null` when the client replaced the camera, for example because its
-HomeBase or channel changed. When the bridge cannot read the camera's row, it
-keeps the previous value until the client's next `device` event. Whether a HomeBase 3 reports a change made in the Eufy app or by motion
+never writes a requested value itself. A new discovery keeps the value. When
+the client replaced the camera, for example because its HomeBase or channel
+changed, the bridge's read of the camera's row makes it `null`. When that read
+fails, the previous value stays until the client's next `device` event. Whether a HomeBase 3 reports a change made in the Eufy app or by motion
 is not yet confirmed on hardware. Rows of other cameras have no `light` field.
 Older integrations ignore the field and the flag.
 

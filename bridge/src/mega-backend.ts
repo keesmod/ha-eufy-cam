@@ -830,7 +830,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       baselineChecked = true;
       verifyInventory(expected, devices);
       // A discovery row has no light state. Keep the known one until the
-      // client's row is read below, so a frame in between never shows it unknown (#388).
+      // client's row is read below (#388).
       const next = new Map(
         devices.map((d) => {
           const light = this.devices.get(d.id)?.light;
@@ -870,15 +870,18 @@ export class MegaBackend extends EventEmitter implements Backend {
       }
       this.accessoryRows = rows;
       this.accessoryStates = states;
-      this.capabilities.clear();
+      // Built aside and replaced at once, so a frame sent during the reads keeps
+      // the previous admissions, and a failed read keeps them all (#388).
+      const capabilities = new Map<string, CameraCapabilities>();
       for (const device of devices.filter((d) => d.kind === 'camera')) {
         const capability = await client.getCameraCapabilities(device.id);
-        this.capabilities.set(device.id, capability);
+        capabilities.set(device.id, capability);
         reportedCapabilities.set(device.id, capability);
         // A discovery row has no light state. The client's device transport
         // keeps it across a new discovery, so read its row (#388).
         if (capability.light?.available === true) await this.readDevice(client, device.id);
       }
+      this.capabilities = capabilities;
       for (const station of devices.filter((d) => d.kind === 'station')) {
         let phase: 'connect' | 'refresh_state' = 'connect';
         const stages = connectionStages();
