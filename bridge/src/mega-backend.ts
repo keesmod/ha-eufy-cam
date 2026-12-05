@@ -829,7 +829,14 @@ export class MegaBackend extends EventEmitter implements Backend {
       expected = await migrationInventory(this.storage);
       baselineChecked = true;
       verifyInventory(expected, devices);
-      const next = new Map(devices.map((d) => [d.id, d]));
+      // A discovery row has no light state. Keep the known one until the
+      // client's row is read below, so a frame in between never shows it unknown (#388).
+      const next = new Map(
+        devices.map((d) => {
+          const light = this.devices.get(d.id)?.light;
+          return [d.id, light === undefined ? d : { ...d, light }];
+        }),
+      );
       for (const device of this.devices.values())
         if (device.kind === 'camera' && !next.has(device.id)) {
           this.pictures.delete(device.id);

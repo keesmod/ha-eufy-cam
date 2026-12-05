@@ -4298,17 +4298,29 @@ test('the light state is per camera and survives a new discovery, whose rows hav
     // A cloud reconnect runs discovery again. Its rows have no light state, so
     // the bridge reads the client's row of each camera with the light.
     const before = discoveries;
+    // No state frame during the discovery shows the known state as unknown.
+    const frames: unknown[] = [];
+    const frame = () => frames.push(lights(f)[1]?.[1]);
+    f.backend.on('change', frame);
     f.client.connected = false;
     await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+    f.backend.off('change', frame);
     assert.equal(discoveries, before + 1);
+    assert.ok(frames.length > 0);
+    assert.deepEqual([...new Set(frames)], [true]);
     assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', true]]);
-    // A failed read keeps the discovery row, unknown until the next device event.
+    // A failed read keeps the previous state until the next device event.
     f.client.getDeviceState = async () => {
       throw new EufyError('devices_busy');
     };
     f.client.connected = false;
     await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
     assert.equal(discoveries, before + 2);
+    assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', true]]);
+    // A camera the client replaced reads as unknown.
+    f.client.getDeviceState = async (id: string) => ({ ...(id === 'LIGHT2' ? floodlight : devices[1]!), light: null });
+    f.client.connected = false;
+    await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
     assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', null]]);
     reportLight(f, 'LIGHT2', false);
     assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', false]]);
