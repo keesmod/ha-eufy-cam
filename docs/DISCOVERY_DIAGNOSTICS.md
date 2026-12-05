@@ -808,7 +808,7 @@ Some HomeBase 3 (`T8030`) firmware answers at most 100 recordings for one day.
 From bridge 0.8.55 with client 0.31.10 the list then reads the same day again
 page by page, 50 recordings per page, and shows it only when it is complete
 ([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). One owner
-reported it working on a day above 100 recordings, see
+reported a day above 100 recordings loading with firmware 3.8.8.0, see
 [compatibility](COMPATIBILITY.md#dated-0864-homebase-3-day-above-100-recordings).
 
 Every such list leaves a `recording_query` record, also when it succeeds. Its

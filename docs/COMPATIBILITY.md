@@ -384,14 +384,15 @@ and as supported cameras a `T8214` (firmware 3.2.7.2) and two `T8425` (firmware
 1.6.5.0). The same HomeBase also records two Indoor Cam `T8W11C` (firmware
 2.2.1.7), which the bridge does not support. On 2026-12-04, from about 16:39
 local time, every list of that day failed with
-`history_completeness_unconfirmed`. The bridge log showed 100 rows at a count
-of 500, 20 of the supported cameras and 80 of other devices. With the betas
-that day loads. The camera the issue names as a `T8425` listed 16 recordings,
-the same as the eufy app, and the three supported cameras 35 together. The
-owner found no `recording_query` record of that day in the bridge log, so
-whether it was read page by page, and with how many pages, was not seen.
-Reported, not independently reproduced. The days of the maintainer's HomeBase 3
-stay under 100 recordings.
+`history_completeness_unconfirmed` on integration 0.8.61, bridge 0.8.53 and
+client 0.31.8, the versions the issue names. The bridge log showed 100 rows at
+a count of 500, 20 of the supported cameras and 80 of other devices. With the
+betas that day loads. The camera the issue names as a `T8425` listed 16
+recordings, the same as the eufy app, and the three supported cameras 35
+together. The owner found no `recording_query` record of that day in the bridge
+log, so whether it was read page by page, and with how many pages, was not
+seen. Reported, not independently reproduced. The days of the maintainer's
+HomeBase 3 stay under 100 recordings.
 
 ## Report your installation
 
