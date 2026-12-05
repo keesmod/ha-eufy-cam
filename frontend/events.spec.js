@@ -6,7 +6,7 @@ const mp4=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=3
 const jpeg=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=teal:s=320x180','-frames:v','1','-f','image2pipe','pipe:1']);
 // #353: 35 person, 15 pet (5 of them also person), 60 without a notification, one unknown type that the card drops.
 const rows=Array.from({length:105},(_,i)=>({id:(i+1).toString(16).padStart(32,'0'),entity_id:i%2?'camera.garden':'camera.front',start:`2026-09-05T12:${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}`,end:'2026-09-05T12:03:00',thumbnail:true,detections:i===104?['alien']:[...(i%3===0?['person']:[]),...(i%7===1?['pet']:[])]}));
-// #387: Playwright routes do not serve a download from a link, so it ends cancelled. Its download event still names the URL and file.
+// #387: Playwright routes do not serve a download from a link, so it ends cancelled. Its download event still names the URL. The integration names the file, see tests/test_playback.py.
 let saved;
 test.beforeEach(async({page})=>{
  saved=[];page.on('download',file=>saved.push(file.url()));
@@ -112,7 +112,7 @@ test('the player offers Download diagnostics after a failure and clears it for t
  await expect(download).toBeHidden();await expect(message).toHaveText('');
 });
 // #387: Download saves the file the player prepared, under the camera and the HomeBase time.
-test('Download saves the playing recording under its camera and time, without a new preparation',async({page})=>{
+test('Download saves the playing recording without a new preparation, and the preparation sends the HomeBase time for its name',async({page})=>{
  const download=page.getByRole('button',{name:'Download',exact:true});
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
  await expect(download).toBeHidden();
@@ -121,7 +121,7 @@ test('Download saves the playing recording under its camera and time, without a 
  await expect(download).toBeEnabled();await expect(download).toHaveAttribute('title','Save this recording as an MP4 file');
  const record=await page.evaluate(()=>card.filtered()[card.selected]);
  const [file]=await Promise.all([page.waitForEvent('download'),download.click()]);
- expect(file.suggestedFilename()).toBe(`${record.entity_id.slice(7)}_${record.start.replace('T','_').replaceAll(':','-')}.mp4`);
+ expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=false&card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`]);
  expect(new URL(file.url()).pathname).toBe(`/api/eufy_viewer/playback/${record.id}/download`);
  expect(saved).toEqual([file.url()]);
  // The player stays open and playing, and nothing was prepared again.
@@ -155,6 +155,23 @@ for(const [name,value] of [['without a link',{}],['with a link to another file',
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
  await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
  await expect(page.locator('.player-status')).toHaveText('');await expect(page.getByRole('button',{name:'Download',exact:true})).toBeDisabled();
+});
+test('a late codec recovery turns Download off until the H.264 recording plays, and a focused Download hands the focus to Close',async({page})=>{
+ const download=page.getByRole('button',{name:'Download',exact:true});
+ await page.evaluate(()=>{HTMLVideoElement.prototype.canPlayType=()=>'probably';});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ let prepare;await page.route('**/playback?*',route=>{prepare=route;});
+ await download.focus();
+ await page.locator('video').evaluate(v=>{Object.defineProperty(v,'error',{configurable:true,value:{code:3}});v.dispatchEvent(new Event('error'));delete v.error;});
+ await expect(page.locator('.player-status')).toHaveText('Preparing recording…');await expect(download).toBeDisabled();
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('close');
+ await expect.poll(()=>Boolean(prepare)).toBe(true);await prepare.fallback();await page.unroute('**/playback?*');
+ await expect(page.locator('.player-status')).toHaveText('');await expect(download).toBeEnabled();
+ const record=await page.evaluate(()=>card.filtered()[card.selected]);
+ expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([
+  `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=true&card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`,
+  `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`]);
 });
 test('Download has a Dutch name and title',async({page})=>{
  await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});

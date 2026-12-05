@@ -139,17 +139,17 @@ card's **Recordings** has a **Download** button
 recording that plays as an MP4 file, named after the camera and the HomeBase
 time, such as `front_door_2026-09-05_12-06-33.mp4`.
 
-- The file is the one the player prepared, in the chosen
-  [playback format](INSTALLATION.md#recording-playback-format). **Native** can save H.265
-  video, which not every video player opens. **H.264** plays almost
-  everywhere.
+- The file is the one the player prepared, in the
+  [playback format](INSTALLATION.md#recording-playback-format). With **Auto** or
+  **Native** in a browser that plays H.265, the file can hold H.265 video,
+  which not every video player opens. Choose **H.264** for a file that plays
+  almost everywhere.
 - Download reads no video from the HomeBase again. The button works once the
   recording plays.
 - The link ends five minutes after the recording was prepared. Open the
   recording again to download it after that.
-- Where the file goes is up to the browser. In the Home Assistant Companion
-  app the download is not yet confirmed. An app that does not save it opens
-  the file outside Home Assistant instead.
+- Where the file goes is up to the browser. Download in the Home Assistant
+  Companion apps is not yet confirmed.
 
 ## What it does
 

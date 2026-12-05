@@ -106,14 +106,14 @@ class EufyRecordingPlayback {
     /** Whether the prepared recording has a download link, also an expired one. */
     get downloadable() { return Boolean(this.saved); }
     /** #387: saves the file the player plays, without a new HomeBase transfer. False when its link expired, then nothing is requested. */
-    download(name) {
+    download() {
         const saved = this.saved;
         if (!saved || Date.now() >= saved.expires)
             return false;
-        // The download attribute names the file. A browser or app that ignores it opens the attachment outside Home Assistant.
+        // The integration names the file. The link follows Home Assistant's own file downloads, so a client that opens it instead keeps the dashboard.
         const link = document.createElement('a');
         link.href = saved.url;
-        link.download = name;
+        link.download = '';
         link.target = '_blank';
         link.rel = 'noopener';
         link.hidden = true;
@@ -123,7 +123,7 @@ class EufyRecordingPlayback {
         return true;
     }
     clear() { this.media = undefined; this.cancel?.(); this.cancel = undefined; return this.releaseMedia(); }
-    async play(ha, entity, id, video, externalSignal, changed = () => { }, restore) {
+    async play(ha, entity, id, video, externalSignal, changed = () => { }, restore, start = '') {
         await this.clear();
         externalSignal.throwIfAborted();
         const controller = new AbortController(), signal = controller.signal;
@@ -145,7 +145,7 @@ class EufyRecordingPlayback {
             video.load();
             await this.releaseMedia();
             signal.throwIfAborted();
-            const url = await this.prepare(ha, entity, id, signal, 'h264');
+            const url = await this.prepare(ha, entity, id, signal, 'h264', false, start);
             await this.load(video, url, signal, !paused);
             signal.throwIfAborted();
             if (Number.isFinite(position) && position > 0)
@@ -175,7 +175,7 @@ class EufyRecordingPlayback {
             });
         };
         try {
-            const url = await this.prepare(ha, entity, id, signal, mode, hevcSupported);
+            const url = await this.prepare(ha, entity, id, signal, mode, hevcSupported, start);
             if (this.media?.output === 'h264')
                 native = false;
             try {
@@ -201,10 +201,11 @@ class EufyRecordingPlayback {
             throw error;
         }
     }
-    async prepare(ha, entity, id, signal, format = 'h264', hevcSupported = false) {
+    /** The HomeBase start time names a download (#387). */
+    async prepare(ha, entity, id, signal, format = 'h264', hevcSupported = false, start = '') {
         this.media = undefined;
         const query = format === 'auto' ? `?format=auto&hevc_supported=${hevcSupported}` : format === 'native' ? '?format=native' : '';
-        const response = await ha.fetchWithAuth(`/api/eufy_viewer/recordings/${entity}/${id}/playback${query}${query ? "&" : "?"}card_version=${encodeURIComponent(EUFY_VIEWER_CARD_VERSION)}`, { method: 'POST', signal });
+        const response = await ha.fetchWithAuth(`/api/eufy_viewer/recordings/${entity}/${id}/playback${query}${query ? "&" : "?"}card_version=${encodeURIComponent(EUFY_VIEWER_CARD_VERSION)}${start ? `&start=${encodeURIComponent(start)}` : ''}`, { method: 'POST', signal });
         const received = Date.now();
         const data = await response.json();
         if (!response.ok)
@@ -1536,8 +1537,7 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.next').onclick = () => this.play(this.selected + 1);
         this.q('.player-bar .close').onclick = () => this.closePlayer();
         this.q('.download').onclick = () => {
-            const record = this.filtered()[this.selected];
-            if (record && !this.playback.download(this.fileName(record)))
+            if (!this.playback.download())
                 this.q('.player-status').textContent = this.text.downloadExpired;
         };
         this.q('dialog').addEventListener('cancel', e => { e.preventDefault(); this.closePlayer(); });
@@ -1706,12 +1706,12 @@ export class EufyEventsCard extends HTMLElement {
         this.load();
     }
     clearVideo() { const v = this.q('video'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; this.playback.clear(); this.controls.update(undefined, false); this.saveable(false); }
-    /** #387: Download works only while a prepared recording plays. */
-    saveable(on) { this.q('.download').disabled = !(on && this.playback.downloadable); }
-    /** #387: the camera and HomeBase time name the file, such as front_door_2026-09-05_12-06-33.mp4. */
-    fileName(record) {
-        const time = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(record.start) ? record.start.replace('T', '_').replaceAll(':', '-') : record.id;
-        return `${record.entity_id.replace(/^camera\./, '')}_${time}.mp4`;
+    /** #387: Download works only while a prepared recording plays. A focused Download that turns off hands the focus to Close, within the player. */
+    saveable(on) {
+        const button = this.q('.download'), off = !(on && this.playback.downloadable);
+        if (off && this.shadowRoot.activeElement === button)
+            this.q('.player-bar .close').focus({ preventScroll: true });
+        button.disabled = off;
     }
     closePlayer() { this.controller?.abort(); this.clearVideo(); const dialog = this.q('dialog'); if (dialog.open)
         dialog.close(); }
@@ -2050,7 +2050,7 @@ export class EufyEventsCard extends HTMLElement {
                         this.controls.update(this.playback.media, state === 'playing');
                         this.saveable(state === 'playing');
                     }
-                }, restore);
+                }, restore, record.start);
                 if (signal.aborted)
                     return;
                 this.q('.player-status').textContent = '';

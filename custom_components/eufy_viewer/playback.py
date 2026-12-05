@@ -46,6 +46,7 @@ class Playback:
     entry_id: str
     body: RecordingFile
     expiry: asyncio.TimerHandle
+    filename: str
 
 
 class PlaybackView(HomeAssistantView):
@@ -93,7 +94,7 @@ class PlaybackView(HomeAssistantView):
                 self.remove(playback_id, "unloaded")
 
     def add(
-        self, request: web.Request, entity_id: str, body: RecordingFile
+        self, request: web.Request, entity_id: str, body: RecordingFile, filename: str
     ) -> dict[str, str | int]:
         """Sign only for the authenticated caller, never HA's content user."""
         refresh_token_id = request.get(KEY_HASS_REFRESH_TOKEN_ID)
@@ -119,6 +120,7 @@ class PlaybackView(HomeAssistantView):
             asyncio.get_running_loop().call_later(
                 PLAYBACK_SECONDS, self.remove, playback_id
             ),
+            filename,
         )
         return {
             "url": url,
@@ -143,7 +145,7 @@ class PlaybackView(HomeAssistantView):
         return await self.send(request, session.body)
 
     async def send(
-        self, request: web.Request, body: RecordingFile, *, download: bool = False
+        self, request: web.Request, body: RecordingFile, *, filename: str | None = None
     ) -> web.StreamResponse:
         """Bound readers and stream ranges without retaining full response bytes."""
         size = body.size
@@ -152,9 +154,8 @@ class PlaybackView(HomeAssistantView):
             "Accept-Ranges": "bytes",
             "Referrer-Policy": "no-referrer",
         }
-        if download:
-            # No filename: the card names the file after the camera and time.
-            headers["Content-Disposition"] = "attachment"
+        if filename:
+            headers["Content-Disposition"] = f'attachment; filename="{filename}"'
         start, stop, status = 0, size, 200
         if "Range" in request.headers:
             try:
@@ -183,7 +184,7 @@ class PlaybackView(HomeAssistantView):
         body.retain()
         try:
             async with asyncio.timeout(
-                DOWNLOAD_SECONDS if download else RESPONSE_SECONDS
+                DOWNLOAD_SECONDS if filename else RESPONSE_SECONDS
             ):
                 await response.prepare(request)
                 if request.method != "HEAD":
@@ -219,6 +220,18 @@ class PlaybackView(HomeAssistantView):
         return web.Response(status=204)
 
 
+def download_name(entity_id: str, recording_id: str, start: str | None) -> str:
+    """#387: the camera and HomeBase time, such as front_door_2026-09-05_12-06-33.mp4.
+
+    An entity ID holds only lowercase letters, digits and underscores. A missing
+    or unknown time takes the recording ID instead and never refuses playback.
+    """
+    time = recording_id
+    if start and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", start):
+        time = start.replace("T", "_").replace(":", "-")
+    return f"{entity_id.removeprefix('camera.')}_{time}.mp4"
+
+
 class PlaybackDownloadView(HomeAssistantView):
     """Save the prepared recording as a file, without touching the HomeBase."""
 
@@ -233,7 +246,9 @@ class PlaybackDownloadView(HomeAssistantView):
         """The same owner, permission and expiry as the player's URL."""
         session = self.playback.owned(request, playback_id)
         camera_access(request, session.entity_id)
-        return await self.playback.send(request, session.body, download=True)
+        return await self.playback.send(
+            request, session.body, filename=session.filename
+        )
 
 
 class PreparePlaybackView(HomeAssistantView):
@@ -264,6 +279,8 @@ class PreparePlaybackView(HomeAssistantView):
         if hevc not in {"true", "false"}:
             raise web.HTTPBadRequest
 
+        filename = download_name(entity_id, recording_id, request.query.get("start"))
+
         observation = coordinator.recording_diagnostics.begin(
             output_format, request.query.get("card_version")
         )
@@ -291,7 +308,9 @@ class PreparePlaybackView(HomeAssistantView):
                 camera_access(request, entity_id)
                 if request.transport is None or request.transport.is_closing():
                     raise asyncio.CancelledError
-                result: dict[str, Any] = self.playback.add(request, entity_id, body)
+                result: dict[str, Any] = self.playback.add(
+                    request, entity_id, body, filename
+                )
                 if modern and media is not None:
                     result["media"] = media
                     observation.data["media"] = media

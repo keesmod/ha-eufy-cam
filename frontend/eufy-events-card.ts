@@ -111,8 +111,7 @@ export class EufyEventsCard extends HTMLElement {
     this.q('.next').onclick = () => this.play(this.selected+1);
     this.q('.player-bar .close').onclick = () => this.closePlayer();
     this.q('.download').onclick = () => {
-      const record = this.filtered()[this.selected];
-      if (record && !this.playback.download(this.fileName(record))) this.q('.player-status').textContent = this.text.downloadExpired;
+      if (!this.playback.download()) this.q('.player-status').textContent = this.text.downloadExpired;
     };
     this.q('dialog').addEventListener('cancel', e=>{e.preventDefault();this.closePlayer();});
     this.labels(); this.q('.status').textContent=this.text.hint;
@@ -195,12 +194,11 @@ export class EufyEventsCard extends HTMLElement {
     this.load();
   }
   private clearVideo() {const v=this.q<HTMLVideoElement>('video');v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.controls.update(undefined,false);this.saveable(false);}
-  /** #387: Download works only while a prepared recording plays. */
-  private saveable(on:boolean) {this.q<HTMLButtonElement>('.download').disabled=!(on&&this.playback.downloadable);}
-  /** #387: the camera and HomeBase time name the file, such as front_door_2026-09-05_12-06-33.mp4. */
-  private fileName(record:StoredEvent) {
-    const time=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(record.start)?record.start.replace('T','_').replaceAll(':','-'):record.id;
-    return `${record.entity_id.replace(/^camera\./,'')}_${time}.mp4`;
+  /** #387: Download works only while a prepared recording plays. A focused Download that turns off hands the focus to Close, within the player. */
+  private saveable(on:boolean) {
+    const button=this.q<HTMLButtonElement>('.download'),off=!(on&&this.playback.downloadable);
+    if(off&&this.shadowRoot!.activeElement===button)this.q<HTMLButtonElement>('.player-bar .close').focus({preventScroll:true});
+    button.disabled=off;
   }
   private closePlayer() {this.controller?.abort();this.clearVideo();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();}
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
@@ -341,7 +339,7 @@ export class EufyEventsCard extends HTMLElement {
           this.active=recovering=state==='preparing';
           if(state==='failed'){this.clearVideo();this.q('.player-status').textContent=this.failure(error);}
           else {this.q('.player-status').textContent=state==='preparing'?this.text.preparing:'';this.controls.update(this.playback.media,state==='playing');this.saveable(state==='playing');}
-        },restore);
+        },restore,record.start);
         if(signal.aborted)return;
         this.q('.player-status').textContent='';this.controls.update(this.playback.media,true);this.saveable(true);
       } catch(error) { if(!signal.aborted)this.clearVideo(); throw error; }

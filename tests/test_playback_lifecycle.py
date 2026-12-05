@@ -24,7 +24,9 @@ async def test_overlapping_ranges_outlive_session_and_allow_next_recording(
         await file.write(payload)
         file.retain()
         expiry = asyncio.get_running_loop().call_later(3600, store.remove, "clip")
-        store.sessions["clip"] = Playback("user", "camera.test", "entry", file, expiry)
+        store.sessions["clip"] = Playback(
+            "user", "camera.test", "entry", file, expiry, "test.mp4"
+        )
     descriptor = file.file
     started = [asyncio.Event(), asyncio.Event()]
     release = [asyncio.Event(), asyncio.Event()]

@@ -83,16 +83,15 @@ test('leaving during media preparation aborts the request and cannot reopen a la
   expect(await page.evaluate(()=>starts)).toBe(0);
 });
 
-// #387: Playwright routes do not serve a download from a link, so it ends cancelled. Its download event still names the URL and file.
-test('Recordings offers Download for the playing recording, named after the camera and time', async ({ page }) => {
+// #387: Playwright routes do not serve a download from a link, so it ends cancelled. Its download event still names the URL. The integration names the file, see tests/test_playback.py.
+test('Recordings offers Download for the playing recording and sends its HomeBase time for the name', async ({ page }) => {
   await openRecordings(page);
   await page.locator('.event').click();
   await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
   const [file] = await Promise.all([page.waitForEvent('download'), events(page).getByRole('button',{name:'Download',exact:true}).click()]);
-  expect(file.suggestedFilename()).toBe('front_2026-09-05_12-06-33.mp4');
   expect(new URL(file.url()).pathname).toBe(`/api/eufy_viewer/playback/${id}/download`);
   await expect(playerStatus(page)).toHaveText('');
-  expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')).length)).toBe(1);
+  expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([`/api/eufy_viewer/recordings/camera.front/${id}/playback?format=auto&hevc_supported=false&card_version=0.8.64-beta.3&start=2026-09-05T12%3A06%3A33`]);
   await closeAll(page);
   await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
 });

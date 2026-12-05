@@ -98,7 +98,10 @@ async def test_download_saves_the_prepared_file_with_the_same_access(
         response = await native.get(data["download_url"])
         assert response.status == 200
         assert await response.read() == body
-        assert response.headers["Content-Disposition"] == "attachment"
+        assert (
+            response.headers["Content-Disposition"]
+            == f'attachment; filename="front_door_{CLIP}.mp4"'
+        )
         assert response.headers["Content-Type"] == "video/mp4"
         assert response.headers["Cache-Control"] == "no-store"
         response = await native.get(data["download_url"], headers={"Range": "bytes=4-"})
@@ -132,6 +135,34 @@ async def test_download_saves_the_prepared_file_with_the_same_access(
         assert (await native.get(data["download_url"])).status == 404
         # Downloading never asks the bridge for the recording again.
         download.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("start", "name"),
+    [
+        ("2026-09-05T12:06:33", "front_door_2026-09-05_12-06-33.mp4"),
+        ("", f"front_door_{CLIP}.mp4"),
+        ("2026-09-05 12:06:33", f"front_door_{CLIP}.mp4"),
+        ('2026-09-05T12:06:33"; x=', f"front_door_{CLIP}.mp4"),
+    ],
+)
+async def test_download_is_named_after_camera_and_time(
+    hass, hass_client, viewer_setup, start, name
+):
+    """An unknown time names the file after the recording and never refuses it."""
+    client = await hass_client()
+    with patch.object(
+        viewer_setup.runtime_data.api,
+        "recording_media",
+        side_effect=file_download(b"mp4"),
+    ):
+        response = await client.post(PREPARE, params={"start": start})
+        assert response.status == 200
+        data = await response.json()
+    response = await client.get(data["path"] + "/download")
+    assert response.headers["Content-Disposition"] == f'attachment; filename="{name}"'
+    assert await response.read() == b"mp4"
+    await client.delete(data["path"])
 
 
 @pytest.mark.parametrize("download", [False, True])
