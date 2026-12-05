@@ -4317,8 +4317,8 @@ test('the light state is per camera and survives a new discovery, whose rows hav
     f.client.getCameraCapabilities = capabilities;
     f.client.getDeviceState = read;
     assert.equal(discoveries, before + 1);
-    // At least both capability reads and the floodlight's row read looked.
-    assert.ok(seen.length >= 3);
+    // Both capability reads and both row reads looked, as both cameras have the light here.
+    assert.equal(seen.length, 4);
     assert.deepEqual([...new Set(seen)], [true]);
     assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', true]]);
     // A capability read that fails keeps every camera's previous admission and state.
