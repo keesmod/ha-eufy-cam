@@ -258,9 +258,10 @@ client's `Device.light`: whichever came last of a light report from the HomeBase
 on the camera's own channel and a command the HomeBase accepted, see the client's
 [light state](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#light-state-03110).
 It is `null` until the HomeBase reports or accepts a command, and after a
-`light_unconfirmed` failure. A refusal and a `light_rejected` failure keep it.
-The bridge never writes a requested value itself. A new discovery keeps the
-value. Whether a HomeBase 3 reports a change made in the Eufy app or by motion
+`light_unconfirmed` failure unless the HomeBase reported the light after the
+send. A refusal and a `light_rejected` failure keep it. The bridge never writes
+a requested value itself. A new discovery keeps the value, unless the client
+replaced the camera, for example because its HomeBase or channel changed. Whether a HomeBase 3 reports a change made in the Eufy app or by motion
 is not yet confirmed on hardware. Rows of other cameras have no `light` field.
 Older integrations ignore the field and the flag.
 

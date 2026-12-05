@@ -4346,6 +4346,25 @@ test('the light state is per camera and survives a new discovery, whose rows hav
     await restarted.backend.close();
   }
 });
+test('a row read that ends after close leaves the closed bridge without rows (#388)', async () => {
+  const f = lightFixture(lightAvailable);
+  await f.backend.login(presetLogin);
+  let resolve!: (row: Device) => void;
+  let started!: () => void;
+  const reading = new Promise<void>((done) => (started = done));
+  f.client.getDeviceState = () => {
+    started();
+    return new Promise<Device>((done) => (resolve = done));
+  };
+  // A cloud reconnect runs discovery, which waits on the row read.
+  f.client.connected = false;
+  const refreshing = (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  await reading;
+  await f.backend.close();
+  resolve({ ...devices[1]!, light: true });
+  await refreshing;
+  assert.deepEqual(f.backend.inventory(), []);
+});
 test('a light command during a running HomeBase recovery is refused before the client (#360)', async (t) => {
   let recover!: () => void;
   const { f, bridge, recoveries, ticks } = await stoppingBridge(t, () => new Promise((resolve) => {

@@ -359,13 +359,13 @@ async def test_the_light_created_at_setup_and_its_availability(hass, bridge):
 
 async def test_the_state_is_the_value_the_bridge_reports_and_is_assumed(hass, bridge):
     with patch(START), patch(SET, AsyncMock(return_value=None)) as switch:
-        # A bridge that restarted knows no accepted value.
+        # A bridge that restarted has no light state until the HomeBase reports.
         entry = await setup_bridge(hass, bridge, light_state())
         state = hass.states.get(LIGHT)
         assert state.state == "unknown"
         assert state.attributes["assumed_state"] is True
         assert state.attributes["supported_color_modes"] == [ColorMode.ONOFF]
-        # The accepted value arrives on the bridge's push socket.
+        # The bridge's light state arrives on its push socket.
         await update(hass, entry, light_state(light=True))
         assert hass.states.get(LIGHT).state == "on"
         assert hass.states.get(LIGHT).attributes["color_mode"] == ColorMode.ONOFF
