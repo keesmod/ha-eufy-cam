@@ -177,8 +177,11 @@ test('Next or Previous that turns off at the end of the list hands the focus to 
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
  const focused=()=>page.evaluate(()=>card.shadowRoot.activeElement?.className);
  await page.evaluate(()=>card.play(card.filtered().length-2));await expect(page.locator('dialog')).toBeVisible();
+ await page.evaluate(()=>{const status=card.shadowRoot.querySelector('.player-status');status.textContent='old error';status.addEventListener('focus',()=>{window.handoff=status.textContent;});});
  await page.getByRole('button',{name:'Next recording',exact:true}).focus();await page.keyboard.press('Enter');
  await expect(page.getByRole('button',{name:'Next recording',exact:true})).toBeDisabled();expect(await focused()).toBe('player-status');
+ // The status has the new state when the focus lands on it.
+ expect(await page.evaluate(()=>window.handoff)).toBe('Preparing recording…');
  await page.keyboard.press('Enter');expect(await page.evaluate(()=>card.selected)).toBe(await page.evaluate(()=>card.filtered().length-1));
  await page.evaluate(()=>card.play(1));
  await page.getByRole('button',{name:'Previous recording',exact:true}).focus();await page.keyboard.press('Enter');
