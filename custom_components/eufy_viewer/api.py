@@ -284,8 +284,9 @@ class CameraInfo:
     battery: float | None
     snapshot_received_at: str | None
     capabilities: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # The last on or off value the HomeBase accepted for the floodlight, an
-    # assumed state. None while unknown and from bridges before 0.8.54 (#360).
+    # The floodlight's state, from the HomeBase's light reports and accepted
+    # commands since bridge 0.8.55 (#388), before that the last accepted
+    # value. None while unknown and from bridges before 0.8.54 (#360).
     light: bool | None = None
     # The live session cap the bridge enforces for this camera, whole seconds
     # from 120 to 3600. None from bridges before 0.8.55 (#381).

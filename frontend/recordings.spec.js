@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 const source = await readFile(new URL('../custom_components/eufy_viewer/frontend/eufy-viewer-card.js', import.meta.url), 'utf8');
+// The card sends its own version, so the expected requests follow the manifest.
+const cardVersion=JSON.parse(await readFile(new URL('../custom_components/eufy_viewer/manifest.json',import.meta.url),'utf8')).version;
 const mp4 = execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=15','-t','2','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
 const jpeg = execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','color=c=teal:s=320x180','-frames:v','1','-f','image2pipe','pipe:1']);
 const id = 'a'.repeat(32), second = 'c'.repeat(32);
@@ -91,7 +93,7 @@ test('Recordings offers Download for the playing recording and sends its HomeBas
   const [file] = await Promise.all([page.waitForEvent('download'), events(page).getByRole('button',{name:'Download',exact:true}).click()]);
   expect(new URL(file.url()).pathname).toBe(`/api/eufy_viewer/playback/${id}/download`);
   await expect(playerStatus(page)).toHaveText('');
-  expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([`/api/eufy_viewer/recordings/camera.front/${id}/playback?format=auto&hevc_supported=false&card_version=0.8.64-beta.3&start=2026-09-05T12%3A06%3A33`]);
+  expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([`/api/eufy_viewer/recordings/camera.front/${id}/playback?format=auto&hevc_supported=false&card_version=${cardVersion}&start=2026-09-05T12%3A06%3A33`]);
   await closeAll(page);
   await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
 });

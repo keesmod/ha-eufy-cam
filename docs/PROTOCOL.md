@@ -251,12 +251,22 @@ The bridge hands a command to the client once. It never retries or queues a
 command. Success is HTTP 200 with `{"accepted": true}`. It means that the
 HomeBase accepted the command. It does not prove that the light switched.
 
-Each camera row whose `light` capability is available also has `light`. It is
-the last value the HomeBase accepted, `true` or `false`, or `null` while
-unknown. This is an assumed state, never read from the camera. It is `null`
-after a bridge restart and after a `light_unconfirmed` failure. A refusal and a
-`light_rejected` failure keep it. A change made in the Eufy app, by motion or by
-a schedule does not change it. Rows of other cameras have no `light` field.
+Each camera row whose `light` capability is available also has `light`, `true`
+or `false`, or `null` while unknown. From bridge 0.8.55 with client 0.31.10
+([issue #388](https://github.com/keesmod/ha-eufy-cam/issues/388)) it is the
+client's `Device.light`: whichever came last of a light report from the HomeBase
+on the camera's own channel and a command the HomeBase accepted, see the client's
+[light state](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#light-state-03110).
+It is `null` until the HomeBase reports or accepts a command. A command that
+the client ends with `light_switch_unconfirmed`, which the bridge answers with
+`light_unconfirmed`, makes it `null` again, unless a light message or hub notify
+from the HomeBase came after the send and no later device information reply
+changed the value. A refusal and a `light_rejected` failure keep it. The bridge
+never writes a requested value itself. A new discovery keeps the value. When
+the client replaced the camera, for example because its HomeBase or channel
+changed, the bridge's read of the camera's row makes it `null`. When that read
+fails, the previous value stays until the client's next `device` event. Whether a HomeBase 3 reports a change made in the Eufy app or by motion
+is not yet confirmed on hardware. Rows of other cameras have no `light` field.
 Older integrations ignore the field and the flag.
 
 The busy and recovery rules of [preset moves](#preset-moves-0841) apply

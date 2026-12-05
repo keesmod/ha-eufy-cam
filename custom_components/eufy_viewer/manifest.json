@@ -23,5 +23,5 @@
   "requirements": [
     "go2rtc-client>=0.4.0"
   ],
-  "version": "0.8.64-beta.3"
+  "version": "0.8.64-beta.4"
 }

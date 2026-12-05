@@ -113,6 +113,8 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
   const moves: { id: string; preset: number; signal: AbortSignal | undefined }[] = [];
   // Each floodlight command the backend hands the client (#360).
   const switches: { id: string; on: boolean; signal: AbortSignal | undefined }[] = [];
+  // The client's device transport rows that differ from discovery, such as a light state (#388).
+  const rows = new Map<string, Device>();
   const state = {
     id: 'BASE',
     connected: true,
@@ -157,6 +159,11 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     }),
     connectStation: async () => state,
     refreshStationState: async () => state,
+    getDeviceState: async (id: string): Promise<Device> => {
+      const row = rows.get(id) ?? (await client.discoverDevices()).devices.find((d) => d.id === id);
+      if (!row) throw new EufyError('unknown_device');
+      return row;
+    },
     startEvents: async () => {},
     setGuardMode: async (_id: string, mode: number) => ({
       confirmed: true,
@@ -236,7 +243,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     ports,
     cameras,
   );
-  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, switches };
+  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, switches, rows };
 }
 /** The client's observation of a standalone probe answered with an empty page (#178). */
 function probeAnswer(change: Partial<RecordingObservation> = {}): RecordingObservation {
@@ -1139,7 +1146,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.10-beta.1');
+      assert.equal(summary.software.library,'0.31.10-beta.2');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -4121,7 +4128,14 @@ function lightFixture(light?: Capability) {
   return f;
 }
 const switched = (f: ReturnType<typeof fixture>) => f.switches.map(({ id, on }) => [id, on]);
-test('a light command reaches the client once with a 50-second signal and sets the assumed state on acceptance (#360)', async (t) => {
+/** The client's light state of a camera changed, as its device transport emits it (#388). */
+function reportLight(f: ReturnType<typeof fixture>, id: string, light: boolean | null) {
+  const row = { ...(f.rows.get(id) ?? devices.find((d) => d.id === id)!), light };
+  f.rows.set(id, row);
+  f.client.emit('device', row);
+}
+const lights = (f: ReturnType<typeof fixture>) => f.backend.inventory().map(({ serial, light }) => [serial, light]);
+test('a light command reaches the client once with a 50-second signal, and the state is the client\'s (#360, #388)', async (t) => {
   const f = lightFixture(lightAvailable);
   const timeouts: number[] = [];
   const timeout = AbortSignal.timeout.bind(AbortSignal);
@@ -4134,23 +4148,26 @@ test('a light command reaches the client once with a 50-second signal and sets t
     await f.backend.login(presetLogin);
     // The client's capability reaches the inventory unchanged, so HA can gate on it.
     assert.deepEqual(f.backend.inventory()[0]?.capabilities?.light, lightAvailable);
-    // Nothing was accepted yet, so the state is unknown, also after a login.
+    // The client reported no state yet, so it is unknown, also after a login.
     assert.equal(f.backend.inventory()[0]?.light, null);
     let changes = 0;
-    f.backend.on('change', () => {
-      changes++;
-      // The state frame of the change already carries the accepted value.
-      assert.equal(f.backend.inventory()[0]?.light, f.switches.at(-1)?.on);
-    });
+    f.backend.on('change', () => changes++);
     timeouts.length = 0;
-    for (const on of [true, false, false, true]) {
-      await f.backend.lights.set('CAM', on);
-      assert.equal(f.backend.inventory()[0]?.light, on);
-    }
+    for (const on of [true, false, false, true]) await f.backend.lights.set('CAM', on);
+    // The bridge never writes a requested or accepted value as the state.
+    assert.equal(f.backend.inventory()[0]?.light, null);
     assert.deepEqual(switched(f), [['CAM', true], ['CAM', false], ['CAM', false], ['CAM', true]]);
     assert.ok(f.switches.every(({ signal }) => signal instanceof AbortSignal && !signal.aborted));
     assert.deepEqual(timeouts, [50000, 50000, 50000, 50000]);
     assert.equal(changes, 4);
+    // The client's row carries the state, from an accepted command or a HomeBase report.
+    f.backend.once('change', () => assert.equal(f.backend.inventory()[0]?.light, true, 'the frame of the change carries it'));
+    reportLight(f, 'CAM', true);
+    assert.equal(f.backend.inventory()[0]?.light, true);
+    reportLight(f, 'CAM', false);
+    assert.equal(f.backend.inventory()[0]?.light, false);
+    reportLight(f, 'CAM', null);
+    assert.equal(f.backend.inventory()[0]?.light, null);
     assert.deepEqual(f.backend.lights.metrics, { commands: 4, accepted: 4, rejected: 0, unconfirmed: 0, refused: 0 });
     // A preset move is a separate operation and leaves the light alone.
     assert.deepEqual(f.moves, []);
@@ -4190,18 +4207,19 @@ test('a refreshed light capability gates the next command and its state without 
   try {
     await f.backend.login(presetLogin);
     await f.backend.lights.set('CAM', true);
+    reportLight(f, 'CAM', true);
     assert.equal(f.backend.inventory()[0]?.light, true);
     light = { available: false, status: 'unsupported', reason: 'camera_media_unverified' };
     // The device event refreshes the capability in the background.
-    f.client.emit('device', devices[1]);
+    f.client.emit('device', f.rows.get('CAM')!);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(f.backend.inventory()[0]?.capabilities?.light?.available, false);
     assert.equal('light' in f.backend.inventory()[0]!, false);
     await assert.rejects(f.backend.lights.set('CAM', false), { code: 'capability_unavailable' });
     assert.deepEqual(switched(f), [['CAM', true]]);
-    // A capability that returns shows the last accepted value again.
+    // A capability that returns shows the client's state again.
     light = lightAvailable;
-    f.client.emit('device', devices[1]);
+    f.client.emit('device', f.rows.get('CAM')!);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(f.backend.inventory()[0]?.light, true);
   } finally {
@@ -4212,6 +4230,9 @@ test('every library failure of a light command becomes a fixed code, is counted 
   const f = lightFixture(lightAvailable);
   try {
     await f.backend.login(presetLogin);
+    reportLight(f, 'CAM', true);
+    // The device event's capability refresh ends before the count starts.
+    await new Promise((resolve) => setImmediate(resolve));
     let changes = 0;
     f.backend.on('change', () => changes++);
     const cases: [unknown, string, number][] = [
@@ -4251,8 +4272,8 @@ test('every library failure of a light command becomes a fixed code, is counted 
       );
       // The bridge never retries, also not after an unconfirmed or unclassified failure.
       assert.equal(calls, 1, label);
-      // Only an unconfirmed command may have switched, so only it makes the state unknown.
-      assert.equal(f.backend.inventory()[0]?.light, code === 'light_unconfirmed' ? null : true, label);
+      // The state stays the client's, which makes it unknown itself after an unconfirmed command (#388).
+      assert.equal(f.backend.inventory()[0]?.light, true, label);
     }
     assert.equal(changes, cases.length * 2);
     assert.deepEqual(f.backend.lights.metrics, { commands: 32, accepted: 16, rejected: 1, unconfirmed: 4, refused: 11 });
@@ -4260,16 +4281,95 @@ test('every library failure of a light command becomes a fixed code, is counted 
     await f.backend.close();
   }
 });
-test('the assumed light state is per camera and starts unknown in a new bridge (#360)', async () => {
+test('the light state is per camera and survives a new discovery, whose rows have none (#360, #388)', async () => {
   const floodlight: Device = { ...devices[1]!, id: 'LIGHT2', name: 'Second floodlight', model: 'T8425', battery: null };
   const f = lightFixture(lightAvailable);
-  f.client.discoverDevices = async () => ({ devices: [...devices, floodlight], relationships: [], issues: [] });
+  let discoveries = 0;
+  f.client.discoverDevices = async () => {
+    discoveries++;
+    return { devices: [...devices, floodlight], relationships: [], issues: [] };
+  };
+  // Rows for both cameras, so a row read never runs a discovery of its own.
+  f.rows.set('CAM', devices[1]!).set('LIGHT2', floodlight);
   try {
     await f.backend.login(presetLogin);
-    await f.backend.lights.set('LIGHT2', true);
-    assert.deepEqual(f.backend.inventory().map(({ serial, light }) => [serial, light]), [['CAM', null], ['LIGHT2', true]]);
+    reportLight(f, 'LIGHT2', true);
+    assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', true]]);
+    // A cloud reconnect runs discovery again. Its rows have no light state, so
+    // the bridge reads the client's row of each camera with the light.
+    const before = discoveries;
+    // While the discovery reads capabilities and rows, the known state and the
+    // light stay in the inventory, as a state frame in between would show them.
+    const seen: unknown[] = [];
+    const look = () => seen.push(lights(f)[1]?.[1]);
+    const capabilities = f.client.getCameraCapabilities,
+      read = f.client.getDeviceState;
+    f.client.getCameraCapabilities = async (id: string) => {
+      look();
+      return capabilities(id);
+    };
+    f.client.getDeviceState = async (id: string) => {
+      look();
+      return read(id);
+    };
+    f.client.connected = false;
+    await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+    f.client.getCameraCapabilities = capabilities;
+    f.client.getDeviceState = read;
+    assert.equal(discoveries, before + 1);
+    // Both capability reads and both row reads looked, as both cameras have the light here.
+    assert.equal(seen.length, 4);
+    assert.deepEqual([...new Set(seen)], [true]);
+    assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', true]]);
+    // A capability read that fails keeps every camera's previous admission and state.
+    f.client.getCameraCapabilities = async () => {
+      throw new EufyError('devices_busy');
+    };
+    f.client.connected = false;
+    await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+    f.client.getCameraCapabilities = capabilities;
+    assert.equal(discoveries, before + 2);
+    assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', true]]);
+    // A failed read keeps the previous state until the next device event.
+    f.client.getDeviceState = async () => {
+      throw new EufyError('devices_busy');
+    };
+    f.client.connected = false;
+    await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+    assert.equal(discoveries, before + 3);
+    assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', true]]);
+    // A camera the client replaced reads as unknown.
+    f.client.getDeviceState = async (id: string) => ({ ...(id === 'LIGHT2' ? floodlight : devices[1]!), light: null });
+    f.client.connected = false;
+    await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+    assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', null]]);
+    reportLight(f, 'LIGHT2', false);
+    assert.deepEqual(lights(f), [['CAM', null], ['LIGHT2', false]]);
   } finally {
     await f.backend.close();
+  }
+  // At login the client may already know the state from an earlier session.
+  const known = lightFixture(lightAvailable);
+  known.rows.set('CAM', { ...devices[1]!, light: false });
+  try {
+    await known.backend.login(presetLogin);
+    assert.equal(known.backend.inventory()[0]?.light, false);
+  } finally {
+    await known.backend.close();
+  }
+  // Without an available light capability the bridge never reads the row.
+  const plain = lightFixture();
+  let reads = 0;
+  plain.client.getDeviceState = async (id: string) => {
+    reads++;
+    return devices.find((d) => d.id === id)!;
+  };
+  try {
+    await plain.backend.login(presetLogin);
+    assert.equal(reads, 0);
+    assert.equal('light' in plain.backend.inventory()[0]!, false);
+  } finally {
+    await plain.backend.close();
   }
   const restarted = lightFixture(lightAvailable);
   try {
@@ -4278,6 +4378,25 @@ test('the assumed light state is per camera and starts unknown in a new bridge (
   } finally {
     await restarted.backend.close();
   }
+});
+test('a row read that ends after close leaves the closed bridge without rows (#388)', async () => {
+  const f = lightFixture(lightAvailable);
+  await f.backend.login(presetLogin);
+  let resolve!: (row: Device) => void;
+  let started!: () => void;
+  const reading = new Promise<void>((done) => (started = done));
+  f.client.getDeviceState = () => {
+    started();
+    return new Promise<Device>((done) => (resolve = done));
+  };
+  // A cloud reconnect runs discovery, which waits on the row read.
+  f.client.connected = false;
+  const refreshing = (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  await reading;
+  await f.backend.close();
+  resolve({ ...devices[1]!, light: true });
+  await refreshing;
+  assert.deepEqual(f.backend.inventory(), []);
 });
 test('a light command during a running HomeBase recovery is refused before the client (#360)', async (t) => {
   let recover!: () => void;
@@ -4331,7 +4450,7 @@ test('a HomeBase recovery waits for a light command in flight and starts on a la
   assert.deepEqual(switched(f), [['CAM', true]], 'The refused command never reaches the client');
   answer();
   await command;
-  assert.equal(f.backend.inventory()[0]?.light, true);
+  assert.equal(f.backend.lights.metrics.accepted, 1);
   assert.deepEqual(recoveries, []);
   await ticks(1);
   assert.deepEqual(recoveries, ['CAM']);
