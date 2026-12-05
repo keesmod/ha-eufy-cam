@@ -727,8 +727,9 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7437928810)
   that the state follows a bridge restart, a change made in the Eufy app and
   [motion](https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7441172623),
-  and that only the switched floodlight of two changes, on beta
-  0.8.64-beta.4, inferred because the owner named no version. Whether the
-  light stays on is not known. The
+  and that only the switched floodlight of the two changes, on beta
+  0.8.64-beta.4, inferred because the owner named no version. Firmware was
+  not given. Reported, not independently reproduced. Whether the light stays
+  on is not known. The
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
   light. See [floodlight](USAGE.md#floodlight).
