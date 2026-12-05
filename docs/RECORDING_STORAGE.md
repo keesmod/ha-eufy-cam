@@ -57,9 +57,12 @@ recording cache, deduplication cache or permanent archive.
   consume 256 MiB. No disk capacity is preallocated or assumed to exist.
 - HA admits at most eight pending or prepared files and eight response readers.
   Full responses and ranges use 64 KiB reads, independent file offsets and a
-  65-second response deadline. Slow or abandoned reads cannot retain storage
-  indefinitely. Expiry closes session ownership while an already admitted
-  reader temporarily retains its own reference.
+  65-second response deadline. A download of the whole file
+  ([#387](https://github.com/keesmod/ha-eufy-cam/issues/387)) has a 300-second
+  deadline instead, so it retains its file at most that long after the link
+  expired. Slow or abandoned reads cannot retain storage indefinitely. Expiry
+  closes session ownership while an already admitted reader temporarily
+  retains its own reference.
 - Disk exhaustion, denied writes and storage limits fail the current request.
   Both cards display a storage-specific message. Available filesystem capacity
   can be lower than the allowance. The allowance is a maximum, never a promise

@@ -6,8 +6,11 @@ const mp4=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=3
 const jpeg=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=teal:s=320x180','-frames:v','1','-f','image2pipe','pipe:1']);
 // #353: 35 person, 15 pet (5 of them also person), 60 without a notification, one unknown type that the card drops.
 const rows=Array.from({length:105},(_,i)=>({id:(i+1).toString(16).padStart(32,'0'),entity_id:i%2?'camera.garden':'camera.front',start:`2026-09-05T12:${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}`,end:'2026-09-05T12:03:00',thumbnail:true,detections:i===104?['alien']:[...(i%3===0?['person']:[]),...(i%7===1?['pet']:[])]}));
+// #387: Playwright routes do not serve a download from a link, so it ends cancelled. Its download event still names the URL. The integration names the file, see tests/test_playback.py.
+let saved;
 test.beforeEach(async({page})=>{
- await page.route('http://events-test.invalid/**',route=>{const url=new URL(route.request().url());if(url.pathname==='/api/eufy_viewer/events')return route.fulfill({json:url.searchParams.has('month')?{days:['2026-09-01','2026-09-05'],scope:'homebase'}:{recordings:rows,complete:true}});if(url.pathname.endsWith('/thumbnail'))return route.fulfill({contentType:'image/jpeg',body:jpeg});if(url.pathname.endsWith('/playback')){const id=url.pathname.split('/').at(-2);return route.fulfill({json:{path:'/api/eufy_viewer/playback/'+id,url:'/api/eufy_viewer/playback/'+id+'?authSig=test'}});}if(url.pathname.startsWith('/api/eufy_viewer/playback/'))return route.request().method()==='DELETE'?route.fulfill({status:204}):route.fulfill({contentType:'video/mp4',body:mp4});return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0;max-width:900px"></body></html>'});});
+ saved=[];page.on('download',file=>saved.push(file.url()));
+ await page.route('http://events-test.invalid/**',route=>{const url=new URL(route.request().url());if(url.pathname==='/api/eufy_viewer/events')return route.fulfill({json:url.searchParams.has('month')?{days:['2026-09-01','2026-09-05'],scope:'homebase'}:{recordings:rows,complete:true}});if(url.pathname.endsWith('/thumbnail'))return route.fulfill({contentType:'image/jpeg',body:jpeg});if(url.pathname.endsWith('/playback')){const id=url.pathname.split('/').at(-2);return route.fulfill({json:{path:'/api/eufy_viewer/playback/'+id,url:'/api/eufy_viewer/playback/'+id+'?authSig=test',download_url:'/api/eufy_viewer/playback/'+id+'/download?authSig=save',expires_in:300}});}if(url.pathname.startsWith('/api/eufy_viewer/playback/'))return route.request().method()==='DELETE'?route.fulfill({status:204}):route.fulfill({contentType:'video/mp4',headers:url.pathname.endsWith('/download')?{'Content-Disposition':'attachment'}:{},body:mp4});return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0;max-width:900px"></body></html>'});});
  await page.goto('http://events-test.invalid');await page.addScriptTag({content:source,type:'module'});
  await page.evaluate(async()=>{await customElements.whenDefined('eufy-events-card');window.urls=[];window.released=[];const create=URL.createObjectURL;URL.createObjectURL=blob=>{if(blob.type==='video/mp4')throw new Error('Video blobs unsupported');return create(blob);};window.card=document.createElement('eufy-events-card');card.setConfig({});document.body.append(card);card.hass={language:'en',connection:new EventTarget(),states:{'camera.front':{state:'idle',attributes:{viewer_card:true,friendly_name:'Front'}},'camera.garden':{state:'idle',attributes:{viewer_card:true,friendly_name:'Garden'}}},fetchWithAuth:(path,init)=>{urls.push(path);if(init?.method==='DELETE')released.push(path);return fetch(path,init);}};});
 });
@@ -107,6 +110,103 @@ test('the player offers Download diagnostics after a failure and clears it for t
  await page.unroute('**/api/eufy_viewer/playback/*?authSig=*');
  await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
  await expect(download).toBeHidden();await expect(message).toHaveText('');
+});
+// #387: Download saves the file the player prepared, under the camera and the HomeBase time.
+test('Download saves the playing recording without a new preparation, and the preparation sends the HomeBase time for its name',async({page})=>{
+ const download=page.getByRole('button',{name:'Download',exact:true});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await expect(download).toBeHidden();
+ await page.locator('.event').first().click();await expect(download).toBeVisible();
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await expect(download).toBeEnabled();await expect(download).toHaveAttribute('title','Save this recording as an MP4 file');
+ const record=await page.evaluate(()=>card.filtered()[card.selected]);
+ const [file]=await Promise.all([page.waitForEvent('download'),download.click()]);
+ expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=false&card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`]);
+ expect(new URL(file.url()).pathname).toBe(`/api/eufy_viewer/playback/${record.id}/download`);
+ expect(saved).toEqual([file.url()]);
+ // The player stays open and playing, and nothing was prepared again.
+ expect(page.url()).toBe('http://events-test.invalid/');await expect(page.locator('dialog')).toBeVisible();
+ expect(await page.locator('video').evaluate(v=>v.paused)).toBe(false);await expect(page.locator('.player-status')).toHaveText('');
+ expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')).length)).toBe(1);
+ expect(await page.evaluate(()=>released.length)).toBe(0);
+});
+test('Download waits for a prepared recording, ends with a failure and refuses an expired link without a request',async({page})=>{
+ const download=page.getByRole('button',{name:'Download',exact:true}),status=page.locator('.player-status');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ let prepare;await page.route('**/playback?*',route=>{prepare=route;});
+ await page.locator('.event').first().click();await expect(status).toHaveText('Preparing recording…');await expect(download).toBeDisabled();
+ await expect.poll(()=>Boolean(prepare)).toBe(true);await expect(download).toBeDisabled();await prepare.fallback();await page.unroute('**/playback?*');
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);await expect(download).toBeEnabled();
+ // Five seconds before the integration releases the file, the link counts as expired.
+ await page.evaluate(()=>{const now=Date.now;Date.now=()=>now()+295001;});
+ await download.click();await expect(status).toHaveText('The download link expired. Open the recording again to download it.');
+ await page.waitForTimeout(200);expect(saved).toEqual([]);
+ // The next recording brings its own link.
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(status).toHaveText('Preparing recording…');
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);await expect(status).toHaveText('');
+ const [file]=await Promise.all([page.waitForEvent('download'),download.click()]);
+ expect(new URL(file.url()).pathname).toBe(`/api/eufy_viewer/playback/${await page.evaluate(()=>card.filtered()[card.selected].id)}/download`);expect(saved).toHaveLength(1);
+ await page.route('**/api/eufy_viewer/playback/*?authSig=*',route=>route.fulfill({status:404}));
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(status).toContainText('Load the date again');
+ await expect(download).toBeDisabled();
+});
+for(const [name,value] of [['without a link',{}],['with a link to another file',{download_url:'/api/eufy_viewer/playback/'+'b'.repeat(32)+'/download?authSig=save',expires_in:300}],['with another query',{download_url:'PATH/download?authSig=save&x=1',expires_in:300}],['without a lifetime',{download_url:'PATH/download?authSig=save'}]]) test(`a prepared recording ${name} plays without Download`,async({page})=>{
+ await page.route('**/playback?*',route=>{const id=new URL(route.request().url()).pathname.split('/').at(-2),path='/api/eufy_viewer/playback/'+id;return route.fulfill({json:{path,url:path+'?authSig=test',...Object.fromEntries(Object.entries(value).map(([k,v])=>[k,typeof v==='string'?v.replace('PATH',path):v]))}});});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await expect(page.locator('.player-status')).toHaveText('');await expect(page.getByRole('button',{name:'Download',exact:true})).toBeDisabled();
+});
+test('a late codec recovery turns Download off until the H.264 recording plays, and a focused Download hands the focus to the player status',async({page})=>{
+ const download=page.getByRole('button',{name:'Download',exact:true});
+ await page.evaluate(()=>{HTMLVideoElement.prototype.canPlayType=()=>'probably';});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ let prepare;await page.route('**/playback?*',route=>{prepare=route;});
+ await download.focus();
+ await page.locator('video').evaluate(v=>{Object.defineProperty(v,'error',{configurable:true,value:{code:3}});v.dispatchEvent(new Event('error'));delete v.error;});
+ await expect(page.locator('.player-status')).toHaveText('Preparing recording…');await expect(download).toBeDisabled();
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ await expect.poll(()=>Boolean(prepare)).toBe(true);await prepare.fallback();await page.unroute('**/playback?*');
+ await expect(page.locator('.player-status')).toHaveText('');await expect(download).toBeEnabled();
+ const record=await page.evaluate(()=>card.filtered()[card.selected]);
+ expect(await page.evaluate(()=>urls.filter(path=>path.includes('/playback?')))).toEqual([
+  `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=true&card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`,
+  `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`]);
+});
+test('a late playback failure writes its message before a focused Download hands the focus to the player status',async({page})=>{
+ const download=page.getByRole('button',{name:'Download',exact:true});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await page.evaluate(()=>{const status=card.shadowRoot.querySelector('.player-status');status.addEventListener('focus',()=>{window.handoff=status.textContent;});});
+ await download.focus();
+ await page.locator('video').evaluate(v=>{Object.defineProperty(v,'error',{configurable:true,value:{code:2}});v.dispatchEvent(new Event('error'));delete v.error;});
+ await expect(download).toBeDisabled();await expect(page.locator('.player-status')).toContainText('Load the date again');
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ expect(await page.evaluate(()=>window.handoff)).toContain('Load the date again');
+});
+test('Next or Previous that turns off at the end of the list hands the focus to the player status, and another Enter does nothing',async({page})=>{
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ const focused=()=>page.evaluate(()=>card.shadowRoot.activeElement?.className);
+ await page.evaluate(()=>card.play(card.filtered().length-2));await expect(page.locator('dialog')).toBeVisible();
+ await page.evaluate(()=>{const status=card.shadowRoot.querySelector('.player-status');status.textContent='old error';status.addEventListener('focus',()=>{window.handoff=status.textContent;});});
+ await page.getByRole('button',{name:'Next recording',exact:true}).focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('button',{name:'Next recording',exact:true})).toBeDisabled();expect(await focused()).toBe('player-status');
+ // The status has the new state when the focus lands on it.
+ expect(await page.evaluate(()=>window.handoff)).toBe('Preparing recording…');
+ await page.keyboard.press('Enter');expect(await page.evaluate(()=>card.selected)).toBe(await page.evaluate(()=>card.filtered().length-1));
+ await page.evaluate(()=>card.play(1));
+ await page.getByRole('button',{name:'Previous recording',exact:true}).focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('button',{name:'Previous recording',exact:true})).toBeDisabled();expect(await focused()).toBe('player-status');
+ await page.keyboard.press('Enter');expect(await page.evaluate(()=>card.selected)).toBe(0);
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+});
+test('Download has a Dutch name and title',async({page})=>{
+ await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
+ await page.getByRole('button',{name:'Opnames tonen',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.locator('.event').first().click();const download=page.getByRole('button',{name:'Downloaden',exact:true});
+ await expect(download).toBeEnabled();await expect(download).toHaveAttribute('title','Deze opname als MP4-bestand opslaan');
+ await page.evaluate(()=>{const now=Date.now;Date.now=()=>now()+300000;});
+ await download.click();await expect(page.locator('.player-status')).toHaveText('De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.');
 });
 test('the player keeps playing while the page scrolls the card out of view, and a hidden card stops it',async({page})=>{
  await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='4000px';document.body.append(spacer);});

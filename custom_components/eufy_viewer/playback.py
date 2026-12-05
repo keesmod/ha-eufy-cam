@@ -31,6 +31,10 @@ from .recording_file import (
 from .recordings import camera_access, serve
 
 PLAYBACK_SECONDS = 300
+# A player reads byte ranges, so one response stays short. A download (#387)
+# sends the whole file in one response, also over a slow remote connection.
+RESPONSE_SECONDS = 65
+DOWNLOAD_SECONDS = 300
 
 
 @dataclass
@@ -42,6 +46,7 @@ class Playback:
     entry_id: str
     body: RecordingFile
     expiry: asyncio.TimerHandle
+    filename: str
 
 
 class PlaybackView(HomeAssistantView):
@@ -89,8 +94,8 @@ class PlaybackView(HomeAssistantView):
                 self.remove(playback_id, "unloaded")
 
     def add(
-        self, request: web.Request, entity_id: str, body: RecordingFile
-    ) -> dict[str, str]:
+        self, request: web.Request, entity_id: str, body: RecordingFile, filename: str
+    ) -> dict[str, str | int]:
         """Sign only for the authenticated caller, never HA's content user."""
         refresh_token_id = request.get(KEY_HASS_REFRESH_TOKEN_ID)
         if not refresh_token_id:
@@ -99,11 +104,11 @@ class PlaybackView(HomeAssistantView):
             raise BridgeError("Invalid recording size")
         playback_id = uuid4().hex
         path = f"/api/eufy_viewer/playback/{playback_id}"
-        url = async_sign_path(
-            request.app[KEY_HASS],
-            path,
-            timedelta(seconds=PLAYBACK_SECONDS),
-            refresh_token_id=refresh_token_id,
+        hass, lifetime = request.app[KEY_HASS], timedelta(seconds=PLAYBACK_SECONDS)
+        url = async_sign_path(hass, path, lifetime, refresh_token_id=refresh_token_id)
+        # The same file as an attachment, so the card can offer it for saving.
+        download_url = async_sign_path(
+            hass, f"{path}/download", lifetime, refresh_token_id=refresh_token_id
         )
         entry_id = camera_access(request, entity_id)[0].entry.entry_id
         body.retain()
@@ -115,8 +120,14 @@ class PlaybackView(HomeAssistantView):
             asyncio.get_running_loop().call_later(
                 PLAYBACK_SECONDS, self.remove, playback_id
             ),
+            filename,
         )
-        return {"url": url, "path": path}
+        return {
+            "url": url,
+            "path": path,
+            "download_url": download_url,
+            "expires_in": PLAYBACK_SECONDS,
+        }
 
     def owned(self, request: web.Request, playback_id: str) -> Playback:
         """A signed URL still passes HA authentication and current permissions."""
@@ -134,7 +145,7 @@ class PlaybackView(HomeAssistantView):
         return await self.send(request, session.body)
 
     async def send(
-        self, request: web.Request, body: RecordingFile
+        self, request: web.Request, body: RecordingFile, *, filename: str | None = None
     ) -> web.StreamResponse:
         """Bound readers and stream ranges without retaining full response bytes."""
         size = body.size
@@ -143,6 +154,8 @@ class PlaybackView(HomeAssistantView):
             "Accept-Ranges": "bytes",
             "Referrer-Policy": "no-referrer",
         }
+        if filename:
+            headers["Content-Disposition"] = f'attachment; filename="{filename}"'
         start, stop, status = 0, size, 200
         if "Range" in request.headers:
             try:
@@ -170,7 +183,9 @@ class PlaybackView(HomeAssistantView):
         self.readers += 1
         body.retain()
         try:
-            async with asyncio.timeout(65):
+            async with asyncio.timeout(
+                DOWNLOAD_SECONDS if filename else RESPONSE_SECONDS
+            ):
                 await response.prepare(request)
                 if request.method != "HEAD":
                     while start < stop:
@@ -205,6 +220,41 @@ class PlaybackView(HomeAssistantView):
         return web.Response(status=204)
 
 
+def download_name(entity_id: str, recording_id: str, start: str | None) -> str:
+    """#387: the camera and HomeBase time, such as front_door_2026-09-05_12-06-33.mp4.
+
+    The name stays ASCII, because HA also admits other Unicode digits in entity
+    IDs. A missing or unknown time takes the recording ID instead and never
+    refuses playback.
+    """
+    time = recording_id
+    if start and re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}", start
+    ):
+        time = start.replace("T", "_").replace(":", "-")
+    camera = re.sub(r"[^0-9a-z_]", "_", entity_id.removeprefix("camera."))
+    return f"{camera}_{time}.mp4"
+
+
+class PlaybackDownloadView(HomeAssistantView):
+    """Save the prepared recording as a file, without touching the HomeBase."""
+
+    url = "/api/eufy_viewer/playback/{playback_id}/download"
+    name = "api:eufy_viewer:playback_download"
+    requires_auth = True
+
+    def __init__(self, playback: PlaybackView) -> None:
+        self.playback = playback
+
+    async def get(self, request: web.Request, playback_id: str) -> web.StreamResponse:
+        """The same owner, permission and expiry as the player's URL."""
+        session = self.playback.owned(request, playback_id)
+        camera_access(request, session.entity_id)
+        return await self.playback.send(
+            request, session.body, filename=session.filename
+        )
+
+
 class PreparePlaybackView(HomeAssistantView):
     """Prepare one recording before giving a native player its temporary URL."""
 
@@ -233,6 +283,8 @@ class PreparePlaybackView(HomeAssistantView):
         if hevc not in {"true", "false"}:
             raise web.HTTPBadRequest
 
+        filename = download_name(entity_id, recording_id, request.query.get("start"))
+
         observation = coordinator.recording_diagnostics.begin(
             output_format, request.query.get("card_version")
         )
@@ -260,7 +312,9 @@ class PreparePlaybackView(HomeAssistantView):
                 camera_access(request, entity_id)
                 if request.transport is None or request.transport.is_closing():
                     raise asyncio.CancelledError
-                result: dict[str, Any] = self.playback.add(request, entity_id, body)
+                result: dict[str, Any] = self.playback.add(
+                    request, entity_id, body, filename
+                )
                 if modern and media is not None:
                     result["media"] = media
                     observation.data["media"] = media

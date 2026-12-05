@@ -60,19 +60,42 @@ class EufyRecordingControls {
   codecError() { return RECORDING_TEXT[this.language()?.startsWith('nl') ? 'nl' : 'en'].codec; }
 }
 
+/** #387: the prepared file as an attachment. Its link ends a few seconds before the integration releases the file. */
+interface RecordingDownload { url: string; expires: number }
+function recordingDownload(path: string, value: unknown, seconds: unknown, received: number): RecordingDownload | undefined {
+  const download = path + '/download';
+  if (typeof value !== 'string' || !value.startsWith(download + '?authSig=') || typeof seconds !== 'number' || !(seconds > 5)) return;
+  const url = new URL(value, location.origin);
+  if (url.origin !== location.origin || url.pathname !== download || url.hash || [...url.searchParams.keys()].some(key => key !== 'authSig')) return;
+  return { url: value, expires: received + (seconds - 5) * 1000 };
+}
+
 /** Native players need an HTTP source on macOS; blobs can stall indefinitely. */
 class EufyRecordingPlayback {
   private release?: () => Promise<void>;
   private cancel?: () => void;
   private cleanup: Promise<void> = Promise.resolve();
+  private saved?: RecordingDownload;
   media?: RecordingMedia;
 
-  private releaseMedia(): Promise<void> { const release = this.release; this.release = undefined; this.cleanup = this.cleanup.then(() => release?.()); return this.cleanup; }
+  private releaseMedia(): Promise<void> { const release = this.release; this.release = this.saved = undefined; this.cleanup = this.cleanup.then(() => release?.()); return this.cleanup; }
+  /** Whether the prepared recording has a download link, also an expired one. */
+  get downloadable(): boolean { return Boolean(this.saved); }
+  /** #387: saves the file the player plays, without a new HomeBase transfer. False when its link expired, then nothing is requested. */
+  download(): boolean {
+    const saved = this.saved;
+    if (!saved || Date.now() >= saved.expires) return false;
+    // The integration names the file. The link follows Home Assistant's own file downloads, so a client that opens it instead keeps the dashboard.
+    const link = document.createElement('a');
+    link.href = saved.url; link.download = ''; link.target = '_blank'; link.rel = 'noopener'; link.hidden = true;
+    document.body.append(link); link.click(); link.remove();
+    return true;
+  }
   clear(): Promise<void> { this.media = undefined; this.cancel?.(); this.cancel = undefined; return this.releaseMedia(); }
 
   async play(ha: RecordingHA, entity: string, id: string, video: HTMLVideoElement, externalSignal: AbortSignal,
     changed: (state: 'preparing' | 'playing' | 'failed', error?: unknown) => void = () => {},
-    restore?: RecordingPosition): Promise<void> {
+    restore?: RecordingPosition, start = ''): Promise<void> {
     await this.clear(); externalSignal.throwIfAborted();
     const controller = new AbortController(), signal = controller.signal;
     const mode = recordingMode();
@@ -88,7 +111,7 @@ class EufyRecordingPlayback {
       const position = video.currentTime, paused = preservePosition && video.paused;
       video.pause(); video.removeAttribute('src'); video.load();
       await this.releaseMedia(); signal.throwIfAborted();
-      const url = await this.prepare(ha, entity, id, signal, 'h264');
+      const url = await this.prepare(ha, entity, id, signal, 'h264', false, start);
       await this.load(video, url, signal, !paused);
       signal.throwIfAborted();
       if (Number.isFinite(position) && position > 0) video.currentTime = position;
@@ -108,7 +131,7 @@ class EufyRecordingPlayback {
       });
     };
     try {
-      const url = await this.prepare(ha, entity, id, signal, mode, hevcSupported);
+      const url = await this.prepare(ha, entity, id, signal, mode, hevcSupported, start);
       if (this.media?.output === 'h264') native = false;
       try { await this.load(video, url, signal, !restore?.paused); } catch (error) { await recover(error); }
       // Fragmented MP4 duration can still describe only its first fragment here.
@@ -121,10 +144,12 @@ class EufyRecordingPlayback {
     } catch (error) { if (!signal.aborted) await this.clear(); throw error; }
   }
 
-  async prepare(ha: RecordingHA, entity: string, id: string, signal: AbortSignal, format: RecordingMode = 'h264', hevcSupported = false): Promise<string> {
+  /** The HomeBase start time names a download (#387). */
+  async prepare(ha: RecordingHA, entity: string, id: string, signal: AbortSignal, format: RecordingMode = 'h264', hevcSupported = false, start = ''): Promise<string> {
     this.media = undefined;
     const query = format === 'auto' ? `?format=auto&hevc_supported=${hevcSupported}` : format === 'native' ? '?format=native' : '';
-    const response = await ha.fetchWithAuth(`/api/eufy_viewer/recordings/${entity}/${id}/playback${query}${query ? "&" : "?"}card_version=${encodeURIComponent(EUFY_VIEWER_CARD_VERSION)}`, { method: 'POST', signal });
+    const response = await ha.fetchWithAuth(`/api/eufy_viewer/recordings/${entity}/${id}/playback${query}${query ? "&" : "?"}card_version=${encodeURIComponent(EUFY_VIEWER_CARD_VERSION)}${start ? `&start=${encodeURIComponent(start)}` : ''}`, { method: 'POST', signal });
+    const received = Date.now();
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
     if (typeof data.path !== 'string' || !/^\/api\/eufy_viewer\/playback\/[a-f0-9]{32}$/.test(data.path)
@@ -137,6 +162,8 @@ class EufyRecordingPlayback {
     await this.releaseMedia();
     if (signal.aborted) { await release(); signal.throwIfAborted(); }
     this.release = release; this.media = recordingMedia(data.media);
+    // An invalid or missing download link leaves playback as it is, without Download.
+    this.saved = recordingDownload(data.path, data.download_url, data.expires_in, received);
     return data.url;
   }
 
