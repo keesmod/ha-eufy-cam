@@ -1,15 +1,15 @@
 # Changelog
 
-## 0.8.64 - Unreleased
+## 0.8.64 - 2026-12-05
 
-- A camera can get its own live limit with the app option `live_max_seconds_cameras`, also a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381)), confirmed on hardware with a battery camera, reported working on the Video Doorbell E340 `T8214`.
-- A HomeBase 3 day with more than 100 recordings loads page by page instead of failing ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), reported working with HomeBase 3 firmware 3.8.8.0.
-- Updated the client to 0.31.10-beta.2 ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380), [#388](https://github.com/keesmod/ha-eufy-cam/issues/388)).
-- The recordings player has a Download button that saves the playing recording as an MP4 file ([#387](https://github.com/keesmod/ha-eufy-cam/issues/387)), reported working on an iPad, an iPhone and a Mac mini.
-- Keyboard focus stays in the recordings player when Previous or Next reaches the end of the list ([#390](https://github.com/keesmod/ha-eufy-cam/pull/390)).
-- The floodlight of a Floodlight Cam E340 `T8425` shows the state the HomeBase reports, also after a restart and after a change in the Eufy app or by motion ([#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), reported working.
+- New bridge app option `live_max_seconds_cameras` gives chosen cameras their own live view limit, for example a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#own-live-limit-per-camera)), confirmed on hardware, reported working on a doorbell.
+- New Download button in the recordings player saves the playing recording as an MP4 file ([#387](https://github.com/keesmod/ha-eufy-cam/issues/387)), reported working.
+- Home Assistant now shows whether the floodlight of a Floodlight Cam E340 `T8425` is on or off, also after a restart and after a change in the Eufy app or by motion ([#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), reported working.
+- A HomeBase 3 day with more than 100 recordings now loads instead of failing ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), reported working.
+- Keyboard focus stays in the recordings player at the end of the list ([#390](https://github.com/keesmod/ha-eufy-cam/pull/390)).
+- Updated the client to 0.31.10 ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380), [#388](https://github.com/keesmod/ha-eufy-cam/issues/388)).
 
-Upgrade: update the bridge to 0.8.55 first, then the integration. Rollback: 0.8.63 with bridge 0.8.54.
+Upgrade: update the bridge app to 0.8.55 first, then the integration. Rollback: 0.8.63 with bridge 0.8.54.
 
 ## 0.8.63 - 2026-12-04
 
