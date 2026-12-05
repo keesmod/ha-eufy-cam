@@ -456,26 +456,18 @@ function lightCode(error: unknown): LightError['code'] {
  * single send and its 40-second result bound. The bridge refuses a camera
  * without an available light capability before the client and never retries or
  * queues a command. A result is HomeBase acceptance, not the light's state.
+ * The state is the client's `Device.light` (#388), which an accepted command
+ * sets and an unconfirmed one makes unknown.
  */
 class MegaLights implements BackendLights {
   /** Requests that reached the client, then their outcome. Numbers only. */
   readonly metrics = { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 };
-  /**
-   * The last value the HomeBase accepted per camera, an assumed state. An
-   * unconfirmed command makes it unknown, because the light may have switched.
-   * A refusal or a rejection leaves it. It lives as long as the process.
-   */
-  private readonly accepted = new Map<string, boolean | null>();
   constructor(
     private client: () => EufyMegaClient | undefined,
     /** True only for a known camera whose last light capability is available. */
     private admitted: (serial: string) => boolean,
     private changed: () => void,
   ) {}
-  /** The assumed state of a camera's light, null while unknown. */
-  state(serial: string): boolean | null {
-    return this.accepted.get(serial) ?? null;
-  }
   async set(serial: string, on: unknown): Promise<void> {
     const value = lightValue(on);
     const client = this.client();
@@ -486,15 +478,12 @@ class MegaLights implements BackendLights {
       // Room for a connect before the client's own 40-second bound. An abort
       // after the send still ends unconfirmed in the client.
       await client.setLight(serial, value, AbortSignal.timeout(50000));
-      this.accepted.set(serial, value);
       this.metrics.accepted++;
     } catch (error) {
       const code = lightCode(error);
       if (code === 'light_rejected') this.metrics.rejected++;
-      else if (code === 'light_unconfirmed') {
-        this.metrics.unconfirmed++;
-        this.accepted.set(serial, null);
-      } else this.metrics.refused++;
+      else if (code === 'light_unconfirmed') this.metrics.unconfirmed++;
+      else this.metrics.refused++;
       throw new LightError(code);
     } finally {
       this.changed();
@@ -879,6 +868,9 @@ export class MegaBackend extends EventEmitter implements Backend {
         const capability = await client.getCameraCapabilities(device.id);
         this.capabilities.set(device.id, capability);
         reportedCapabilities.set(device.id, capability);
+        // A discovery row has no light state. The client's device transport
+        // keeps it across a new discovery, so read its row (#388).
+        if (capability.light?.available === true) await this.readDevice(client, device.id);
       }
       for (const station of devices.filter((d) => d.kind === 'station')) {
         let phase: 'connect' | 'refresh_state' = 'connect';
@@ -1028,6 +1020,15 @@ export class MegaBackend extends EventEmitter implements Backend {
       this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');
     } finally {
       this.refreshing = false;
+    }
+  }
+  /** The client's current row of a known device. A failure keeps the row the bridge has. */
+  private async readDevice(client: EufyMegaClient, id: string): Promise<void> {
+    try {
+      const device = await client.getDeviceState(id);
+      if (!this.closed && this.client === client && this.devices.has(id)) this.devices.set(id, device);
+    } catch {
+      // The next device event of the client brings the row.
     }
   }
   private async refreshCapabilities(id: string): Promise<void> {
@@ -1250,8 +1251,8 @@ export class MegaBackend extends EventEmitter implements Backend {
         live_max_seconds: Math.round(this.liveBoundMs(d.id) / 1000),
         capabilities: this.capabilities.get(d.id),
         snapshot_received_at: this.pictures.get(d.id)?.received ?? null,
-        // The assumed light state only where HA may show a light (#360).
-        ...(this.lightAvailable(d.id) ? { light: this.lights.state(d.id) } : {}),
+        // The light state only where HA may show a light (#360, #388).
+        ...(this.lightAvailable(d.id) ? { light: d.light ?? null } : {}),
       }));
   }
   hasCamera(serial: string): boolean {

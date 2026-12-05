@@ -46,9 +46,10 @@ export interface CameraInfo {
   snapshot_received_at: string | null;
   capabilities?: CameraCapabilities;
   /**
-   * The last on or off value the HomeBase accepted for the floodlight, null
-   * while unknown (#360). An assumed state, never read from the camera. Present
-   * only while the camera's light capability is available.
+   * The floodlight's last known state, null while unknown (#360, #388): the
+   * client's `Device.light`, which follows the HomeBase's light reports and
+   * accepted commands. Present only while the camera's light capability is
+   * available.
    */
   light?: boolean | null;
 }

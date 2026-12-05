@@ -251,12 +251,17 @@ The bridge hands a command to the client once. It never retries or queues a
 command. Success is HTTP 200 with `{"accepted": true}`. It means that the
 HomeBase accepted the command. It does not prove that the light switched.
 
-Each camera row whose `light` capability is available also has `light`. It is
-the last value the HomeBase accepted, `true` or `false`, or `null` while
-unknown. This is an assumed state, never read from the camera. It is `null`
-after a bridge restart and after a `light_unconfirmed` failure. A refusal and a
-`light_rejected` failure keep it. A change made in the Eufy app, by motion or by
-a schedule does not change it. Rows of other cameras have no `light` field.
+Each camera row whose `light` capability is available also has `light`, `true`
+or `false`, or `null` while unknown. From bridge 0.8.55 with client 0.31.10
+([issue #388](https://github.com/keesmod/ha-eufy-cam/issues/388)) it is the
+client's `Device.light`: whichever came last of a light report from the HomeBase
+on the camera's own channel and a command the HomeBase accepted, see the client's
+[light state](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#light-state-03110).
+It is `null` until the HomeBase reports or accepts a command, and after a
+`light_unconfirmed` failure. A refusal and a `light_rejected` failure keep it.
+The bridge never writes a requested value itself. A new discovery keeps the
+value. Whether a HomeBase 3 reports a change made in the Eufy app or by motion
+is not yet confirmed on hardware. Rows of other cameras have no `light` field.
 Older integrations ignore the field and the flag.
 
 The busy and recovery rules of [preset moves](#preset-moves-0841) apply

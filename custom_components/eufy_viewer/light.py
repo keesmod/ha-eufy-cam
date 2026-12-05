@@ -1,11 +1,10 @@
 """The floodlight of a camera, switched on or off only on request (#360).
 
 Only a Floodlight Cam E340 `T8425` on a HomeBase 3 gets it, while the bridge
-reports its light capability available. This is experimental and not yet
-confirmed on hardware. The state is assumed: the last value the HomeBase
-accepted, as the bridge reports it. It is unknown after a bridge restart and
-after a command the HomeBase did not confirm. A change made in the Eufy app, by
-motion or by a schedule is not seen.
+reports its light capability available. This is experimental. The state is the
+bridge's: from bridge 0.8.55 the last light report of the HomeBase or the last
+command it accepted (#388), not yet confirmed on hardware. It is unknown until
+then and after a command the HomeBase did not confirm.
 """
 
 from __future__ import annotations
@@ -97,7 +96,7 @@ class EufyFloodlight(EufyEntity, LightEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """The last value the HomeBase accepted, None while unknown."""
+        """The bridge's light state, None while unknown."""
         info = self.info
         return None if info is None else info.light
 
@@ -112,8 +111,8 @@ class EufyFloodlight(EufyEntity, LightEntity):
     async def _switch(self, on: bool) -> None:
         """Show only allowlisted bridge codes, never bridge text.
 
-        The state follows the bridge, which reports the accepted value on its
-        push socket. This entity never writes a requested value as state.
+        The state follows the bridge, which reports the client's light state on
+        its push socket. This entity never writes a requested value as state.
         """
         try:
             await self.coordinator.api.set_light(self.serial, on)

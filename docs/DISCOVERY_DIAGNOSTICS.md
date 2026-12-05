@@ -1092,9 +1092,10 @@ From bridge 0.8.54 with client 0.31.9 the download has `support.light_reports`
 floodlight reports that the primary HomeBase sessions received, by route. Extra
 live sessions are not counted. It holds fixed words, channel numbers and counts
 only, with no serial, name or time. It is `null` without a client and with an
-older bridge. The counts never change the light's state in Home Assistant. They
-show whether and how a HomeBase 3 reports the light of a Floodlight Cam E340
-`T8425`, see [floodlight](USAGE.md#floodlight).
+older bridge. They show whether and how a HomeBase 3 reports the light of a
+Floodlight Cam E340 `T8425`, see [floodlight](USAGE.md#floodlight). From bridge
+0.8.55 with client 0.31.10 a report on the camera's own channel also sets the
+light's state ([issue #388](https://github.com/keesmod/ha-eufy-cam/issues/388)).
 
 | Field | Meaning |
 |---|---|
