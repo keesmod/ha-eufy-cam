@@ -7,7 +7,7 @@
 - Updated the client to 0.31.10-beta.2 ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380), [#388](https://github.com/keesmod/ha-eufy-cam/issues/388)).
 - The recordings player has a Download button that saves the playing recording as an MP4 file ([#387](https://github.com/keesmod/ha-eufy-cam/issues/387)), reported working on an iPad, an iPhone and a Mac mini.
 - Keyboard focus stays in the recordings player when Previous or Next reaches the end of the list ([#390](https://github.com/keesmod/ha-eufy-cam/pull/390)).
-- The floodlight of a Floodlight Cam E340 `T8425` shows the state the HomeBase reports, also after a restart and after a change in the Eufy app or by motion ([#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), not yet confirmed on hardware.
+- The floodlight of a Floodlight Cam E340 `T8425` shows the state the HomeBase reports, also after a restart and after a change in the Eufy app or by motion ([#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), reported working.
 
 Upgrade: update the bridge to 0.8.55 first, then the integration. Rollback: 0.8.63 with bridge 0.8.54.
 
