@@ -1,7 +1,16 @@
 # Changelog
 
-## 0.8.54
-2026-12-04
+## 0.8.55
+2026-12-05
+
+- New option `live_max_seconds_cameras` gives chosen cameras their own live view limit, for example a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#own-live-limit-per-camera)), confirmed on hardware.
+- Home Assistant now shows whether the floodlight of a Floodlight Cam E340 `T8425` is on or off, also after a restart and after a change in the Eufy app or by motion ([#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), reported working.
+- A HomeBase 3 day with more than 100 recordings now loads instead of failing ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), reported working.
+- Updated the client to 0.31.10 ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380), [#388](https://github.com/keesmod/ha-eufy-cam/issues/388)).
+
+Upgrade: also update the integration to 0.8.64, because older integrations end the live view of a listed battery camera after 125 seconds. Rollback: bridge 0.8.54.
+
+## 0.8.54 - 2026-12-04
 
 - Added switching the floodlight of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, reported working.
 - The support download counts how the HomeBase reports the floodlight ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)).

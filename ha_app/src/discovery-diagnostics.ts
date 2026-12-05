@@ -253,6 +253,7 @@ const rowClasses = [
 /** Counts whose change alone repeats the previous recording_query record. */
 const recordingCounts: ReadonlySet<string> = new Set([
   'query_rows',
+  'history_pages',
   'unhandled_replies',
   ...rowClasses.map(([, field]) => field),
 ]);
@@ -263,7 +264,10 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
  * Flat fields of one recording operation (#152): the client's observation, or
  * the bridge's own reason when the client reported none. Each value is
  * revalidated. A value out of its bound is null, and nothing else of the
- * observation is copied. The last page is the one a failure ended on.
+ * observation is copied. The last page is the one a failure ended on. Since
+ * client 0.31.10 a list that read a capped HomeBase 3 day page by page (#380)
+ * reports at most four pages, the first two and the last two, and its last page
+ * is then a 10011 history page of 50 rows.
  */
 function recordingFields(value: RecordingQueryReport, standalone: boolean): Record<string, unknown> {
   const observation = record(value.observation);
@@ -303,6 +307,9 @@ function recordingFields(value: RecordingQueryReport, standalone: boolean): Reco
       : {}),
     elapsed_ms: integer(observation ? observation.elapsedMs : value.elapsedMs, 0, 3600000),
     pages: pages === null ? null : integer(pages.length, 0, 4),
+    // The 10011 pages of a capped HomeBase 3 day (#380), since client 0.31.10.
+    // An older client reports none, so null. Without a client report no page was sent.
+    history_pages: observation ? integer(observation.historyPages, 0, 200) : 0,
     // A query that sent no page reports limit 0 and no answer.
     query_limit: page ? integer(page.limit, 0, 10000) : none ? 0 : null,
     query_answered: page ? flag(page.answered) : none ? false : null,
@@ -670,6 +677,14 @@ export function entrySensorParametersReport(inventoryRow: unknown, value: unknow
   return accessoryParametersReport(entrySensorCodeKeys, inventoryRow, value);
 }
 const accessoryCategories: ReadonlySet<string> = new Set(['entry_sensor', 'keypad', 'chime']);
+/**
+ * How many cameras the option live_max_seconds_cameras lists, 0 to 100, and
+ * how many of them are a camera of the latest inventory (#381). Counts only.
+ */
+export interface LiveMaxSecondsCamerasReport {
+  listed: number;
+  matched: number;
+}
 export interface SupportReport {
   /** Standalone push counts of the running client, null without one (#185). */
   standalone_pushes?: StandalonePushReport | null;
@@ -681,6 +696,8 @@ export interface SupportReport {
   entry_sensor_parameters?: AccessoryParameterReport[] | null;
   /** Light report counts of the running client, null without one or before client 0.31.9 (#360). */
   light_reports?: LightReportsReport | null;
+  /** The listed and matched cameras of live_max_seconds_cameras, null without a backend (#381). */
+  live_max_seconds_cameras?: LiveMaxSecondsCamerasReport | null;
   cache_age_ms?: number;
   recording?: ReturnType<import("./recording-diagnostics.js").RecordingDiagnostics["report"]>;
   software?: ReturnType<typeof diagnosticSoftware>;

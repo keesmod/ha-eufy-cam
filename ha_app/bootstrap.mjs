@@ -32,6 +32,8 @@ if (typeof options.live_max_bitrate === 'string' && options.live_max_bitrate.tri
 if (Number.isInteger(options.live_max_streams_per_station)) process.env.EUFY_LIVE_MAX_STREAMS_PER_STATION = String(options.live_max_streams_per_station);
 // Optional session cap for cameras without a battery value, 120 to 3600 seconds; the bridge validates and defaults to 120.
 if (Number.isInteger(options.live_max_seconds_mains)) process.env.EUFY_LIVE_MAX_SECONDS_MAINS = String(options.live_max_seconds_mains);
+// Optional own session cap per listed camera, such as SERIAL=300,SERIAL=600; the bridge validates it. Serials are private, so the value is never logged.
+if (typeof options.live_max_seconds_cameras === 'string' && options.live_max_seconds_cameras.trim()) process.env.EUFY_LIVE_MAX_SECONDS_CAMERAS = options.live_max_seconds_cameras.trim();
 // Optional live playback on the camera's clock with a 0.7 s buffer, on unless explicitly false.
 if (options.live_smoothing === false) process.env.EUFY_LIVE_SMOOTHING = 'false';
 // Optional experimental standalone cameras, off unless explicitly true.

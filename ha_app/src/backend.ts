@@ -38,12 +38,18 @@ export interface CameraInfo {
   hardware: string;
   software: string;
   battery: number | null;
+  /**
+   * The live session cap the bridge enforces for this camera, whole seconds
+   * from 120 to 3600, since bridge 0.8.55 (#381). Integration 0.8.64 follows it.
+   */
+  live_max_seconds?: number;
   snapshot_received_at: string | null;
   capabilities?: CameraCapabilities;
   /**
-   * The last on or off value the HomeBase accepted for the floodlight, null
-   * while unknown (#360). An assumed state, never read from the camera. Present
-   * only while the camera's light capability is available.
+   * The floodlight's last known state, null while unknown (#360, #388): the
+   * client's `Device.light`, which follows the HomeBase's light reports and
+   * accepted commands. Present only while the camera's light capability is
+   * available.
    */
   light?: boolean | null;
 }
