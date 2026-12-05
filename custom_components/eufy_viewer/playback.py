@@ -223,13 +223,17 @@ class PlaybackView(HomeAssistantView):
 def download_name(entity_id: str, recording_id: str, start: str | None) -> str:
     """#387: the camera and HomeBase time, such as front_door_2026-09-05_12-06-33.mp4.
 
-    An entity ID holds only lowercase letters, digits and underscores. A missing
-    or unknown time takes the recording ID instead and never refuses playback.
+    The name stays ASCII, because HA also admits other Unicode digits in entity
+    IDs. A missing or unknown time takes the recording ID instead and never
+    refuses playback.
     """
     time = recording_id
-    if start and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", start):
+    if start and re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}", start
+    ):
         time = start.replace("T", "_").replace(":", "-")
-    return f"{entity_id.removeprefix('camera.')}_{time}.mp4"
+    camera = re.sub(r"[^0-9a-z_]", "_", entity_id.removeprefix("camera."))
+    return f"{camera}_{time}.mp4"
 
 
 class PlaybackDownloadView(HomeAssistantView):

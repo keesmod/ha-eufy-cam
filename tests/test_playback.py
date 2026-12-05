@@ -6,7 +6,7 @@ from unittest.mock import ANY, AsyncMock, Mock, PropertyMock, patch
 import aiohttp
 import pytest
 
-from custom_components.eufy_viewer.playback import PlaybackView
+from custom_components.eufy_viewer.playback import PlaybackView, download_name
 from custom_components.eufy_viewer.recording_file import RecordingFile
 
 from .test_recordings import BASE, CLIP, file_download
@@ -144,6 +144,7 @@ async def test_download_saves_the_prepared_file_with_the_same_access(
         ("", f"front_door_{CLIP}.mp4"),
         ("2026-09-05 12:06:33", f"front_door_{CLIP}.mp4"),
         ('2026-09-05T12:06:33"; x=', f"front_door_{CLIP}.mp4"),
+        ("٢٠٢٦-٠٩-٠٥T١٢:٠٦:٣٣", f"front_door_{CLIP}.mp4"),
     ],
 )
 async def test_download_is_named_after_camera_and_time(
@@ -163,6 +164,13 @@ async def test_download_is_named_after_camera_and_time(
     assert response.headers["Content-Disposition"] == f'attachment; filename="{name}"'
     assert await response.read() == b"mp4"
     await client.delete(data["path"])
+
+
+def test_download_name_stays_ascii():
+    """HA admits other Unicode digits in an entity ID."""
+    name = download_name("camera.front_٣", CLIP, "2026-09-05T12:06:33")
+    assert name == "front___2026-09-05_12-06-33.mp4"
+    assert name.isascii()
 
 
 @pytest.mark.parametrize("download", [False, True])

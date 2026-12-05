@@ -1706,12 +1706,13 @@ export class EufyEventsCard extends HTMLElement {
         this.load();
     }
     clearVideo() { const v = this.q('video'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; this.playback.clear(); this.controls.update(undefined, false); this.saveable(false); }
-    /** #387: Download works only while a prepared recording plays. A focused Download that turns off hands the focus to Close, within the player. */
-    saveable(on) {
-        const button = this.q('.download'), off = !(on && this.playback.downloadable);
-        if (off && this.shadowRoot.activeElement === button)
-            this.q('.player-bar .close').focus({ preventScroll: true });
-        button.disabled = off;
+    /** #387: Download works only while a prepared recording plays. */
+    saveable(on) { const focused = this.shadowRoot.activeElement; this.q('.download').disabled = !(on && this.playback.downloadable); this.keepPlayerFocus(focused); }
+    /** A player button that turned off while focused hands the focus to the first enabled of these buttons, at least Close, so it stays in the dialog. */
+    keepPlayerFocus(focused, ...selectors) {
+        if (!(focused instanceof HTMLButtonElement) || !focused.disabled)
+            return;
+        [...selectors, '.player-bar .close'].map(selector => this.q(selector)).find(button => !button.disabled)?.focus({ preventScroll: true });
     }
     closePlayer() { this.controller?.abort(); this.clearVideo(); const dialog = this.q('dialog'); if (dialog.open)
         dialog.close(); }
@@ -2028,8 +2029,10 @@ export class EufyEventsCard extends HTMLElement {
         if (!dialog.open)
             dialog.showModal();
         this.q('.player-title').textContent = [this.name(record.entity_id), record.start.replace('T', ' '), this.kinds(record)].filter(Boolean).join(' · ');
+        const focused = this.shadowRoot.activeElement;
         this.q('.previous').disabled = index <= 0;
         this.q('.next').disabled = index >= records.length - 1;
+        this.keepPlayerFocus(focused, '.previous', '.next');
         this.run(async (signal) => {
             this.q('.player-status').textContent = this.text.preparing;
             // A codec recovery after the first frame prepares the clip again after this job has ended. It holds active until it ends or the player closes.

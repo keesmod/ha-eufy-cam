@@ -173,6 +173,17 @@ test('a late codec recovery turns Download off until the H.264 recording plays, 
   `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?format=auto&hevc_supported=true&card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`,
   `/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/playback?card_version=0.8.64-beta.3&start=${encodeURIComponent(record.start)}`]);
 });
+test('Next or Previous that turns off at the end of the list hands the focus to the other one, inside the player',async({page})=>{
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ const focused=()=>page.evaluate(()=>card.shadowRoot.activeElement?.className);
+ await page.evaluate(()=>card.play(card.filtered().length-2));await expect(page.locator('dialog')).toBeVisible();
+ await page.getByRole('button',{name:'Next recording',exact:true}).focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('button',{name:'Next recording',exact:true})).toBeDisabled();expect(await focused()).toBe('previous');
+ await page.evaluate(()=>card.play(1));
+ await page.getByRole('button',{name:'Previous recording',exact:true}).focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('button',{name:'Previous recording',exact:true})).toBeDisabled();expect(await focused()).toBe('next');
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+});
 test('Download has a Dutch name and title',async({page})=>{
  await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
  await page.getByRole('button',{name:'Opnames tonen',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);

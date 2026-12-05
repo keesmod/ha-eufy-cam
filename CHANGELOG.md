@@ -6,6 +6,7 @@
 - A HomeBase 3 day with more than 100 recordings loads page by page instead of failing ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), reported working with HomeBase 3 firmware 3.8.8.0.
 - Updated the client to 0.31.10-beta.1 ([#380](https://github.com/keesmod/ha-eufy-cam/issues/380)).
 - The recordings player has a Download button that saves the playing recording as an MP4 file ([#387](https://github.com/keesmod/ha-eufy-cam/issues/387)), not yet confirmed on hardware.
+- Keyboard focus stays in the recordings player when Previous or Next reaches the end of the list ([#390](https://github.com/keesmod/ha-eufy-cam/pull/390)).
 
 Upgrade: update the bridge to 0.8.55 first, then the integration. Rollback: 0.8.63 with bridge 0.8.54.
 
