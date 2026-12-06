@@ -394,6 +394,14 @@ attempt](PLAYBACK_REPORT.md#recording-stages-and-limits) keeps the latter.
 | `transfer_announced_ms`, `transfer_announced_bytes` | Client `transfer.announcedMs`, `announcedBytes` | 0 to 3600000, 0 to 4294967295 | A download only: when a HomeBase 3 announced the file, and its size. `null` without an announcement |
 | `transfer_started_ms` | Client `transfer.startedMs` | 0 to 3600000 | A download only: when the media started. `null` when it did not start |
 | `transfer_ended_ms` | Client `transfer.endedMs` | 0 to 3600000 | A download only: when the operation ended, at its media start, failure or cancellation. Unlike `elapsed_ms` it leaves out the connect stage. `null` without a transfer |
+| `transfer_binary_datagrams`, `transfer_video_datagrams` | Client `transfer.binaryDatagrams`, `videoDatagrams` | 0 to 99999 | Since client 0.31.12-beta.3, a download only: the BINARY and VIDEO datagrams that reached the session during the transfer, repeats and out-of-order ones included. A transfer sends its media as BINARY. `null` without counts |
+| `transfer_stale_datagrams`, `transfer_queued_datagrams` | Client `transfer.staleDatagrams`, `queuedDatagrams` | 0 to 99999 | A download only: BINARY datagrams dropped as already processed, and the largest number that waited for an earlier sequence number |
+| `transfer_idle_datagrams`, `transfer_unframed_datagrams` | Client `transfer.idleDatagrams`, `unframedDatagrams` | 0 to 99999 | A download only: BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming, and BINARY data that did not start with a message header, both dropped |
+| `transfer_message_headers` | Client `transfer.messageHeaders` | 0 to 99999 | A download only: BINARY message headers the session read. Each above `transfer_binary_messages` had not completed when the counts ended |
+| `transfer_binary_messages`, `transfer_video_frames` | Client `transfer.binaryMessages`, `videoFrames` | 0 to 99999 | A download only: complete BINARY messages that reached media handling, and the video frames among them |
+| `transfer_other_command` | Client `transfer.otherCommand` | 0 to 65535 | A download only: the command of the first BINARY message that media handling does not handle. `null` without one |
+| `transfer_discarded` | Client `transfer.discarded` | `key_undecryptable`, `key_missing` | A download only: why the session dropped the BINARY stream, for an AES key it could not decrypt or without an RSA key. `null` otherwise |
+| `transfer_sign_code` | Client `transfer.signCode` | 0 to 255 | A download only: the sign code of the first BINARY video frame. `null` without one |
 | `returned` | Bridge | 100 to 599 | The HTTP status of the bridge's answer to the request, 200 on success. When a video fails after its 200 headers were sent, the bridge closes the response and the record says 503. `null` for a probe, which answers no HTTP request |
 
 A record carries every field except `stage`, `inventory_address` and the lookup
@@ -436,6 +444,24 @@ got no answer. `transfer_result_code=0` with `transfer_announced_ms=null`
 means the owner accepted the command but never announced the file. With an
 announcement and `transfer_started_ms=null` the file was announced, but its
 media did not start for the camera.
+
+The counts since client 0.31.12-beta.3 tell where such media stopped.
+`transfer_binary_datagrams=0` means the owner sent no media as BINARY, and
+`transfer_video_datagrams` above 0 that media arrived as VIDEO instead.
+`transfer_stale_datagrams` or `transfer_queued_datagrams` above 0 are datagrams
+counted as already processed or waiting for an earlier sequence number.
+`transfer_idle_datagrams` above 0 arrived while the session did not count the
+transfer as streaming, and `transfer_unframed_datagrams` above 0 did not start
+with a message header. Without a start, `transfer_message_headers` above
+`transfer_binary_messages` is a message that had not completed when the
+transfer ended. `transfer_video_frames=0` with a `transfer_other_command` means
+the media came as another command, and `transfer_video_frames` above 0 with
+`transfer_discarded` a stream the session dropped for its AES key. Video frames
+without `transfer_discarded` and without a start came within about 3 s of the
+deadline, or the owner finished the transfer or the operation ended during the
+session's wait for audio. For the repeat check these counts are `null`, 0
+or above 0, the command, discard reason and sign code count as received, and so
+does whether the headers exceed the complete messages.
 
 Since client 0.31.10 a HomeBase 3 (`T8030`) list whose 10006 answer stayed
 capped reads the same day again with 10011 pages of 50 rows
@@ -571,8 +597,11 @@ the same shape, at most sixteen rows. Each route has at most 66 `types`, and
   record repeats the previous record of the same owner and `query` in the same
   report when every value except `elapsed_ms` is the same, with `query_rows`,
   `history_pages`, `unhandled_replies`, each `rows_` count and each lookup
-  count reduced to whether it is zero. A changed outcome, such as another `ack_code` or reason,
-  adds a record.
+  count reduced to whether it is zero. Since bridge 0.8.57 a download's
+  `transfer_` times, announced size and counts are reduced the same way,
+  `transfer_ended_ms` to its whole 5-second step, and whether
+  `transfer_message_headers` exceeds `transfer_binary_messages` counts as well.
+  A changed outcome, such as another `ack_code` or reason, adds a record.
 - `custom_components/eufy_viewer/diagnostics.py` revalidates keys and values before
   exporting them. Unknown fields are omitted and invalid values become safe
   sentinels. Its bridge request has a 1 MiB response bound and a ten-second outer

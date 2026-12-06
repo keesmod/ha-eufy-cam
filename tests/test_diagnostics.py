@@ -1094,6 +1094,28 @@ def test_download_transfer_fields_keep_their_bounds_and_drop_hostile_values():
             assert _fields({**row, key: value}) == {**row, key: None}, (key, value)
     for value in ("PRIVATE_SERIAL", "T8224\nPRIVATE", None, 1):
         assert _fields({**row, "camera_model": value})["camera_model"] == "unavailable"
+    # What reached the session during the download, client 0.31.12-beta.3.
+    counts = (
+        "transfer_binary_datagrams transfer_video_datagrams transfer_stale_datagrams "
+        "transfer_queued_datagrams transfer_idle_datagrams transfer_unframed_datagrams "
+        "transfer_message_headers transfer_binary_messages transfer_video_frames"
+    ).split()
+    for key, high in (
+        *((key, 99999) for key in counts),
+        ("transfer_other_command", 65535),
+        ("transfer_sign_code", 255),
+    ):
+        for value in (0, high):
+            assert _fields({**row, key: value})[key] == value, (key, value)
+        for value in (-1, high + 1, *integers):
+            assert _fields({**row, key: value})[key] is None, (key, value)
+    discarded = _RECORDING_QUERIES["download_discarded"]
+    assert _fields(discarded) == discarded
+    key = "transfer_discarded"
+    for value in ("key_undecryptable", "key_missing"):
+        assert _fields({**row, key: value})[key] == value
+    for value in ("KEY_MISSING", "PRIVATE", 1, True):
+        assert _fields({**row, key: value})[key] is None
 
 
 def test_recording_query_history_pages_of_an_older_bridge_stay_absent():

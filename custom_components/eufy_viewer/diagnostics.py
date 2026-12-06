@@ -65,6 +65,8 @@ _ENUMS = {
     "query": {"list", "calendar", "thumbnail", "download", "probe"},
     "owner": {"standalone", "station"},
     "query_stage": set("admission connect query validate transfer".split()),
+    # Why the session dropped a download's media stream, bridge 0.8.57 (#403).
+    "transfer_discarded": {"key_undecryptable", "key_missing"},
     "unhandled_reason": {"unknown_cmd", "parse_error"},
 }
 _NUMBERS = {
@@ -145,6 +147,20 @@ _NUMBERS = {
         (0, 3600000),
     ),
     "transfer_announced_bytes": (0, 4294967295),
+    # What reached the session during a download, bridge 0.8.57 with client
+    # 0.31.12 (#403).
+    **dict.fromkeys(
+        (
+            "transfer_binary_datagrams transfer_video_datagrams "
+            "transfer_stale_datagrams transfer_queued_datagrams "
+            "transfer_idle_datagrams transfer_unframed_datagrams "
+            "transfer_message_headers transfer_binary_messages "
+            "transfer_video_frames"
+        ).split(),
+        (0, 99999),
+    ),
+    "transfer_other_command": (0, 65535),
+    "transfer_sign_code": (0, 255),
 }
 # The elapsed time of a recording query may include a download. Other rows keep
 # the two-minute bound of a cloud request.

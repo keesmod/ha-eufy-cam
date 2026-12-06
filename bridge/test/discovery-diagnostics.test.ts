@@ -40,7 +40,7 @@ test('support report includes software, inventory, anonymous ownership, firmware
     {snapshot:capability,live:capability,recordings:capability}]]),new Map());
   const rows=f.rows();
   assert.equal(rows.length,6);
-  assert.equal(rows[0].software.library,'0.31.12-beta.2');
+  assert.equal(rows[0].software.library,'0.31.12-beta.3');
   assert.equal(rows[0].software.bridge,diagnosticSoftware().bridge);
   assert.deepEqual([rows[0].cameras,rows[0].stations,rows[0].issues],[1,1,2]);
   assert.equal(rows[2].owner_ref,1);
@@ -834,6 +834,12 @@ function queryReport(row: QueryRow): RecordingQueryReport {
         storageType: row.storage_type, resultCode: row.transfer_result_code, resultMs: row.transfer_result_ms,
         announcedMs: row.transfer_announced_ms, announcedBytes: row.transfer_announced_bytes,
         startedMs: row.transfer_started_ms, endedMs: row.transfer_ended_ms,
+        binaryDatagrams: row.transfer_binary_datagrams, videoDatagrams: row.transfer_video_datagrams,
+        staleDatagrams: row.transfer_stale_datagrams, queuedDatagrams: row.transfer_queued_datagrams,
+        idleDatagrams: row.transfer_idle_datagrams, unframedDatagrams: row.transfer_unframed_datagrams,
+        messageHeaders: row.transfer_message_headers,
+        binaryMessages: row.transfer_binary_messages, videoFrames: row.transfer_video_frames,
+        otherCommand: row.transfer_other_command, discarded: row.transfer_discarded, signCode: row.transfer_sign_code,
       },
     },
     connection: row.stage ? { stage: row.stage, lookup: lookup as unknown as StationLookupObservation } : { stage: 'none' },
@@ -1231,6 +1237,9 @@ test('a download record bounds its transfer values and names only a known camera
   const transfer = {
     storageType: 100, resultCode: 10_000_000, resultMs: 3_600_001, announcedMs: -1,
     announcedBytes: 2 ** 32, startedMs: 1.5, endedMs: '40000',
+    binaryDatagrams: 100000, videoDatagrams: -1, staleDatagrams: 0.5, queuedDatagrams: null, binaryMessages: '3',
+    idleDatagrams: true, unframedDatagrams: [1], messageHeaders: 1e6,
+    videoFrames: Infinity, otherCommand: 65536, discarded: 'PRIVATE_KEY', signCode: 256,
   };
   const row = queryReport({ ...queryRows.download_accepted_silent! });
   f.reporter.recording('PRIVATE_BASE', {
@@ -1243,10 +1252,64 @@ test('a download record bounds its transfer values and names only a known camera
   const empty = {
     storage_type: null, transfer_result_code: null, transfer_result_ms: null, transfer_announced_ms: null,
     transfer_announced_bytes: null, transfer_started_ms: null, transfer_ended_ms: null,
+    transfer_binary_datagrams: null, transfer_video_datagrams: null, transfer_stale_datagrams: null,
+    transfer_queued_datagrams: null, transfer_idle_datagrams: null, transfer_unframed_datagrams: null,
+    transfer_message_headers: null, transfer_binary_messages: null, transfer_video_frames: null,
+    transfer_other_command: null, transfer_discarded: null, transfer_sign_code: null,
   };
   assert.deepEqual(recordingRows(f).map(download), [
     { camera_ref: null, camera_model: 'unavailable', ...empty },
     { camera_ref: 3, camera_model: 'T8224', ...empty },
   ]);
   assert.doesNotMatch(f.lines.join('\n'), /PRIVATE/);
+});
+
+test('a download record keeps the edges of the session counts (#403)', () => {
+  const f = collect();
+  f.reporter.prepare(solo());
+  const row = {
+    ...queryRows.download_discarded!, transfer_binary_datagrams: 99999, transfer_video_datagrams: 99999,
+    transfer_stale_datagrams: 99999, transfer_queued_datagrams: 99999, transfer_idle_datagrams: 99999,
+    transfer_unframed_datagrams: 99999, transfer_message_headers: 99999, transfer_binary_messages: 99999,
+    transfer_video_frames: 99999, transfer_other_command: 65535, transfer_discarded: 'key_missing',
+    transfer_sign_code: 255,
+  };
+  f.reporter.recording('PRIVATE_BASE', queryReport(row));
+  const [record] = recordingRows(f).map(withoutEnvelope);
+  assert.deepEqual(record, { ...row, report: record!.report });
+});
+
+test('a changed session count presence, discard reason or incomplete message is no repeat (#403)', () => {
+  const f = collect();
+  f.reporter.prepare(solo());
+  const base = queryRows.download_accepted_silent!;
+  const variants: Record<string, unknown>[] = [
+    {},
+    // Other times alone repeat.
+    { transfer_result_ms: 140 },
+    { transfer_binary_datagrams: 2140, transfer_message_headers: 3, transfer_binary_messages: 3, transfer_video_frames: 1 },
+    // Changed counts alone repeat.
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 5, transfer_binary_messages: 5, transfer_video_frames: 2 },
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 5, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_discarded: 'key_undecryptable', transfer_sign_code: 1 },
+    // A message that had not completed is no repeat, more headers after it are.
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 6, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_discarded: 'key_undecryptable', transfer_sign_code: 1 },
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 7, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_discarded: 'key_undecryptable', transfer_sign_code: 1 },
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 7, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_other_command: 4321, transfer_discarded: 'key_undecryptable', transfer_sign_code: 1 },
+  ];
+  for (const change of variants) f.reporter.recording('PRIVATE_BASE', queryReport({ ...base, ...change }));
+  assert.deepEqual(
+    recordingRows(f).map((row) => [row.transfer_binary_datagrams, row.transfer_message_headers, row.transfer_discarded,
+      row.transfer_other_command]),
+    [
+      [0, 0, null, null],
+      [2140, 3, null, null],
+      [3000, 5, 'key_undecryptable', null],
+      [3000, 6, 'key_undecryptable', null],
+      [3000, 7, 'key_undecryptable', 4321],
+    ],
+  );
 });

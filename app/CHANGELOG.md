@@ -4,8 +4,9 @@
 
 - A HomeBase 3 recording now waits for its first media up to the 40-second transfer limit instead of 20 seconds ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported on hardware to keep other cameras' recordings playing after a failed one.
 - The bridge log shows the camera model of a failed recording download and what the HomeBase answered before its media ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), checked on a HomeBase 3 bench.
+- The bridge log also counts what reached the bridge during a failed recording download ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
 - Known problem: Indoor Cam C220 `T8W11C` recordings on a HomeBase 3 still do not play ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
-- Updated the client to 0.31.12-beta.2 ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
+- Updated the client to 0.31.12-beta.3 ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
 
 Upgrade: no changes needed. Rollback: bridge 0.8.56.
 
