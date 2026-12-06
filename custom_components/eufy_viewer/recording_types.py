@@ -2,7 +2,9 @@
 
 A HomeBase 3 does not store the detection type in the recording rows that the
 bridge lists, so the type comes from the camera's event entity history (#353).
-The names of people Eufy recognized come from the same history (#372).
+The names of people Eufy recognized come from the same history (#372). Only a
+doorbell press is marked in the row itself, which the bridge passes on as
+`ring` (#400).
 """
 
 from __future__ import annotations
@@ -116,14 +118,22 @@ def assign(
 ) -> None:
     """Set `detections` and `persons` on every recording, from its camera's
     notifications. `persons` lists the recognized names in order of notification.
+    A recording whose `ring` is true, a doorbell press in the HomeBase row, gets
+    `ring` without a notification. `ring` itself is removed (#400). A ring
+    notification followed within EARLY to LATE by such a recording of its camera
+    belongs to that recording and labels no other, because it would otherwise
+    label the clip before it.
 
     Recording times are HomeBase local time without an offset. They are read in
     `zone`, Home Assistant's time zone, which must match the HomeBase's.
     """
     clips: dict[str, list[tuple[datetime, datetime, dict[str, Any]]]] = {}
+    rung: set[int] = set()
     for recording in recordings:
         recording["detections"] = []
         recording["persons"] = []
+        if recording.pop("ring", False) is True:
+            rung.add(id(recording))
         start, end = (_local(recording.get(k), zone) for k in ("start", "end"))
         if start is not None and end is not None:
             clips.setdefault(recording["entity_id"], []).append((start, end, recording))
@@ -131,7 +141,12 @@ def assign(
     for entity_id, camera_clips in clips.items():
         camera_clips.sort(key=lambda clip: clip[0])
         starts = [clip[0] for clip in camera_clips]
+        rings = [clip[0] for clip in camera_clips if id(clip[2]) in rung]
         for moment, kind, name in notifications.get(entity_id, []):
+            if kind == "ring" and any(
+                moment + EARLY < start <= moment + LATE for start in rings
+            ):
+                continue
             index = bisect.bisect_right(starts, moment + EARLY) - 1
             if index < 0:
                 continue
@@ -142,6 +157,8 @@ def assign(
                     recording["persons"].append(name)
     for recording in recordings:
         kinds = found.get(id(recording), set())
+        if id(recording) in rung:
+            kinds = kinds | {"ring"}
         if kinds - set(GENERIC):
             kinds -= set(GENERIC)
         recording["detections"] = [kind for kind in TYPES if kind in kinds]

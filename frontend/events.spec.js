@@ -427,6 +427,35 @@ test('a recognized person shows the names on the tile and in the player title',a
  await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});await page.locator('.type').selectOption('person');
  await expect(tiles).toHaveText(['Persoon: Peter, Anna · Huisdier','Persoon: Zoë','Persoon: '+'😀'.repeat(128),'Persoon','Persoon']);
 });
+// #400: a doorbell press shows a bell on its preview, also once the preview image has loaded.
+test('a doorbell press shows a bell on its preview and filters as Doorbell pressed',async({page})=>{
+ const rung=[{...rows[0],detections:['person','ring']},{...rows[1],detections:['ring']},{...rows[2],detections:['person']},{...rows[3],detections:[],thumbnail:false},{...rows[4],detections:['ring'],thumbnail:false}];
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:rung,complete:true}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('5 recordings');
+ await expect(page.locator('.preview img')).toHaveCount(3);
+ const tiles=page.locator('.event');
+ expect(await tiles.evaluateAll(list=>list.map(tile=>tile.querySelector('.ring-badge')!==null))).toEqual([true,true,false,false,true]);
+ await expect(tiles.nth(0).locator('.event-type')).toHaveText('Person · Doorbell pressed');await expect(tiles.nth(1).locator('.event-type')).toHaveText('Doorbell pressed');
+ const badge=tiles.nth(1).locator('.ring-badge');await expect(badge).toHaveAttribute('aria-hidden','true');await expect(badge).toBeVisible();
+ // The bell lies on the preview, in its top start corner, and leaves the tile's name to its text.
+ const [box,preview]=await Promise.all([badge.boundingBox(),tiles.nth(1).locator('.preview').boundingBox()]);
+ expect(box.x-preview.x).toBeCloseTo(8,0);expect(box.y-preview.y).toBeCloseTo(8,0);expect(box.y+box.height).toBeLessThan(preview.y+preview.height);
+ await expect(tiles.nth(1)).toHaveAccessibleName(/Doorbell pressed$/);
+ // Nothing covers the bell, also not the loaded image. Hit testing skips it, so it takes part for this check only.
+ expect(await badge.evaluate(b=>{b.style.pointerEvents='auto';const r=b.getBoundingClientRect(),hit=b.getRootNode().elementFromPoint(r.x+r.width/2,r.y+r.height/2);b.style.pointerEvents='';return hit?.closest('.ring-badge')===b;})).toBe(true);
+ // On a narrow phone the text of a missing preview keeps clear of the bell, and a right-to-left page puts the bell in the top right corner.
+ const clear=()=>tiles.nth(4).evaluate(t=>{const preview=t.querySelector('.preview'),b=t.querySelector('.ring-badge').getBoundingClientRect(),p=preview.getBoundingClientRect(),style=getComputedStyle(preview),start=p.left+parseFloat(style.paddingLeft)-.5,end=p.right-parseFloat(style.paddingRight)+.5,range=document.createRange();range.selectNodeContents(preview);return [...range.getClientRects()].every(r=>(r.left>=b.right||r.right<=b.left||r.top>=b.bottom||r.bottom<=b.top)&&r.left>=start&&r.right<=end);});
+ await page.setViewportSize({width:320,height:800});await page.evaluate(()=>card.style.width='260px');expect(await clear()).toBe(true);
+ await page.evaluate(()=>card.setAttribute('dir','rtl'));expect(await clear()).toBe(true);
+ // The longer Dutch text breaks within the room beside the bell instead of being cut off.
+ await page.evaluate(()=>{card.removeAttribute('dir');card.ha.language='nl';card.hass={...card.ha};});await page.getByRole('button',{name:'Opnames tonen',exact:true}).click();await expect(tiles.nth(4).locator('.preview')).toHaveText('Geen voorbeeldbeeld');expect(await clear()).toBe(true);
+ await page.evaluate(()=>{card.ha.language='en';card.hass={...card.ha};card.setAttribute('dir','rtl');});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(tiles.nth(4).locator('.preview')).toHaveText('No preview available');
+ const [rtlBox,rtlPreview]=await Promise.all([badge.boundingBox(),tiles.nth(1).locator('.preview').boundingBox()]);expect(rtlPreview.x+rtlPreview.width-rtlBox.x-rtlBox.width).toBeCloseTo(6,0);
+ await page.evaluate(()=>{card.removeAttribute('dir');card.style.width='';});await page.setViewportSize({width:1280,height:720});
+ expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['ring','Doorbell pressed'],['none','No type']]);
+ await page.locator('.type').selectOption('ring');await expect(page.locator('.status')).toContainText('3 recordings');await expect(page.locator('.ring-badge')).toHaveCount(3);
+ await page.locator('.type').selectOption('person');await expect(page.locator('.ring-badge')).toHaveCount(1);
+});
 test('the detection option preselects a type, also one the day does not have, and is validated',async({page})=>{
  await autoCard(page,{detection:'person'});await expect(page.locator('.type')).toHaveValue('person');
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.type')).toHaveValue('person');

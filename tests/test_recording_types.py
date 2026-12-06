@@ -204,6 +204,89 @@ def test_recognized_names_label_their_clip_once_in_order():
     assert [r["detections"] for r in recordings] == [["person"], ["pet"], [], []]
 
 
+def test_a_homebase_ring_labels_its_clip_without_a_notification():
+    """#400: a doorbell press marked in the HomeBase row is a ring, whatever the
+    notifications say, and the row's own flag leaves the list."""
+    recordings = [
+        {**clip("2026-12-03T08:00:00", "2026-12-03T08:01:00"), "ring": True},
+        {**clip("2026-12-03T09:00:00", "2026-12-03T09:01:00"), "ring": True},
+        {**clip("2026-12-03T10:00:00", "2026-12-03T10:01:00"), "ring": True},
+        {**clip("2026-12-03T11:00:00", "2026-12-03T11:01:00"), "ring": False},
+        {**clip("2026-12-03T12:00:00", "2026-12-03T12:01:00"), "ring": "true"},
+        {**clip("not a time", "2026-12-03T13:01:00"), "ring": True},
+    ]
+    assign(
+        recordings,
+        {
+            "camera.front_door": [
+                (utc("2026-12-03T07:00:05"), "person", None),
+                (utc("2026-12-03T08:00:05"), "motion", None),
+                # The notification of this ring came too late for any clip.
+                (utc("2026-12-03T08:05:00"), "ring", None),
+            ]
+        },
+        ZONE,
+    )
+    assert [r["detections"] for r in recordings] == [
+        ["person", "ring"],
+        ["ring"],
+        ["ring"],
+        [],
+        [],
+        ["ring"],
+    ]
+    assert not any("ring" in r for r in recordings)
+
+
+def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
+    """#400: a ring notification 5 s before its clip would label the clip before
+    it. A HomeBase ring that follows within 2 to 30 s takes the notification."""
+    recordings = [
+        clip("2026-12-03T08:00:00", "2026-12-03T08:00:50"),
+        {**clip("2026-12-03T08:01:05", "2026-12-03T08:01:40"), "ring": True},
+        # A press during a running clip that the HomeBase did not mark.
+        clip("2026-12-03T09:00:00", "2026-12-03T09:01:00"),
+        # A marked clip 40 s after a notification is too late to take it.
+        clip("2026-12-03T10:00:00", "2026-12-03T10:00:30"),
+        {**clip("2026-12-03T10:01:00", "2026-12-03T10:01:30"), "ring": True},
+        # A marked clip that began before the notification does not take it.
+        {**clip("2026-12-03T11:00:00", "2026-12-03T11:00:10"), "ring": True},
+        clip("2026-12-03T11:00:15", "2026-12-03T11:00:40"),
+        # A marked clip exactly 30 s after the notification still takes it.
+        clip("2026-12-03T12:00:00", "2026-12-03T12:00:20"),
+        {**clip("2026-12-03T12:00:55", "2026-12-03T12:01:20"), "ring": True},
+        clip("2026-12-03T08:00:00", "2026-12-03T08:00:50", "camera.back_door"),
+        clip("2026-12-03T08:01:05", "2026-12-03T08:01:40", "camera.back_door"),
+    ]
+    notice = [
+        (utc("2026-12-03T07:00:10"), "person", None),
+        (utc("2026-12-03T07:01:00"), "ring", None),
+        (utc("2026-12-03T08:00:30"), "ring", None),
+        (utc("2026-12-03T09:00:20"), "ring", None),
+        (utc("2026-12-03T10:00:20"), "ring", None),
+        (utc("2026-12-03T11:00:25"), "ring", None),
+    ]
+    assign(
+        recordings,
+        {"camera.front_door": notice, "camera.back_door": notice},
+        ZONE,
+    )
+    assert [r["detections"] for r in recordings] == [
+        ["person"],
+        ["ring"],
+        ["ring"],
+        ["ring"],
+        ["ring"],
+        ["ring"],
+        ["ring"],
+        [],
+        ["ring"],
+        # Without a HomeBase ring the notifications label the clips as before.
+        ["person", "ring"],
+        [],
+    ]
+
+
 def record(hass, entity_id: str, when: str, kind: str, **extra) -> None:
     """Write a notification as recorded at its own time, not at the test's time."""
     moment = datetime.fromisoformat(when)
@@ -305,6 +388,32 @@ def bridge_rows(*rows: tuple[str, str]) -> dict:
             for n, (s, e) in enumerate(rows, 1)
         ],
     }
+
+
+async def test_events_view_labels_a_homebase_ring_without_the_recorder(
+    hass, hass_client, viewer_setup
+):
+    """#400: without a recorder the HomeBase row still marks a doorbell press."""
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    bridge = bridge_rows(
+        ("2026-12-03T08:11:14", "2026-12-03T08:11:44"),
+        ("2026-12-03T09:00:00", "2026-12-03T09:00:10"),
+        ("2026-12-03T10:00:00", "2026-12-03T10:00:10"),
+    )
+    for row, ring in zip(bridge["recordings"], (True, False, "true"), strict=True):
+        row["ring"] = ring
+    client = await hass_client()
+    api = viewer_setup.runtime_data.api
+    with patch.object(api, "request", AsyncMock(return_value=bridge)):
+        response = await client.get(URL)
+        assert response.status == 200
+        data = await response.json()
+    assert {r["start"]: r["detections"] for r in data["recordings"]} == {
+        "2026-12-03T08:11:14": ["ring"],
+        "2026-12-03T09:00:00": [],
+        "2026-12-03T10:00:00": [],
+    }
+    assert not any("ring" in r for r in data["recordings"])
 
 
 async def test_a_daylight_saving_day_covers_both_ends_of_the_local_day(
