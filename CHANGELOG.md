@@ -2,10 +2,12 @@
 
 ## 0.8.66 - Unreleased
 
-- A HomeBase 3 recording now waits for its first media up to the 40-second transfer limit, instead of failing after a start later than 20 seconds, for Indoor Cam C220 `T8W11C` playback ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
+- A HomeBase 3 recording now waits for its first media up to the 40-second transfer limit instead of 20 seconds ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported on hardware to keep other cameras' recordings playing after a failed one.
+- The bridge log names the camera of a failed recording download and what the HomeBase answered before its media ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
+- Known problem: Indoor Cam C220 `T8W11C` recordings on a HomeBase 3 still do not play ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
 - The Eufy Events card shows Motion for a recording without a detection type, so all previews line up, and the Motion filter includes those recordings ([#412](https://github.com/keesmod/ha-eufy-cam/issues/412)), reported working.
 - A long camera or person name in an Eufy Events tile wraps instead of running out of view ([#413](https://github.com/keesmod/ha-eufy-cam/pull/413)), not yet confirmed on hardware.
-- Updated the client to 0.31.12-beta.1 ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
+- Updated the client to 0.31.12-beta.2 ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
 
 Upgrade: update the bridge app to 0.8.57 first, then the integration. Rollback: 0.8.65 with bridge 0.8.56.
 

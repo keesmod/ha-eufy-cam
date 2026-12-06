@@ -133,6 +133,18 @@ _NUMBERS = {
         ).split(),
         (0, 10000),
     ),
+    # A download's camera and what its transfer saw, bridge 0.8.57 (#403).
+    "camera_ref": (1, 99),
+    "storage_type": (0, 99),
+    "transfer_result_code": (-999999, 999999),
+    **dict.fromkeys(
+        (
+            "transfer_result_ms transfer_announced_ms transfer_started_ms "
+            "transfer_ended_ms"
+        ).split(),
+        (0, 3600000),
+    ),
+    "transfer_announced_bytes": (0, 4294967295),
 }
 # The elapsed time of a recording query may include a download. Other rows keep
 # the two-minute bound of a cloud request.
@@ -156,7 +168,7 @@ _VERSIONS = set("firmware hardware parent_firmware node".split())
 # Bridge and client library releases may carry a -beta.N suffix. Device and Node
 # versions stay numeric.
 _RELEASE_VERSIONS = {"bridge", "library"}
-_MODELS = {"model", "parent_model"}
+_MODELS = {"model", "parent_model", "camera_model"}
 
 
 def _version(value: Any) -> str:

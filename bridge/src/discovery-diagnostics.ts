@@ -95,6 +95,8 @@ export interface RecordingQueryReport {
   connection?: StationConnectionDetail;
   /** The HTTP status the bridge answered the request with. Absent for a probe, which answers no request. */
   returned?: number;
+  /** A download: the device ID of the recording's camera (#403). */
+  camera?: string;
 }
 type LookupFields = Record<string, number | boolean | string>;
 /**
@@ -256,6 +258,12 @@ const recordingCounts: ReadonlySet<string> = new Set([
   'history_pages',
   'unhandled_replies',
   ...rowClasses.map(([, field]) => field),
+  // A download's transfer times and announced size (#403): only whether they are there.
+  'transfer_result_ms',
+  'transfer_announced_ms',
+  'transfer_announced_bytes',
+  'transfer_started_ms',
+  'transfer_ended_ms',
 ]);
 const resultCode = (value: unknown) => integer(value, -999999, 999999);
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -269,7 +277,11 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
  * reports at most four pages, the first two and the last two, and its last page
  * is then a 10011 history page of 50 rows.
  */
-function recordingFields(value: RecordingQueryReport, standalone: boolean): Record<string, unknown> {
+function recordingFields(
+  value: RecordingQueryReport,
+  standalone: boolean,
+  camera: { ref: number | null; model: string },
+): Record<string, unknown> {
   const observation = record(value.observation);
   // Without an observation no client operation reported itself: a bridge refusal
   // or an error before the client's recording access, always a failure.
@@ -329,7 +341,32 @@ function recordingFields(value: RecordingQueryReport, standalone: boolean): Reco
         classes === null || classes === undefined ? 0 : integer(record(classes)?.[key], 0, 10000),
       ]),
     ),
+    ...(value.query === 'download' ? downloadFields(observation, camera) : {}),
     returned: integer(value.returned, 100, 599),
+  };
+}
+/**
+ * A download's camera and what its transfer saw (#403): the client's
+ * `transfer` since client 0.31.12, each value revalidated. Every field is null
+ * without a transfer, as from an older client or a download that ended before
+ * its transfer.
+ */
+function downloadFields(
+  observation: Record<string, unknown> | undefined,
+  camera: { ref: number | null; model: string },
+): Record<string, unknown> {
+  const transfer = observation ? record(observation.transfer) : undefined;
+  const time = (key: string) => (transfer ? integer(transfer[key], 0, 3600000) : null);
+  return {
+    camera_ref: camera.ref,
+    camera_model: camera.model,
+    storage_type: transfer ? integer(transfer.storageType, 0, 99) : null,
+    transfer_result_code: transfer ? resultCode(transfer.resultCode) : null,
+    transfer_result_ms: time('resultMs'),
+    transfer_announced_ms: time('announcedMs'),
+    transfer_announced_bytes: transfer ? integer(transfer.announcedBytes, 0, 4294967295) : null,
+    transfer_started_ms: time('startedMs'),
+    transfer_ended_ms: time('endedMs'),
   };
 }
 /**
@@ -841,7 +878,11 @@ export class DiscoveryDiagnostics {
     if (ref === undefined) return;
     let fields: Record<string, unknown>;
     try {
-      fields = recordingFields(value, this.standaloneOwners.has(id));
+      const camera = typeof value.camera === 'string' ? value.camera : undefined;
+      fields = recordingFields(value, this.standaloneOwners.has(id), {
+        ref: camera === undefined ? null : (this.refs.get(camera) ?? null),
+        model: camera === undefined ? 'unavailable' : (this.models.get(camera) ?? 'unavailable'),
+      });
     } catch {
       // Diagnostics never alter a recording request. An unreadable report is left out.
       return;
