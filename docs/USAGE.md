@@ -336,6 +336,20 @@ Know these limits before you use it in an automation:
 
 **Download diagnostics** counts how the HomeBase reports the light, see [floodlight reports](DISCOVERY_DIAGNOSTICS.md#floodlight-reports). Add that download to a report about the floodlight.
 
+#### Camera switch
+
+From integration 0.8.65 with bridge 0.8.56 some cameras get a switch entity, **Camera** ([issue #396](https://github.com/keesmod/ha-eufy-cam/issues/396)). It turns the camera itself on or off, as the camera switch in the Eufy app does, for example to stop recordings or save battery during an event at home. This is experimental. These cameras get it:
+
+- On a HomeBase 3: eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340 `T8214` and Floodlight Cam E340 `T8425`.
+- Without a HomeBase, on the [experimental standalone route](#experimental-standalone-cameras): Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt `T8410`.
+
+No other model or connection gets the entity. It appears only with bridge 0.8.56 or newer and only for cameras whose camera switch capability is available, see [camera capabilities](CAMERA_CAPABILITIES.md).
+
+- The state comes from the bridge. It is the value the Eufy cloud reports at startup, then the value the HomeBase reports, or the last command it accepted. A change made in the Eufy app shows when the HomeBase reports again, for example when the bridge reads the security mode. After a command that was not confirmed the state is unknown until the next report. Entity rows therefore show separate on and off buttons instead of a toggle.
+- The switch stays available while the camera is off, so you can switch it on again. While a camera is off, its live view, snapshots and recordings do not work.
+- On a HomeBase 3 a `T8160` accepted off and on on the maintainer bench on 2026-12-06, see [the client's record](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#t8160-camera-switch-2026-12-06). The other models use the same command but have no hardware result yet. Whether a standalone `T8400` or `T8410` accepts it, and reports its state, is unknown.
+- The rules of the [floodlight](#floodlight) apply. Home Assistant sends one camera switch command of this bridge at a time. The bridge refuses a command, and never queues it, while the HomeBase or the standalone camera is busy with live view, a recording or another command. A command it does not answer can take up to about 50 seconds. When it does not confirm a command, the camera may still have switched. The bridge never repeats a command by itself.
+
 #### Live cameras per HomeBase
 
 By default one camera per HomeBase streams live at a time. The bridge refuses a second camera on the same HomeBase while the first is live, and that card says that another camera on this HomeBase is live. Close the first live view, then start the other camera.

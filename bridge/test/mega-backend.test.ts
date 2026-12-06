@@ -113,6 +113,8 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
   const moves: { id: string; preset: number; signal: AbortSignal | undefined }[] = [];
   // Each floodlight command the backend hands the client (#360).
   const switches: { id: string; on: boolean; signal: AbortSignal | undefined }[] = [];
+  // Each camera switch command the backend hands the client (#396).
+  const enables: { id: string; enabled: boolean; signal: AbortSignal | undefined }[] = [];
   // The client's device transport rows that differ from discovery, such as a light state (#388).
   const rows = new Map<string, Device>();
   const state = {
@@ -177,6 +179,10 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     setLight: async (id: string, on: boolean, signal?: AbortSignal) => {
       switches.push({ id, on, signal });
       return { on, elapsedMs: 5 };
+    },
+    setEnabled: async (id: string, enabled: boolean, signal?: AbortSignal) => {
+      enables.push({ id, enabled, signal });
+      return { enabled, elapsedMs: 5 };
     },
     startLive: async (id: string, options?: { maxDurationMs?: number; onProgress?: (progress: { stage: string; elapsedMs: number }) => void; onFrameTiming?: (timing: unknown) => void }) => {
       calls.push('start');
@@ -243,7 +249,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     ports,
     cameras,
   );
-  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, switches, rows };
+  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, switches, enables, rows };
 }
 /** The client's observation of a standalone probe answered with an empty page (#178). */
 function probeAnswer(change: Partial<RecordingObservation> = {}): RecordingObservation {
@@ -1146,7 +1152,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.10');
+      assert.equal(summary.software.library,'0.31.11-beta.1');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -4486,6 +4492,202 @@ test('the support report carries the client light report counts, revalidated (#3
     assert.equal(f.backend.supportReport().light_reports, null);
     observation = undefined;
     assert.equal(f.backend.supportReport().light_reports, null, 'a client before 0.31.9 has no getter');
+  } finally {
+    await f.backend.close();
+  }
+});
+
+const enableAvailable = { available: true, status: 'experimental' as const, reason: null };
+/** A fixture whose camera reports the given enable capability, or none like client 0.31.10 (#396). */
+function enableFixture(enable?: Capability, cloud?: boolean | null) {
+  const f = fixture();
+  const media = f.client.getCameraCapabilities;
+  f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), ...(enable ? { enable } : {}) });
+  // Discovery rows carry the cloud value of a camera with the camera switch profile.
+  if (cloud !== undefined)
+    f.client.discoverDevices = async () => ({
+      devices: devices.map((d) => (d.kind === 'camera' ? { ...d, enabled: cloud } : d)),
+      relationships: [],
+      issues: [],
+    });
+  return f;
+}
+/** The client's camera state changed, as its device transport emits it (#396). */
+function reportEnabled(f: ReturnType<typeof fixture>, id: string, enabled: boolean | null) {
+  const row = { ...(f.rows.get(id) ?? devices.find((d) => d.id === id)!), enabled };
+  f.rows.set(id, row);
+  f.client.emit('device', row);
+}
+const cameraStates = (f: ReturnType<typeof fixture>) => f.backend.inventory().map(({ serial, enabled }) => [serial, enabled]);
+test('a camera switch command reaches the client once with a 50-second signal, and the state is the client\'s (#396)', async (t) => {
+  const f = enableFixture(enableAvailable, true);
+  const timeouts: number[] = [];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    timeouts.push(ms);
+    return timeout(ms);
+  });
+  try {
+    await assert.rejects(f.backend.enables.set('CAM', false), { code: 'not_connected', status: 503 });
+    await f.backend.login(presetLogin);
+    assert.deepEqual(f.backend.inventory()[0]?.capabilities?.enable, enableAvailable);
+    // The client's row, here the cloud value of the discovery.
+    assert.equal(f.backend.inventory()[0]?.enabled, true);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    timeouts.length = 0;
+    for (const enabled of [false, true]) await f.backend.enables.set('CAM', enabled);
+    assert.deepEqual(f.enables.map(({ id, enabled }) => [id, enabled]), [['CAM', false], ['CAM', true]]);
+    assert.ok(f.enables.every(({ signal }) => signal instanceof AbortSignal && !signal.aborted));
+    assert.deepEqual(timeouts, [50000, 50000]);
+    assert.equal(changes, 2);
+    // The bridge never writes a requested or accepted value as the state.
+    assert.equal(f.backend.inventory()[0]?.enabled, true);
+    f.backend.once('change', () => assert.equal(f.backend.inventory()[0]?.enabled, false, 'the frame of the change carries it'));
+    reportEnabled(f, 'CAM', false);
+    assert.equal(f.backend.inventory()[0]?.enabled, false);
+    reportEnabled(f, 'CAM', null);
+    assert.equal(f.backend.inventory()[0]?.enabled, null);
+    assert.deepEqual(f.backend.enables.metrics, { commands: 2, accepted: 2, rejected: 0, unconfirmed: 0, refused: 0 });
+    // The light and preset moves are separate operations.
+    assert.deepEqual(f.switches, []);
+    assert.deepEqual(f.moves, []);
+  } finally {
+    await f.backend.close();
+  }
+});
+test('a camera switch command is refused before the client for a non-boolean, a camera without the capability or no connection (#396)', async () => {
+  for (const enable of [undefined, { available: false, status: 'unsupported' as const, reason: 'operation_outside_hardware_scope' }]) {
+    const f = enableFixture(enable, false);
+    try {
+      await f.backend.login(presetLogin);
+      // A camera without an available enable capability has no camera state.
+      assert.equal('enabled' in f.backend.inventory()[0]!, false);
+      let changes = 0;
+      f.backend.on('change', () => changes++);
+      for (const bad of [undefined, null, 1, 0, 'true', 'off', [false], {}, Number.NaN])
+        await assert.rejects(f.backend.enables.set('CAM', bad), { code: 'invalid_enabled', status: 400 }, String(bad));
+      for (const serial of ['CAM', 'OTHER', 'BASE'])
+        await assert.rejects(f.backend.enables.set(serial, false), { code: 'capability_unavailable', status: 503 }, serial);
+      f.client.connected = false;
+      await assert.rejects(f.backend.enables.set('CAM', false), { code: 'not_connected', status: 503 });
+      assert.deepEqual(f.enables, []);
+      assert.equal(changes, 0);
+      assert.deepEqual(f.backend.enables.metrics, { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 });
+    } finally {
+      await f.backend.close();
+    }
+  }
+});
+test('every library failure of a camera switch command becomes a fixed code, is counted once and is never retried (#396)', async () => {
+  const f = enableFixture(enableAvailable, true);
+  try {
+    await f.backend.login(presetLogin);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    const cases: [unknown, string, number][] = [
+      [new EufyError('enable_switch_unconfirmed', -133), 'enable_unconfirmed', 504],
+      [new EufyError('enable_switch_unconfirmed'), 'enable_unconfirmed', 504],
+      [new EufyError('enable_switch_rejected', -1), 'enable_rejected', 502],
+      [new EufyError('station_busy'), 'station_busy', 409],
+      [new EufyError('connection_busy'), 'station_busy', 409],
+      [new EufyError('operation_outside_hardware_scope'), 'capability_unavailable', 503],
+      [new EufyError('camera_media_unverified'), 'capability_unavailable', 503],
+      [new EufyError('unknown_camera'), 'capability_unavailable', 503],
+      [new EufyError('invalid_enable_value'), 'invalid_enabled', 400],
+      [new EufyError('cancelled'), 'enable_not_sent', 503],
+      [new EufyError('enable_switch_failed'), 'enable_not_sent', 503],
+      [new EufyError('connection_timeout'), 'enable_not_sent', 503],
+      [new EufyError('unknown_station'), 'enable_not_sent', 503],
+      // Whether an unclassified failure sent the command is unknown.
+      [new Error('PRIVATE detail'), 'enable_unconfirmed', 504],
+    ];
+    for (const [failure, code, status] of cases) {
+      const label = `${(failure as EufyError).code ?? 'Error'} -> ${code}`;
+      let calls = 0;
+      f.client.setEnabled = async () => {
+        calls++;
+        throw failure;
+      };
+      await assert.rejects(
+        f.backend.enables.set('CAM', false),
+        (error: Error & { code?: string; status?: number }) =>
+          error.code === code && error.status === status && error.message === code,
+        label,
+      );
+      assert.equal(calls, 1, label);
+      // The state stays the client's, which makes it unknown itself after an unconfirmed command.
+      assert.equal(f.backend.inventory()[0]?.enabled, true, label);
+    }
+    assert.equal(changes, cases.length);
+    assert.deepEqual(f.backend.enables.metrics, { commands: 14, accepted: 0, rejected: 1, unconfirmed: 3, refused: 10 });
+  } finally {
+    await f.backend.close();
+  }
+});
+test('a new discovery keeps the known camera state over its cloud value until the client row is read (#396)', async () => {
+  let cloud: boolean | null = true;
+  const f = enableFixture(enableAvailable);
+  f.client.discoverDevices = async () => ({
+    devices: devices.map((d) => (d.kind === 'camera' ? { ...d, enabled: cloud } : d)),
+    relationships: [],
+    issues: [],
+  });
+  try {
+    await f.backend.login(presetLogin);
+    assert.deepEqual(cameraStates(f), [['CAM', true]]);
+    // An accepted off in the client's transport, while the cloud still says on.
+    reportEnabled(f, 'CAM', false);
+    const seen: unknown[] = [];
+    const read = f.client.getDeviceState;
+    f.client.getDeviceState = async (id: string) => {
+      seen.push(cameraStates(f)[0]?.[1]);
+      return read(id);
+    };
+    f.client.connected = false;
+    await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+    // While the discovery reads the row, the known state stays, never the older cloud value.
+    assert.deepEqual(seen, [false]);
+    assert.deepEqual(cameraStates(f), [['CAM', false]]);
+    // The client's row decides after the read, also when the client knows no more.
+    f.rows.set('CAM', { ...devices[1]!, enabled: null });
+    cloud = false;
+    f.client.connected = false;
+    await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+    assert.deepEqual(cameraStates(f), [['CAM', null]]);
+  } finally {
+    await f.backend.close();
+  }
+  // Without an available capability the bridge never reads the row for it.
+  const plain = enableFixture(undefined, true);
+  let reads = 0;
+  plain.client.getDeviceState = async (id: string) => {
+    reads++;
+    return devices.find((d) => d.id === id)!;
+  };
+  try {
+    await plain.backend.login(presetLogin);
+    assert.equal(reads, 0);
+    assert.equal('enabled' in plain.backend.inventory()[0]!, false);
+  } finally {
+    await plain.backend.close();
+  }
+});
+test('a camera switch command during a running HomeBase recovery is refused before the client (#396)', async () => {
+  const { Eufy: Bridge } = await import('../src/eufy.js');
+  const f = enableFixture(enableAvailable, true);
+  await f.backend.login(presetLogin);
+  const bridge = Object.assign(Object.create(Bridge.prototype) as InstanceType<typeof Bridge>, {
+    backend: f.backend,
+    commandsInFlight: 0,
+    hub: { recoveringStation: true, recoveryDue: false },
+  });
+  try {
+    await assert.rejects(bridge.setEnabled('CAM', false), { code: 'station_busy', status: 409 });
+    (bridge as unknown as { hub: { recoveringStation: boolean } }).hub.recoveringStation = false;
+    await bridge.setEnabled('CAM', false);
+    assert.deepEqual(f.enables.map(({ id, enabled }) => [id, enabled]), [['CAM', false]]);
+    await assert.rejects(bridge.setEnabled('CAM', 'false'), { code: 'invalid_enabled', status: 400 });
   } finally {
     await f.backend.close();
   }

@@ -103,6 +103,11 @@
       "floodlight": {
         "name": "Floodlight"
       }
+    },
+    "switch": {
+      "camera_enabled": {
+        "name": "Camera"
+      }
     }
   },
   "exceptions": {
@@ -213,6 +218,33 @@
     },
     "light_failed": {
       "message": "Could not switch the floodlight. Check the bridge connection."
+    },
+    "enable_capability_unavailable": {
+      "message": "This camera cannot be switched on or off on its current connection."
+    },
+    "enable_not_connected": {
+      "message": "The bridge is not connected to Eufy. Nothing was sent."
+    },
+    "enable_not_sent": {
+      "message": "The bridge could not reach the HomeBase or the camera. Nothing was sent."
+    },
+    "enable_station_busy": {
+      "message": "The HomeBase or the camera is busy with live view, a recording or another command, or the bridge is recovering a live view. Nothing was sent. Try again later."
+    },
+    "enable_rejected": {
+      "message": "The HomeBase or the camera refused the command."
+    },
+    "enable_unconfirmed": {
+      "message": "The HomeBase or the camera did not confirm the command. The camera may still have switched, so its state is now unknown."
+    },
+    "enable_not_found": {
+      "message": "The bridge does not know this camera."
+    },
+    "enable_bridge_unreachable": {
+      "message": "Home Assistant could not reach the bridge, or the bridge did not answer in time. Check the bridge app."
+    },
+    "enable_failed": {
+      "message": "Could not switch the camera on or off. Check the bridge connection."
     }
   }
 }

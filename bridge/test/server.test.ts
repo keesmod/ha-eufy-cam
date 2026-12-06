@@ -64,6 +64,8 @@ test('state reports the configured per-station live limit and each camera\'s own
     assert.equal(state.preset_move, 1, 'The integration offers preset buttons only when the bridge advertises the route');
     assert.equal('preset_metrics' in state, false, 'Without a backend there are no preset metrics');
     assert.equal(state.light_switch, 1, 'The integration offers a floodlight only when the bridge advertises the route (#360)');
+    assert.equal((state as unknown as { camera_switch: number }).camera_switch, 1, 'The integration offers a camera switch only when the bridge advertises the route (#396)');
+    assert.equal('enable_metrics' in state, false, 'Without a backend there are no camera switch metrics');
     assert.equal('light_metrics' in state, false, 'Without a backend there are no light metrics');
     assert.equal(state.live_max_streams_per_station, 2);
     assert.equal(state.live_max_seconds_mains, 1800);
@@ -681,6 +683,81 @@ test('preset move is an authenticated POST for a known camera that accepts only 
   } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
 });
 
+test('camera switch is an authenticated POST for a known camera that accepts only a boolean and maps refusals to fixed codes (#396)', async () => {
+  const { EnableError } = await import('../src/errors.js');
+  const { Eufy: Bridge } = await import('../src/eufy.js');
+  const calls: unknown[][] = [];
+  let next: () => Promise<void> = async () => {};
+  const metrics = { commands: 5, accepted: 2, rejected: 1, unconfirmed: 1, refused: 1 };
+  const cameras = [{ serial: 'CAM123', enabled: false }];
+  const fake: EventEmitter & { enables?: unknown; hub: StreamHub } = Object.assign(new EventEmitter(), {
+    auth: { state: 'connected' }, inventory: () => cameras, accessories: () => [], hasCamera: (s: string) => s === 'CAM123', pictures: new Map(),
+    hub: new StreamHub({ start: async () => { assert.fail('A camera switch command never starts live view'); }, stop: async () => {}, disposeMedia: () => {} }),
+    enables: { metrics, set: (...args: unknown[]) => { calls.push(args); return next(); } } as unknown,
+    // The route switches through the bridge's own guard against the hub.
+    setEnabled: Bridge.prototype.setEnabled,
+    stationCommand: Bridge.prototype['stationCommand'],
+  });
+  const server = createBridge(fake as unknown as Eufy, token, 'bridge-test');
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}`;
+  const url = `${base}/v1/cameras/CAM123/enabled`;
+  const headers = { Authorization: `Bearer ${token}` };
+  const post = (body: string, target = url) => fetch(target, { method: 'POST', headers, body });
+  try {
+    assert.equal((await fetch(url, { method: 'POST', body: '{"enabled":true}' })).status, 401);
+    const unknown = await post('{"enabled":true}', `${base}/v1/cameras/OTHER/enabled`);
+    assert.equal(unknown.status, 404); assert.deepEqual(await unknown.json(), { error: 'not_found' });
+    for (const [method, path] of [['GET', '/v1/cameras/CAM123/enabled'], ['PUT', '/v1/cameras/CAM123/enabled'], ['POST', '/v1/cameras/CAM123/enable'],
+      ['POST', '/v1/cameras/CAM123/enabled/x'], ['POST', '/v1/camera/CAM123/enabled'], ['POST', '/v1/cameras/CAM 123/enabled']]) {
+      const response = await fetch(base + path, { method, headers, ...(method === 'GET' ? {} : { body: '{"enabled":true}' }) });
+      assert.equal(response.status, 404, `${method} ${path}`); assert.deepEqual(await response.json(), { error: 'not_found' });
+    }
+    // Only a JSON boolean is a camera switch value, never a number or a word.
+    for (const value of ['{}', '{"enabled":1}', '{"enabled":0}', '{"enabled":"true"}', '{"enabled":"off"}', '{"enabled":null}', '{"enabled":[true]}', '{"on":true}']) {
+      const response = await post(value);
+      assert.equal(response.status, 400, value); assert.deepEqual(await response.json(), { error: 'invalid_enabled' }, value);
+    }
+    for (const value of ['', 'not json', 'true', 'null', '[true]', JSON.stringify({ enabled: true, padding: 'x'.repeat(8192) })]) {
+      const response = await post(value);
+      assert.equal(response.status, 400, value.slice(0, 20)); assert.equal(await response.text(), '{"error":"request_failed"}');
+    }
+    assert.deepEqual(calls, []);
+    for (const enabled of [false, true]) {
+      const switched = await post(JSON.stringify({ enabled }));
+      assert.equal(switched.status, 200); assert.equal(switched.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await switched.json(), { accepted: true });
+    }
+    // The command gets no signal, so a client that leaves cannot recall it.
+    assert.deepEqual(calls, [['CAM123', false], ['CAM123', true]]);
+    // A HomeBase recovery refuses the command before the backend.
+    Object.defineProperty(fake.hub, 'recoveringStation', { value: true, configurable: true });
+    const recovering = await post('{"enabled":true}');
+    assert.equal(recovering.status, 409); assert.deepEqual(await recovering.json(), { error: 'station_busy' });
+    delete (fake.hub as { recoveringStation?: boolean }).recoveringStation;
+    assert.equal(calls.length, 2);
+    for (const [code, status] of [['invalid_enabled', 400], ['capability_unavailable', 503], ['not_connected', 503], ['enable_not_sent', 503],
+      ['station_busy', 409], ['enable_rejected', 502], ['enable_unconfirmed', 504]] as const) {
+      next = async () => { throw new EnableError(code); };
+      const response = await post('{"enabled":false}');
+      assert.equal(response.status, status, code); assert.deepEqual(await response.json(), { error: code });
+    }
+    next = async () => { throw new Error('PRIVATE upstream detail'); };
+    const failed = await post('{"enabled":false}');
+    assert.equal(failed.status, 400); assert.equal(await failed.text(), '{"error":"request_failed"}');
+    const state = await (await fetch(`${base}/v1/state`, { headers })).json() as { camera_switch: number; enable_metrics: unknown; cameras: unknown };
+    assert.equal(state.camera_switch, 1); assert.deepEqual(state.enable_metrics, metrics);
+    // The camera state passes through on the camera row.
+    assert.deepEqual(state.cameras, cameras);
+    // Without a backend the route refuses before any command.
+    fake.enables = undefined;
+    calls.length = 0;
+    const disconnected = await post('{"enabled":true}');
+    assert.equal(disconnected.status, 503); assert.deepEqual(await disconnected.json(), { error: 'not_connected' });
+    assert.deepEqual(calls, []);
+  } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
+});
 test('light switch is an authenticated POST for a known camera that accepts only a boolean and maps refusals to fixed codes (#360)', async () => {
   const { LightError } = await import('../src/errors.js');
   const { Eufy: Bridge } = await import('../src/eufy.js');
