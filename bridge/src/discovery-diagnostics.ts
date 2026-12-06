@@ -402,11 +402,14 @@ function downloadFields(
 /**
  * The outcome of a recording record for the repeat check: every value except
  * the elapsed time, with each count reduced to whether it is zero and a
- * transfer's end to its 5-second step.
+ * transfer's end to its 5-second step, plus whether a download's message
+ * headers exceed its complete messages.
  */
-const recordingClass = (fields: Record<string, unknown>): string =>
-  JSON.stringify(
-    Object.entries(fields)
+const recordingClass = (fields: Record<string, unknown>): string => {
+  const headers = fields.transfer_message_headers;
+  const messages = fields.transfer_binary_messages;
+  return JSON.stringify([
+    ...Object.entries(fields)
       .filter(([key]) => key !== 'elapsed_ms')
       .map(([key, value]) => [
         key,
@@ -418,7 +421,10 @@ const recordingClass = (fields: Record<string, unknown>): string =>
               ? value > 0
               : value,
       ]),
-  );
+    // A download's message that had not completed is no repeat of one without (#403).
+    ['incomplete_message', typeof headers === 'number' && typeof messages === 'number' ? headers > messages : null],
+  ]);
+};
 export const diagnosticVersion = (value: unknown): string =>
   typeof value === 'string' &&
   value.length <= 19 &&

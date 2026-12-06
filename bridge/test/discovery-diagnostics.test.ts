@@ -1263,3 +1263,53 @@ test('a download record bounds its transfer values and names only a known camera
   ]);
   assert.doesNotMatch(f.lines.join('\n'), /PRIVATE/);
 });
+
+test('a download record keeps the edges of the session counts (#403)', () => {
+  const f = collect();
+  f.reporter.prepare(solo());
+  const row = {
+    ...queryRows.download_discarded!, transfer_binary_datagrams: 99999, transfer_video_datagrams: 99999,
+    transfer_stale_datagrams: 99999, transfer_queued_datagrams: 99999, transfer_idle_datagrams: 99999,
+    transfer_unframed_datagrams: 99999, transfer_message_headers: 99999, transfer_binary_messages: 99999,
+    transfer_video_frames: 99999, transfer_other_command: 65535, transfer_discarded: 'key_missing',
+    transfer_sign_code: 255,
+  };
+  f.reporter.recording('PRIVATE_BASE', queryReport(row));
+  const [record] = recordingRows(f).map(withoutEnvelope);
+  assert.deepEqual(record, { ...row, report: record!.report });
+});
+
+test('a changed session count presence, discard reason or incomplete message is no repeat (#403)', () => {
+  const f = collect();
+  f.reporter.prepare(solo());
+  const base = queryRows.download_accepted_silent!;
+  const variants: Record<string, unknown>[] = [
+    {},
+    // Other times alone repeat.
+    { transfer_result_ms: 140 },
+    { transfer_binary_datagrams: 2140, transfer_message_headers: 3, transfer_binary_messages: 3, transfer_video_frames: 1 },
+    // Changed counts alone repeat.
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 5, transfer_binary_messages: 5, transfer_video_frames: 2 },
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 5, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_discarded: 'key_undecryptable', transfer_sign_code: 1 },
+    // A message that had not completed is no repeat, more headers after it are.
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 6, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_discarded: 'key_undecryptable', transfer_sign_code: 1 },
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 7, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_discarded: 'key_undecryptable', transfer_sign_code: 1 },
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 7, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_other_command: 4321, transfer_discarded: 'key_undecryptable', transfer_sign_code: 1 },
+  ];
+  for (const change of variants) f.reporter.recording('PRIVATE_BASE', queryReport({ ...base, ...change }));
+  assert.deepEqual(
+    recordingRows(f).map((row) => [row.transfer_binary_datagrams, row.transfer_message_headers, row.transfer_discarded,
+      row.transfer_other_command]),
+    [
+      [0, 0, null, null],
+      [2140, 3, null, null],
+      [3000, 5, 'key_undecryptable', null],
+      [3000, 6, 'key_undecryptable', null],
+      [3000, 7, 'key_undecryptable', 4321],
+    ],
+  );
+});

@@ -803,7 +803,7 @@ The fields that tell the cases apart:
 | `reason=cancelled` | The request was cancelled, by a second press or after the bridge's 60-second bound |
 | `reason=history_completeness_unconfirmed` with `history_pages=0` | The HomeBase answered a larger query with the same rows, which a HomeBase 3 reads page by page instead, or the day reached the 10,000-row bound. The card says "The complete day could not be confirmed" |
 | `history_pages` above 0 | A HomeBase 3 capped the day, and the list read it again page by page, see [HomeBase 3 history pages](#homebase-3-history-pages) |
-| `reason=download_timeout` at `transfer` | The download command left, but no media started within 40 s. `camera_model` gives the camera's model. `transfer_result_code`, `transfer_announced_ms` and `storage_type` show how far the HomeBase got, and the counts such as `transfer_binary_datagrams` and `transfer_discarded` where the media stopped in the bridge's session, see the [report contract](DEVELOPMENT.md#recording-query-records) |
+| `reason=download_timeout` at `transfer` | The download command left, but no media started within 40 s. `camera_model` gives the camera's model. `transfer_result_code`, `transfer_announced_ms` and `storage_type` show how far the HomeBase got, and the counts such as `transfer_binary_datagrams`, with `transfer_discarded`, where the media stopped in the bridge's session, see the [report contract](DEVELOPMENT.md#recording-query-records) |
 | `status=completed` with `rows_cipher_id` above 0 | The list worked, but downloads from a standalone camera will be refused with `recording_cipher_unavailable` |
 
 `session_open=false` means the operation had to connect the camera first. A
