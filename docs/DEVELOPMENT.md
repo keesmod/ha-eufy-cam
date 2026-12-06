@@ -460,10 +460,11 @@ transfer ended. `transfer_video_frames=0` with a `transfer_other_command` means
 the media came as another command, and `transfer_video_frames` above 0 with
 `transfer_discarded` a stream the session dropped for its AES key. Video frames
 without `transfer_discarded` and without a start came within about 3 s of the
-deadline, or the owner finished the transfer or the operation ended during the
-session's wait for audio. Since client 0.31.12-beta.4 a finish within that wait starts the
-transfer with its video, `transfer_finished_before_start=true`, and the download
-follows a moved channel, `transfer_channel_moved=true`. For the repeat check these counts are `null`, 0
+deadline, or the operation ended during the session's wait for audio. Before
+client 0.31.12-beta.4 a finish within that wait, or a start on a channel the
+announcement moved the transfer to, also left it unstarted. Since then such a
+finish starts the transfer with its video, `transfer_finished_before_start=true`,
+and the download follows a moved channel, `transfer_channel_moved=true`. For the repeat check these counts are `null`, 0
 or above 0, the command, discard reason and sign code count as received, and so
 does whether the headers exceed the complete messages.
 
