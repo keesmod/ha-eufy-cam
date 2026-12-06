@@ -265,8 +265,9 @@ const recordingCounts: ReadonlySet<string> = new Set([
   'transfer_started_ms',
 ]);
 /**
- * Times whose 5-second step alone tells outcomes apart: a transfer that ended at
- * about 40 s is no repeat of one that ended at about 45 s (#403).
+ * Times whose whole 5-second step alone tells outcomes apart, so from 40 up to
+ * 45 s is one step: a transfer that ended at about 40 s is no repeat of one that
+ * ended at the 5 s stop bound after 45 s (#403).
  */
 const recordingSteps: ReadonlySet<string> = new Set(['transfer_ended_ms']);
 const resultCode = (value: unknown) => integer(value, -999999, 999999);
@@ -387,7 +388,7 @@ const recordingClass = (fields: Record<string, unknown>): string =>
         typeof value !== 'number'
           ? value
           : recordingSteps.has(key)
-            ? Math.round(value / 5000)
+            ? Math.floor(value / 5000)
             : recordingCounts.has(key) || key.startsWith('lookup_')
               ? value > 0
               : value,

@@ -2808,6 +2808,8 @@ test('a HomeBase download that timed out records its camera and transfer, and a 
   const transfers = [
     { storageType: 2, resultCode: 0, resultMs: 412, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 40275 },
     { storageType: 2, resultCode: 0, resultMs: 388, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 40275 },
+    // An end before 45 s, such as after a late acknowledgement, keeps the step of 40 s.
+    { storageType: 2, resultCode: 0, resultMs: 395, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 44950 },
     // The same outcome after the 5 s stop bound is no repeat.
     { storageType: 2, resultCode: 0, resultMs: 401, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 45120 },
     { storageType: 2, resultCode: null, resultMs: null, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 40275 },
