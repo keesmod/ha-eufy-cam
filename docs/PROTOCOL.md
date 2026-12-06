@@ -322,7 +322,8 @@ Only a camera whose `enable` capability is available can switch, see
 `T8410` on the experimental standalone route. This is experimental. The client
 sends the command of the vendored `Station.enableDevice`, see its
 [camera switch](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#camera-switch-03111).
-A HomeBase 3 accepted it for a `T8160` on the maintainer bench on 2026-12-06.
+A HomeBase 3 accepted it for a `T8160` on the maintainer bench on 2026-12-06,
+also through this route with bridge 0.8.56-beta.1.
 The other models have no hardware result. Success is HTTP 200 with
 `{"accepted": true}`. It means that the HomeBase, or the standalone camera
 itself, accepted the command. It does not prove that the camera switched.
