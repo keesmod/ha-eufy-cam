@@ -1097,7 +1097,8 @@ def test_download_transfer_fields_keep_their_bounds_and_drop_hostile_values():
     # What reached the session during the download, client 0.31.12-beta.3.
     counts = (
         "transfer_binary_datagrams transfer_video_datagrams transfer_stale_datagrams "
-        "transfer_queued_datagrams transfer_binary_messages transfer_video_frames"
+        "transfer_queued_datagrams transfer_idle_datagrams transfer_unframed_datagrams "
+        "transfer_message_headers transfer_binary_messages transfer_video_frames"
     ).split()
     for key, high in (
         *((key, 99999) for key in counts),

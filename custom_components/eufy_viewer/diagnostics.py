@@ -153,7 +153,9 @@ _NUMBERS = {
         (
             "transfer_binary_datagrams transfer_video_datagrams "
             "transfer_stale_datagrams transfer_queued_datagrams "
-            "transfer_binary_messages transfer_video_frames"
+            "transfer_idle_datagrams transfer_unframed_datagrams "
+            "transfer_message_headers transfer_binary_messages "
+            "transfer_video_frames"
         ).split(),
         (0, 99999),
     ),

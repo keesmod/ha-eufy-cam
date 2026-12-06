@@ -396,7 +396,9 @@ attempt](PLAYBACK_REPORT.md#recording-stages-and-limits) keeps the latter.
 | `transfer_ended_ms` | Client `transfer.endedMs` | 0 to 3600000 | A download only: when the operation ended, at its media start, failure or cancellation. Unlike `elapsed_ms` it leaves out the connect stage. `null` without a transfer |
 | `transfer_binary_datagrams`, `transfer_video_datagrams` | Client `transfer.binaryDatagrams`, `videoDatagrams` | 0 to 99999 | Since client 0.31.12-beta.3, a download only: the BINARY and VIDEO datagrams that reached the session during the transfer. A transfer sends its media as BINARY. `null` without counts |
 | `transfer_stale_datagrams`, `transfer_queued_datagrams` | Client `transfer.staleDatagrams`, `queuedDatagrams` | 0 to 99999 | A download only: BINARY datagrams dropped as already processed, and the largest number that waited for an earlier sequence number |
-| `transfer_binary_messages`, `transfer_video_frames` | Client `transfer.binaryMessages`, `videoFrames` | 0 to 99999 | A download only: BINARY messages that reached media handling in sequence order, and the video frames among them |
+| `transfer_idle_datagrams`, `transfer_unframed_datagrams` | Client `transfer.idleDatagrams`, `unframedDatagrams` | 0 to 99999 | A download only: BINARY datagrams that arrived while the session did not count the transfer as streaming, and BINARY data without a message header, both dropped |
+| `transfer_message_headers` | Client `transfer.messageHeaders` | 0 to 99999 | A download only: BINARY message headers the session read. One above `transfer_binary_messages` is a message that never completed |
+| `transfer_binary_messages`, `transfer_video_frames` | Client `transfer.binaryMessages`, `videoFrames` | 0 to 99999 | A download only: complete BINARY messages that reached media handling, and the video frames among them |
 | `transfer_other_command` | Client `transfer.otherCommand` | 0 to 65535 | A download only: the command of the first BINARY message that media handling does not handle. `null` without one |
 | `transfer_discarded` | Client `transfer.discarded` | `key_undecryptable`, `key_missing` | A download only: why the session dropped the BINARY stream, for an AES key it could not decrypt or without an RSA key. `null` otherwise |
 | `transfer_sign_code` | Client `transfer.signCode` | 0 to 255 | A download only: the sign code of the first BINARY video frame. `null` without one |
@@ -443,15 +445,18 @@ means the owner accepted the command but never announced the file. With an
 announcement and `transfer_started_ms=null` the file was announced, but its
 media did not start for the camera.
 
-The counts since client 0.31.12-beta.3 tell where such media stopped. With
-`transfer_binary_datagrams=0` the owner sent no media. BINARY datagrams with
-`transfer_binary_messages=0` never reached media handling: they counted as
-already processed (`transfer_stale_datagrams`), waited for an earlier sequence
-number (`transfer_queued_datagrams`), or arrived while the session did not count
-the transfer as streaming. `transfer_discarded` names a stream the session
-dropped for its key. `transfer_video_frames=0` with a `transfer_other_command`
-means the media came as another command, and `transfer_video_datagrams` above
-0 means media arrived as VIDEO. For the repeat check these counts are `null`, 0
+The counts since client 0.31.12-beta.3 tell where such media stopped.
+`transfer_binary_datagrams=0` means the owner sent no media as BINARY, and
+`transfer_video_datagrams` above 0 that media arrived as VIDEO instead.
+`transfer_stale_datagrams` or `transfer_queued_datagrams` above 0 are datagrams
+counted as already processed or waiting for an earlier sequence number.
+`transfer_idle_datagrams` above 0 arrived while the session did not count the
+transfer as streaming, and `transfer_unframed_datagrams` above 0 carried no
+message header. `transfer_message_headers` above `transfer_binary_messages` is
+a message that never completed. `transfer_video_frames=0` with a
+`transfer_other_command` means the media came as another command, and
+`transfer_video_frames` above 0 with `transfer_discarded` a stream the session
+dropped for its AES key. For the repeat check these counts are `null`, 0
 or above 0, and the command, discard reason and sign code count as received.
 
 Since client 0.31.10 a HomeBase 3 (`T8030`) list whose 10006 answer stayed
