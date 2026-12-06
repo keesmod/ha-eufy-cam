@@ -458,8 +458,8 @@ transfer ended. `transfer_video_frames=0` with a `transfer_other_command` means
 the media came as another command, and `transfer_video_frames` above 0 with
 `transfer_discarded` a stream the session dropped for its AES key. Video frames
 without `transfer_discarded` and without a start came within about 3 s of the
-deadline, or the owner finished the transfer during the session's wait for
-audio. For the repeat check these counts are `null`, 0
+deadline, or the owner finished the transfer or the operation ended during the
+session's wait for audio. For the repeat check these counts are `null`, 0
 or above 0, and the command, discard reason and sign code count as received.
 
 Since client 0.31.10 a HomeBase 3 (`T8030`) list whose 10006 answer stayed
