@@ -1,7 +1,14 @@
 # Changelog
 
-## 0.8.55
-2026-12-05
+## 0.8.56-beta.1
+Unreleased
+
+- New route switches a camera itself on or off for the Camera switch of integration 0.8.65, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), experimental, not yet confirmed on hardware.
+- Updated the client to 0.31.11-beta.1 ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)).
+
+Upgrade: also update the integration to 0.8.65 to get the Camera switch. Rollback: bridge 0.8.55.
+
+## 0.8.55 - 2026-12-05
 
 - New option `live_max_seconds_cameras` gives chosen cameras their own live view limit, for example a battery doorbell on permanent power ([#381](https://github.com/keesmod/ha-eufy-cam/issues/381), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#own-live-limit-per-camera)), confirmed on hardware, reported working on a doorbell.
 - Home Assistant now shows whether the floodlight of a Floodlight Cam E340 `T8425` is on or off, also after a restart and after a change in the Eufy app or by motion ([#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), reported working.
