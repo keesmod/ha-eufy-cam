@@ -105,6 +105,23 @@ test('recording cancellation before the media handle arrives is counted and rele
   assert.equal(recordings.busy, false);
   assert.equal(recordings.metrics.cancelled, 1);
 });
+test('a listed recording passes on the doorbell press of its HomeBase row (#400)', async () => {
+  const row = (id: string, ring?: unknown) => ({
+    id, deviceId: 'CAM', stationId: 'BASE', start: `2026-12-03T10:00:0${id}`, end: '2026-12-03T10:00:30', bytes: 100, thumbnail: true,
+    ...(ring === undefined ? {} : { ring }),
+  });
+  const client = {
+    connected: true,
+    listRecordings: async () => ({ complete: true, returned: 4, recordings: [row('1', true), row('2', false), row('3'), row('4', 'true')] }),
+  };
+  const recordings = new MegaRecordings(() => client as unknown as EufyMegaClient, () => devices, () => false);
+  const signal = new AbortController().signal;
+  for (const result of [await recordings.list('CAM', '2026-12-03', signal), await recordings.timeline(['CAM'], '2026-12-03', signal)])
+    assert.deepEqual(
+      result.recordings.map((recording) => [recording.start, recording.ring]),
+      [['2026-12-03T10:00:04', false], ['2026-12-03T10:00:03', false], ['2026-12-03T10:00:02', false], ['2026-12-03T10:00:01', true]],
+    );
+});
 function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts, cameras?: ReadonlyMap<string, number>) {
   const calls: string[] = [];
   // Each standalone recording probe the backend asks the client for (#178).

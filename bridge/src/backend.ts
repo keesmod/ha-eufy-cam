@@ -114,6 +114,8 @@ export interface Recording {
   end: string;
   bytes: number;
   thumbnail: boolean;
+  /** #400: the HomeBase recorded the clip for a doorbell press, from its own row. */
+  ring: boolean;
 }
 export interface BackendRecordings {
   readonly busy: boolean;

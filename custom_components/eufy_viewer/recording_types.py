@@ -2,7 +2,9 @@
 
 A HomeBase 3 does not store the detection type in the recording rows that the
 bridge lists, so the type comes from the camera's event entity history (#353).
-The names of people Eufy recognized come from the same history (#372).
+The names of people Eufy recognized come from the same history (#372). Only a
+doorbell press is marked in the row itself, which the bridge passes on as
+`ring` (#400).
 """
 
 from __future__ import annotations
@@ -116,6 +118,8 @@ def assign(
 ) -> None:
     """Set `detections` and `persons` on every recording, from its camera's
     notifications. `persons` lists the recognized names in order of notification.
+    A recording whose `ring` is true, a doorbell press in the HomeBase row, gets
+    `ring` without a notification. `ring` itself is removed (#400).
 
     Recording times are HomeBase local time without an offset. They are read in
     `zone`, Home Assistant's time zone, which must match the HomeBase's.
@@ -142,6 +146,8 @@ def assign(
                     recording["persons"].append(name)
     for recording in recordings:
         kinds = found.get(id(recording), set())
+        if recording.pop("ring", False) is True:
+            kinds = kinds | {"ring"}
         if kinds - set(GENERIC):
             kinds -= set(GENERIC)
         recording["detections"] = [kind for kind in TYPES if kind in kinds]

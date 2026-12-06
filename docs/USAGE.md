@@ -108,11 +108,20 @@ name is the `person_name` of the camera's event, see
 recognized, so other person recordings show **Person**. The **Type** filter
 offers types, not names.
 
-The HomeBase list of recordings that the bridge reads carries no detection
-type. On a HomeBase 3 with firmware 3.8.9.4 a person and a pet recording had
-the same record type, and the HomeBase did not answer the query that the Eufy
-app uses for its labels. The type therefore comes from the history of the
-camera's event entity in the Home Assistant recorder, with these limits:
+From integration 0.8.65 with bridge 0.8.56 a recording that the HomeBase made
+for a doorbell press shows **Doorbell pressed**, also without a matching
+notification ([issue #400](https://github.com/keesmod/ha-eufy-cam/issues/400)).
+Choose **Doorbell pressed** under **Type**, or set `detection: ring`, to see
+only those recordings. The HomeBase marks a press, a missed press or an answered
+press in its own list of recordings. On the tested HomeBase 3 both doorbell
+presses of one day carried that mark. Not yet confirmed on other doorbells.
+
+Apart from a doorbell press, the HomeBase list of recordings that the bridge
+reads carries no detection type. On a HomeBase 3 with firmware 3.8.9.4 a person
+and a pet recording had the same record type, and the HomeBase did not answer
+the query that the Eufy app uses for its labels. The other types therefore come
+from the history of the camera's event entity in the Home Assistant recorder,
+with these limits:
 
 - A recording without a notification, or with only an **Other device
   notification**, has no type. It shows under **All types** and **No type**

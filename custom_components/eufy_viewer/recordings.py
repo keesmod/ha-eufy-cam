@@ -264,6 +264,8 @@ class EventsView(HomeAssistantView):
                                     "start": row["start"],
                                     "end": row["end"],
                                     "thumbnail": row.get("thumbnail") is True,
+                                    # #400: a doorbell press, from the HomeBase row.
+                                    "ring": row.get("ring") is True,
                                 }
                             )
                 if len(recordings) > 10000:
