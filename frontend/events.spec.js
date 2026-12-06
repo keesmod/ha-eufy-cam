@@ -444,9 +444,12 @@ test('a doorbell press shows a bell on its preview and filters as Doorbell press
  // Nothing covers the bell, also not the loaded image. Hit testing skips it, so it takes part for this check only.
  expect(await badge.evaluate(b=>{b.style.pointerEvents='auto';const r=b.getBoundingClientRect(),hit=b.getRootNode().elementFromPoint(r.x+r.width/2,r.y+r.height/2);b.style.pointerEvents='';return hit?.closest('.ring-badge')===b;})).toBe(true);
  // On a narrow phone the text of a missing preview keeps clear of the bell, and a right-to-left page puts the bell in the top right corner.
- const clear=()=>tiles.nth(4).evaluate(t=>{const b=t.querySelector('.ring-badge').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(t.querySelector('.preview'));return [...range.getClientRects()].every(r=>r.left>=b.right||r.right<=b.left||r.top>=b.bottom||r.bottom<=b.top);});
+ const clear=()=>tiles.nth(4).evaluate(t=>{const preview=t.querySelector('.preview'),b=t.querySelector('.ring-badge').getBoundingClientRect(),p=preview.getBoundingClientRect(),style=getComputedStyle(preview),start=p.left+parseFloat(style.paddingLeft)-.5,end=p.right-parseFloat(style.paddingRight)+.5,range=document.createRange();range.selectNodeContents(preview);return [...range.getClientRects()].every(r=>(r.left>=b.right||r.right<=b.left||r.top>=b.bottom||r.bottom<=b.top)&&r.left>=start&&r.right<=end);});
  await page.setViewportSize({width:320,height:800});await page.evaluate(()=>card.style.width='260px');expect(await clear()).toBe(true);
  await page.evaluate(()=>card.setAttribute('dir','rtl'));expect(await clear()).toBe(true);
+ // The longer Dutch text breaks within the room beside the bell instead of being cut off.
+ await page.evaluate(()=>{card.removeAttribute('dir');card.ha.language='nl';card.hass={...card.ha};});await page.getByRole('button',{name:'Opnames tonen',exact:true}).click();await expect(tiles.nth(4).locator('.preview')).toHaveText('Geen voorbeeldbeeld');expect(await clear()).toBe(true);
+ await page.evaluate(()=>{card.ha.language='en';card.hass={...card.ha};card.setAttribute('dir','rtl');});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(tiles.nth(4).locator('.preview')).toHaveText('No preview available');
  const [rtlBox,rtlPreview]=await Promise.all([badge.boundingBox(),tiles.nth(1).locator('.preview').boundingBox()]);expect(rtlPreview.x+rtlPreview.width-rtlBox.x-rtlBox.width).toBeCloseTo(6,0);
  await page.evaluate(()=>{card.removeAttribute('dir');card.style.width='';});await page.setViewportSize({width:1280,height:720});
  expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['ring','Doorbell pressed'],['none','No type']]);
