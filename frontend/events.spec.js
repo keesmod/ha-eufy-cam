@@ -470,6 +470,15 @@ test('a recording without a type shows Motion and the previews of a row line up'
  await page.locator('.event').nth(1).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:01 · Motion');
  await page.getByRole('button',{name:'Close',exact:true}).click();await page.evaluate(()=>card.style.width='');
 });
+// The top alignment keeps a long unbroken camera name from widening the preview past its tile on a phone.
+test('a long unbroken camera name keeps each preview within its tile',async({page})=>{
+ await page.setViewportSize({width:360,height:800});
+ await page.evaluate(()=>{card.ha.states['camera.front'].attributes.friendly_name='Einfahrtsüberwachungskamera';card.hass={...card.ha};});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await expect(page.locator('.camera-name').first()).toHaveText('Einfahrtsüberwachungskamera');
+ const sizes=await page.locator('.event').evaluateAll(list=>list.map(tile=>[tile.clientWidth,tile.querySelector('.preview').getBoundingClientRect().width]));
+ for(const [tile,preview] of sizes)expect(preview).toBeLessThanOrEqual(tile+.5);
+});
 test('the detection option preselects a type, also one the day does not have, and is validated',async({page})=>{
  await autoCard(page,{detection:'person'});await expect(page.locator('.type')).toHaveValue('person');
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.type')).toHaveValue('person');
