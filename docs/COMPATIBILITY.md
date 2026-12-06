@@ -763,6 +763,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   bridge 0.8.56-beta.1, confirmed on hardware. With integration 0.8.65-beta.2
   and bridge 0.8.56-beta.2 the switch of that `T8160` then followed a change
   made through a second HomeBase session after 12 and 31 seconds, confirmed on
-  hardware. A change in the Eufy app itself was not tested. The other models
-  have no hardware result. See
+  hardware. A change in the Eufy app itself was not tested. The owner of the six
+  models
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7457692831)
+  that switching in Home Assistant turns the cameras on and off in the Eufy
+  app, without naming models or a version. Reported, not independently
+  reproduced. The other models have no hardware result of their own. See
   [camera switch](USAGE.md#camera-switch).
