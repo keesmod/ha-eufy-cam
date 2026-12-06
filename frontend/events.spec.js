@@ -479,6 +479,8 @@ test('a long unbroken camera name keeps each preview and its text within the til
  const outside=()=>page.locator('.event').evaluateAll(list=>list.flatMap((tile,index)=>{const t=tile.getBoundingClientRect(),within=r=>r.left>=t.left-.5&&r.right<=t.right+.5;const parts=[['preview',tile.querySelector('.preview').getBoundingClientRect()],...[...tile.querySelectorAll('.meta>span')].flatMap(span=>{const range=document.createRange();range.selectNodeContents(span);return [...range.getClientRects()].map(r=>[span.className,r]);})];return parts.filter(([,r])=>!within(r)).map(([name])=>`${index}:${name}`);}));
  expect(await outside()).toEqual([]);
  await page.evaluate(()=>card.setAttribute('dir','rtl'));expect(await outside()).toEqual([]);
+ // Right to left the text starts at the right edge of the tile, on the same side as the bell.
+ expect(await page.locator('.event').nth(1).evaluate(tile=>{const range=document.createRange();range.selectNodeContents(tile.querySelector('.camera-name'));return tile.getBoundingClientRect().right-range.getBoundingClientRect().right;})).toBeLessThan(12);
 });
 test('the detection option preselects a type, also one the day does not have, and is validated',async({page})=>{
  await autoCard(page,{detection:'person'});await expect(page.locator('.type')).toHaveValue('person');
