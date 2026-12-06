@@ -6,7 +6,7 @@
 - The recordings list marks a doorbell press from the HomeBase, for the Doorbell pressed type of integration 0.8.65 ([#400](https://github.com/keesmod/ha-eufy-cam/issues/400)), not yet confirmed on hardware.
 - Updated the client to 0.31.11-beta.2 ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396), [#400](https://github.com/keesmod/ha-eufy-cam/issues/400)).
 
-Upgrade: also update the integration to 0.8.65 to get the Camera switch. Rollback: bridge 0.8.55.
+Upgrade: also update the integration to 0.8.65 to get the Camera switch and Doorbell pressed from the HomeBase. Rollback: bridge 0.8.55.
 
 ## 0.8.55 - 2026-12-05
 

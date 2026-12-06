@@ -238,6 +238,33 @@ def test_a_homebase_ring_labels_its_clip_without_a_notification():
     assert not any("ring" in r for r in recordings)
 
 
+def test_a_camera_with_homebase_rings_ignores_ring_notifications():
+    """#400: a ring notification 5 s before its clip would label the clip before
+    it. A camera whose HomeBase marks rings takes them from the HomeBase only."""
+    recordings = [
+        clip("2026-12-03T08:00:00", "2026-12-03T08:00:50"),
+        {**clip("2026-12-03T08:01:05", "2026-12-03T08:01:40"), "ring": True},
+        clip("2026-12-03T08:00:00", "2026-12-03T08:00:50", "camera.back_door"),
+        clip("2026-12-03T08:01:05", "2026-12-03T08:01:40", "camera.back_door"),
+    ]
+    notice = [
+        (utc("2026-12-03T07:00:10"), "person", None),
+        (utc("2026-12-03T07:01:00"), "ring", None),
+    ]
+    assign(
+        recordings,
+        {"camera.front_door": notice, "camera.back_door": notice},
+        ZONE,
+    )
+    assert [r["detections"] for r in recordings] == [
+        ["person"],
+        ["ring"],
+        # Without a HomeBase ring the notifications label the clips as before.
+        ["person", "ring"],
+        [],
+    ]
+
+
 def record(hass, entity_id: str, when: str, kind: str, **extra) -> None:
     """Write a notification as recorded at its own time, not at the test's time."""
     moment = datetime.fromisoformat(when)

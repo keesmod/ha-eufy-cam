@@ -119,23 +119,32 @@ def assign(
     """Set `detections` and `persons` on every recording, from its camera's
     notifications. `persons` lists the recognized names in order of notification.
     A recording whose `ring` is true, a doorbell press in the HomeBase row, gets
-    `ring` without a notification. `ring` itself is removed (#400).
+    `ring` without a notification. `ring` itself is removed (#400). A camera
+    with such a recording takes its rings from the HomeBase only, because a ring
+    notification that came more than EARLY before its clip began would label the
+    clip before it.
 
     Recording times are HomeBase local time without an offset. They are read in
     `zone`, Home Assistant's time zone, which must match the HomeBase's.
     """
     clips: dict[str, list[tuple[datetime, datetime, dict[str, Any]]]] = {}
+    rung: set[int] = set()
     for recording in recordings:
         recording["detections"] = []
         recording["persons"] = []
+        if recording.pop("ring", False) is True:
+            rung.add(id(recording))
         start, end = (_local(recording.get(k), zone) for k in ("start", "end"))
         if start is not None and end is not None:
             clips.setdefault(recording["entity_id"], []).append((start, end, recording))
+    marked = {r["entity_id"] for r in recordings if id(r) in rung}
     found: dict[int, set[str]] = {}
     for entity_id, camera_clips in clips.items():
         camera_clips.sort(key=lambda clip: clip[0])
         starts = [clip[0] for clip in camera_clips]
         for moment, kind, name in notifications.get(entity_id, []):
+            if kind == "ring" and entity_id in marked:
+                continue
             index = bisect.bisect_right(starts, moment + EARLY) - 1
             if index < 0:
                 continue
@@ -146,7 +155,7 @@ def assign(
                     recording["persons"].append(name)
     for recording in recordings:
         kinds = found.get(id(recording), set())
-        if recording.pop("ring", False) is True:
+        if id(recording) in rung:
             kinds = kinds | {"ring"}
         if kinds - set(GENERIC):
             kinds -= set(GENERIC)

@@ -114,7 +114,10 @@ notification ([issue #400](https://github.com/keesmod/ha-eufy-cam/issues/400)).
 Choose **Doorbell pressed** under **Type**, or set `detection: ring`, to see
 only those recordings. The HomeBase marks a press, a missed press or an answered
 press in its own list of recordings. On the tested HomeBase 3 both doorbell
-presses of one day carried that mark. Not yet confirmed on other doorbells.
+presses of one day carried that mark. Not yet confirmed on other doorbells. A
+camera with such a marked recording on the day takes **Doorbell pressed** from
+the HomeBase only and leaves its ring notifications out. Without the mark, for
+example with an older bridge, the notifications label rings as described below.
 
 Apart from a doorbell press, the HomeBase list of recordings that the bridge
 reads carries no detection type. On a HomeBase 3 with firmware 3.8.9.4 a person
@@ -129,9 +132,11 @@ with these limits:
   without notifications. On the tested HomeBase 3, 18 of the 57 recordings of
   one day had a notification.
 - A recording from before the recorder's history, 10 days by default, or from a
-  time when Home Assistant or the bridge did not run, has no type. So has every
-  recording of a camera whose event entity the recorder excludes.
-- A user who may see a camera but not its event entity sees no types.
+  time when Home Assistant or the bridge did not run, has no type other than a
+  HomeBase **Doorbell pressed**. So has every recording of a camera whose event
+  entity the recorder excludes.
+- A user who may see a camera but not its event entity sees no types other than
+  a HomeBase **Doorbell pressed**.
 - Recording times are HomeBase time. Home Assistant reads them in its own time
   zone, so the HomeBase and Home Assistant need the same time zone.
 - A notification labels the newest recording of its camera that began at most
