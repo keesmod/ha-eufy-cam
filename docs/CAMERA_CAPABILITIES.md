@@ -58,6 +58,18 @@ capability on a bridge that advertises `light_switch: 1`. The bridge refuses a
 command for any other camera with `capability_unavailable` before the client is
 called, see [floodlight](PROTOCOL.md#floodlight-0854).
 
+Bridge 0.8.56 with client 0.31.11 adds an optional `enable` capability with the
+same fields ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)). The
+client reports it available only for the `T8114-Z`, `T8160`, `T8214` and
+`T8425` on a HomeBase 3 and the `T8400` and `T8410` on the experimental
+standalone route. This is experimental. Every other camera reports it
+unsupported, with reason `operation_outside_hardware_scope` or an earlier
+failure. An older client omits the field. A missing field means unavailable.
+Integration 0.8.65 shows the **Camera** switch only for an available capability
+on a bridge that advertises `camera_switch: 1`. The bridge refuses a command for
+any other camera with `capability_unavailable` before the client is called, see
+[camera switch](PROTOCOL.md#camera-switch-0856).
+
 Standalone connection owners remain camera devices. Only actual station devices
 produce HomeBase inventory. A failed station connection does not prevent camera
 inventory setup. Camera credentials, sessions and lifecycle remain separate from

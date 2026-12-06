@@ -25,8 +25,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 # The bound of one bridge request. The bridge answers a guard mode change, a
-# preset move and a floodlight command within 50 s each, so their results
-# arrive inside it (#349, #360).
+# preset move, a floodlight command and a camera switch command within 50 s
+# each, so their results arrive inside it (#349, #360, #396).
 REQUEST_TIMEOUT = 62
 
 
@@ -206,6 +206,39 @@ async def check_light_error(response: aiohttp.ClientResponse) -> None:
         raise BridgeLightError(code, response.status)
 
 
+class BridgeEnableError(BridgeError):
+    """An allowlisted camera switch failure safe to display to the user."""
+
+    def __init__(self, code: str, status: int) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+# Mirrors the bridge's EnableError statuses (#396). A code with another status
+# stays generic. The integration validates the value itself, so
+# invalid_enabled is not displayed.
+ENABLE_ERRORS = {
+    "capability_unavailable": 503,
+    "not_connected": 503,
+    "enable_not_sent": 503,
+    "station_busy": 409,
+    "enable_rejected": 502,
+    "enable_unconfirmed": 504,
+    "not_found": 404,
+}
+
+
+async def check_enable_error(response: aiohttp.ClientResponse) -> None:
+    """Forward only known codes, never arbitrary bridge error details."""
+    if response.status not in ENABLE_ERRORS.values():
+        return
+    data = json.loads(await read_bounded(response.content, 4096))
+    code = data.get("error") if isinstance(data, dict) else None
+    if isinstance(code, str) and ENABLE_ERRORS.get(code) == response.status:
+        raise BridgeEnableError(code, response.status)
+
+
 class BridgeStationError(BridgeError):
     """An allowlisted guard mode failure safe to display to the user."""
 
@@ -288,6 +321,10 @@ class CameraInfo:
     # commands since bridge 0.8.55 (#388), before that the last accepted
     # value. None while unknown and from bridges before 0.8.54 (#360).
     light: bool | None = None
+    # Whether the camera itself is on, from the connection owner's reports,
+    # accepted commands and the cloud row. None while unknown and from bridges
+    # before 0.8.56 (#396).
+    enabled: bool | None = None
     # The live session cap the bridge enforces for this camera, whole seconds
     # from 120 to 3600. None from bridges before 0.8.55 (#381).
     live_max_seconds: int | None = None
@@ -535,6 +572,7 @@ class BridgeState:
     accessories: dict[str, AccessoryInfo] = field(default_factory=dict)
     accessories_dropped: int = 0
     light_switch: bool = False
+    camera_switch: bool = False
 
     def live_bound_seconds(self, serial: str) -> int:
         """Mirror the bridge's cap for one camera.
@@ -611,10 +649,18 @@ class BridgeState:
                 raw_capabilities = item.get("capabilities", {})
                 if not isinstance(raw_capabilities, dict):
                     raise ValueError
-                # Bridges before 0.8.41 report no presets and bridges before
-                # 0.8.54 no light. Gate on their explicit availability, never on
-                # permits(), which admits an absent key.
-                for feature in ("snapshot", "live", "recordings", "presets", "light"):
+                # Bridges before 0.8.41 report no presets, bridges before
+                # 0.8.54 no light and bridges before 0.8.56 no enable. Gate on
+                # their explicit availability, never on permits(), which admits
+                # an absent key.
+                for feature in (
+                    "snapshot",
+                    "live",
+                    "recordings",
+                    "presets",
+                    "light",
+                    "enable",
+                ):
                     if feature not in raw_capabilities:
                         continue
                     raw = raw_capabilities[feature]
@@ -650,6 +696,9 @@ class BridgeState:
                 light = item.get("light")
                 if light is not None and type(light) is not bool:
                     raise ValueError
+                enabled = item.get("enabled")
+                if enabled is not None and type(enabled) is not bool:
+                    raise ValueError
                 # Optional, bridges before 0.8.55 send no own cap (#381).
                 live_max_seconds = item.get("live_max_seconds")
                 if live_max_seconds is not None and (
@@ -663,10 +712,12 @@ class BridgeState:
                     **{
                         key: item[key]
                         for key in CameraInfo.__dataclass_fields__
-                        if key not in ("capabilities", "light", "live_max_seconds")
+                        if key
+                        not in ("capabilities", "light", "enabled", "live_max_seconds")
                     },
                     capabilities=capabilities,
                     light=light,
+                    enabled=enabled,
                     live_max_seconds=live_max_seconds,
                 )
             stations = {}
@@ -756,6 +807,8 @@ class BridgeState:
                 dropped,
                 light_switch=type(data.get("light_switch")) is int
                 and data["light_switch"] == 1,
+                camera_switch=type(data.get("camera_switch")) is int
+                and data["camera_switch"] == 1,
             )
         except (KeyError, TypeError, ValueError) as err:
             raise BridgeError("Invalid bridge protocol") from err
@@ -825,6 +878,8 @@ class BridgeClient:
                             await check_preset_error(response)
                         if re.fullmatch(r"/v1/cameras/[^/]+/light", path):
                             await check_light_error(response)
+                        if re.fullmatch(r"/v1/cameras/[^/]+/enabled", path):
+                            await check_enable_error(response)
                         if re.fullmatch(r"/v1/stations/[^/]+/mode", path):
                             await check_station_error(response)
                         if path == "/v1/login":
@@ -922,6 +977,21 @@ class BridgeClient:
         result = await self.request("POST", f"/v1/cameras/{serial}/light", {"on": on})
         if not isinstance(result, dict) or result.get("accepted") is not True:
             raise BridgeError("HomeBase did not confirm the light command")
+
+    async def set_enabled(self, serial: str, enabled: bool) -> None:
+        """Switch the camera itself on or off once and never retry it (#396).
+
+        The bridge answers once the camera's connection owner accepted the
+        command, which is not proof of the camera's state. It bounds the wait
+        inside this request's timeout.
+        """
+        if type(enabled) is not bool:
+            raise BridgeError("Invalid camera switch value")
+        result = await self.request(
+            "POST", f"/v1/cameras/{serial}/enabled", {"enabled": enabled}
+        )
+        if not isinstance(result, dict) or result.get("accepted") is not True:
+            raise BridgeError("The camera switch command was not confirmed")
 
     async def recording_thumbnail(self, serial: str, recording_id: str) -> bytes:
         """Thumbnails retain their small independent response budget."""

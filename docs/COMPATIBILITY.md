@@ -733,3 +733,13 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   on is not known. The
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
   light. See [floodlight](USAGE.md#floodlight).
+- **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
+  0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
+  `T8214` and Floodlight Cam E340 `T8425` behind a HomeBase 3, and the standalone
+  Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt `T8410` on the experimental
+  route, get a **Camera** switch that turns the camera itself on or off
+  ([issue #396](https://github.com/keesmod/ha-eufy-cam/issues/396)). Experimental.
+  On 2026-12-06 a HomeBase 3 on firmware 3.8.9.4 accepted the client's command
+  off and on for a `T8160` on the maintainer bench and then reported the
+  camera's state. The other models have no hardware result. See
+  [camera switch](USAGE.md#camera-switch).

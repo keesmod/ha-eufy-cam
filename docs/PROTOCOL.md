@@ -10,6 +10,7 @@ Control routes require `Authorization: Bearer <bridge token>`. The media-only ro
 | `POST /v1/stations/{serial}/mode` | Changes the HomeBase guard mode, body `{"mode": N}` with `N` from 0 to 5, 47 or 63, the HomeBase's `modes` in `/v1/state`, or a mode in its `extra_modes`, see [HomeBase accessories](#homebase-accessories-and-guard-mode-off-0844). Returns `{"accepted": true}` once the HomeBase confirmed it. A due HomeBase recovery refuses it, see [preset moves](#preset-moves-0841). Error codes and bounds: [guard mode errors](#guard-mode-errors-and-bounds-0853) | None |
 | `POST /v1/cameras/{serial}/preset` | Moves the camera to a saved preset, body `{"preset": 0..3}`, returns `{"accepted": true}` once the HomeBase accepted it, see [preset moves](#preset-moves-0841) | Moves the camera. Never starts live view |
 | `POST /v1/cameras/{serial}/light` | Switches the camera's floodlight, body `{"on": true}` or `{"on": false}`, returns `{"accepted": true}` once the HomeBase accepted it, see [floodlight](#floodlight-0854) | Switches the light. Never starts live view |
+| `POST /v1/cameras/{serial}/enabled` | Switches the camera itself on or off, body `{"enabled": true}` or `{"enabled": false}`, returns `{"accepted": true}` once the HomeBase or the standalone camera accepted it, see [camera switch](#camera-switch-0856) | Switches the camera. Never starts live view |
 | `POST /v1/snapshot/{serial}/refresh` | Stores a fresh live frame as the snapshot and returns `{snapshot_received_at}`, see [snapshot refresh](#snapshot-refresh-0839) | Wakes the camera as an internal live viewer with the same admission, limits and confirmed stop. Joins a running session without starting or stopping it |
 | `WS /v1/events` | Initial state followed by push updates | None |
 | `GET /v1/media/{grant}` | Existing MPEG-TS feed, 256-bit grant | Cannot start or renew; closes when owning viewer ends |
@@ -305,6 +306,57 @@ and their outcomes `accepted`, `rejected`, `unconfirmed` and `refused`. A
 refusal by the bridge itself is not counted. The support download has
 `light_reports`, see
 [floodlight reports](DISCOVERY_DIAGNOSTICS.md#floodlight-reports).
+
+## Camera switch, 0.8.56
+
+`/v1/state` advertises `camera_switch: 1`, and integration 0.8.65 offers its
+**Camera** switch only then
+([issue #396](https://github.com/keesmod/ha-eufy-cam/issues/396)).
+`POST /v1/cameras/{serial}/enabled` takes `{"enabled": true}` or
+`{"enabled": false}`. The bridge accepts only a JSON boolean, as for the
+[floodlight](#floodlight-0854).
+
+Only a camera whose `enable` capability is available can switch, see
+[camera capabilities](CAMERA_CAPABILITIES.md). With client 0.31.11 that is the
+`T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and
+`T8410` on the experimental standalone route. This is experimental. The client
+sends the command of the vendored `Station.enableDevice`, see its
+[camera switch](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#camera-switch-03111).
+A HomeBase 3 accepted it for a `T8160` on the maintainer bench on 2026-12-06.
+The other models have no hardware result. Success is HTTP 200 with
+`{"accepted": true}`. It means that the HomeBase, or the standalone camera
+itself, accepted the command. It does not prove that the camera switched.
+
+Each camera row whose `enable` capability is available also has `enabled`,
+`true` or `false`, or `null` while unknown. It is the client's
+`Device.enabled`: whichever came last of the camera's enabled parameter in the
+connection owner's device information and an accepted command, and before
+either the value in the Eufy cloud's device list, see the client's
+[camera state](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#camera-state-03111).
+A command that ends with `enable_unconfirmed` makes it `null` until the next
+report. A new discovery keeps the known value until the bridge reads the
+client's row. Rows of other cameras have no `enabled` field. Older
+integrations ignore the field and the flag.
+
+The busy, recovery, bound and retry rules of the
+[floodlight](#floodlight-0854) apply unchanged. For a standalone camera the
+camera itself is the connection that must be free. Failures use the same
+statuses with these codes:
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `invalid_enabled` | `enabled` is not a JSON boolean |
+| 404 | `not_found` | The camera is not in the inventory |
+| 409 | `station_busy` | A command, a recording or a live session holds the connection, or it is busy, or the bridge recovers a HomeBase or such a recovery is due |
+| 502 | `enable_rejected` | The HomeBase or the camera answered with a non-zero code |
+| 503 | `capability_unavailable` | The camera's `enable` capability is unavailable |
+| 503 | `not_connected` | The Eufy account or backend is not connected |
+| 503 | `enable_not_sent` | The client could not send the command, for example because the connection failed |
+| 504 | `enable_unconfirmed` | No acceptance arrived after the send. The camera may still have switched |
+
+`enable_metrics` in `/v1/state` counts the `commands` that reached the client
+and their outcomes `accepted`, `rejected`, `unconfirmed` and `refused`. A
+refusal by the bridge itself is not counted.
 
 ## Live limit per camera, 0.8.55
 
