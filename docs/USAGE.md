@@ -124,7 +124,10 @@ example with an older bridge, the notifications label rings as described below.
 From integration 0.8.66 a recording without a detection type shows **Motion**,
 the type of a plain motion event, so every tile has the same layout. The
 **Motion** filter includes these recordings, and the **No type** choice is gone
-([issue #412](https://github.com/keesmod/ha-eufy-cam/issues/412)).
+([issue #412](https://github.com/keesmod/ha-eufy-cam/issues/412)). The reporter
+[reported](https://github.com/keesmod/ha-eufy-cam/issues/412#issuecomment-7463771935)
+it working with all previews lined up on 2026-12-06. Their cameras have no long
+names or types, so the wrapping of a long name is not yet confirmed.
 
 Apart from a doorbell press, the HomeBase list of recordings that the bridge
 reads carries no detection type. On a HomeBase 3 with firmware 3.8.9.4 a person
