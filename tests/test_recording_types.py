@@ -252,6 +252,9 @@ def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
         # A marked clip that began before the notification does not take it.
         {**clip("2026-12-03T11:00:00", "2026-12-03T11:00:10"), "ring": True},
         clip("2026-12-03T11:00:15", "2026-12-03T11:00:40"),
+        # A marked clip exactly 30 s after the notification still takes it.
+        clip("2026-12-03T12:00:00", "2026-12-03T12:00:20"),
+        {**clip("2026-12-03T12:00:55", "2026-12-03T12:01:20"), "ring": True},
         clip("2026-12-03T08:00:00", "2026-12-03T08:00:50", "camera.back_door"),
         clip("2026-12-03T08:01:05", "2026-12-03T08:01:40", "camera.back_door"),
     ]
@@ -261,6 +264,7 @@ def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
         (utc("2026-12-03T08:00:30"), "ring", None),
         (utc("2026-12-03T09:00:20"), "ring", None),
         (utc("2026-12-03T10:00:20"), "ring", None),
+        (utc("2026-12-03T11:00:25"), "ring", None),
     ]
     assign(
         recordings,
@@ -274,6 +278,8 @@ def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
         ["ring"],
         ["ring"],
         ["ring"],
+        ["ring"],
+        [],
         ["ring"],
         # Without a HomeBase ring the notifications label the clips as before.
         ["person", "ring"],
