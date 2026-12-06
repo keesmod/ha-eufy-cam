@@ -580,13 +580,20 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   with sound and the recordings list working. Only the first recording played.
   Later ones ended with `download_timeout` after 40 s or with
   `download_cancelled` after about 19 s and 37 s, and recordings of the other
-  cameras on that HomeBase then failed until the bridge restarted. From bridge
-  0.8.57 with client 0.31.12, a HomeBase 3 recording whose first media arrives
-  after 20 s is no longer dropped, but it must still start and finish within
-  40 s. Whether the C220 starts that late is inferred from the timeouts, not
-  observed, see the client's
-  [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-indoor-cam-c220-on-a-homebase-3-2026-12-06).
-  Reported, not independently reproduced. The standalone route is not tested
+  cameras on that HomeBase then failed until the bridge restarted. With bridge
+  0.8.57-beta.1 and client 0.31.12-beta.1, which keep a HomeBase 3 recording
+  whose first media arrives after 20 s, the same owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7463593941)
+  that the C220 recordings still ended with `download_timeout` after 40 s,
+  while recordings of the other cameras kept playing after such a failure, see
+  the client's
+  [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-c220-playback-with-client-03112-beta1-2026-12-06).
+  C220 playback on a HomeBase 3 does not work yet. From bridge 0.8.57 with
+  client 0.31.12 the `recording_query` record of a failed download gives its
+  camera model and what the HomeBase answered, in the HA download from
+  integration 0.8.66, see
+  [failed recordings](DISCOVERY_DIAGNOSTICS.md#failed-recordings). Reported,
+  not independently reproduced. The standalone route is not tested
   on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after

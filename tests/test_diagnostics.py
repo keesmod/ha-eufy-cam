@@ -1058,6 +1058,44 @@ def test_recording_query_fields_keep_their_bounds_and_drop_hostile_values():
     assert _fields({**row, "event": ["recording_query"]})["elapsed_ms"] == 20012
 
 
+def test_download_transfer_fields_keep_their_bounds_and_drop_hostile_values():
+    # Bridge 0.8.57 with client 0.31.12 names a download's camera and what its
+    # transfer saw (#403).
+    row = _RECORDING_QUERIES["download_accepted_silent"]
+    times = (
+        "transfer_result_ms transfer_announced_ms transfer_started_ms transfer_ended_ms"
+    ).split()
+    highs = {
+        "camera_ref": 99,
+        "storage_type": 99,
+        "transfer_result_code": 999999,
+        "transfer_announced_bytes": 4294967295,
+        **dict.fromkeys(times, 3600000),
+    }
+    lows = {
+        "camera_ref": 1,
+        "storage_type": 0,
+        "transfer_result_code": -999999,
+        "transfer_announced_bytes": 0,
+        **dict.fromkeys(times, 0),
+    }
+    for edges in (highs, lows, dict.fromkeys(highs)):
+        assert _fields({**row, **edges}) == {**row, **edges}
+    integers = [1.0, "3", True, [1], {"value": 1}]
+    hostile = {
+        "camera_ref": [0, 100, *integers],
+        "storage_type": [-1, 100, *integers],
+        "transfer_result_code": [-1000000, 1000000, *integers],
+        "transfer_announced_bytes": [-1, 2**32, *integers],
+        **{key: [-1, 3600001, *integers] for key in times},
+    }
+    for key, values in hostile.items():
+        for value in values:
+            assert _fields({**row, key: value}) == {**row, key: None}, (key, value)
+    for value in ("PRIVATE_SERIAL", "T8224\nPRIVATE", None, 1):
+        assert _fields({**row, "camera_model": value})["camera_model"] == "unavailable"
+
+
 def test_recording_query_history_pages_of_an_older_bridge_stay_absent():
     # Bridge 0.8.55 adds history_pages (#380). An older bridge's row has none,
     # and the download adds none.

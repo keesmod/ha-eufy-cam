@@ -388,10 +388,21 @@ attempt](PLAYBACK_REPORT.md#recording-stages-and-limits) keeps the latter.
 | `unhandled_result_code` | Client `unhandledResultCode` | -999999 to 999999 | The database result of the latest of those. `null` without one |
 | `rows_own`, `rows_other_device`, `rows_station_mismatch` | Client `rowClasses` | 0 to 10000 | A list's or probe's latest answered page divided into rows of the owner's cameras, of other devices, and of the owner's cameras with another station or no valid path. 0 without an answered list or probe page |
 | `rows_invalid_time`, `rows_other_day`, `rows_cipher_id` | Client `rowClasses` | 0 to 10000 | Rows of that page with an invalid time, with a start on another day, and with a cipher ID of any value. 0 without an answered list or probe page |
+| `camera_ref`, `camera_model` | Bridge | As `device_ref` and `model` | Since bridge 0.8.57, a download only: the anonymous reference and model of the recording's camera. `null` and `unavailable` for a camera outside the latest inventory |
+| `storage_type` | Client `transfer.storageType` | 0 to 99 | Since bridge 0.8.57 with client 0.31.12, a download only: the recording's storage type from its list row. The vendored names are 1 eMMC, 2 hard drive and 3 SD card. `null` without one or without a transfer |
+| `transfer_result_code`, `transfer_result_ms` | Client `transfer.resultCode`, `resultMs` | -999999 to 999999, 0 to 3600000 | A download only: the command result for the download command and the milliseconds from that command until it. `null` when none arrived |
+| `transfer_announced_ms`, `transfer_announced_bytes` | Client `transfer.announcedMs`, `announcedBytes` | 0 to 3600000, 0 to 4294967295 | A download only: when a HomeBase 3 announced the file, and its size. `null` without an announcement |
+| `transfer_started_ms` | Client `transfer.startedMs` | 0 to 3600000 | A download only: when the media started. `null` when it did not start |
+| `transfer_ended_ms` | Client `transfer.endedMs` | 0 to 3600000 | A download only: when the operation ended, at its media start, failure or cancellation. Unlike `elapsed_ms` it leaves out the connect stage. `null` without a transfer |
 | `returned` | Bridge | 100 to 599 | The HTTP status of the bridge's answer to the request, 200 on success. When a video fails after its 200 headers were sent, the bridge closes the response and the record says 503. `null` for a probe, which answers no HTTP request |
 
 A record carries every field except `stage`, `inventory_address` and the lookup
-fields, which appear only when the operation connected. `null` means that the
+fields, which appear only when the operation connected, and the `camera_`,
+`storage_type` and `transfer_` fields, which only a download record carries.
+For the repeat check the other `transfer_` times and the size count only as
+`null`, 0 or above 0, and `transfer_ended_ms` in whole 5-second steps, such as
+from 40 up to 45 s. A transfer that ended at about 40 s does not repeat one that
+ended after the 5 s stop bound at 45 s. `null` means that the
 value was not observed or failed its bound. A missing record means an older
 bridge, client or integration, a case the bridge does not record, or a repeat.
 Some readings of a list that failed with `device_request_timeout` at `query`:
@@ -407,6 +418,24 @@ says that a download from a standalone owner will be refused with
 `recording_cipher_unavailable`. A probe creates no recording ID, so its
 `rows_cipher_id` only counts records with a cipher ID. None of these values
 proves a cause on its own.
+
+Some readings of a download that failed with `download_timeout` at `transfer`
+([issue #403](https://github.com/keesmod/ha-eufy-cam/issues/403)). With
+`transfer_result_code=null` no command result arrived within the 40 s of the
+transfer. A command that the owner acknowledged without a result ends 30 s
+after the acknowledgement with `download_rejected` and
+`transfer_result_code=-133`, so this owner acknowledged the download command
+late or not at all. `transfer_ended_ms` narrows that. The session sends no
+other command while one waits for its acknowledgement, the cancel after 40 s
+included. A timeout that ended at about 40 s most likely had its cancel
+answered, which shows the download command was acknowledged. A session that
+closed at that moment for another reason, such as a lost heartbeat, ends the
+same way without that proof. One that ended at about 45 s reached the 5 s bound
+after the cancel: the download command was never acknowledged, or the cancel
+got no answer. `transfer_result_code=0` with `transfer_announced_ms=null`
+means the owner accepted the command but never announced the file. With an
+announcement and `transfer_started_ms=null` the file was announced, but its
+media did not start for the camera.
 
 Since client 0.31.10 a HomeBase 3 (`T8030`) list whose 10006 answer stayed
 capped reads the same day again with 10011 pages of 50 rows

@@ -1169,7 +1169,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.12-beta.1');
+      assert.equal(summary.software.library,'0.31.12-beta.2');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -2796,6 +2796,87 @@ test('an incomplete standalone transfer keeps its reason as the attempt cause (#
     assert.deepEqual(f.queries().map((row) => [row.query, row.status, row.reason]), [
       ['list', 'completed', null],
       ['download', 'completed', null],
+    ]);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+// ha-eufy-cam#403: a HomeBase download record names its camera and what its transfer saw.
+test('a HomeBase download that timed out records its camera and transfer, and a changed time alone repeats it (#403)', async () => {
+  const camRecording = { ...wallRecording, deviceId: 'CAM', stationId: 'BASE' };
+  const transfers = [
+    { storageType: 2, resultCode: 0, resultMs: 412, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 40275 },
+    { storageType: 2, resultCode: 0, resultMs: 388, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 40275 },
+    // An end before 45 s, such as after a late acknowledgement, keeps the step of 40 s.
+    { storageType: 2, resultCode: 0, resultMs: 395, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 44950 },
+    // The same outcome after the 5 s stop bound is no repeat.
+    { storageType: 2, resultCode: 0, resultMs: 401, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 45120 },
+    { storageType: 2, resultCode: null, resultMs: null, announcedMs: null, announcedBytes: null, startedMs: null, endedMs: 40275 },
+    // An older client reports no transfer.
+    undefined,
+  ];
+  let attempt = 0;
+  const f = await recordingBackend({
+    list: async (options) => {
+      options.onObservation?.(observed({ owner: 'station', stage: 'validate', pages: [{ ...silentPage, answered: true, ackCode: 0, resultCode: 0, rows: 1 }], rowClasses: { ...noRows, own: 1 } }));
+      return { complete: true, returned: 1, recordings: [camRecording] };
+    },
+    download: async (options) => {
+      const transfer = transfers[attempt++];
+      const observation = observed({ operation: 'download', owner: 'station', stage: 'transfer', code: 'download_timeout', pages: [], elapsedMs: 40277 });
+      if (transfer === undefined) delete (observation as Partial<RecordingObservation>).transfer;
+      else observation.transfer = transfer;
+      options.onObservation?.(observation);
+      throw new EufyError('download_timeout');
+    },
+  });
+  try {
+    const signal = new AbortController().signal;
+    for (let n = 0; n < transfers.length; n++) {
+      const id = (await f.backend.recordings.list('CAM', '2026-10-15', signal)).recordings[0]!.id;
+      await assert.rejects(f.backend.recordings.video('CAM', id, signal, async () => assert.fail('no output')), { status: 503 });
+    }
+    const downloads = f.queries().filter((row) => row.query === 'download');
+    const fields = (row: Record<string, unknown>) => [row.device_ref, row.model, row.camera_ref, row.camera_model, row.storage_type,
+      row.transfer_result_code, row.transfer_result_ms, row.transfer_announced_ms, row.transfer_announced_bytes, row.transfer_started_ms,
+      row.transfer_ended_ms];
+    // The second attempt differs only in its result time, so it repeats the first.
+    assert.deepEqual(downloads.map(fields), [
+      [1, 'T8030', 2, 'T8160', 2, 0, 412, null, null, null, 40275],
+      [1, 'T8030', 2, 'T8160', 2, 0, 401, null, null, null, 45120],
+      [1, 'T8030', 2, 'T8160', 2, null, null, null, null, null, 40275],
+      [1, 'T8030', 2, 'T8160', null, null, null, null, null, null, null],
+    ]);
+    for (const row of downloads) assert.deepEqual([row.reason, row.query_stage, row.returned], ['download_timeout', 'transfer', 503]);
+    // A list record carries none of the download fields.
+    for (const row of f.queries().filter((row) => row.query === 'list'))
+      assert.equal(['camera_ref', 'camera_model', 'storage_type', 'transfer_result_code'].some((key) => key in row), false);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a HomeBase download record without a client observation still names its camera (#403)', async () => {
+  const camRecording = { ...wallRecording, deviceId: 'CAM', stationId: 'BASE' };
+  const f = await recordingBackend({
+    list: async (options) => {
+      options.onObservation?.(observed({ owner: 'station', stage: 'validate', pages: [{ ...silentPage, answered: true, ackCode: 0, resultCode: 0, rows: 1 }], rowClasses: { ...noRows, own: 1 } }));
+      return { complete: true, returned: 1, recordings: [camRecording] };
+    },
+    // An error before the client's recording access reports no observation.
+    download: async () => { throw new EufyError('client_closed'); },
+  });
+  try {
+    const signal = new AbortController().signal;
+    const id = (await f.backend.recordings.list('CAM', '2026-10-15', signal)).recordings[0]!.id;
+    await assert.rejects(f.backend.recordings.video('CAM', id, signal, async () => assert.fail('no output')), { status: 503 });
+    f.client.connected = false;
+    await assert.rejects(f.backend.recordings.video('CAM', id, signal, async () => assert.fail('no output')), { status: 503 });
+    const downloads = f.queries().filter((row) => row.query === 'download');
+    assert.deepEqual(downloads.map((row) => [row.reason, row.query_stage, row.camera_ref, row.camera_model, row.storage_type, row.transfer_ended_ms]), [
+      ['client_closed', 'admission', 2, 'T8160', null, null],
+      ['client_disconnected', 'admission', 2, 'T8160', null, null],
     ]);
   } finally {
     await f.backend.close();

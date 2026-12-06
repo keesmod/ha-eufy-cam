@@ -40,7 +40,7 @@ test('support report includes software, inventory, anonymous ownership, firmware
     {snapshot:capability,live:capability,recordings:capability}]]),new Map());
   const rows=f.rows();
   assert.equal(rows.length,6);
-  assert.equal(rows[0].software.library,'0.31.12-beta.1');
+  assert.equal(rows[0].software.library,'0.31.12-beta.2');
   assert.equal(rows[0].software.bridge,diagnosticSoftware().bridge);
   assert.deepEqual([rows[0].cameras,rows[0].stations,rows[0].issues],[1,1,2]);
   assert.equal(rows[2].owner_ref,1);
@@ -830,9 +830,16 @@ function queryReport(row: QueryRow): RecordingQueryReport {
         own: row.rows_own, otherDevice: row.rows_other_device, stationMismatch: row.rows_station_mismatch,
         invalidTime: row.rows_invalid_time, otherDay: row.rows_other_day, cipherId: row.rows_cipher_id,
       },
+      transfer: row.query !== 'download' ? null : {
+        storageType: row.storage_type, resultCode: row.transfer_result_code, resultMs: row.transfer_result_ms,
+        announcedMs: row.transfer_announced_ms, announcedBytes: row.transfer_announced_bytes,
+        startedMs: row.transfer_started_ms, endedMs: row.transfer_ended_ms,
+      },
     },
     connection: row.stage ? { stage: row.stage, lookup: lookup as unknown as StationLookupObservation } : { stage: 'none' },
     returned: row.returned,
+    // A download row is the HomeBase camera's transfer (#403).
+    ...(row.query === 'download' ? { camera: 'PRIVATE_CAMERA' } : {}),
   };
 }
 /** An experimental standalone T8410 first, then a HomeBase with its camera. */
@@ -1216,4 +1223,30 @@ test('light report counts become the shared integration fixture, by route, enums
   assert.equal(channels.length,LIGHT_REPORT_CHANNELS+1);
   assert.deepEqual(channels.slice(0,2),[{channel:0,count:1},{channel:1,count:1}]);
   assert.deepEqual(channels.at(-1),{channel:'other',count:2});
+});
+
+test('a download record bounds its transfer values and names only a known camera (#403)', () => {
+  const f = collect();
+  f.reporter.prepare(solo());
+  const transfer = {
+    storageType: 100, resultCode: 10_000_000, resultMs: 3_600_001, announcedMs: -1,
+    announcedBytes: 2 ** 32, startedMs: 1.5, endedMs: '40000',
+  };
+  const row = queryReport({ ...queryRows.download_accepted_silent! });
+  f.reporter.recording('PRIVATE_BASE', {
+    ...row, camera: 'PRIVATE_UNKNOWN', observation: { ...row.observation!, transfer } as RecordingObservation,
+  });
+  // Without a client observation a download still names its camera, with no transfer.
+  f.reporter.recording('PRIVATE_BASE', { query: 'download', reason: 'client_disconnected', elapsedMs: 3, returned: 503, camera: 'PRIVATE_CAMERA' });
+  const download = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).filter(([key]) =>
+    key.startsWith('camera_') || key.startsWith('transfer_') || key === 'storage_type'));
+  const empty = {
+    storage_type: null, transfer_result_code: null, transfer_result_ms: null, transfer_announced_ms: null,
+    transfer_announced_bytes: null, transfer_started_ms: null, transfer_ended_ms: null,
+  };
+  assert.deepEqual(recordingRows(f).map(download), [
+    { camera_ref: null, camera_model: 'unavailable', ...empty },
+    { camera_ref: 3, camera_model: 'T8224', ...empty },
+  ]);
+  assert.doesNotMatch(f.lines.join('\n'), /PRIVATE/);
 });
