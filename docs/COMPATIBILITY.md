@@ -579,11 +579,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   both cameras with type 10010 under the HomeBase 3, with a snapshot, live view
   with sound and the recordings list working. Only the first recording played.
   Later ones ended with `download_timeout` after 40 s or with
-  `download_cancelled` after 18 s and 37 s, and recordings of the other cameras
-  on that HomeBase then failed until the bridge restarted. From bridge 0.8.57
-  with client 0.31.12, a HomeBase 3 recording whose first media arrives after
-  20 s is no longer dropped, but it must still start and finish within 40 s.
-  Whether the C220 starts that late is inferred from the timeouts, not
+  `download_cancelled` after about 19 s and 37 s, and recordings of the other
+  cameras on that HomeBase then failed until the bridge restarted. From bridge
+  0.8.57 with client 0.31.12, a HomeBase 3 recording whose first media arrives
+  after 20 s is no longer dropped, but it must still start and finish within
+  40 s. Whether the C220 starts that late is inferred from the timeouts, not
   observed, see the client's
   [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-indoor-cam-c220-on-a-homebase-3-2026-12-06).
   Reported, not independently reproduced. The standalone route is not tested
