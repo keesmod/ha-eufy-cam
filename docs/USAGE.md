@@ -24,7 +24,7 @@ auto_load: true
 | `entities` | a list of up to 100 Eufy Viewer camera entities | Optional. Limits the timeline and the camera filter to these cameras. The default is every Viewer camera whose recordings are available. |
 | `title` | text | Optional heading. The default is **Events**, or **Gebeurtenissen** when Home Assistant uses Dutch. |
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
-| `detection` | a detection type such as `person`, `pet`, `vehicle` or `ring`, or `none` | Optional. Opens the card with this type chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
+| `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion` | Optional. Opens the card with this type chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
 
 From integration 0.8.62 the **‹** and **›** buttons next to the date step one
 day back or forward and load that day, like a date change
@@ -87,8 +87,7 @@ the Eufy notification that Home Assistant received for its camera while it
 recorded, such as **Person**, **Pet**, **Vehicle** or **Doorbell pressed**
 ([issue #353](https://github.com/keesmod/ha-eufy-cam/issues/353)). The
 **Type** filter next to the camera filter shows only the recordings of one
-type, or under **No type** the recordings without one. To open the card
-with a type chosen, set `detection` in its code editor:
+type. To open the card with a type chosen, set `detection` in its code editor:
 
 ```yaml
 type: custom:eufy-events-card
@@ -97,8 +96,8 @@ detection: person
 
 The values are `person`, `stranger`, `pet`, `dog`, `dog_lick`, `dog_poop`,
 `vehicle`, `ring`, `package_delivered`, `package_taken`, `package_stranded`,
-`loitering`, `crying`, `sound`, `radar_motion` and `motion`, or `none` for the
-recordings without a type.
+`loitering`, `crying`, `sound`, `radar_motion` and `motion`. The value `none`
+of integration 0.8.65 and earlier still works and chooses `motion`.
 
 From integration 0.8.63 a recording of a person whom Eufy recognized shows the
 name after the type, such as **Person: Peter**, on its tile and in the player
@@ -122,6 +121,11 @@ ring notification that came 2 to 30 seconds before such a marked recording of
 its camera belongs to it and labels no earlier recording. Without the mark, for
 example with an older bridge, the notifications label rings as described below.
 
+From integration 0.8.66 a recording without a detection type shows **Motion**,
+the type of a plain motion event, so every tile has the same layout. The
+**Motion** filter includes these recordings, and the **No type** choice is gone
+([issue #412](https://github.com/keesmod/ha-eufy-cam/issues/412)).
+
 Apart from a doorbell press, the HomeBase list of recordings that the bridge
 reads carries no detection type. On a HomeBase 3 with firmware 3.8.9.4 a person
 and a pet recording had the same record type, and the HomeBase did not answer
@@ -130,15 +134,15 @@ from the history of the camera's event entity in the Home Assistant recorder,
 with these limits:
 
 - A recording without a notification, or with only an **Other device
-  notification**, has no type. It shows under **All types** and **No type**
-  only. A HomeBase records more events than it notifies, for example in a mode
+  notification**, shows **Motion**, even when Eufy detected something more
+  specific. A HomeBase records more events than it notifies, for example in a mode
   without notifications. On the tested HomeBase 3, 18 of the 57 recordings of
   one day had a notification.
 - A recording from before the recorder's history, 10 days by default, or from a
-  time when Home Assistant or the bridge did not run, has no type other than a
-  HomeBase **Doorbell pressed**. So has every recording of a camera whose event
+  time when Home Assistant or the bridge did not run, shows **Motion** or a
+  HomeBase **Doorbell pressed**. So does every recording of a camera whose event
   entity the recorder excludes.
-- A user who may see a camera but not its event entity sees no types other than
+- A user who may see a camera but not its event entity sees only **Motion** and
   a HomeBase **Doorbell pressed**.
 - Recording times are HomeBase time. Home Assistant reads them in its own time
   zone, so the HomeBase and Home Assistant need the same time zone.
