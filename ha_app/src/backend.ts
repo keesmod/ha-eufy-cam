@@ -30,6 +30,8 @@ export type CameraCapabilities = Record<'snapshot' | 'live' | 'recordings', Medi
   presets?: MediaCapability;
   /** The floodlight switch from client 0.31.9. Absent from older clients, which is unavailable (#360). */
   light?: MediaCapability;
+  /** The camera switch from client 0.31.11. Absent from older clients, which is unavailable (#396). */
+  enable?: MediaCapability;
 };
 export interface CameraInfo {
   serial: string;
@@ -52,6 +54,13 @@ export interface CameraInfo {
    * available.
    */
   light?: boolean | null;
+  /**
+   * Whether the camera itself is on, null while unknown (#396): the client's
+   * `Device.enabled`, which follows the connection owner's device information,
+   * accepted commands and before them the cloud row. Present only while the
+   * camera's enable capability is available.
+   */
+  enabled?: boolean | null;
 }
 export interface StationInfo {
   serial: string;
@@ -105,6 +114,8 @@ export interface Recording {
   end: string;
   bytes: number;
   thumbnail: boolean;
+  /** #400: the HomeBase recorded the clip for a doorbell press, from its own row. */
+  ring: boolean;
 }
 export interface BackendRecordings {
   readonly busy: boolean;
@@ -151,6 +162,12 @@ export interface BackendLights {
   /** Resolves once the HomeBase accepted the command, which is not proof of the light's state. */
   set(serial: string, on: unknown): Promise<void>;
 }
+/** Camera switch commands for cameras whose `enable` capability is available (#396). */
+export interface BackendEnables {
+  readonly metrics: { commands: number; accepted: number; rejected: number; unconfirmed: number; refused: number };
+  /** Resolves once the connection owner accepted the command, which is not proof of the camera's state. */
+  set(serial: string, enabled: unknown): Promise<void>;
+}
 export interface NotificationMetrics {
   push_connected: boolean;
   received: number;
@@ -180,6 +197,7 @@ export interface Backend extends EventEmitter {
   readonly stations: BackendStations | undefined;
   readonly presets?: BackendPresets;
   readonly lights?: BackendLights;
+  readonly enables?: BackendEnables;
   readonly notifications: { metrics: NotificationMetrics; close(): void };
   readonly pictures: Map<string, Picture>;
   login(credentials?: Credentials, options?: LoginOptions): Promise<AuthState>;

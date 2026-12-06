@@ -360,7 +360,7 @@ From integration 0.8.65 with bridge 0.8.56 some cameras get a switch entity, **C
 
 No other model or connection gets the entity. It appears only with bridge 0.8.56 or newer and only for cameras whose camera switch capability is available, see [camera capabilities](CAMERA_CAPABILITIES.md).
 
-- The state comes from the bridge. It is the value the Eufy cloud reports at startup, then the value the HomeBase reports, or the last command it accepted. A HomeBase 3 sends no message when a camera is switched in the Eufy app, so from bridge 0.8.56 with client 0.31.11 the bridge asks it for the camera states about every minute, except while live view, a recording or a command keeps it busy. A change made in the Eufy app should therefore show within about a minute on a HomeBase 3. That is not yet confirmed on hardware. After a command that was not confirmed the state is unknown until the next report. Entity rows therefore show separate on and off buttons instead of a toggle.
+- The state comes from the bridge. It is the value the Eufy cloud reports at startup, then the value the HomeBase reports, or the last command it accepted. A HomeBase 3 sends no message when a camera is switched in the Eufy app, so from bridge 0.8.56 with client 0.31.11 the bridge asks it for the camera states about every minute, except while live view, a recording or a command keeps it busy. A change made elsewhere, such as in the Eufy app, should therefore show within about a minute on a HomeBase 3. On 2026-12-06 the maintainer bench confirmed this for a `T8160` with integration 0.8.65-beta.2 and bridge 0.8.56-beta.2: a change made through a second HomeBase session showed in Home Assistant after 12 and 31 seconds. A change in the Eufy app itself was not tested. After a command that was not confirmed the state is unknown until the next report. Entity rows therefore show separate on and off buttons instead of a toggle.
 - The switch stays available while the camera is off, so you can switch it on again. While a camera is off, its live view, snapshots and recordings do not work.
 - On a HomeBase 3 the **Camera** switch of a `T8160` switched off in about 1 second and on in about 2 seconds on the maintainer bench on 2026-12-06, with integration 0.8.65-beta.1 and bridge 0.8.56-beta.1, see [the client's record](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#t8160-camera-switch-through-home-assistant-2026-12-06). Confirmed on hardware for that camera only. The other models use the same command but have no hardware result yet. Whether a standalone `T8400` or `T8410` accepts it, and reports its state, is unknown.
 - The rules of the [floodlight](#floodlight) apply. Home Assistant sends one camera switch command of this bridge at a time. The bridge refuses a command, and never queues it, while the HomeBase or the standalone camera is busy with live view, a recording or another command. A command it does not answer can take up to about 50 seconds. When it does not confirm a command, the camera may still have switched. The bridge never repeats a command by itself.
@@ -494,15 +494,18 @@ and recording features as unsupported with `standalone_transport_unverified`.
 From bridge 0.8.34 the app option `experimental_standalone: true` (Docker:
 `EUFY_EXPERIMENTAL_STANDALONE=true`) lets a standalone Wall Light Cam S100
 `T84A1`, Indoor Cam 2K `T8400`, Indoor Cam 2K Pan & Tilt `T8410`, Indoor Cam
-Pan&Tilt 2K `T8410C`, Indoor Cam C210 `T8419` or Floodlight Cam 2K `T8424` try
-its own local session. The T8410 needs bridge 0.8.35 or newer, the T8410C
-bridge 0.8.38 or newer, the T8424 bridge 0.8.40 or newer, the T8419 bridge
-0.8.50 or newer ([issue #319](https://github.com/keesmod/ha-eufy-cam/issues/319),
-reported working without details) and the T8400 bridge 0.8.53 or newer
+Pan&Tilt 2K `T8410C`, Indoor Cam C210 `T8419`, Indoor Cam C220 `T8W11C` or
+Floodlight Cam 2K `T8424` try its own local session. The T8410 needs bridge
+0.8.35 or newer, the T8410C bridge 0.8.38 or newer, the T8424 bridge 0.8.40 or
+newer, the T8419 bridge 0.8.50 or newer
+([issue #319](https://github.com/keesmod/ha-eufy-cam/issues/319), reported
+working without details), the T8400 bridge 0.8.53 or newer
 ([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352), reported
-working for snapshot and live view). The option is off by default. Only these
-six models are included, and no other camera or HomeBase changes. Update the
-integration to 0.8.43 or newer before turning it on.
+working for snapshot and live view) and the T8W11C bridge 0.8.56 or newer
+([issue #403](https://github.com/keesmod/ha-eufy-cam/issues/403), not yet
+confirmed on hardware). The option is off by default. Only these seven models
+are included, and no other camera or HomeBase changes. Update the integration
+to 0.8.43 or newer before turning it on.
 
 Any other standalone camera that the bundled library keeps at
 `standalone_transport_unverified` stays there with the option on, because the
@@ -557,8 +560,8 @@ These results are reported, not independently reproduced.
 Recordings that would need a cloud key cannot be downloaded. From bridge 0.8.39
 with client 0.30.1 a standalone T84A1 delivers motion and person events, see
 [standalone T84A1 events](#standalone-t84a1-events). The T8400, T8410, T8410C,
-T8419 and T8424 still have no events, and guard mode and alarm state are not
-part of this route for any of the six.
+T8419, T8W11C and T8424 still have no events, and guard mode and alarm state
+are not part of this route for any of the seven.
 
 Recordings on a standalone camera are not confirmed to work. On 2026-10-15 the
 issue #152 reporter's standalone T8410 on firmware 2.3.2.4 showed live view,
@@ -598,7 +601,7 @@ Neither reading is proven.
 
 From integration 0.8.48 with bridge 0.8.39 and client 0.30.1
 ([issue #175](https://github.com/keesmod/ha-eufy-cam/issues/175)), the
-recordings of a standalone T84A1, T8400, T8410, T8410C, T8419 or T8424 on the experimental route
+recordings of a standalone T84A1, T8400, T8410, T8410C, T8419, T8W11C or T8424 on the experimental route
 show as not available, with reason `standalone_recordings_unverified`. From
 integration 0.8.62 the camera card hides its Recordings button for such a camera
 ([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352)). Integration
@@ -686,7 +689,7 @@ needed for the events, only for the push counts in **Download diagnostics**.
 - An event opens no camera connection and loads no image. It brings no new
   event image, and it does not refresh the camera's snapshot. Use **Refresh
   snapshot** or live view for a new picture.
-- A standalone `T8400`, `T8410`, `T8410C`, `T8419` or `T8424` has no events. Its pushes are
+- A standalone `T8400`, `T8410`, `T8410C`, `T8419`, `T8W11C` or `T8424` has no events. Its pushes are
   refused and counted with `events_not_enabled`.
 - HomeBase cameras and their events are unchanged.
 

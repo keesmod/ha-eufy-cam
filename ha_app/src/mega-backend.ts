@@ -45,12 +45,13 @@ import { RecordingTranscoder } from './recording-media.js';
 import { LivePacing } from './camera-clock.js';
 import { LiveAudioUnits, LiveEldAudio, type LiveEldOptions } from './live-eld-audio.js';
 import { MegaRecordings } from './mega-recordings.js';
-import { LightError, PresetError, RecordingError, StationError, extraGuardModes, guardMode, guardModes, lightValue, presetIndex } from './errors.js';
+import { EnableError, LightError, PresetError, RecordingError, StationError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, presetIndex } from './errors.js';
 import type { LiveAdmission } from './streams.js';
 import type {
   AccessoryInfo,
   AccessoryReadingInfo,
   Backend,
+  BackendEnables,
   BackendLights,
   BackendPresets,
   BackendStations,
@@ -135,7 +136,7 @@ export function liveMaxSecondsCamerasNotice(cameras: ReadonlyMap<string, number>
 /**
  * Parse EUFY_EXPERIMENTAL_STANDALONE, true or false. Unset keeps it off. With it,
  * a standalone camera whose library profile allows it, T84A1, T8400, T8410, T8410C,
- * T8419 and T8424 today, tries its own local session. The hardware status per model is in
+ * T8419, T8W11C and T8424 today, tries its own local session. The hardware status per model is in
  * docs/COMPATIBILITY.md. A standalone T84A1 also delivers
  * motion and person events from client 0.30.1, without a hardware result (#185).
  */
@@ -491,6 +492,72 @@ class MegaLights implements BackendLights {
   }
 }
 
+/**
+ * The fixed bridge code for a failed camera switch command (#396). Only
+ * enable_rejected and enable_unconfirmed can follow a send. Every other library
+ * code is raised before it, so nothing switched.
+ */
+function enableCode(error: unknown): EnableError['code'] {
+  // An error the library did not classify leaves open whether the command was sent.
+  if (!(error instanceof EufyError)) return 'enable_unconfirmed';
+  switch (error.code) {
+    case 'enable_switch_unconfirmed':
+      return 'enable_unconfirmed';
+    case 'enable_switch_rejected':
+      return 'enable_rejected';
+    case 'station_busy':
+    case 'connection_busy':
+      return 'station_busy';
+    case 'operation_outside_hardware_scope':
+    case 'camera_media_unverified':
+    case 'unknown_camera':
+      return 'capability_unavailable';
+    case 'invalid_enable_value':
+      return 'invalid_enabled';
+    default:
+      return 'enable_not_sent';
+  }
+}
+/**
+ * Camera switch commands (#396), under the floodlight rules. The library owns
+ * admission, the busy rule, the single send and its 40-second result bound.
+ * The bridge refuses a camera without an available enable capability before
+ * the client and never retries or queues a command. A result is acceptance,
+ * not the camera's state. The state is the client's `Device.enabled`, which an
+ * accepted command sets and an unconfirmed one makes unknown.
+ */
+class MegaEnables implements BackendEnables {
+  /** Requests that reached the client, then their outcome. Numbers only. */
+  readonly metrics = { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 };
+  constructor(
+    private client: () => EufyMegaClient | undefined,
+    /** True only for a known camera whose last enable capability is available. */
+    private admitted: (serial: string) => boolean,
+    private changed: () => void,
+  ) {}
+  async set(serial: string, enabled: unknown): Promise<void> {
+    const value = enabledValue(enabled);
+    const client = this.client();
+    if (!client?.connected) throw new EnableError('not_connected');
+    if (!this.admitted(serial)) throw new EnableError('capability_unavailable');
+    this.metrics.commands++;
+    try {
+      // Room for a connect before the client's own 40-second bound. An abort
+      // after the send still ends unconfirmed in the client.
+      await client.setEnabled(serial, value, AbortSignal.timeout(50000));
+      this.metrics.accepted++;
+    } catch (error) {
+      const code = enableCode(error);
+      if (code === 'enable_rejected') this.metrics.rejected++;
+      else if (code === 'enable_unconfirmed') this.metrics.unconfirmed++;
+      else this.metrics.refused++;
+      throw new EnableError(code);
+    } finally {
+      this.changed();
+    }
+  }
+}
+
 /** Only library-owned types enter the bridge. This adapter has no SDK fallback. */
 export class MegaBackend extends EventEmitter implements Backend {
   private client?: EufyMegaClient;
@@ -525,6 +592,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   readonly stations: MegaStations;
   readonly presets: MegaPresets;
   readonly lights: MegaLights;
+  readonly enables: MegaEnables;
   constructor(
     private storage: Storage,
     private readonly liveBusy: () => boolean | 'live_busy' | 'live_stopping',
@@ -590,10 +658,19 @@ export class MegaBackend extends EventEmitter implements Backend {
       (serial) => this.lightAvailable(serial),
       () => this.emit('change'),
     );
+    this.enables = new MegaEnables(
+      () => this.client,
+      (serial) => this.enableAvailable(serial),
+      () => this.emit('change'),
+    );
   }
   /** True only for a known camera whose last light capability is available (#360). */
   private lightAvailable(serial: string): boolean {
     return this.hasCamera(serial) && this.capabilities.get(serial)?.light?.available === true;
+  }
+  /** True only for a known camera whose last enable capability is available (#396). */
+  private enableAvailable(serial: string): boolean {
+    return this.hasCamera(serial) && this.capabilities.get(serial)?.enable?.available === true;
   }
   supportReport() { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), live_max_seconds_cameras: this.listedCameras() }; }
   /** The longest session any camera may get, in milliseconds: the client's ceiling and the evidence window (#381). */
@@ -829,12 +906,20 @@ export class MegaBackend extends EventEmitter implements Backend {
       expected = await migrationInventory(this.storage);
       baselineChecked = true;
       verifyInventory(expected, devices);
-      // A discovery row has no light state. Keep the known one until the
-      // client's row is read below (#388).
+      // A discovery row has no light state, and its camera state is the cloud
+      // value, which can lag an accepted command. Keep the known ones until the
+      // client's row is read below (#388, #396).
       const next = new Map(
         devices.map((d) => {
-          const light = this.devices.get(d.id)?.light;
-          return [d.id, light === undefined ? d : { ...d, light }];
+          const previous = this.devices.get(d.id);
+          return [
+            d.id,
+            {
+              ...d,
+              ...(previous?.light !== undefined ? { light: previous.light } : {}),
+              ...(previous?.enabled !== undefined ? { enabled: previous.enabled } : {}),
+            },
+          ];
         }),
       );
       for (const device of this.devices.values())
@@ -877,9 +962,11 @@ export class MegaBackend extends EventEmitter implements Backend {
         const capability = await client.getCameraCapabilities(device.id);
         capabilities.set(device.id, capability);
         reportedCapabilities.set(device.id, capability);
-        // A discovery row has no light state. The client's device transport
-        // keeps it across a new discovery, so read its row (#388).
-        if (capability.light?.available === true) await this.readDevice(client, device.id);
+        // A discovery row has no light state and only the cloud camera state.
+        // The client's device transport keeps both across a new discovery, so
+        // read its row (#388, #396).
+        if (capability.light?.available === true || capability.enable?.available === true)
+          await this.readDevice(client, device.id);
       }
       this.capabilities = capabilities;
       for (const station of devices.filter((d) => d.kind === 'station')) {
@@ -1263,6 +1350,8 @@ export class MegaBackend extends EventEmitter implements Backend {
         snapshot_received_at: this.pictures.get(d.id)?.received ?? null,
         // The light state only where HA may show a light (#360, #388).
         ...(this.lightAvailable(d.id) ? { light: d.light ?? null } : {}),
+        // The camera state only where HA may show the camera switch (#396).
+        ...(this.enableAvailable(d.id) ? { enabled: d.enabled ?? null } : {}),
       }));
   }
   hasCamera(serial: string): boolean {

@@ -4,7 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JpegFramer } from './jpeg.js';
 import { StartNotIssued, StreamHub, STATION_LIMIT_CLOSE_CODE, type Peer } from './streams.js';
-import { LightError, PresetError, SnapshotError, StationError, guardMode, lightValue, presetIndex } from './errors.js';
+import { EnableError, LightError, PresetError, SnapshotError, StationError, enabledValue, guardMode, lightValue, presetIndex } from './errors.js';
 import { StreamDiagnostics } from './diagnostics.js';
 import { MediaRelay } from './media.js';
 import { LiveVideoDiagnostics, type LiveVideoObservation } from './live-video-diagnostics.js';
@@ -80,6 +80,9 @@ export class Eufy extends EventEmitter {
   get lights() {
     return this.backend?.lights;
   }
+  get enables() {
+    return this.backend?.enables;
+  }
   get notifications() {
     return this.backend?.notifications;
   }
@@ -108,8 +111,8 @@ export class Eufy extends EventEmitter {
   snapshotRefreshSettleMs = 1000;
   /**
    * HomeBase commands handed to the backend and not yet settled: preset moves
-   * (#229), floodlight commands (#360) and guard mode changes. A HomeBase
-   * recovery waits for them.
+   * (#229), floodlight commands (#360), camera switch commands (#396) and
+   * guard mode changes. A HomeBase recovery waits for them.
    */
   private commandsInFlight = 0;
   readonly hub = new StreamHub({
@@ -497,6 +500,17 @@ export class Eufy extends EventEmitter {
     if (!lights) throw new LightError('not_connected');
     if (this.hub.recoveringStation || this.hub.recoveryDue) throw new LightError('station_busy');
     await this.stationCommand(() => lights.set(serial, value));
+  }
+  /**
+   * A camera switch command (#396), under the same rules as a floodlight
+   * command. A running or due recovery refuses it before any client call.
+   */
+  async setEnabled(serial: string, enabled: unknown): Promise<void> {
+    const value = enabledValue(enabled);
+    const enables = this.enables;
+    if (!enables) throw new EnableError('not_connected');
+    if (this.hub.recoveringStation || this.hub.recoveryDue) throw new EnableError('station_busy');
+    await this.stationCommand(() => enables.set(serial, value));
   }
   /**
    * A guard mode change. A due recovery refuses it before any client call.

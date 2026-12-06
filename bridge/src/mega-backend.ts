@@ -136,7 +136,7 @@ export function liveMaxSecondsCamerasNotice(cameras: ReadonlyMap<string, number>
 /**
  * Parse EUFY_EXPERIMENTAL_STANDALONE, true or false. Unset keeps it off. With it,
  * a standalone camera whose library profile allows it, T84A1, T8400, T8410, T8410C,
- * T8419 and T8424 today, tries its own local session. The hardware status per model is in
+ * T8419, T8W11C and T8424 today, tries its own local session. The hardware status per model is in
  * docs/COMPATIBILITY.md. A standalone T84A1 also delivers
  * motion and person events from client 0.30.1, without a hardware result (#185).
  */

@@ -449,6 +449,24 @@ counts as discovery, snapshots, live view, recordings and events working, as
 [COMPATIBILITY.md](COMPATIBILITY.md) describes. Reported, not independently
 reproduced.
 
+On 2026-12-06 the reporter of [issue #403][403] asked for two Indoor Cam C220
+`T8W11C` on a HomeBase 3, with integration 0.8.64-beta.2 and bridge
+0.8.55-beta.3. Earlier bridges log each of them as
+`Eufy backend: unsupported_device device_model=T8W11C device_type=<type>`. The
+issue has no such line or discovery report, so the type of these cameras is
+unknown. Public reports from other projects name `T8W11C` with type 10010 and
+with type 10008. Client 0.31.11, included in bridge 0.8.56, admits exactly
+these two pairs. Under a HomeBase 3 the `device` row shows
+`relationship=station` with the H3 media policy, which checks the actual
+HomeBase 3 owner and its firmware. As its own parent it shows
+`relationship=standalone` with
+`relationship_reason=standalone_transport_unverified` while the option is off,
+and `relationship_transport=experimental` with the
+[opt-in](USAGE.md#experimental-standalone-cameras). `T8W11P`, `T8W11C` with
+another type and longer suffixes stay `unsupported_device`. The client's
+[model matrix][403-matrix] records the public reports. Not tested on hardware
+with this integration.
+
 [152]: https://github.com/keesmod/ha-eufy-cam/issues/152
 [152-records]: https://github.com/keesmod/ha-eufy-cam/issues/152#issuecomment-6208097780
 [168]: https://github.com/keesmod/ha-eufy-cam/issues/168
@@ -482,6 +500,8 @@ reproduced.
 [327-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8140-z-0317
 [352]: https://github.com/keesmod/ha-eufy-cam/issues/352
 [352-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8114-z-0318
+[403]: https://github.com/keesmod/ha-eufy-cam/issues/403
+[403-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#indoor-cam-c220-t8w11c-03111
 
 `ref`, `owner_ref` and `device_ref` are anonymous references within a report.
 `inventory_row` is a separate zero-based source position. Use the `report` number
@@ -568,8 +588,9 @@ With the [opt-in](USAGE.md#experimental-standalone-cameras), a standalone
 `T84A1` row, from bridge 0.8.35 with client 0.29.1 a standalone `T8410` row,
 from bridge 0.8.38 with client 0.30.0 a standalone `T8410C` row, from
 bridge 0.8.40 with client 0.30.2 a standalone `T8424` row, from bridge
-0.8.50 with client 0.31.6 a standalone `T8419` row, and from bridge 0.8.53
-with client 0.31.8 a standalone `T8400` row, has
+0.8.50 with client 0.31.6 a standalone `T8419` row, from bridge 0.8.53
+with client 0.31.8 a standalone `T8400` row, and from bridge 0.8.56 with client
+0.31.11 a standalone `T8W11C` row, has
 `relationship_transport=experimental` and no `relationship_reason`. Any other
 standalone model, a T8410 on bridge 0.8.34, a T8410C on bridge 0.8.36 or
 0.8.37, a T8424 before bridge 0.8.40 or a T8400 before bridge 0.8.53 keeps
@@ -947,7 +968,7 @@ from before the push counts drop the key. HomeBase pushes are never counted.
 |---|---|
 | `arrived` | Push deliveries that named a standalone camera |
 | `admitted` | Of those, passed on as a motion or person event |
-| `refused.events_not_enabled` | The camera's model has no standalone events. Every T8400, T8410, T8410C, T8419 and T8424 push counts here |
+| `refused.events_not_enabled` | The camera's model has no standalone events. Every T8400, T8410, T8410C, T8419, T8W11C and T8424 push counts here |
 | `refused.owner_unavailable` | The camera was not set up, or it or its session had failed |
 | `refused.serial_mismatch` | The device or station serial of the push was not the camera's own, an empty value included |
 | `refused.type_mismatch` | The push type was not the camera's inventory device type, 151 for the T84A1. A cloud alarm push of type 10900 or 11000 counts here |
