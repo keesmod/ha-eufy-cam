@@ -104,7 +104,8 @@ export class MegaRecordings implements BackendRecordings {
   }
   /**
    * Runs one bridge request. `options(owner)` gives each client recording call
-   * its signal, connection callbacks and observation callback.
+   * its signal, connection callbacks and observation callback. `camera` is the
+   * recording's camera of a download, for its records (#403).
    */
   private async run<T>(
     signal: AbortSignal,
@@ -115,6 +116,7 @@ export class MegaRecordings implements BackendRecordings {
       abort: AbortSignal,
       options: (owner: string) => RecordingOperationOptions,
     ) => Promise<T>,
+    camera?: string,
   ): Promise<T> {
     if (this.busy) throw new RecordingError('recording_busy', 409);
     const live = this.liveBusy();
@@ -125,7 +127,7 @@ export class MegaRecordings implements BackendRecordings {
     if (!client?.connected) {
       // Refused before any client operation, so the client reports nothing (#152).
       for (const owner of owners)
-        this.record(owner, { query, reason: 'client_disconnected', elapsedMs: elapsed(started), returned: 503 });
+        this.record(owner, { query, reason: 'client_disconnected', elapsedMs: elapsed(started), returned: 503, camera });
       throw new RecordingError('recording_unavailable', 503);
     }
     signal.throwIfAborted();
@@ -157,7 +159,7 @@ export class MegaRecordings implements BackendRecordings {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       if (this.operation === operation) this.operation = undefined;
-      this.report(query, owners, calls, failure, started);
+      this.report(query, owners, calls, failure, started, camera);
     }
   }
   /**
@@ -174,6 +176,7 @@ export class MegaRecordings implements BackendRecordings {
     calls: RecordingCall[],
     failure: { error: unknown; answer: RecordingError } | undefined,
     started: number,
+    camera?: string,
   ): void {
     const returned = failure?.answer.status ?? 200;
     for (const { owner, connection, observation } of calls) {
@@ -183,7 +186,7 @@ export class MegaRecordings implements BackendRecordings {
         (observation.owner === 'standalone' && query !== 'thumbnail') ||
         pagedDay(query, observation)
       )
-        this.record(owner, { query, observation, connection, returned });
+        this.record(owner, { query, observation, connection, returned, camera });
     }
     if (
       failure?.answer.code !== 'recording_unavailable' ||
@@ -206,6 +209,7 @@ export class MegaRecordings implements BackendRecordings {
         elapsedMs: elapsed(started),
         connection: last?.connection,
         returned: failure.answer.status,
+        camera,
       });
   }
   /** The owners of the given cameras, for a request refused before its operations. */
@@ -377,7 +381,7 @@ export class MegaRecordings implements BackendRecordings {
             catch (error) { observation.data.files_removed = false; throw error; }
           }
         }
-      });
+      }, record.deviceId);
       if (observation.data.outcome !== 'cancelled') observation.finish('completed');
     } catch (error) {
       observation.finish(signal.aborted || observation.data.outcome === 'cancelled' ? 'cancelled' : 'failed', error);
