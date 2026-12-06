@@ -494,15 +494,18 @@ and recording features as unsupported with `standalone_transport_unverified`.
 From bridge 0.8.34 the app option `experimental_standalone: true` (Docker:
 `EUFY_EXPERIMENTAL_STANDALONE=true`) lets a standalone Wall Light Cam S100
 `T84A1`, Indoor Cam 2K `T8400`, Indoor Cam 2K Pan & Tilt `T8410`, Indoor Cam
-Pan&Tilt 2K `T8410C`, Indoor Cam C210 `T8419` or Floodlight Cam 2K `T8424` try
-its own local session. The T8410 needs bridge 0.8.35 or newer, the T8410C
-bridge 0.8.38 or newer, the T8424 bridge 0.8.40 or newer, the T8419 bridge
-0.8.50 or newer ([issue #319](https://github.com/keesmod/ha-eufy-cam/issues/319),
-reported working without details) and the T8400 bridge 0.8.53 or newer
+Pan&Tilt 2K `T8410C`, Indoor Cam C210 `T8419`, Indoor Cam C220 `T8W11C` or
+Floodlight Cam 2K `T8424` try its own local session. The T8410 needs bridge
+0.8.35 or newer, the T8410C bridge 0.8.38 or newer, the T8424 bridge 0.8.40 or
+newer, the T8419 bridge 0.8.50 or newer
+([issue #319](https://github.com/keesmod/ha-eufy-cam/issues/319), reported
+working without details), the T8400 bridge 0.8.53 or newer
 ([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352), reported
-working for snapshot and live view). The option is off by default. Only these
-six models are included, and no other camera or HomeBase changes. Update the
-integration to 0.8.43 or newer before turning it on.
+working for snapshot and live view) and the T8W11C bridge 0.8.56 or newer
+([issue #403](https://github.com/keesmod/ha-eufy-cam/issues/403), not yet
+confirmed on hardware). The option is off by default. Only these seven models
+are included, and no other camera or HomeBase changes. Update the integration
+to 0.8.43 or newer before turning it on.
 
 Any other standalone camera that the bundled library keeps at
 `standalone_transport_unverified` stays there with the option on, because the
@@ -557,8 +560,8 @@ These results are reported, not independently reproduced.
 Recordings that would need a cloud key cannot be downloaded. From bridge 0.8.39
 with client 0.30.1 a standalone T84A1 delivers motion and person events, see
 [standalone T84A1 events](#standalone-t84a1-events). The T8400, T8410, T8410C,
-T8419 and T8424 still have no events, and guard mode and alarm state are not
-part of this route for any of the six.
+T8419, T8W11C and T8424 still have no events, and guard mode and alarm state
+are not part of this route for any of the seven.
 
 Recordings on a standalone camera are not confirmed to work. On 2026-10-15 the
 issue #152 reporter's standalone T8410 on firmware 2.3.2.4 showed live view,
@@ -598,7 +601,7 @@ Neither reading is proven.
 
 From integration 0.8.48 with bridge 0.8.39 and client 0.30.1
 ([issue #175](https://github.com/keesmod/ha-eufy-cam/issues/175)), the
-recordings of a standalone T84A1, T8400, T8410, T8410C, T8419 or T8424 on the experimental route
+recordings of a standalone T84A1, T8400, T8410, T8410C, T8419, T8W11C or T8424 on the experimental route
 show as not available, with reason `standalone_recordings_unverified`. From
 integration 0.8.62 the camera card hides its Recordings button for such a camera
 ([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352)). Integration
@@ -686,7 +689,7 @@ needed for the events, only for the push counts in **Download diagnostics**.
 - An event opens no camera connection and loads no image. It brings no new
   event image, and it does not refresh the camera's snapshot. Use **Refresh
   snapshot** or live view for a new picture.
-- A standalone `T8400`, `T8410`, `T8410C`, `T8419` or `T8424` has no events. Its pushes are
+- A standalone `T8400`, `T8410`, `T8410C`, `T8419`, `T8W11C` or `T8424` has no events. Its pushes are
   refused and counted with `events_not_enabled`.
 - HomeBase cameras and their events are unchanged.
 

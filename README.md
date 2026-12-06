@@ -41,7 +41,7 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
   recordings. Entry sensors and a keypad need to be paired with that
   HomeBase 3. Other HomeBase models, such as HomeBase 2 or HomeBase Mini, and
   NVR setups are not supported. Cameras without a HomeBase normally show these
-  features as unsupported, but six models can try an
+  features as unsupported, but seven models can try an
   [experimental standalone option](docs/USAGE.md#experimental-standalone-cameras).
 - A Eufy account that can see your cameras in the Eufy app. A dedicated Eufy
   account with shared access to your cameras is recommended. A Eufy cloud
@@ -126,7 +126,7 @@ See [card options](docs/USAGE.md#card-options) for YAML and automatic live start
 <details>
 <summary>Cards missing or resources managed in YAML?</summary>
 
-The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.64`.
+The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.65`.
 See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 </details>
@@ -135,9 +135,9 @@ See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 <!-- Keep this section to the current release pair. Version history belongs in CHANGELOG.md and the GitHub release notes. -->
 
-The current release is integration **0.8.64** with bridge **0.8.55**, which
+The current release is integration **0.8.65** with bridge **0.8.56**, which
 bundles the [Eufy Mega client](https://github.com/keesmod/eufy-mega-client)
-library **0.31.10**. Update both parts. The
+library **0.31.11**. Update both parts. The
 [release notes](https://github.com/keesmod/ha-eufy-cam/releases/latest) list
 the changes and any version-specific steps. Earlier versions are described in
 the [GitHub releases](https://github.com/keesmod/ha-eufy-cam/releases) and the

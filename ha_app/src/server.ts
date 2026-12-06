@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import type { Credentials, Eufy } from "./eufy.js";
-import { LightError, PresetError, RecordingError, SnapshotError, StationError } from "./errors.js";
+import { EnableError, LightError, PresetError, RecordingError, SnapshotError, StationError } from "./errors.js";
 import type { Notification } from "./notifications.js";
 import type { Peer } from "./streams.js";
 import { MigrationError } from './migration.js';
@@ -26,7 +26,7 @@ function json(response: ServerResponse, status: number, value: unknown): void {
 }
 export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
-  const state = () => ({ protocol: 1, recording_playback: 1, snapshot_refresh: 1, preset_move: 1, light_switch: 1, migration: { version: 1, error: eufy.migrationError }, backend: eufy.backendName, transports: ["jpeg", "webrtc"], live_max_streams_per_station: eufy.liveStreamsPerStation, live_max_seconds_mains: eufy.liveMaxSecondsMains, bridge_id: bridgeId, auth: eufy.auth.state, notification_metrics: eufy.notifications?.metrics, cameras: eufy.inventory(), stations: eufy.stations?.inventory() ?? [], accessories: eufy.accessories(), alarm_metrics: eufy.stations?.metrics, preset_metrics: eufy.presets?.metrics, light_metrics: eufy.lights?.metrics, recording_metrics: eufy.recordings ? { ...eufy.recordings.metrics, active: eufy.recordings.busy } : undefined, stream_metrics: { ...eufy.metrics, ...eufy.hub.recoveryMetrics, active_cameras: eufy.hub.active, quarantined: eufy.hub.quarantined } });
+  const state = () => ({ protocol: 1, recording_playback: 1, snapshot_refresh: 1, preset_move: 1, light_switch: 1, camera_switch: 1, migration: { version: 1, error: eufy.migrationError }, backend: eufy.backendName, transports: ["jpeg", "webrtc"], live_max_streams_per_station: eufy.liveStreamsPerStation, live_max_seconds_mains: eufy.liveMaxSecondsMains, bridge_id: bridgeId, auth: eufy.auth.state, notification_metrics: eufy.notifications?.metrics, cameras: eufy.inventory(), stations: eufy.stations?.inventory() ?? [], accessories: eufy.accessories(), alarm_metrics: eufy.stations?.metrics, preset_metrics: eufy.presets?.metrics, light_metrics: eufy.lights?.metrics, enable_metrics: eufy.enables?.metrics, recording_metrics: eufy.recordings ? { ...eufy.recordings.metrics, active: eufy.recordings.busy } : undefined, stream_metrics: { ...eufy.metrics, ...eufy.hub.recoveryMetrics, active_cameras: eufy.hub.active, quarantined: eufy.hub.quarantined } });
   const server = createServer((request, response) => {
     const media = /^\/v1\/media\/([a-f0-9]{64})(\/audio)?$/.exec(new URL(request.url ?? "/", "http://bridge").pathname);
     if (request.method === "GET" && media) {
@@ -63,6 +63,13 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
         if (!eufy.hasCamera(light[1]!)) { json(response, 404, { error: "not_found" }); return; }
         // A sent command cannot be recalled, so a client that leaves does not cancel it, like /preset (#360).
         await eufy.setLight(light[1]!, (await body(request)).on);
+        json(response, 200, { accepted: true }); return;
+      }
+      const enabled = /^\/v1\/cameras\/([A-Za-z0-9_-]{1,64})\/enabled$/.exec(url.pathname);
+      if (request.method === "POST" && enabled) {
+        if (!eufy.hasCamera(enabled[1]!)) { json(response, 404, { error: "not_found" }); return; }
+        // A sent command cannot be recalled, so a client that leaves does not cancel it, like /light (#396).
+        await eufy.setEnabled(enabled[1]!, (await body(request)).enabled);
         json(response, 200, { accepted: true }); return;
       }
       if (request.method === "POST" && url.pathname === "/v1/login") {
@@ -133,7 +140,7 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
         response.writeHead(200, { "Content-Type": picture.mime, "Content-Length": picture.data.length, "Cache-Control": "no-store" }); response.end(picture.data); return;
       }
       json(response, 404, { error: "not_found" });
-    })().catch(error => { if (error instanceof MigrationError && !response.headersSent) { json(response, 409, { error: error.code }); return; } const known = error instanceof RecordingError || error instanceof StationError || error instanceof SnapshotError || error instanceof PresetError || error instanceof LightError; if (!response.headersSent) json(response, known ? error.status : 400, { error: known ? error.code : "request_failed" }); else response.destroy(); });
+    })().catch(error => { if (error instanceof MigrationError && !response.headersSent) { json(response, 409, { error: error.code }); return; } const known = error instanceof RecordingError || error instanceof StationError || error instanceof SnapshotError || error instanceof PresetError || error instanceof LightError || error instanceof EnableError; if (!response.headersSent) json(response, known ? error.status : 400, { error: known ? error.code : "request_failed" }); else response.destroy(); });
   });
   server.requestTimeout = 60_000; server.headersTimeout = 10_000;
   server.on("upgrade", (request, socket, head) => {

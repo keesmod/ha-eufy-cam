@@ -271,6 +271,7 @@ export class MegaRecordings implements BackendRecordings {
           end: record.end,
           bytes: record.bytes,
           thumbnail: record.thumbnail,
+          ring: record.ring === true,
         };
       });
       while (this.references.size > 20000)

@@ -93,6 +93,24 @@ export class LightError extends Error {
     super(code);
   }
 }
+const enableStatus = {
+  invalid_enabled: 400,
+  capability_unavailable: 503,
+  not_connected: 503,
+  enable_not_sent: 503,
+  station_busy: 409,
+  enable_rejected: 502,
+  enable_unconfirmed: 504,
+} as const;
+/** A camera switch command refused before the send, or after it without acceptance (#396). */
+export class EnableError extends Error {
+  constructor(
+    readonly code: keyof typeof enableStatus,
+    readonly status: number = enableStatus[code],
+  ) {
+    super(code);
+  }
+}
 /**
  * The guard modes every HomeBase accepts, in the order the inventory offers
  * them. State reports them as `modes`, which never holds 6, because
@@ -117,6 +135,11 @@ export function guardMode(value: unknown): number {
 export function presetIndex(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 3)
     throw new PresetError('invalid_preset');
+  return value;
+}
+/** The value of a camera switch request. Only a JSON boolean, never `1`, `'on'` or `'true'`, else invalid_enabled. */
+export function enabledValue(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new EnableError('invalid_enabled');
   return value;
 }
 /** The value of a light request. Only a JSON boolean, never `1`, `'on'` or `'true'`, else invalid_light. */
