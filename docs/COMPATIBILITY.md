@@ -564,15 +564,16 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   reports from other projects name the model with both types, so the client
   admits exactly these two pairs, see the client's
   [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#indoor-cam-c220-t8w11c-03111).
-  Behind a HomeBase 3, snapshot, live view, recordings and motion, person, pet,
-  sound and crying events use the HomeBase 3 owner and firmware checks, like the
-  other indoor cameras. A C220 that is its own parent appears as a camera whose
+  Behind a HomeBase 3, snapshot, live view and recordings use the HomeBase 3
+  owner and firmware checks, and the client reads motion, person, pet, sound and
+  crying events, like for the other indoor cameras. A C220 that is its own parent appears as a camera whose
   snapshot, live view and recordings are unsupported, until
   `experimental_standalone` is on. With the option it tries its own local
   session for snapshot and live view, see the standalone cameras below. It has
   no Camera switch, pan and tilt or talkback. The issue #403 owner runs two on a
-  HomeBase 3 with camera firmware 2.2.1.7. Neither route is tested on hardware
-  yet.
+  HomeBase 3, with camera firmware 2.2.1.7 according to
+  [issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380). Neither
+  route is tested on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor
@@ -662,8 +663,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   bridge 0.8.38, the T8424 from bridge 0.8.40, the T8419 from bridge 0.8.50, the
   T8400 from bridge 0.8.53 and the T8W11C from bridge 0.8.56. The T8419 owner
   reported the camera working without details, see the C210 entry above. No
-  T8W11C result is recorded yet. A reporter had a snapshot and live video working on a
-  standalone T8410 with firmware 2.3.2.4 on 2026-10-13, and live video on one
+  T8W11C result is recorded yet. A reporter had a snapshot and live video
+  working on a standalone T8410 with firmware 2.3.2.4 on 2026-10-13, and live video on one
   with firmware 2.3.1.6 on 2026-10-15, after that camera had first ended its
   connection at the lookup
   ([issue #152](https://github.com/keesmod/ha-eufy-cam/issues/152)). On
@@ -759,6 +760,9 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   off and on for a `T8160` on the maintainer bench and then reported the
   camera's state. The same day the **Camera** switch of that `T8160` switched
   it off and on through Home Assistant with integration 0.8.65-beta.1 and
-  bridge 0.8.56-beta.1, confirmed on hardware. The other models have no
-  hardware result. See
+  bridge 0.8.56-beta.1, confirmed on hardware. With integration 0.8.65-beta.2
+  and bridge 0.8.56-beta.2 the switch of that `T8160` then followed a change
+  made through a second HomeBase session after 12 and 31 seconds, confirmed on
+  hardware. A change in the Eufy app itself was not tested. The other models
+  have no hardware result. See
   [camera switch](USAGE.md#camera-switch).
