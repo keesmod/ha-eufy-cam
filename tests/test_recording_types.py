@@ -249,6 +249,9 @@ def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
         # A marked clip 40 s after a notification is too late to take it.
         clip("2026-12-03T10:00:00", "2026-12-03T10:00:30"),
         {**clip("2026-12-03T10:01:00", "2026-12-03T10:01:30"), "ring": True},
+        # A marked clip that began before the notification does not take it.
+        {**clip("2026-12-03T11:00:00", "2026-12-03T11:00:10"), "ring": True},
+        clip("2026-12-03T11:00:15", "2026-12-03T11:00:40"),
         clip("2026-12-03T08:00:00", "2026-12-03T08:00:50", "camera.back_door"),
         clip("2026-12-03T08:01:05", "2026-12-03T08:01:40", "camera.back_door"),
     ]
@@ -257,6 +260,7 @@ def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
         (utc("2026-12-03T07:01:00"), "ring", None),
         (utc("2026-12-03T08:00:30"), "ring", None),
         (utc("2026-12-03T09:00:20"), "ring", None),
+        (utc("2026-12-03T10:00:20"), "ring", None),
     ]
     assign(
         recordings,
@@ -265,6 +269,8 @@ def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
     )
     assert [r["detections"] for r in recordings] == [
         ["person"],
+        ["ring"],
+        ["ring"],
         ["ring"],
         ["ring"],
         ["ring"],
