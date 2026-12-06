@@ -777,10 +777,25 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   bridge 0.8.56-beta.1, confirmed on hardware. With integration 0.8.65-beta.2
   and bridge 0.8.56-beta.2 the switch of that `T8160` then followed a change
   made through a second HomeBase session after 12 and 31 seconds, confirmed on
-  hardware. A change in the Eufy app itself was not tested. The owner of the six
-  models
+  hardware. A change in the Eufy app itself was not tested on the bench. The
+  owner of the six models
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7457692831)
   that switching in Home Assistant turns the cameras on and off in the Eufy
-  app, without naming models or a version. Reported, not independently
-  reproduced. The other models have no hardware result of their own. See
-  [camera switch](USAGE.md#camera-switch).
+  app, without naming models or a version. Later that day the same owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7462483718)
+  that the switch works in both directions, so it also follows a change made
+  in the Eufy app, again without naming models, a version or a delay. Reported,
+  not independently reproduced. The other models have no hardware result of
+  their own. See [camera switch](USAGE.md#camera-switch).
+- **Doorbell pressed**: from integration 0.8.65 with bridge 0.8.56 and client
+  0.31.11 a recording that the HomeBase marked as a doorbell press shows
+  **Doorbell pressed** and a bell, and the **Type** filter offers it
+  ([issue #400](https://github.com/keesmod/ha-eufy-cam/issues/400)). On the
+  maintainer bench the mark matched each ring notification of a doorbell
+  `T8213` over 17 days, see the
+  [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#t8213-doorbell-ring-mark-2026-12-06),
+  confirmed on hardware. The owner of a Video Doorbell E340 `T8214` behind a
+  HomeBase 3
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/400#issuecomment-7462476387)
+  it working on 2026-12-06, without naming a version. Reported, not
+  independently reproduced. See [detection types](USAGE.md#detection-types).
