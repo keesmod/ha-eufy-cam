@@ -441,6 +441,14 @@ test('a doorbell press shows a bell on its preview and filters as Doorbell press
  const [box,preview]=await Promise.all([badge.boundingBox(),tiles.nth(1).locator('.preview').boundingBox()]);
  expect(box.x-preview.x).toBeCloseTo(8,0);expect(box.y-preview.y).toBeCloseTo(8,0);expect(box.y+box.height).toBeLessThan(preview.y+preview.height);
  await expect(tiles.nth(1)).toHaveAccessibleName(/Doorbell pressed$/);
+ // Nothing covers the bell, also not the loaded image. Hit testing skips it, so it takes part for this check only.
+ expect(await badge.evaluate(b=>{b.style.pointerEvents='auto';const r=b.getBoundingClientRect(),hit=b.getRootNode().elementFromPoint(r.x+r.width/2,r.y+r.height/2);b.style.pointerEvents='';return hit?.closest('.ring-badge')===b;})).toBe(true);
+ // On a narrow phone the text of a missing preview keeps clear of the bell, and a right-to-left page puts the bell in the top right corner.
+ const clear=()=>tiles.nth(4).evaluate(t=>{const b=t.querySelector('.ring-badge').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(t.querySelector('.preview'));return [...range.getClientRects()].every(r=>r.left>=b.right||r.right<=b.left||r.top>=b.bottom||r.bottom<=b.top);});
+ await page.setViewportSize({width:320,height:800});await page.evaluate(()=>card.style.width='260px');expect(await clear()).toBe(true);
+ await page.evaluate(()=>card.setAttribute('dir','rtl'));expect(await clear()).toBe(true);
+ const [rtlBox,rtlPreview]=await Promise.all([badge.boundingBox(),tiles.nth(1).locator('.preview').boundingBox()]);expect(rtlPreview.x+rtlPreview.width-rtlBox.x-rtlBox.width).toBeCloseTo(6,0);
+ await page.evaluate(()=>{card.removeAttribute('dir');card.style.width='';});await page.setViewportSize({width:1280,height:720});
  expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['ring','Doorbell pressed'],['none','No type']]);
  await page.locator('.type').selectOption('ring');await expect(page.locator('.status')).toContainText('3 recordings');await expect(page.locator('.ring-badge')).toHaveCount(3);
  await page.locator('.type').selectOption('person');await expect(page.locator('.ring-badge')).toHaveCount(1);

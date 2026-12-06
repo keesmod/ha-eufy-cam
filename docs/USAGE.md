@@ -111,8 +111,8 @@ offers types, not names.
 From integration 0.8.65 with bridge 0.8.56 a recording that the HomeBase made
 for a doorbell press shows **Doorbell pressed**, also without a matching
 notification ([issue #400](https://github.com/keesmod/ha-eufy-cam/issues/400)).
-Its tile also shows a bell in the top corner of the preview. Choose **Doorbell
-pressed** under **Type**, or set `detection: ring`, to see
+Its tile also shows a bell in the top-left corner of the preview, top-right in a
+right-to-left language. Choose **Doorbell pressed** under **Type**, or set `detection: ring`, to see
 only those recordings. The HomeBase marks a press, a missed press or an answered
 press in its own list of recordings. On the tested HomeBase 3 both doorbell
 presses of one day carried that mark. Not yet confirmed on other doorbells. A
@@ -360,7 +360,7 @@ From integration 0.8.65 with bridge 0.8.56 some cameras get a switch entity, **C
 
 No other model or connection gets the entity. It appears only with bridge 0.8.56 or newer and only for cameras whose camera switch capability is available, see [camera capabilities](CAMERA_CAPABILITIES.md).
 
-- The state comes from the bridge. It is the value the Eufy cloud reports at startup, then the value the HomeBase reports, or the last command it accepted. A change made in the Eufy app shows when the HomeBase reports again, for example when the bridge reads the security mode. After a command that was not confirmed the state is unknown until the next report. Entity rows therefore show separate on and off buttons instead of a toggle.
+- The state comes from the bridge. It is the value the Eufy cloud reports at startup, then the value the HomeBase reports, or the last command it accepted. A HomeBase 3 sends no message when a camera is switched in the Eufy app, so from bridge 0.8.56 with client 0.31.11 the bridge asks it for the camera states about every minute, except while live view, a recording or a command keeps it busy. A change made in the Eufy app should therefore show within about a minute on a HomeBase 3. That is not yet confirmed on hardware. After a command that was not confirmed the state is unknown until the next report. Entity rows therefore show separate on and off buttons instead of a toggle.
 - The switch stays available while the camera is off, so you can switch it on again. While a camera is off, its live view, snapshots and recordings do not work.
 - On a HomeBase 3 the **Camera** switch of a `T8160` switched off in about 1 second and on in about 2 seconds on the maintainer bench on 2026-12-06, with integration 0.8.65-beta.1 and bridge 0.8.56-beta.1, see [the client's record](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#t8160-camera-switch-through-home-assistant-2026-12-06). Confirmed on hardware for that camera only. The other models use the same command but have no hardware result yet. Whether a standalone `T8400` or `T8410` accepts it, and reports its state, is unknown.
 - The rules of the [floodlight](#floodlight) apply. Home Assistant sends one camera switch command of this bridge at a time. The bridge refuses a command, and never queues it, while the HomeBase or the standalone camera is busy with live view, a recording or another command. A command it does not answer can take up to about 50 seconds. When it does not confirm a command, the camera may still have switched. The bridge never repeats a command by itself.
