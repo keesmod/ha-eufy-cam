@@ -572,8 +572,22 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   session for snapshot and live view, see the standalone cameras below. It has
   no Camera switch, pan and tilt or talkback. The issue #403 owner runs two on a
   HomeBase 3, with camera firmware 2.2.1.7 according to
-  [issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380). Neither
-  route is tested on hardware yet.
+  [issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380). On
+  2026-12-06, with integration 0.8.65, bridge 0.8.56 and HomeBase firmware
+  3.8.8.0, that owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7460989311)
+  both cameras with type 10010 under the HomeBase 3, with a snapshot, live view
+  with sound and the recordings list working. Only the first recording played.
+  Later ones ended with `download_timeout` after 40 s or with
+  `download_cancelled` after about 19 s and 37 s, and recordings of the other
+  cameras on that HomeBase then failed until the bridge restarted. From bridge
+  0.8.57 with client 0.31.12, a HomeBase 3 recording whose first media arrives
+  after 20 s is no longer dropped, but it must still start and finish within
+  40 s. Whether the C220 starts that late is inferred from the timeouts, not
+  observed, see the client's
+  [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-indoor-cam-c220-on-a-homebase-3-2026-12-06).
+  Reported, not independently reproduced. The standalone route is not tested
+  on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor

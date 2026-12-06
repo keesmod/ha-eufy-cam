@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.66 - Unreleased
+
+- A HomeBase 3 recording now waits for its first media up to the 40-second transfer limit, instead of failing after a start later than 20 seconds, for Indoor Cam C220 `T8W11C` playback ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
+- Updated the client to 0.31.12-beta.1 ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
+
+Upgrade: update the bridge app to 0.8.57. The integration itself is unchanged. Rollback: 0.8.65 with bridge 0.8.56.
+
 ## 0.8.65 - 2026-12-06
 
 - New Camera switch turns a camera itself on or off, as in the Eufy app, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#camera-switch)), experimental, switching confirmed on hardware for the `T8160` only.
