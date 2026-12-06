@@ -451,7 +451,8 @@ The counts since client 0.31.12-beta.3 tell where such media stopped.
 `transfer_stale_datagrams` or `transfer_queued_datagrams` above 0 are datagrams
 counted as already processed or waiting for an earlier sequence number.
 `transfer_idle_datagrams` above 0 arrived while the session did not count the
-transfer as streaming, and `transfer_unframed_datagrams` above 0 did not start
+transfer as streaming, which includes datagrams after a cancel such as the one
+at the deadline, and `transfer_unframed_datagrams` above 0 did not start
 with a message header. Without a start, `transfer_message_headers` above
 `transfer_binary_messages` is a message that had not completed when the
 transfer ended. `transfer_video_frames=0` with a `transfer_other_command` means
