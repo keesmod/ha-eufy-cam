@@ -1111,6 +1111,11 @@ def test_download_transfer_fields_keep_their_bounds_and_drop_hostile_values():
             assert _fields({**row, key: value})[key] is None, (key, value)
     discarded = _RECORDING_QUERIES["download_discarded"]
     assert _fields(discarded) == discarded
+    for key in ("transfer_finished_before_start", "transfer_channel_moved"):
+        for value in (True, False):
+            assert _fields({**row, key: value})[key] is value
+        for value in (1, 0, "true", "PRIVATE", None):
+            assert _fields({**row, key: value})[key] is None
     key = "transfer_discarded"
     for value in ("key_undecryptable", "key_missing"):
         assert _fields({**row, key: value})[key] == value

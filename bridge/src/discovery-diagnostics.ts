@@ -397,6 +397,9 @@ function downloadFields(
     transfer_other_command: transfer ? integer(transfer.otherCommand, 0, 65535) : null,
     transfer_discarded: transfer && transferDiscards.has(transfer.discarded) ? transfer.discarded : null,
     transfer_sign_code: transfer ? integer(transfer.signCode, 0, 255) : null,
+    // How the session ended a transfer without a start, since client 0.31.12-beta.4.
+    transfer_finished_before_start: transfer ? flag(transfer.finishedBeforeStart) : null,
+    transfer_channel_moved: transfer ? flag(transfer.channelMoved) : null,
   };
 }
 /**

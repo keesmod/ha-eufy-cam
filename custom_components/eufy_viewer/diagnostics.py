@@ -177,7 +177,8 @@ _BOOLEANS = set(
         "inventory_address_on_subnet inventory_address_shared "
         "session_open query_answered standalone_recording_probe "
         "key_request_acknowledged key_result_wait_expired key_ended "
-        "key_result_encrypted key_without_answer has_station"
+        "key_result_encrypted key_without_answer has_station "
+        "transfer_finished_before_start transfer_channel_moved"
     ).split()
 )
 _VERSIONS = set("firmware hardware parent_firmware node".split())

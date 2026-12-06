@@ -406,6 +406,8 @@
       "transfer_other_command": null,
       "transfer_discarded": null,
       "transfer_sign_code": null,
+      "transfer_finished_before_start": false,
+      "transfer_channel_moved": false,
       "returned": 503
     },
     "download_unanswered": {
@@ -458,6 +460,8 @@
       "transfer_other_command": null,
       "transfer_discarded": null,
       "transfer_sign_code": null,
+      "transfer_finished_before_start": false,
+      "transfer_channel_moved": null,
       "returned": 503
     },
     "download_discarded": {
@@ -510,6 +514,8 @@
       "transfer_other_command": 4321,
       "transfer_discarded": "key_undecryptable",
       "transfer_sign_code": 1,
+      "transfer_finished_before_start": false,
+      "transfer_channel_moved": false,
       "returned": 503
     }
   }
