@@ -137,10 +137,13 @@ test('a missing, hanging or cancelled decoder is stopped and reported (#264)', a
     const hang = () => { const child = new Helper(); hung.push(child); return child as unknown as ChildProcess; };
     assert.deepEqual(await eldDecoder(hang, 20)({ audio: w.audio, frames: frames(), directory: w.directory }, signal), { outcome: 'timeout', units: 3 });
     assert.deepEqual(hung[0]!.killed, ['SIGKILL']);
+    // Abort only once the decoder runs: a fixed delay from the call could fire during the
+    // file work on a slow runner, before any launch, and leave no decoder to check.
     const controller = new AbortController();
-    const pending = eldDecoder(hang, 5000)({ audio: w.audio, frames: frames(), directory: w.directory }, controller.signal);
-    setTimeout(() => controller.abort(), 10);
+    const hangThenAbort = () => { const child = hang(); setTimeout(() => controller.abort(), 10); return child; };
+    const pending = eldDecoder(hangThenAbort, 5000)({ audio: w.audio, frames: frames(), directory: w.directory }, controller.signal);
     assert.deepEqual(await pending, { outcome: 'cancelled', units: 3 });
+    assert.equal(hung.length, 2);
     assert.deepEqual(hung[1]!.killed, ['SIGKILL']);
   } finally { w.done(); }
 });
