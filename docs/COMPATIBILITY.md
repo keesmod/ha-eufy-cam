@@ -741,5 +741,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   ([issue #396](https://github.com/keesmod/ha-eufy-cam/issues/396)). Experimental.
   On 2026-12-06 a HomeBase 3 on firmware 3.8.9.4 accepted the client's command
   off and on for a `T8160` on the maintainer bench and then reported the
-  camera's state. The other models have no hardware result. See
+  camera's state. The same day the **Camera** switch of that `T8160` switched
+  it off and on through Home Assistant with integration 0.8.65-beta.1 and
+  bridge 0.8.56-beta.1, confirmed on hardware. The other models have no
+  hardware result. See
   [camera switch](USAGE.md#camera-switch).
