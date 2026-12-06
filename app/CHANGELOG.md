@@ -2,8 +2,8 @@
 
 ## 0.8.56 - Unreleased
 
-- New route switches a camera itself on or off for the Camera switch of integration 0.8.65, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), experimental, not yet confirmed on hardware.
-- Updated the client to 0.31.11-beta.1 ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)).
+- New route switches a camera itself on or off for the Camera switch of integration 0.8.65, and the camera state follows a change made in the Eufy app within about a minute, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), experimental, switching confirmed on hardware for the `T8160` only.
+- Updated the client to 0.31.11-beta.2 ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)).
 
 Upgrade: also update the integration to 0.8.65 to get the Camera switch. Rollback: bridge 0.8.55.
 
