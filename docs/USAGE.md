@@ -115,8 +115,8 @@ Choose **Doorbell pressed** under **Type**, or set `detection: ring`, to see
 only those recordings. The HomeBase marks a press, a missed press or an answered
 press in its own list of recordings. On the tested HomeBase 3 both doorbell
 presses of one day carried that mark. Not yet confirmed on other doorbells. A
-camera with such a marked recording on the day takes **Doorbell pressed** from
-the HomeBase only and leaves its ring notifications out. Without the mark, for
+ring notification that came 2 to 30 seconds before such a marked recording of
+its camera belongs to it and labels no earlier recording. Without the mark, for
 example with an older bridge, the notifications label rings as described below.
 
 Apart from a doorbell press, the HomeBase list of recordings that the bridge

@@ -238,18 +238,25 @@ def test_a_homebase_ring_labels_its_clip_without_a_notification():
     assert not any("ring" in r for r in recordings)
 
 
-def test_a_camera_with_homebase_rings_ignores_ring_notifications():
+def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
     """#400: a ring notification 5 s before its clip would label the clip before
-    it. A camera whose HomeBase marks rings takes them from the HomeBase only."""
+    it. A HomeBase ring that follows within 2 to 30 s takes the notification."""
     recordings = [
         clip("2026-12-03T08:00:00", "2026-12-03T08:00:50"),
         {**clip("2026-12-03T08:01:05", "2026-12-03T08:01:40"), "ring": True},
+        # A press during a running clip that the HomeBase did not mark.
+        clip("2026-12-03T09:00:00", "2026-12-03T09:01:00"),
+        # A marked clip 40 s after a notification is too late to take it.
+        clip("2026-12-03T10:00:00", "2026-12-03T10:00:30"),
+        {**clip("2026-12-03T10:01:00", "2026-12-03T10:01:30"), "ring": True},
         clip("2026-12-03T08:00:00", "2026-12-03T08:00:50", "camera.back_door"),
         clip("2026-12-03T08:01:05", "2026-12-03T08:01:40", "camera.back_door"),
     ]
     notice = [
         (utc("2026-12-03T07:00:10"), "person", None),
         (utc("2026-12-03T07:01:00"), "ring", None),
+        (utc("2026-12-03T08:00:30"), "ring", None),
+        (utc("2026-12-03T09:00:20"), "ring", None),
     ]
     assign(
         recordings,
@@ -258,6 +265,9 @@ def test_a_camera_with_homebase_rings_ignores_ring_notifications():
     )
     assert [r["detections"] for r in recordings] == [
         ["person"],
+        ["ring"],
+        ["ring"],
+        ["ring"],
         ["ring"],
         # Without a HomeBase ring the notifications label the clips as before.
         ["person", "ring"],
