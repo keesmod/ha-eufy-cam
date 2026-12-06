@@ -399,8 +399,9 @@ attempt](PLAYBACK_REPORT.md#recording-stages-and-limits) keeps the latter.
 A record carries every field except `stage`, `inventory_address` and the lookup
 fields, which appear only when the operation connected, and the `camera_`,
 `storage_type` and `transfer_` fields, which only a download record carries.
-For the repeat check the `transfer_` times and size count only as present or
-absent. `null` means that the
+For the repeat check the other `transfer_` times and the size count only as
+`null`, 0 or above 0, and `transfer_ended_ms` in 5-second steps, so a transfer
+that ended at about 40 s does not repeat one that ended at about 45 s. `null` means that the
 value was not observed or failed its bound. A missing record means an older
 bridge, client or integration, a case the bridge does not record, or a repeat.
 Some readings of a list that failed with `device_request_timeout` at `query`:

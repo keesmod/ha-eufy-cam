@@ -9,6 +9,7 @@ No live stream or optional debug logging is needed to generate discovery evidenc
 
 | Collection method | Bridge | Bundled library | HA integration |
 |---|---|---|---|
+| [Failed downloads](#failed-recordings) with `camera_ref`, `camera_model`, `storage_type` and `transfer_` fields in recording query records | 0.8.57 | 0.31.12 | 0.8.66 for the download, none for the log lines |
 | [HomeBase 3 history pages](#homebase-3-history-pages) in `history_pages` of recording query records, and a record for a day read page by page | 0.8.55 | 0.31.10 | 0.8.64 for the download, none for the log lines |
 | [Live limit counts](#live-limit-per-camera) in `support.live_max_seconds_cameras` and the `Eufy live bound:` log lines | 0.8.55 | 0.31.9 | 0.8.64 for the download, none for the log lines |
 | [Floodlight reports](#floodlight-reports) in `support.light_reports` | 0.8.54 | 0.31.9 | 0.8.63 for the download |
@@ -802,7 +803,7 @@ The fields that tell the cases apart:
 | `reason=cancelled` | The request was cancelled, by a second press or after the bridge's 60-second bound |
 | `reason=history_completeness_unconfirmed` with `history_pages=0` | The HomeBase answered a larger query with the same rows, which a HomeBase 3 reads page by page instead, or the day reached the 10,000-row bound. The card says "The complete day could not be confirmed" |
 | `history_pages` above 0 | A HomeBase 3 capped the day, and the list read it again page by page, see [HomeBase 3 history pages](#homebase-3-history-pages) |
-| `reason=download_timeout` at `transfer` | The download command left, but no media started within 40 s. `camera_model` names the camera. `transfer_result_code`, `transfer_announced_ms` and `storage_type` show how far the HomeBase got, see the [report contract](DEVELOPMENT.md#recording-query-records) |
+| `reason=download_timeout` at `transfer` | The download command left, but no media started within 40 s. `camera_model` gives the camera's model. `transfer_result_code`, `transfer_announced_ms` and `storage_type` show how far the HomeBase got, see the [report contract](DEVELOPMENT.md#recording-query-records) |
 | `status=completed` with `rows_cipher_id` above 0 | The list worked, but downloads from a standalone camera will be refused with `recording_cipher_unavailable` |
 
 `session_open=false` means the operation had to connect the camera first. A

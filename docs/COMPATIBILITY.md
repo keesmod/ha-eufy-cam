@@ -589,8 +589,9 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   the client's
   [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-c220-playback-with-client-03112-beta1-2026-12-06).
   C220 playback on a HomeBase 3 does not work yet. From bridge 0.8.57 with
-  client 0.31.12 the `recording_query` record of a failed download names its
-  camera and what the HomeBase answered, see
+  client 0.31.12 the `recording_query` record of a failed download gives its
+  camera model and what the HomeBase answered, in the HA download from
+  integration 0.8.66, see
   [failed recordings](DISCOVERY_DIAGNOSTICS.md#failed-recordings). Reported,
   not independently reproduced. The standalone route is not tested
   on hardware yet.

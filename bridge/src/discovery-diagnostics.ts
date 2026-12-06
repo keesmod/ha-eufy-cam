@@ -263,8 +263,12 @@ const recordingCounts: ReadonlySet<string> = new Set([
   'transfer_announced_ms',
   'transfer_announced_bytes',
   'transfer_started_ms',
-  'transfer_ended_ms',
 ]);
+/**
+ * Times whose 5-second step alone tells outcomes apart: a transfer that ended at
+ * about 40 s is no repeat of one that ended at about 45 s (#403).
+ */
+const recordingSteps: ReadonlySet<string> = new Set(['transfer_ended_ms']);
 const resultCode = (value: unknown) => integer(value, -999999, 999999);
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
@@ -371,7 +375,8 @@ function downloadFields(
 }
 /**
  * The outcome of a recording record for the repeat check: every value except
- * the elapsed time, with each count reduced to whether it is zero.
+ * the elapsed time, with each count reduced to whether it is zero and a
+ * transfer's end to its 5-second step.
  */
 const recordingClass = (fields: Record<string, unknown>): string =>
   JSON.stringify(
@@ -379,9 +384,13 @@ const recordingClass = (fields: Record<string, unknown>): string =>
       .filter(([key]) => key !== 'elapsed_ms')
       .map(([key, value]) => [
         key,
-        typeof value === 'number' && (recordingCounts.has(key) || key.startsWith('lookup_'))
-          ? value > 0
-          : value,
+        typeof value !== 'number'
+          ? value
+          : recordingSteps.has(key)
+            ? Math.round(value / 5000)
+            : recordingCounts.has(key) || key.startsWith('lookup_')
+              ? value > 0
+              : value,
       ]),
   );
 export const diagnosticVersion = (value: unknown): string =>
