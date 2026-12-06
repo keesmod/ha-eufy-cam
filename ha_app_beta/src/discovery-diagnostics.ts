@@ -263,7 +263,18 @@ const recordingCounts: ReadonlySet<string> = new Set([
   'transfer_announced_ms',
   'transfer_announced_bytes',
   'transfer_started_ms',
+  // What reached the session during the transfer (#403): only whether it is there.
+  'transfer_binary_datagrams',
+  'transfer_video_datagrams',
+  'transfer_stale_datagrams',
+  'transfer_queued_datagrams',
+  'transfer_idle_datagrams',
+  'transfer_unframed_datagrams',
+  'transfer_message_headers',
+  'transfer_binary_messages',
+  'transfer_video_frames',
 ]);
+const transferDiscards: ReadonlySet<unknown> = new Set(['key_undecryptable', 'key_missing']);
 /**
  * Times whose whole 5-second step alone tells outcomes apart, so from 40 up to
  * 45 s is one step: a transfer that ended at about 40 s is no repeat of one that
@@ -362,6 +373,7 @@ function downloadFields(
 ): Record<string, unknown> {
   const transfer = observation ? record(observation.transfer) : undefined;
   const time = (key: string) => (transfer ? integer(transfer[key], 0, 3600000) : null);
+  const received = (key: string) => (transfer ? integer(transfer[key], 0, 99999) : null);
   return {
     camera_ref: camera.ref,
     camera_model: camera.model,
@@ -372,16 +384,32 @@ function downloadFields(
     transfer_announced_bytes: transfer ? integer(transfer.announcedBytes, 0, 4294967295) : null,
     transfer_started_ms: time('startedMs'),
     transfer_ended_ms: time('endedMs'),
+    // What reached the session during the transfer, since client 0.31.12-beta.3.
+    transfer_binary_datagrams: received('binaryDatagrams'),
+    transfer_video_datagrams: received('videoDatagrams'),
+    transfer_stale_datagrams: received('staleDatagrams'),
+    transfer_queued_datagrams: received('queuedDatagrams'),
+    transfer_idle_datagrams: received('idleDatagrams'),
+    transfer_unframed_datagrams: received('unframedDatagrams'),
+    transfer_message_headers: received('messageHeaders'),
+    transfer_binary_messages: received('binaryMessages'),
+    transfer_video_frames: received('videoFrames'),
+    transfer_other_command: transfer ? integer(transfer.otherCommand, 0, 65535) : null,
+    transfer_discarded: transfer && transferDiscards.has(transfer.discarded) ? transfer.discarded : null,
+    transfer_sign_code: transfer ? integer(transfer.signCode, 0, 255) : null,
   };
 }
 /**
  * The outcome of a recording record for the repeat check: every value except
  * the elapsed time, with each count reduced to whether it is zero and a
- * transfer's end to its 5-second step.
+ * transfer's end to its 5-second step, plus whether a download's message
+ * headers exceed its complete messages.
  */
-const recordingClass = (fields: Record<string, unknown>): string =>
-  JSON.stringify(
-    Object.entries(fields)
+const recordingClass = (fields: Record<string, unknown>): string => {
+  const headers = fields.transfer_message_headers;
+  const messages = fields.transfer_binary_messages;
+  return JSON.stringify([
+    ...Object.entries(fields)
       .filter(([key]) => key !== 'elapsed_ms')
       .map(([key, value]) => [
         key,
@@ -393,7 +421,10 @@ const recordingClass = (fields: Record<string, unknown>): string =>
               ? value > 0
               : value,
       ]),
-  );
+    // A download's message that had not completed is no repeat of one without (#403).
+    ['incomplete_message', typeof headers === 'number' && typeof messages === 'number' ? headers > messages : null],
+  ]);
+};
 export const diagnosticVersion = (value: unknown): string =>
   typeof value === 'string' &&
   value.length <= 19 &&
