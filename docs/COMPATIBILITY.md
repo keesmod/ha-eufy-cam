@@ -592,9 +592,14 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   client 0.31.12 the `recording_query` record of a failed download gives its
   camera model and what the HomeBase answered, in the HA download from
   integration 0.8.66, see
-  [failed recordings](DISCOVERY_DIAGNOSTICS.md#failed-recordings). Reported,
-  not independently reproduced. The standalone route is not tested
-  on hardware yet.
+  [failed recordings](DISCOVERY_DIAGNOSTICS.md#failed-recordings). With bridge
+  0.8.57-beta.2 the owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7465775320)
+  that the HomeBase accepted a C220 download and announced its file within
+  130 ms, while no media started within 40 s and the same recording starts in
+  about 1 s in the Eufy app. From client 0.31.12 the record also counts what
+  reached the bridge's session during the transfer. Reported, not independently
+  reproduced. The standalone route is not tested on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor

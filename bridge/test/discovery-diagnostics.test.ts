@@ -834,6 +834,10 @@ function queryReport(row: QueryRow): RecordingQueryReport {
         storageType: row.storage_type, resultCode: row.transfer_result_code, resultMs: row.transfer_result_ms,
         announcedMs: row.transfer_announced_ms, announcedBytes: row.transfer_announced_bytes,
         startedMs: row.transfer_started_ms, endedMs: row.transfer_ended_ms,
+        binaryDatagrams: row.transfer_binary_datagrams, videoDatagrams: row.transfer_video_datagrams,
+        staleDatagrams: row.transfer_stale_datagrams, queuedDatagrams: row.transfer_queued_datagrams,
+        binaryMessages: row.transfer_binary_messages, videoFrames: row.transfer_video_frames,
+        otherCommand: row.transfer_other_command, discarded: row.transfer_discarded, signCode: row.transfer_sign_code,
       },
     },
     connection: row.stage ? { stage: row.stage, lookup: lookup as unknown as StationLookupObservation } : { stage: 'none' },
@@ -1231,6 +1235,8 @@ test('a download record bounds its transfer values and names only a known camera
   const transfer = {
     storageType: 100, resultCode: 10_000_000, resultMs: 3_600_001, announcedMs: -1,
     announcedBytes: 2 ** 32, startedMs: 1.5, endedMs: '40000',
+    binaryDatagrams: 100000, videoDatagrams: -1, staleDatagrams: 0.5, queuedDatagrams: null, binaryMessages: '3',
+    videoFrames: Infinity, otherCommand: 65536, discarded: 'PRIVATE_KEY', signCode: 256,
   };
   const row = queryReport({ ...queryRows.download_accepted_silent! });
   f.reporter.recording('PRIVATE_BASE', {
@@ -1243,6 +1249,9 @@ test('a download record bounds its transfer values and names only a known camera
   const empty = {
     storage_type: null, transfer_result_code: null, transfer_result_ms: null, transfer_announced_ms: null,
     transfer_announced_bytes: null, transfer_started_ms: null, transfer_ended_ms: null,
+    transfer_binary_datagrams: null, transfer_video_datagrams: null, transfer_stale_datagrams: null,
+    transfer_queued_datagrams: null, transfer_binary_messages: null, transfer_video_frames: null,
+    transfer_other_command: null, transfer_discarded: null, transfer_sign_code: null,
   };
   assert.deepEqual(recordingRows(f).map(download), [
     { camera_ref: null, camera_model: 'unavailable', ...empty },
