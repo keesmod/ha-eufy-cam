@@ -427,6 +427,24 @@ test('a recognized person shows the names on the tile and in the player title',a
  await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});await page.locator('.type').selectOption('person');
  await expect(tiles).toHaveText(['Persoon: Peter, Anna · Huisdier','Persoon: Zoë','Persoon: '+'😀'.repeat(128),'Persoon','Persoon']);
 });
+// #400: a doorbell press shows a bell on its preview, also once the preview image has loaded.
+test('a doorbell press shows a bell on its preview and filters as Doorbell pressed',async({page})=>{
+ const rung=[{...rows[0],detections:['person','ring']},{...rows[1],detections:['ring']},{...rows[2],detections:['person']},{...rows[3],detections:[],thumbnail:false},{...rows[4],detections:['ring'],thumbnail:false}];
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:rung,complete:true}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('5 recordings');
+ await expect(page.locator('.preview img')).toHaveCount(3);
+ const tiles=page.locator('.event');
+ expect(await tiles.evaluateAll(list=>list.map(tile=>tile.querySelector('.ring-badge')!==null))).toEqual([true,true,false,false,true]);
+ await expect(tiles.nth(0).locator('.event-type')).toHaveText('Person · Doorbell pressed');await expect(tiles.nth(1).locator('.event-type')).toHaveText('Doorbell pressed');
+ const badge=tiles.nth(1).locator('.ring-badge');await expect(badge).toHaveAttribute('aria-hidden','true');await expect(badge).toBeVisible();
+ // The bell lies on the preview, in its top start corner, and leaves the tile's name to its text.
+ const [box,preview]=await Promise.all([badge.boundingBox(),tiles.nth(1).locator('.preview').boundingBox()]);
+ expect(box.x-preview.x).toBeCloseTo(8,0);expect(box.y-preview.y).toBeCloseTo(8,0);expect(box.y+box.height).toBeLessThan(preview.y+preview.height);
+ await expect(tiles.nth(1)).toHaveAccessibleName(/Doorbell pressed$/);
+ expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['ring','Doorbell pressed'],['none','No type']]);
+ await page.locator('.type').selectOption('ring');await expect(page.locator('.status')).toContainText('3 recordings');await expect(page.locator('.ring-badge')).toHaveCount(3);
+ await page.locator('.type').selectOption('person');await expect(page.locator('.ring-badge')).toHaveCount(1);
+});
 test('the detection option preselects a type, also one the day does not have, and is validated',async({page})=>{
  await autoCard(page,{detection:'person'});await expect(page.locator('.type')).toHaveValue('person');
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.type')).toHaveValue('person');

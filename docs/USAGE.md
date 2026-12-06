@@ -111,7 +111,8 @@ offers types, not names.
 From integration 0.8.65 with bridge 0.8.56 a recording that the HomeBase made
 for a doorbell press shows **Doorbell pressed**, also without a matching
 notification ([issue #400](https://github.com/keesmod/ha-eufy-cam/issues/400)).
-Choose **Doorbell pressed** under **Type**, or set `detection: ring`, to see
+Its tile also shows a bell in the top corner of the preview. Choose **Doorbell
+pressed** under **Type**, or set `detection: ring`, to see
 only those recordings. The HomeBase marks a press, a missed press or an answered
 press in its own list of recordings. On the tested HomeBase 3 both doorbell
 presses of one day carried that mark. Not yet confirmed on other doorbells. A
