@@ -2,8 +2,9 @@
 
 ## 0.8.65 - Unreleased
 
-- New Camera switch turns a camera itself on or off, as in the Eufy app, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#camera-switch)), experimental, confirmed on hardware for the `T8160` only.
-- Updated the client to 0.31.11-beta.1 ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)).
+- New Camera switch turns a camera itself on or off, as in the Eufy app, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#camera-switch)), experimental, switching confirmed on hardware for the `T8160` only.
+- The Camera switch of a camera on a HomeBase 3 follows a change made in the Eufy app within about a minute ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), not yet confirmed on hardware.
+- Updated the client to 0.31.11-beta.2 ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)).
 
 Upgrade: update the bridge app to 0.8.56 first, then the integration. Rollback: 0.8.64 with bridge 0.8.55.
 
