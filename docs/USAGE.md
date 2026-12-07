@@ -279,7 +279,7 @@ On supported clients, live viewing uses **WebRTC video with listen-only audio** 
 
 From bridge 0.8.41 live video and audio play on the camera's own clock with a 0.7 s buffer ([#231](https://github.com/keesmod/ha-eufy-cam/issues/231)). Each camera key frame can take half a second to arrive over P2P, which earlier bridges showed as a short freeze every two seconds ([#230](https://github.com/keesmod/ha-eufy-cam/issues/230)). The buffer adds up to 0.7 s of latency. The app option `live_smoothing: false` (Docker: `EUFY_LIVE_SMOOTHING=false`) keeps the lower latency with those freezes. The Docker variable accepts `true`, the default, or `false`, and other values stop the bridge at startup.
 
-A normal HA camera card/more-info dialog shows snapshots only. Use the companion card for live video. Talkback, new live recordings, HLS, permanent RTSP, pan and tilt control other than [preset moves](#preset-positions) and [pan and tilt steps](#pan-and-tilt-steps), and light control other than the [floodlight](#floodlight) switch are not provided. Use **Recordings** on a companion card to choose a date and play an existing HomeBase recording. The date and times are HomeBase-local. Clips are downloaded on demand into private temporary files, then played as MP4. Close or navigation cancels preparation. No Eufy Cloud subscription is required for these local files.
+A normal HA camera card/more-info dialog shows snapshots only. Use the companion card for live video. [Talkback](#talkback) other than for the `T8170` and `T8160`, new live recordings, HLS, permanent RTSP, pan and tilt control other than [preset moves](#preset-positions) and [pan and tilt steps](#pan-and-tilt-steps), and light control other than the [floodlight](#floodlight) switch are not provided. Use **Recordings** on a companion card to choose a date and play an existing HomeBase recording. The date and times are HomeBase-local. Clips are downloaded on demand into private temporary files, then played as MP4. Close or navigation cancels preparation. No Eufy Cloud subscription is required for these local files.
 
 #### Preset positions
 
@@ -357,6 +357,17 @@ While the live view of that camera is open, the companion card shows four arrows
 - A step is relative. When the HomeBase does not confirm it, the camera may still have turned. The bridge never repeats a step by itself, but the HomeBase connection can resend an unanswered step, so a step can occasionally turn the camera one step further. Use a preset to return to an exact view.
 - After a preset move the camera was reported to turn back to its default view by itself. Whether it does the same after a step, and whether an open live view keeps it in place, is not known yet.
 - Every step wakes a battery camera, like every refresh.
+
+#### Talkback
+
+From integration 0.8.67 with bridge 0.8.58 the companion card shows a **Talk** button in the live view of a SoloCam S340 (`T8170`) or eufyCam 3 (`T8160`) on a HomeBase 3 ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434)). This is experimental and not yet confirmed on hardware. Press **Talk**, allow the microphone, speak, and press **Stop talking**. The card sends your microphone through Home Assistant and the bridge to the camera's speaker. The `T8160` has talkback so the maintainer bench can test it.
+
+- The browser allows the microphone only over HTTPS or in the Home Assistant app. On plain HTTP the card says so and sends nothing.
+- Talk works once the live video shows, and it ends when the live view closes. The camera's own sound is muted while you talk, so it does not come back through your microphone.
+- A talk ends after 60 seconds, or after 3 seconds without sound from the microphone. Press **Talk** again to continue.
+- One talk at a time per bridge. The HomeBase refuses talking while a recording, another command or a live view that is starting or stopping holds it. The card then says that the camera is busy.
+- When the camera does not confirm the start or the stop of a talk, its live view stops, because the camera may still be in talk mode.
+- Talkback needs control of the camera entity. A user who may only view the camera cannot talk.
 
 #### Floodlight
 

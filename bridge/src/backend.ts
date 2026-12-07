@@ -30,6 +30,8 @@ export type CameraCapabilities = Record<'snapshot' | 'live' | 'recordings', Medi
   presets?: MediaCapability;
   /** Pan and tilt steps from client 0.31.13. Absent from older clients, which is unavailable (#430). */
   panTilt?: MediaCapability;
+  /** Talkback from client 0.31.13. Absent from older clients, which is unavailable (#434). */
+  talkback?: MediaCapability;
   /** The floodlight switch from client 0.31.9. Absent from older clients, which is unavailable (#360). */
   light?: MediaCapability;
   /** The camera switch from client 0.31.11. Absent from older clients, which is unavailable (#396). */
@@ -164,6 +166,12 @@ export interface BackendPanTilts {
   /** Resolves once the HomeBase accepted the step, which is not step completion. */
   step(serial: string, direction: unknown): Promise<void>;
 }
+/** Talkback for cameras whose `talkback` capability is available, during their own live view (#434). */
+export interface BackendTalkbacks {
+  readonly metrics: { sessions: number; started: number; rejected: number; unconfirmed: number; refused: number; frames: number };
+  /** Resolves with the library's session once the camera started talkback. */
+  start(serial: string): Promise<import('./talkback.js').TalkbackTarget>;
+}
 /** Floodlight commands for cameras whose `light` capability is available (#360). */
 export interface BackendLights {
   readonly metrics: { commands: number; accepted: number; rejected: number; unconfirmed: number; refused: number };
@@ -205,6 +213,7 @@ export interface Backend extends EventEmitter {
   readonly stations: BackendStations | undefined;
   readonly presets?: BackendPresets;
   readonly panTilts?: BackendPanTilts;
+  readonly talkbacks?: BackendTalkbacks;
   readonly lights?: BackendLights;
   readonly enables?: BackendEnables;
   readonly notifications: { metrics: NotificationMetrics; close(): void };

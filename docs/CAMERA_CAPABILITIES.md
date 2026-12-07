@@ -58,6 +58,14 @@ advertises `pan_tilt: 1`. The bridge refuses a step for any other camera with
 `capability_unavailable` before the client is called, see
 [pan and tilt steps](PROTOCOL.md#pan-and-tilt-steps-0858).
 
+Bridge 0.8.58 with client 0.31.13 also adds an optional `talkback` capability
+with the same fields ([#434](https://github.com/keesmod/ha-eufy-cam/issues/434)).
+The client reports it available only for the SoloCam S340 `T8170` and the
+eufyCam 3 `T8160` on a HomeBase 3. This is experimental and not yet confirmed
+on hardware. A missing field means unavailable. Integration 0.8.67 shows the
+card's Talk button only for an available capability on a bridge that
+advertises `talkback: 1`, see [talkback](PROTOCOL.md#talkback-0858).
+
 Bridge 0.8.54 with client 0.31.9 adds an optional `light` capability with the
 same fields ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)). The
 client reports it available only for the Floodlight Cam E340 `T8425` on a

@@ -18,6 +18,7 @@ Control routes require `Authorization: Bearer <bridge token>`. The media-only ro
 | `GET /v1/media/{grant}/audio` | Complete late AAC ADTS frames under the same viewer grant | Cannot start or renew; closes when owning viewer ends |
 | `WS /v1/live/{serial}?transport=webrtc` | `ready` with grant path, then one pending `tick`; client text `ack` | Same lease and start/stop rules |
 | `WS /v1/live/{serial}` | Viewer lease, binary JPEG frames; text `ack` after each processed frame | First viewer starts; last close/expiry stops |
+| `WS /v1/talkback/{serial}` | Talkback during the camera's own live view: `ready`, then binary PCM; text `stop` or the close ends it, see [talkback](#talkback-0858) | Plays audio through the camera's speaker. Never starts live view |
 
 The HA-side `eufy_viewer/watch` subscription accepts `entity_id` and optional `transport` (`jpeg`, the compatibility default, or `webrtc`). Frames carry the subscription ID, sequence and base64 JPEG. `eufy_viewer/ack` accepts the subscription and sequence, bound to the requesting HA connection. HA's normal `unsubscribe_events` releases the viewer.
 
@@ -278,6 +279,54 @@ lets the companion card show its arrows during live view.
 `pan_tilt_metrics` in `/v1/state` counts the `commands` that reached the client
 and their outcomes `accepted`, `rejected`, `unconfirmed` and `refused`. A
 refusal by the bridge itself is not counted.
+
+## Talkback, 0.8.58
+
+`/v1/state` advertises `talkback: 1` and `talkback_metrics`, and integration
+0.8.67 offers the card's Talk button only then
+([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434)). The socket
+`/v1/talkback/{serial}` takes the bridge token like `/v1/live`. It accepts a
+camera whose `talkback` capability is available, with client 0.31.13 the
+SoloCam S340 `T8170` and eufyCam 3 `T8160` on a HomeBase 3, while the hub
+plays that camera's live view. No hardware result exists yet. At most four
+talkback sockets are open, and the client runs one talkback at a time.
+
+On open the bridge asks the client once to start talkback. A started session
+sends the text `{"type":"ready"}`. Each binary message after it is one PCM
+chunk: signed 16-bit little-endian, 16 kHz, mono, an even number of bytes, at
+most 8192. Audio before `ready` is dropped. FFmpeg encodes the PCM into AAC-LC
+ADTS frames of 64 ms, and the bridge hands each frame to the client once. The
+text `stop` or the socket's close ends the session: the encoder gets its input
+end and sends its last frames, then the bridge stops talkback once.
+
+The bridge ends a session itself after 60 seconds, after 3 seconds without a
+PCM chunk, for invalid audio, when the encoder fails or holds more than about
+4 seconds of input, and when the client ends talkback, for example because the
+live view ended. It then closes the socket with code 4000 and the reason, or
+1000 `stopped` for a stop. A refused start closes the socket with code 4000 and
+the reason before `ready`:
+
+| Reason | Meaning |
+|---|---|
+| `stopped` | The caller stopped the session |
+| `max_duration` | 60 seconds passed |
+| `idle` | No PCM for 3 seconds |
+| `live_ended` | Talkback ended with the camera's live stream |
+| `invalid_audio` | A chunk was empty, odd, too large, or text other than `stop` |
+| `backpressure` | The encoder fell behind |
+| `encoder_failed` | FFmpeg failed or ended |
+| `capability_unavailable` | The camera's `talkback` capability is unavailable |
+| `not_connected` | The Eufy account or backend is not connected |
+| `live_not_running` | The hub does not play the camera's live view, or it stops |
+| `talkback_busy` | Another talkback runs |
+| `station_busy` | A command or a recording holds the HomeBase, or the bridge recovers a HomeBase |
+| `talkback_rejected` | The camera refused the start |
+| `talkback_unconfirmed` | The camera did not confirm the start. The client stopped the live view |
+| `talkback_not_started` | The start failed before it was sent |
+
+`talkback_metrics` counts the `sessions` whose start reached the client, how
+many `started`, were `rejected`, `unconfirmed` or `refused`, and the `frames`
+handed to the client.
 
 ## Floodlight, 0.8.54
 

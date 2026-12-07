@@ -773,7 +773,9 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   companion card's live view
   ([issue #430](https://github.com/keesmod/ha-eufy-cam/issues/430)). They are
   experimental and not yet confirmed on hardware. See
-  [pan and tilt steps](USAGE.md#pan-and-tilt-steps).
+  [pan and tilt steps](USAGE.md#pan-and-tilt-steps). It also gets the card's
+  experimental **Talk** button, see [talkback](USAGE.md#talkback), not yet
+  confirmed on hardware.
 - **Floodlight Cam E340 `T8425`, type 47**, behind a HomeBase 3 gets a
   **Floodlight** light from integration 0.8.63 with bridge 0.8.54 and client
   0.31.9 ([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). It

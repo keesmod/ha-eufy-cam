@@ -311,8 +311,10 @@ async def websocket_fallback(
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register authenticated commands once per HA process."""
     from .live_diagnostics import websocket_live_diagnostics
+    from .talkback import async_register_talkback
 
     websocket_api.async_register_command(hass, websocket_live_diagnostics)
+    async_register_talkback(hass)
     websocket_api.async_register_command(hass, websocket_watch)
     websocket_api.async_register_command(hass, websocket_ack)
     websocket_api.async_register_command(hass, websocket_signal)

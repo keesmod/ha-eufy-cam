@@ -907,3 +907,79 @@ test('light switch is an authenticated POST for a known camera that accepts only
     assert.deepEqual(calls, []);
   } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
 });
+
+test('talkback is an authenticated WebSocket per known camera that relays PCM and closes with fixed reasons (#434)', async () => {
+  const { TalkbackError } = await import('../src/errors.js');
+  const starts: string[] = [];
+  let next: () => Promise<unknown> = async () => undefined;
+  const relays: { pcm: Buffer[]; closes: string[]; end: (reason: string) => void }[] = [];
+  const metrics = { sessions: 2, started: 1, rejected: 0, unconfirmed: 0, refused: 1, frames: 40 };
+  const fake = Object.assign(new EventEmitter(), {
+    auth: { state: 'connected' }, inventory: () => [], accessories: () => [], hasCamera: (s: string) => s === 'CAM123', pictures: new Map(),
+    hub: new StreamHub({ start: async () => { assert.fail('Talkback never starts live view'); }, stop: async () => {}, disposeMedia: () => {} }),
+    talkbacks: { metrics },
+    startTalkback: async (serial: string) => {
+      starts.push(serial);
+      await next();
+      let end!: (reason: string) => void;
+      const ended = new Promise<string>(resolve => { end = resolve; });
+      const relay = { pcm: [] as Buffer[], closes: [] as string[], end: (reason: string) => end(reason) };
+      relays.push(relay);
+      return {
+        ended,
+        pcm: (chunk: Buffer) => { relay.pcm.push(chunk); return true; },
+        // Like the relay, only the first close counts.
+        close: async (reason: string) => { if (!relay.closes.length) { relay.closes.push(reason); end(reason); } },
+      };
+    },
+  });
+  const server = createBridge(fake as unknown as Eufy, token, 'bridge-test');
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const base = `ws://127.0.0.1:${address.port}`;
+  const headers = { Authorization: `Bearer ${token}` };
+  const closed = (ws: WebSocket) => new Promise<[number, string]>(resolve => ws.once('close', (code, reason) => resolve([code, reason.toString()])));
+  const refused = (ws: WebSocket) => new Promise<void>(resolve => { ws.once('error', () => resolve()); ws.once('unexpected-response', () => resolve()); });
+  try {
+    // Without the token, for an unknown camera or another path the upgrade fails.
+    for (const [url, options] of [[`${base}/v1/talkback/CAM123`, {}], [`${base}/v1/talkback/OTHER`, { headers }], [`${base}/v1/talkback/CAM123/x`, { headers }]] as const)
+      await refused(new WebSocket(url, options));
+    assert.deepEqual(starts, []);
+    // A refused start closes the socket with the fixed code as reason.
+    next = async () => { throw new TalkbackError('live_not_running'); };
+    let ws = new WebSocket(`${base}/v1/talkback/CAM123`, { headers });
+    assert.deepEqual(await closed(ws), [4000, 'live_not_running']);
+    next = async () => { throw new Error('PRIVATE upstream detail'); };
+    ws = new WebSocket(`${base}/v1/talkback/CAM123`, { headers });
+    assert.deepEqual(await closed(ws), [4000, 'talkback_not_started']);
+    // A started session says ready, takes binary PCM and ends on "stop".
+    next = async () => undefined;
+    ws = new WebSocket(`${base}/v1/talkback/CAM123`, { headers });
+    const [ready] = await once(ws, 'message');
+    assert.deepEqual(JSON.parse(ready.toString()), { type: 'ready' });
+    ws.send(Buffer.alloc(3200, 7));
+    ws.send(Buffer.alloc(320, 8));
+    const ending = closed(ws);
+    ws.send('stop');
+    assert.deepEqual(await ending, [1000, 'stopped']);
+    assert.deepEqual(relays[0]!.pcm, [Buffer.alloc(3200, 7), Buffer.alloc(320, 8)]);
+    assert.deepEqual(relays[0]!.closes, ['stopped']);
+    // The relay's own end closes the socket with its reason.
+    ws = new WebSocket(`${base}/v1/talkback/CAM123`, { headers });
+    await once(ws, 'message');
+    const lost = closed(ws);
+    relays[1]!.end('live_ended');
+    assert.deepEqual(await lost, [4000, 'live_ended']);
+    // A socket that closes ends the relay, and a message above the limit ends the socket.
+    ws = new WebSocket(`${base}/v1/talkback/CAM123`, { headers });
+    await once(ws, 'message');
+    const big = closed(ws);
+    ws.send(Buffer.alloc(8194));
+    assert.equal((await big)[0], 1009);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(relays[2]!.closes, ['stopped']);
+    assert.deepEqual(relays[2]!.pcm, []);
+    const state = await (await fetch(`http://127.0.0.1:${address.port}/v1/state`, { headers })).json() as { talkback: number; talkback_metrics: unknown };
+    assert.equal(state.talkback, 1); assert.deepEqual(state.talkback_metrics, metrics);
+  } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
+});

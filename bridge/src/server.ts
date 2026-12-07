@@ -4,7 +4,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import type { Credentials, Eufy } from "./eufy.js";
-import { EnableError, LightError, PanTiltError, PresetError, RecordingError, SnapshotError, StationError } from "./errors.js";
+import { EnableError, LightError, PanTiltError, PresetError, RecordingError, SnapshotError, StationError, TalkbackError } from "./errors.js";
+import { TALKBACK_MAX_CHUNK, type TalkbackRelay } from "./talkback.js";
 import type { Notification } from "./notifications.js";
 import type { Peer } from "./streams.js";
 import { MigrationError } from './migration.js';
@@ -26,7 +27,34 @@ function json(response: ServerResponse, status: number, value: unknown): void {
 }
 export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
-  const state = () => ({ protocol: 1, recording_playback: 1, snapshot_refresh: 1, preset_move: 1, pan_tilt: 1, light_switch: 1, camera_switch: 1, migration: { version: 1, error: eufy.migrationError }, backend: eufy.backendName, transports: ["jpeg", "webrtc"], live_max_streams_per_station: eufy.liveStreamsPerStation, live_max_seconds_mains: eufy.liveMaxSecondsMains, bridge_id: bridgeId, auth: eufy.auth.state, notification_metrics: eufy.notifications?.metrics, cameras: eufy.inventory(), stations: eufy.stations?.inventory() ?? [], accessories: eufy.accessories(), alarm_metrics: eufy.stations?.metrics, preset_metrics: eufy.presets?.metrics, pan_tilt_metrics: eufy.panTilts?.metrics, light_metrics: eufy.lights?.metrics, enable_metrics: eufy.enables?.metrics, recording_metrics: eufy.recordings ? { ...eufy.recordings.metrics, active: eufy.recordings.busy } : undefined, stream_metrics: { ...eufy.metrics, ...eufy.hub.recoveryMetrics, active_cameras: eufy.hub.active, quarantined: eufy.hub.quarantined } });
+  // Talkback carries PCM chunks of up to 256 ms, so it has its own larger message limit (#434).
+  const talkSockets = new WebSocketServer({ noServer: true, maxPayload: TALKBACK_MAX_CHUNK, perMessageDeflate: false });
+  /**
+   * One talkback session per socket (#434). The socket opens it, binary
+   * messages carry PCM, a text "stop" or the socket's close ends it, and the
+   * relay's own end closes the socket with its reason. A refused start closes
+   * the socket with the fixed code as its reason.
+   */
+  const talkback = (ws: WebSocket, serial: string) => {
+    let relay: TalkbackRelay | undefined, closed = false;
+    ws.on("error", () => ws.terminate());
+    ws.on("close", () => { closed = true; void relay?.close("stopped"); });
+    ws.on("message", (data, binary) => {
+      // Audio before the start is dropped. The integration sends it only after ready.
+      if (!relay) return;
+      if (!binary) { void relay.close(data.toString() === "stop" ? "stopped" : "invalid_audio"); return; }
+      relay.pcm(Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer));
+    });
+    eufy.startTalkback(serial).then(started => {
+      relay = started;
+      if (closed || ws.readyState !== WebSocket.OPEN) { void started.close("stopped"); return; }
+      ws.send(JSON.stringify({ type: "ready" }));
+      void started.ended.then(reason => { if (ws.readyState === WebSocket.OPEN) ws.close(reason === "stopped" ? 1000 : 4000, reason); });
+    }, error => {
+      if (ws.readyState === WebSocket.OPEN) ws.close(4000, error instanceof TalkbackError ? error.code : "talkback_not_started");
+    });
+  };
+  const state = () => ({ protocol: 1, recording_playback: 1, snapshot_refresh: 1, preset_move: 1, pan_tilt: 1, talkback: 1, light_switch: 1, camera_switch: 1, migration: { version: 1, error: eufy.migrationError }, backend: eufy.backendName, transports: ["jpeg", "webrtc"], live_max_streams_per_station: eufy.liveStreamsPerStation, live_max_seconds_mains: eufy.liveMaxSecondsMains, bridge_id: bridgeId, auth: eufy.auth.state, notification_metrics: eufy.notifications?.metrics, cameras: eufy.inventory(), stations: eufy.stations?.inventory() ?? [], accessories: eufy.accessories(), alarm_metrics: eufy.stations?.metrics, preset_metrics: eufy.presets?.metrics, pan_tilt_metrics: eufy.panTilts?.metrics, talkback_metrics: eufy.talkbacks?.metrics, light_metrics: eufy.lights?.metrics, enable_metrics: eufy.enables?.metrics, recording_metrics: eufy.recordings ? { ...eufy.recordings.metrics, active: eufy.recordings.busy } : undefined, stream_metrics: { ...eufy.metrics, ...eufy.hub.recoveryMetrics, active_cameras: eufy.hub.active, quarantined: eufy.hub.quarantined } });
   const server = createServer((request, response) => {
     const media = /^\/v1\/media\/([a-f0-9]{64})(\/audio)?$/.exec(new URL(request.url ?? "/", "http://bridge").pathname);
     if (request.method === "GET" && media) {
@@ -151,10 +179,16 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
   });
   server.requestTimeout = 60_000; server.headersTimeout = 10_000;
   server.on("upgrade", (request, socket, head) => {
-    if (!authorized(request, token) || request.headers.origin || sockets.clients.size >= 40) {
+    if (!authorized(request, token) || request.headers.origin || sockets.clients.size + talkSockets.clients.size >= 40) {
       socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n"); socket.destroy(); return;
     }
     const path = new URL(request.url ?? "/", "http://bridge").pathname;
+    const talk = /^\/v1\/talkback\/([A-Za-z0-9_-]{1,64})$/.exec(path);
+    if (talk) {
+      if (!eufy.hasCamera(talk[1]!) || eufy.auth.state !== "connected" || talkSockets.clients.size >= 4) { socket.destroy(); return; }
+      talkSockets.handleUpgrade(request, socket, head, ws => talkback(ws, talk[1]!));
+      return;
+    }
     const live = /^\/v1\/live\/([A-Za-z0-9_-]{1,64})$/.exec(path);
     if (path !== "/v1/events" && (!live?.[1] || !eufy.hasCamera(live[1]) || eufy.auth.state !== "connected")) { socket.destroy(); return; }
     sockets.handleUpgrade(request, socket, head, ws => {
@@ -256,7 +290,7 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
   });
   const watchdog = setInterval(() => eufy.hub.tick(), 250);
   const heartbeat = setInterval(() => { for (const ws of sockets.clients) ws.ping(); }, 20_000);
-  const cleanup = () => { clearInterval(watchdog); clearInterval(heartbeat); for (const ws of sockets.clients) ws.terminate(); sockets.close(); };
+  const cleanup = () => { clearInterval(watchdog); clearInterval(heartbeat); for (const ws of [...sockets.clients, ...talkSockets.clients]) ws.terminate(); sockets.close(); talkSockets.close(); };
   server.once("shutdown", cleanup);
   server.once("close", cleanup);
   return server;

@@ -22,6 +22,7 @@ from .migration import prepare_migration
 from .notifications import EVENT_TYPES, notification_signal
 
 if TYPE_CHECKING:
+    from .talkback import Talker
     from .viewers import Viewer
 
 _LOGGER = logging.getLogger(__name__)
@@ -41,7 +42,8 @@ class EufyCoordinator(DataUpdateCoordinator[BridgeState]):
 
         self.recording_diagnostics = PlaybackDiagnostics()
         self.live_diagnostics: list[dict[str, Any]] = []
-        self.viewers: set[Viewer] = set()
+        # Live viewers and talkback sessions (#434), closed together.
+        self.viewers: set[Viewer | Talker] = set()
         self._listener: asyncio.Task[None] | None = None
         self._closed = False
         self._seen_events: OrderedDict[str, None] = OrderedDict()

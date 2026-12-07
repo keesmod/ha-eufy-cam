@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.1";
+const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.2";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -363,10 +363,34 @@ class EufyDiagnosticControl {
     }
 }
 
+/**
+ * #434: an AudioWorklet that turns the microphone into signed 16-bit PCM at 16 kHz, mono, by linear
+ * interpolation from the context's own rate, and posts 100 ms chunks. It runs on the audio thread.
+ */
+const TALK_WORKLET = `class EufyTalk extends AudioWorkletProcessor {
+  constructor() { super(); this.step = sampleRate / 16000; this.at = 0; this.previous = 0; this.chunk = new Int16Array(1600); this.length = 0; }
+  push(value) {
+    this.chunk[this.length++] = Math.max(-32768, Math.min(32767, Math.round(value * 32767)));
+    if (this.length === this.chunk.length) { this.port.postMessage(this.chunk.buffer, [this.chunk.buffer]); this.chunk = new Int16Array(1600); this.length = 0; }
+  }
+  process(inputs) {
+    const samples = inputs[0] && inputs[0][0];
+    if (!samples || !samples.length) return true;
+    let at = this.at;
+    while (at < samples.length - 1) {
+      const index = Math.floor(at), share = at - index, from = index < 0 ? this.previous : samples[index];
+      this.push(from + (samples[index + 1] - from) * share);
+      at += this.step;
+    }
+    this.at = at - samples.length; this.previous = samples[samples.length - 1];
+    return true;
+  }
+}
+registerProcessor("eufy-talk", EufyTalk);`;
 /** Eufy Viewer: snapshots at rest, a single explicit user gesture per live session. */
 const TEXT = {
-    en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", ptzFailed: "The camera did not turn. Try again." },
-    nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", ptzFailed: "De camera draaide niet. Probeer het opnieuw." },
+    en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which the browser allows only over HTTPS or in the Home Assistant app.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no sound came from the microphone.", talkRefused: "The camera refused talking." },
+    nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staat de browser alleen toe via HTTPS of in de Home Assistant-app.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat de microfoon geen geluid gaf.", talkRefused: "De camera weigerde het praten." },
 };
 export class EufyViewerCard extends HTMLElement {
     _config;
@@ -431,6 +455,9 @@ export class EufyViewerCard extends HTMLElement {
     _ptzPending = false;
     /** The message of the last failed step, cleared by the next step. */
     _ptzError = "";
+    /** #434: the Talk button and the running Talk press, if any. */
+    _talkButton;
+    _talk;
     _visibility;
     _pagehide;
     _disconnected;
@@ -467,7 +494,7 @@ export class EufyViewerCard extends HTMLElement {
         .preview:focus-visible,.close:focus-visible{outline:3px solid var(--primary-color,#03a9f4);outline-offset:-3px}
         .capability{padding:10px 16px;color:var(--secondary-text-color);font-size:12px;line-height:1.5}.capability:empty{display:none}
         .snapshot,.live{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#10161e}
-        .snapshot[hidden],.empty[hidden],.live[hidden],.sound[hidden],.pause[hidden],.halt[hidden],.record-open[hidden]{display:none}.empty{display:grid;place-items:center;aspect-ratio:16/9;padding:24px;color:var(--secondary-text-color);font-size:13px;background:var(--secondary-background-color,#18212b)}
+        .snapshot[hidden],.empty[hidden],.live[hidden],.sound[hidden],.talk[hidden],.pause[hidden],.halt[hidden],.record-open[hidden]{display:none}.empty{display:grid;place-items:center;aspect-ratio:16/9;padding:24px;color:var(--secondary-text-color);font-size:13px;background:var(--secondary-background-color,#18212b)}
         .play{position:absolute;right:16px;bottom:16px;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#0008;font-size:20px;color:white;pointer-events:none}.preview:disabled{cursor:default}.preview:disabled .play{display:none}
         .preview[hidden],.stage[hidden],.paused[hidden]{display:none}.stage.inline{background:#10161e}.stage.inline:not([hidden]){display:flex;flex-direction:column}.stage.inline img.live:not([src]){visibility:hidden}.stage.inline .bar{order:1}
         .stage.inline .bar,.bar.paused{justify-content:flex-end;flex-wrap:wrap;gap:4px;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
@@ -486,14 +513,14 @@ export class EufyViewerCard extends HTMLElement {
         .loader-text{flex:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
         @container (max-width:320px){.loader-body{gap:6px;padding:6px;font-size:12px;line-height:16px}.spinner{width:24px;height:24px}.loader-text{-webkit-line-clamp:2}}@container (max-height:74px){.loader-text{-webkit-line-clamp:1}}@container (max-height:57px){.loader-text{display:none}}
         .status.covered,.live-status.covered{color:transparent;forced-color-adjust:none}
-        .ptz{display:flex;justify-content:center;gap:8px;padding:8px 16px}.ptz[hidden],.ptz .step[hidden]{display:none}.ptz .step{min-width:48px;min-height:44px;font-size:18px;line-height:1}.ptz .step:disabled,.ptz .step[aria-disabled=true]{cursor:default;opacity:.5}.stage.inline .ptz{order:2;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
+        .ptz{display:flex;justify-content:center;gap:8px;padding:8px 16px}.ptz[hidden],.ptz .step[hidden]{display:none}.ptz .step{min-width:48px;min-height:44px;font-size:18px;line-height:1}.ptz .step:disabled,.ptz .step[aria-disabled=true]{cursor:default;opacity:.5}.talk[aria-disabled=true]{cursor:default;opacity:.5}.talk[aria-pressed=true]{background:var(--error-color,#db4437);color:#fff}.stage.inline .ptz{order:2;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
       </style>
       <ha-card>
         <button class="preview" type="button"><img class="snapshot" alt="" hidden><span class="empty"></span><span class="play" aria-hidden="true">▶</span></button>
         <div class="bar paused" hidden><button class="close resume" type="button"></button><button class="close halt" type="button"></button></div>
         <div class="capability" role="note"></div><div class="meta"><div class="head"><div class="name"></div><span class="battery" role="img" hidden><svg viewBox="0 0 28 14" aria-hidden="true" focusable="false"><rect class="battery-body" x="1" y="1" width="23" height="12" rx="2.5"/><rect class="battery-cap" x="25" y="4.5" width="2.5" height="5" rx="1"/><rect class="battery-fill" x="3" y="3" width="0" height="8" rx="1"/></svg><span class="battery-level"></span></span></div><div class="status" role="status" aria-live="polite"></div><button class="close record-open" type="button"></button></div>
       </ha-card>
-      <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><div class="frame"><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video><div class="loader" aria-hidden="true" hidden><div class="loader-body"><span class="spinner"></span><span class="loader-text"></span></div></div></div><div class="ptz" role="group" hidden><button class="close step" type="button" data-step="pan_left">◀</button><button class="close step" type="button" data-step="tilt_up">▲</button><button class="close step" type="button" data-step="tilt_down">▼</button><button class="close step" type="button" data-step="pan_right">▶</button></div></div></dialog>
+      <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="close talk" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><div class="frame"><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video><div class="loader" aria-hidden="true" hidden><div class="loader-body"><span class="spinner"></span><span class="loader-text"></span></div></div></div><div class="ptz" role="group" hidden><button class="close step" type="button" data-step="pan_left">◀</button><button class="close step" type="button" data-step="tilt_up">▲</button><button class="close step" type="button" data-step="tilt_down">▼</button><button class="close step" type="button" data-step="pan_right">▶</button></div></div></dialog>
       <dialog class="record-dialog" aria-labelledby="record-title"><div class="bar"><span id="record-title"></span><button class="close record-close" type="button"></button></div></dialog>`;
         this._recordDialog = this.shadowRoot.querySelector(".record-dialog");
         this.shadowRoot.querySelector(".record-open").addEventListener("click", () => this._openRecordings());
@@ -521,6 +548,11 @@ export class EufyViewerCard extends HTMLElement {
         this._pausedBar = this.shadowRoot.querySelector(".paused");
         this._resumeButton = this.shadowRoot.querySelector(".resume");
         this._ptz = this.shadowRoot.querySelector(".ptz");
+        this._talkButton = this.shadowRoot.querySelector(".talk");
+        this._talkButton.addEventListener("click", () => { if (this._talk)
+            this._stopTalk();
+        else
+            void this._startTalk(); });
         for (const step of this._ptz.querySelectorAll(".step"))
             step.addEventListener("click", () => { void this._step(step.dataset.step); });
         this._pauseButton.addEventListener("click", () => this._pause());
@@ -1336,6 +1368,162 @@ export class EufyViewerCard extends HTMLElement {
                 shown++;
         }
         this._ptz.hidden = shown === 0;
+        // #434: Talk while this camera's live view plays, when the bridge offers talkback for it.
+        const text = this._text();
+        const talkable = this._open && this._hass?.states[this._config?.entity ?? ""]?.attributes.viewer_talkback === true && this._permitsExplicitly("talkback");
+        this._talkButton.hidden = !talkable;
+        if (!talkable && this._talk) {
+            this._stopTalk();
+            return;
+        }
+        this._talkButton.textContent = this._talk ? text.stopTalk : text.talk;
+        this._talkButton.setAttribute("aria-pressed", String(this._talk !== undefined));
+        this._talkButton.setAttribute("aria-disabled", String(this._talk === undefined && !this._loader.hidden));
+    }
+    /**
+     * #434: one Talk press. The browser asks for the microphone on this click. The bridge starts talkback once
+     * the integration opened its socket, and the card sends audio only after the ready event.
+     */
+    async _startTalk() {
+        const hass = this._hass, entity = this._config?.entity, text = this._text();
+        if (this._talk || !hass || !entity || !this._open || !this._loader.hidden || this._talkButton.hidden)
+            return;
+        if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+            this._status(text.talkInsecure);
+            return;
+        }
+        const generation = this._generation;
+        // Created on the click itself, because some browsers start audio only within the user's gesture.
+        let context;
+        try {
+            context = new AudioContext();
+        }
+        catch {
+            this._status(text.talkFailed);
+            return;
+        }
+        let media;
+        try {
+            media = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        }
+        catch {
+            void context.close().catch(() => { });
+            if (generation === this._generation && this._open)
+                this._status(text.talkDenied);
+            return;
+        }
+        if (generation !== this._generation || !this._open || this._talk) {
+            for (const track of media.getTracks())
+                track.stop();
+            void context.close().catch(() => { });
+            return;
+        }
+        const talk = { media, context, generation, muted: this._video.muted, inflight: 0 };
+        this._talk = talk;
+        // The camera's own sound would come back through the microphone.
+        this._video.muted = true;
+        this._sound.textContent = text.sound;
+        this._controls();
+        talk.timer = window.setTimeout(() => { if (this._talk === talk && talk.subscription === undefined)
+            this._stopTalk(this._text().talkFailed); }, 15000);
+        try {
+            const unsubscribe = await hass.connection.subscribeMessage(event => this._talkEvent(talk, event), { type: "eufy_viewer/talk", entity_id: entity }, { resubscribe: false });
+            if (this._talk === talk)
+                talk.unsubscribe = unsubscribe;
+            else
+                void unsubscribe().catch(() => { });
+        }
+        catch {
+            if (this._talk === talk)
+                this._stopTalk(this._text().talkFailed);
+        }
+    }
+    _talkEvent(talk, event) {
+        if (this._talk !== talk)
+            return;
+        if (event.type === "ready")
+            void this._talkReady(talk, event.subscription);
+        else if (event.type === "ended")
+            this._stopTalk(this._talkMessage(event.reason));
+    }
+    /** The card's own text for how talkback ended. A stop the user made needs none. */
+    _talkMessage(reason) {
+        const text = this._text();
+        if (reason === "stopped" || reason === "live_ended")
+            return "";
+        if (reason === "max_duration")
+            return text.talkLimit;
+        if (reason === "idle")
+            return text.talkIdle;
+        if (reason === "station_busy" || reason === "talkback_busy")
+            return text.talkBusy;
+        if (reason === "talkback_rejected")
+            return text.talkRefused;
+        return text.talkFailed;
+    }
+    /** #434: the microphone runs through the worklet only once the camera talks. */
+    async _talkReady(talk, subscription) {
+        if (typeof subscription !== "number" || talk.subscription !== undefined)
+            return;
+        talk.subscription = subscription;
+        clearTimeout(talk.timer);
+        const url = URL.createObjectURL(new Blob([TALK_WORKLET], { type: "text/javascript" }));
+        try {
+            const context = talk.context;
+            await context.audioWorklet.addModule(url);
+            if (this._talk !== talk)
+                return;
+            const node = new AudioWorkletNode(context, "eufy-talk", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: "explicit" });
+            talk.node = node;
+            node.port.onmessage = (event) => this._talkChunk(talk, event.data);
+            // A silent output keeps the worklet running in every browser without playing the microphone back.
+            const silent = context.createGain();
+            silent.gain.value = 0;
+            context.createMediaStreamSource(talk.media).connect(node).connect(silent).connect(context.destination);
+            if (context.state === "suspended")
+                await context.resume();
+        }
+        catch {
+            if (this._talk === talk)
+                this._stopTalk(this._text().talkFailed);
+        }
+        finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+    /** One 100 ms PCM chunk to the integration. At most six wait for an answer, newer chunks are dropped. */
+    _talkChunk(talk, buffer) {
+        const hass = this._hass;
+        if (this._talk !== talk || talk.subscription === undefined || talk.inflight >= 6 || !hass || !(buffer instanceof ArrayBuffer) || !buffer.byteLength)
+            return;
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let at = 0; at < bytes.length; at += 4096)
+            binary += String.fromCharCode(...bytes.subarray(at, at + 4096));
+        talk.inflight++;
+        void hass.callWS({ type: "eufy_viewer/talk_audio", subscription: talk.subscription, audio: btoa(binary) }).catch(() => { }).finally(() => { talk.inflight--; });
+    }
+    /** Ends the Talk press: the subscription, the audio graph and the microphone. Live sound returns to how it was. */
+    _stopTalk(message = "") {
+        const talk = this._talk;
+        if (!talk)
+            return;
+        this._talk = undefined;
+        clearTimeout(talk.timer);
+        if (talk.unsubscribe)
+            void talk.unsubscribe().catch(() => { });
+        if (talk.node)
+            talk.node.port.onmessage = null;
+        void talk.context.close().catch(() => { });
+        for (const track of talk.media.getTracks())
+            track.stop();
+        if (this._open && talk.generation === this._generation) {
+            this._video.muted = talk.muted;
+            this._sound.textContent = talk.muted ? this._text().sound : this._text().mute;
+        }
+        this._controls();
+        if (message && this._open)
+            this._status(message);
     }
     /**
      * The integration's own translated message for a failed step, in the user's language. The error's message
