@@ -975,7 +975,7 @@ wheels = [
 
 [[package]]
 name = "eufy-security-viewer"
-version = "0.8.66"
+version = "0.8.67b1"
 source = { virtual = "." }
 
 [package.dev-dependencies]

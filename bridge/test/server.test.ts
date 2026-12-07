@@ -683,6 +683,80 @@ test('preset move is an authenticated POST for a known camera that accepts only 
   } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
 });
 
+test('pan and tilt is an authenticated POST for a known camera that accepts only four directions and maps refusals to fixed codes (#430)', async () => {
+  const { PanTiltError } = await import('../src/errors.js');
+  const { Eufy: Bridge } = await import('../src/eufy.js');
+  const calls: unknown[][] = [];
+  let next: () => Promise<void> = async () => {};
+  const metrics = { commands: 6, accepted: 3, rejected: 1, unconfirmed: 1, refused: 1 };
+  const fake: EventEmitter & { panTilts?: unknown; hub: StreamHub } = Object.assign(new EventEmitter(), {
+    auth: { state: 'connected' }, inventory: () => [], accessories: () => [], hasCamera: (s: string) => s === 'CAM123', pictures: new Map(),
+    hub: new StreamHub({ start: async () => { assert.fail('A step never starts live view'); }, stop: async () => {}, disposeMedia: () => {} }),
+    panTilts: { metrics, step: (...args: unknown[]) => { calls.push(args); return next(); } } as unknown,
+    // The route steps through the bridge's own guard against the hub.
+    panTiltStep: Bridge.prototype.panTiltStep,
+    stationCommand: Bridge.prototype['stationCommand'],
+  });
+  const server = createBridge(fake as unknown as Eufy, token, 'bridge-test');
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}`;
+  const url = `${base}/v1/cameras/CAM123/pan_tilt`;
+  const headers = { Authorization: `Bearer ${token}` };
+  const post = (body: string, target = url) => fetch(target, { method: 'POST', headers, body });
+  try {
+    assert.equal((await fetch(url, { method: 'POST', body: '{"direction":"left"}' })).status, 401);
+    const unknown = await post('{"direction":"left"}', `${base}/v1/cameras/OTHER/pan_tilt`);
+    assert.equal(unknown.status, 404); assert.deepEqual(await unknown.json(), { error: 'not_found' });
+    for (const [method, path] of [['GET', '/v1/cameras/CAM123/pan_tilt'], ['PUT', '/v1/cameras/CAM123/pan_tilt'], ['POST', '/v1/cameras/CAM123/pan-tilt'],
+      ['POST', '/v1/cameras/CAM123/pan_tilt/x'], ['POST', '/v1/camera/CAM123/pan_tilt'], ['POST', '/v1/cameras/CAM 123/pan_tilt']]) {
+      const response = await fetch(base + path, { method, headers, ...(method === 'GET' ? {} : { body: '{"direction":"left"}' }) });
+      assert.equal(response.status, 404, `${method} ${path}`); assert.deepEqual(await response.json(), { error: 'not_found' });
+    }
+    // Only one of the four lower-case direction strings, never a number, an enum name or a 360° rotation.
+    for (const value of ['{}', '{"direction":"LEFT"}', '{"direction":"rotate360"}', '{"direction":1}', '{"direction":0}', '{"direction":null}',
+      '{"direction":["left"]}', '{"direction":"toString"}', '{"direction":" left"}', '{"direction":true}']) {
+      const response = await post(value);
+      assert.equal(response.status, 400, value); assert.deepEqual(await response.json(), { error: 'invalid_direction' }, value);
+    }
+    for (const value of ['', 'not json', '"left"', 'null', '["left"]', JSON.stringify({ direction: 'left', padding: 'x'.repeat(8192) })]) {
+      const response = await post(value);
+      assert.equal(response.status, 400, value.slice(0, 20)); assert.equal(await response.text(), '{"error":"request_failed"}');
+    }
+    assert.deepEqual(calls, []);
+    for (const direction of ['left', 'right', 'up', 'down']) {
+      const stepped = await post(JSON.stringify({ direction }));
+      assert.equal(stepped.status, 200); assert.equal(stepped.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await stepped.json(), { accepted: true });
+    }
+    // The step gets no signal, so a client that leaves cannot recall it.
+    assert.deepEqual(calls, [['CAM123', 'left'], ['CAM123', 'right'], ['CAM123', 'up'], ['CAM123', 'down']]);
+    // A HomeBase recovery refuses the step before the backend.
+    Object.defineProperty(fake.hub, 'recoveringStation', { value: true, configurable: true });
+    const recovering = await post('{"direction":"up"}');
+    assert.equal(recovering.status, 409); assert.deepEqual(await recovering.json(), { error: 'station_busy' });
+    delete (fake.hub as { recoveringStation?: boolean }).recoveringStation;
+    assert.equal(calls.length, 4);
+    for (const [code, status] of [['invalid_direction', 400], ['capability_unavailable', 503], ['not_connected', 503], ['pan_tilt_not_sent', 503],
+      ['station_busy', 409], ['pan_tilt_rejected', 502], ['pan_tilt_unconfirmed', 504]] as const) {
+      next = async () => { throw new PanTiltError(code); };
+      const response = await post('{"direction":"down"}');
+      assert.equal(response.status, status, code); assert.deepEqual(await response.json(), { error: code });
+    }
+    next = async () => { throw new Error('PRIVATE upstream detail'); };
+    const failed = await post('{"direction":"down"}');
+    assert.equal(failed.status, 400); assert.equal(await failed.text(), '{"error":"request_failed"}');
+    const state = await (await fetch(`${base}/v1/state`, { headers })).json() as { pan_tilt: number; pan_tilt_metrics: unknown };
+    assert.equal(state.pan_tilt, 1); assert.deepEqual(state.pan_tilt_metrics, metrics);
+    // Without a backend the route refuses before any step.
+    fake.panTilts = undefined;
+    calls.length = 0;
+    const disconnected = await post('{"direction":"left"}');
+    assert.equal(disconnected.status, 503); assert.deepEqual(await disconnected.json(), { error: 'not_connected' });
+    assert.deepEqual(calls, []);
+  } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
+});
+
 test('camera switch is an authenticated POST for a known camera that accepts only a boolean and maps refusals to fixed codes (#396)', async () => {
   const { EnableError } = await import('../src/errors.js');
   const { Eufy: Bridge } = await import('../src/eufy.js');

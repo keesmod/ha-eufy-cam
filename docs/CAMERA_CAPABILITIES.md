@@ -46,6 +46,18 @@ only for an available capability on a bridge that advertises `preset_move: 1`.
 The bridge refuses a move for any other camera with `capability_unavailable`
 before the client is called, see [preset moves](PROTOCOL.md#preset-moves-0841).
 
+Bridge 0.8.58 with client 0.31.13 adds an optional `panTilt` capability with
+the same fields ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)). The
+client reports it available only for the SoloCam S340 `T8170` on a HomeBase 3.
+This is experimental and not yet confirmed on hardware. Every other camera
+reports it unsupported, with reason `operation_outside_hardware_scope` or an
+earlier failure. An older client omits the field. A missing field means
+unavailable. Integration 0.8.67 shows the pan and tilt buttons, and the
+companion card its arrows, only for an available capability on a bridge that
+advertises `pan_tilt: 1`. The bridge refuses a step for any other camera with
+`capability_unavailable` before the client is called, see
+[pan and tilt steps](PROTOCOL.md#pan-and-tilt-steps-0858).
+
 Bridge 0.8.54 with client 0.31.9 adds an optional `light` capability with the
 same fields ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)). The
 client reports it available only for the Floodlight Cam E340 `T8425` on a

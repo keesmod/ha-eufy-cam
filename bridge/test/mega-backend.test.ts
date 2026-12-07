@@ -128,6 +128,8 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
   const probes: { id: string; options: unknown }[] = [];
   // Each preset move the backend hands the client (#229).
   const moves: { id: string; preset: number; signal: AbortSignal | undefined }[] = [];
+  // Each pan or tilt step the backend hands the client (#430).
+  const steps: { id: string; direction: string; signal: AbortSignal | undefined }[] = [];
   // Each floodlight command the backend hands the client (#360).
   const switches: { id: string; on: boolean; signal: AbortSignal | undefined }[] = [];
   // Each camera switch command the backend hands the client (#396).
@@ -192,6 +194,10 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     moveToPreset: async (id: string, preset: number, signal?: AbortSignal) => {
       moves.push({ id, preset, signal });
       return { preset, elapsedMs: 5 };
+    },
+    panTiltStep: async (id: string, direction: string, signal?: AbortSignal) => {
+      steps.push({ id, direction, signal });
+      return { direction, elapsedMs: 5 };
     },
     setLight: async (id: string, on: boolean, signal?: AbortSignal) => {
       switches.push({ id, on, signal });
@@ -266,7 +272,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     ports,
     cameras,
   );
-  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, switches, enables, rows };
+  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, steps, switches, enables, rows };
 }
 /** The client's observation of a standalone probe answered with an empty page (#178). */
 function probeAnswer(change: Partial<RecordingObservation> = {}): RecordingObservation {
@@ -1169,7 +1175,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.12');
+      assert.equal(summary.software.library,'0.31.13-beta.1');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -4864,4 +4870,196 @@ test('a camera switch command during a running HomeBase recovery is refused befo
   } finally {
     await f.backend.close();
   }
+});
+
+const panTiltAvailable = { available: true, status: 'experimental' as const, reason: null };
+/** A fixture whose camera reports the given panTilt capability, or none like client 0.31.12 (#430). */
+function panTiltFixture(panTilt?: { available: boolean; status: 'experimental' | 'unsupported'; reason: string | null }) {
+  const f = fixture();
+  const media = f.client.getCameraCapabilities;
+  f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), ...(panTilt ? { panTilt } : {}) });
+  return f;
+}
+const stepped = (f: ReturnType<typeof panTiltFixture>) => f.steps.map(({ id, direction }) => [id, direction]);
+test('a pan or tilt step reaches the client once with a 50-second signal and resolves on acceptance (#430)', async (t) => {
+  const f = panTiltFixture(panTiltAvailable);
+  const timeouts: number[] = [];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    timeouts.push(ms);
+    return timeout(ms);
+  });
+  try {
+    await assert.rejects(f.backend.panTilts.step('CAM', 'left'), { code: 'not_connected', status: 503 });
+    await f.backend.login(presetLogin);
+    // The client's capability reaches the inventory unchanged, so HA can gate on it.
+    assert.deepEqual(f.backend.inventory()[0]?.capabilities?.panTilt, panTiltAvailable);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    timeouts.length = 0;
+    for (const direction of ['left', 'right', 'up', 'down']) await f.backend.panTilts.step('CAM', direction);
+    assert.deepEqual(stepped(f), [['CAM', 'left'], ['CAM', 'right'], ['CAM', 'up'], ['CAM', 'down']]);
+    assert.ok(f.steps.every(({ signal }) => signal instanceof AbortSignal && !signal.aborted));
+    assert.deepEqual(timeouts, [50000, 50000, 50000, 50000]);
+    assert.equal(changes, 4);
+    assert.deepEqual(f.backend.panTilts.metrics, { commands: 4, accepted: 4, rejected: 0, unconfirmed: 0, refused: 0 });
+    // A step never touches the preset moves.
+    assert.deepEqual(f.moves, []);
+  } finally {
+    await f.backend.close();
+  }
+});
+test('a step is refused before the client for an invalid direction, a camera without pan and tilt or no connection (#430)', async () => {
+  for (const panTilt of [undefined, { available: false, status: 'unsupported' as const, reason: 'operation_outside_hardware_scope' }]) {
+    const f = panTiltFixture(panTilt);
+    try {
+      await f.backend.login(presetLogin);
+      let changes = 0;
+      f.backend.on('change', () => changes++);
+      for (const bad of [undefined, null, 'LEFT', ' left', 'rotate360', 'toString', '__proto__', 1, 0, true, ['left'], {}])
+        await assert.rejects(f.backend.panTilts.step('CAM', bad), { code: 'invalid_direction', status: 400 }, String(bad));
+      // A camera reported without panTilt, like by client 0.31.12, is unavailable, as are unknown serials and HomeBases.
+      for (const serial of ['CAM', 'OTHER', 'BASE'])
+        await assert.rejects(f.backend.panTilts.step(serial, 'up'), { code: 'capability_unavailable', status: 503 }, serial);
+      f.client.connected = false;
+      await assert.rejects(f.backend.panTilts.step('CAM', 'up'), { code: 'not_connected', status: 503 });
+      assert.deepEqual(f.steps, []);
+      assert.equal(changes, 0);
+      assert.deepEqual(f.backend.panTilts.metrics, { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 });
+    } finally {
+      await f.backend.close();
+    }
+  }
+});
+test('a refreshed panTilt capability gates the next step without a client call (#430)', async () => {
+  let panTilt = panTiltAvailable as { available: boolean; status: 'experimental' | 'unsupported'; reason: string | null };
+  const f = fixture();
+  const media = f.client.getCameraCapabilities;
+  f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), panTilt });
+  try {
+    await f.backend.login(presetLogin);
+    await f.backend.panTilts.step('CAM', 'down');
+    panTilt = { available: false, status: 'unsupported', reason: 'camera_media_unverified' };
+    // The device event refreshes the capability in the background.
+    f.client.emit('device', devices[1]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.backend.inventory()[0]?.capabilities?.panTilt?.available, false);
+    await assert.rejects(f.backend.panTilts.step('CAM', 'down'), { code: 'capability_unavailable' });
+    assert.deepEqual(stepped(f), [['CAM', 'down']]);
+  } finally {
+    await f.backend.close();
+  }
+});
+test('every library failure of a step becomes a fixed code, is counted once and is never retried (#430)', async () => {
+  const f = panTiltFixture(panTiltAvailable);
+  try {
+    await f.backend.login(presetLogin);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    const cases: [unknown, string, number][] = [
+      [new EufyError('pan_tilt_step_unconfirmed', -133), 'pan_tilt_unconfirmed', 504],
+      [new EufyError('pan_tilt_step_unconfirmed', -134), 'pan_tilt_unconfirmed', 504],
+      [new EufyError('pan_tilt_step_unconfirmed'), 'pan_tilt_unconfirmed', 504],
+      [new EufyError('pan_tilt_step_rejected', -1), 'pan_tilt_rejected', 502],
+      [new EufyError('station_busy'), 'station_busy', 409],
+      [new EufyError('connection_busy'), 'station_busy', 409],
+      [new EufyError('operation_outside_hardware_scope'), 'capability_unavailable', 503],
+      [new EufyError('camera_media_unverified'), 'capability_unavailable', 503],
+      [new EufyError('unknown_camera'), 'capability_unavailable', 503],
+      [new EufyError('invalid_pan_tilt_direction'), 'invalid_direction', 400],
+      [new EufyError('cancelled'), 'pan_tilt_not_sent', 503],
+      [new EufyError('pan_tilt_step_failed'), 'pan_tilt_not_sent', 503],
+      [new EufyError('connection_timeout'), 'pan_tilt_not_sent', 503],
+      [new EufyError('unknown_station'), 'pan_tilt_not_sent', 503],
+      // Whether an unclassified failure sent the step is unknown.
+      [new Error('PRIVATE detail'), 'pan_tilt_unconfirmed', 504],
+    ];
+    let total = 0;
+    for (const [failure, code, status] of cases) {
+      const label = `${(failure as EufyError).code ?? 'Error'} -> ${code}`;
+      let calls = 0;
+      f.client.panTiltStep = async () => {
+        calls++;
+        total++;
+        throw failure;
+      };
+      await assert.rejects(
+        f.backend.panTilts.step('CAM', 'right'),
+        (error: Error & { code?: string; status?: number }) =>
+          error.code === code && error.status === status && error.message === code,
+        label,
+      );
+      // The bridge never retries, also not after an unconfirmed or unclassified failure.
+      assert.equal(calls, 1, label);
+    }
+    assert.equal(total, cases.length);
+    assert.equal(changes, cases.length);
+    assert.deepEqual(f.backend.panTilts.metrics, { commands: 15, accepted: 0, rejected: 1, unconfirmed: 4, refused: 10 });
+  } finally {
+    await f.backend.close();
+  }
+});
+test('a step while the camera is live in the hub reaches the client, the client owns the session rule (#430)', async (t) => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = panTiltFixture(panTiltAvailable);
+  const bridge = new Eufy(f.storage, 'mega', false, () => f.backend);
+  t.after(() => bridge.close());
+  await bridge.login(presetLogin);
+  const viewer = { bufferedAmount: 0, send: () => {}, close: () => {} };
+  assert.equal(bridge.hub.attach('CAM', viewer), true);
+  assert.notEqual(bridge.hub.phase('CAM'), undefined);
+  await bridge.panTiltStep('CAM', 'left');
+  assert.deepEqual(stepped(f), [['CAM', 'left']]);
+  await assert.rejects(bridge.panTiltStep('CAM', 'LEFT'), { code: 'invalid_direction', status: 400 });
+  assert.deepEqual(stepped(f), [['CAM', 'left']]);
+  bridge.hub.detach('CAM', viewer);
+});
+test('a step during a running HomeBase recovery is refused before the client (#430)', async (t) => {
+  let recover!: () => void;
+  const { f, bridge, recoveries, ticks } = await stoppingBridge(t, () => new Promise((resolve) => {
+    recover = () => resolve({ confirmed: true, reason: 'device' });
+  }), (f) => {
+    const media = f.client.getCameraCapabilities;
+    f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), panTilt: panTiltAvailable });
+  });
+  await ticks(3);
+  assert.deepEqual(recoveries, ['CAM']);
+  assert.equal(bridge.hub.recoveringStation, true);
+  await assert.rejects(bridge.panTiltStep('CAM', 'up'), { code: 'station_busy', status: 409 });
+  assert.deepEqual(f.steps, [], 'No refused step reaches the client');
+  assert.deepEqual(f.backend.panTilts.metrics, { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 });
+  recover();
+  await settle();
+  assert.equal(bridge.hub.recoveringStation, false);
+  await bridge.panTiltStep('CAM', 'up');
+  assert.deepEqual(f.steps.map(({ id, direction }) => [id, direction]), [['CAM', 'up']]);
+});
+test('a HomeBase recovery waits for a step in flight and starts on a later tick (#430)', async (t) => {
+  const { f, bridge, recoveries, ticks } = await stoppingBridge(t, confirmed, (f) => {
+    const media = f.client.getCameraCapabilities;
+    f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), panTilt: panTiltAvailable });
+  });
+  let answer!: () => void;
+  f.client.panTiltStep = async (id: string, direction: string, signal?: AbortSignal) => {
+    f.steps.push({ id, direction, signal });
+    // Only the first step hangs, so a step that wrongly passes the guard fails the test at once.
+    if (f.steps.length > 1) return { direction, elapsedMs: 1 };
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    throw new EufyError('pan_tilt_step_unconfirmed');
+  };
+  const step = bridge.panTiltStep('CAM', 'right');
+  await settle();
+  // Well past the third stop attempt the step still holds the HomeBase.
+  await ticks(6);
+  assert.deepEqual(recoveries, [], 'No recovery races a step in flight');
+  // The due recovery refuses new steps, so steps cannot postpone it without bound.
+  assert.equal(bridge.hub.recoveryDue, true);
+  await assert.rejects(bridge.panTiltStep('CAM', 'left'), { code: 'station_busy', status: 409 });
+  answer();
+  await assert.rejects(step, { code: 'pan_tilt_unconfirmed', status: 504 });
+  await ticks(1);
+  assert.deepEqual(recoveries, ['CAM']);
+  assert.deepEqual(f.steps.map(({ id, direction }) => [id, direction]), [['CAM', 'right']]);
 });

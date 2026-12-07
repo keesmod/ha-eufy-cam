@@ -25,8 +25,9 @@ _LOGGER = logging.getLogger(__name__)
 
 
 # The bound of one bridge request. The bridge answers a guard mode change, a
-# preset move, a floodlight command and a camera switch command within 50 s
-# each, so their results arrive inside it (#349, #360, #396).
+# preset move, a pan or tilt step, a floodlight command and a camera switch
+# command within 50 s each, so their results arrive inside it (#349, #360,
+# #396, #430).
 REQUEST_TIMEOUT = 62
 
 
@@ -171,6 +172,42 @@ async def check_preset_error(response: aiohttp.ClientResponse) -> None:
     code = data.get("error") if isinstance(data, dict) else None
     if isinstance(code, str) and PRESET_ERRORS.get(code) == response.status:
         raise BridgePresetError(code, response.status)
+
+
+class BridgePanTiltError(BridgeError):
+    """An allowlisted pan or tilt step failure safe to display to the user."""
+
+    def __init__(self, code: str, status: int) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+# Mirrors the bridge's PanTiltError statuses (#430). A code with another status
+# stays generic. The integration validates the direction itself, so
+# invalid_direction is not displayed.
+PAN_TILT_ERRORS = {
+    "capability_unavailable": 503,
+    "not_connected": 503,
+    "pan_tilt_not_sent": 503,
+    "station_busy": 409,
+    "pan_tilt_rejected": 502,
+    "pan_tilt_unconfirmed": 504,
+    "not_found": 404,
+}
+
+# The step directions the bridge accepts (#430).
+PAN_TILT_DIRECTIONS = ("left", "right", "up", "down")
+
+
+async def check_pan_tilt_error(response: aiohttp.ClientResponse) -> None:
+    """Forward only known codes, never arbitrary bridge error details."""
+    if response.status not in PAN_TILT_ERRORS.values():
+        return
+    data = json.loads(await read_bounded(response.content, 4096))
+    code = data.get("error") if isinstance(data, dict) else None
+    if isinstance(code, str) and PAN_TILT_ERRORS.get(code) == response.status:
+        raise BridgePanTiltError(code, response.status)
 
 
 class BridgeLightError(BridgeError):
@@ -573,6 +610,7 @@ class BridgeState:
     accessories_dropped: int = 0
     light_switch: bool = False
     camera_switch: bool = False
+    pan_tilt: bool = False
 
     def live_bound_seconds(self, serial: str) -> int:
         """Mirror the bridge's cap for one camera.
@@ -650,14 +688,15 @@ class BridgeState:
                 if not isinstance(raw_capabilities, dict):
                     raise ValueError
                 # Bridges before 0.8.41 report no presets, bridges before
-                # 0.8.54 no light and bridges before 0.8.56 no enable. Gate on
-                # their explicit availability, never on permits(), which admits
-                # an absent key.
+                # 0.8.54 no light, bridges before 0.8.56 no enable and bridges
+                # before 0.8.58 no panTilt. Gate on their explicit
+                # availability, never on permits(), which admits an absent key.
                 for feature in (
                     "snapshot",
                     "live",
                     "recordings",
                     "presets",
+                    "panTilt",
                     "light",
                     "enable",
                 ):
@@ -809,6 +848,7 @@ class BridgeState:
                 and data["light_switch"] == 1,
                 camera_switch=type(data.get("camera_switch")) is int
                 and data["camera_switch"] == 1,
+                pan_tilt=type(data.get("pan_tilt")) is int and data["pan_tilt"] == 1,
             )
         except (KeyError, TypeError, ValueError) as err:
             raise BridgeError("Invalid bridge protocol") from err
@@ -876,6 +916,8 @@ class BridgeClient:
                             await check_snapshot_error(response)
                         if re.fullmatch(r"/v1/cameras/[^/]+/preset", path):
                             await check_preset_error(response)
+                        if re.fullmatch(r"/v1/cameras/[^/]+/pan_tilt", path):
+                            await check_pan_tilt_error(response)
                         if re.fullmatch(r"/v1/cameras/[^/]+/light", path):
                             await check_light_error(response)
                         if re.fullmatch(r"/v1/cameras/[^/]+/enabled", path):
@@ -964,6 +1006,21 @@ class BridgeClient:
         )
         if not isinstance(result, dict) or result.get("accepted") is not True:
             raise BridgeError("HomeBase did not confirm the preset move")
+
+    async def pan_tilt_step(self, serial: str, direction: str) -> None:
+        """Send one pan or tilt step and never retry it (#430).
+
+        The bridge answers once the HomeBase accepted the step, not once the
+        camera stopped turning. It bounds the wait inside this request's
+        timeout.
+        """
+        if direction not in PAN_TILT_DIRECTIONS:
+            raise BridgeError("Invalid pan and tilt direction")
+        result = await self.request(
+            "POST", f"/v1/cameras/{serial}/pan_tilt", {"direction": direction}
+        )
+        if not isinstance(result, dict) or result.get("accepted") is not True:
+            raise BridgeError("HomeBase did not confirm the pan or tilt step")
 
     async def set_light(self, serial: str, on: bool) -> None:
         """Switch the floodlight on or off once and never retry it (#360).

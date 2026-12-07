@@ -4,7 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JpegFramer } from './jpeg.js';
 import { StartNotIssued, StreamHub, STATION_LIMIT_CLOSE_CODE, type Peer } from './streams.js';
-import { EnableError, LightError, PresetError, SnapshotError, StationError, enabledValue, guardMode, lightValue, presetIndex } from './errors.js';
+import { EnableError, LightError, PanTiltError, PresetError, SnapshotError, StationError, enabledValue, guardMode, lightValue, panTiltDirection, presetIndex } from './errors.js';
 import { StreamDiagnostics } from './diagnostics.js';
 import { MediaRelay } from './media.js';
 import { LiveVideoDiagnostics, type LiveVideoObservation } from './live-video-diagnostics.js';
@@ -77,6 +77,9 @@ export class Eufy extends EventEmitter {
   get presets() {
     return this.backend?.presets;
   }
+  get panTilts() {
+    return this.backend?.panTilts;
+  }
   get lights() {
     return this.backend?.lights;
   }
@@ -111,8 +114,9 @@ export class Eufy extends EventEmitter {
   snapshotRefreshSettleMs = 1000;
   /**
    * HomeBase commands handed to the backend and not yet settled: preset moves
-   * (#229), floodlight commands (#360), camera switch commands (#396) and
-   * guard mode changes. A HomeBase recovery waits for them.
+   * (#229), pan and tilt steps (#430), floodlight commands (#360), camera
+   * switch commands (#396) and guard mode changes. A HomeBase recovery waits
+   * for them.
    */
   private commandsInFlight = 0;
   readonly hub = new StreamHub({
@@ -489,6 +493,17 @@ export class Eufy extends EventEmitter {
     if (!presets) throw new PresetError('not_connected');
     if (this.hub.recoveringStation || this.hub.recoveryDue) throw new PresetError('station_busy');
     await this.stationCommand(() => presets.move(serial, index));
+  }
+  /**
+   * A pan or tilt step (#430), under the same rules as a preset move. A
+   * running or due HomeBase recovery refuses it before any client call.
+   */
+  async panTiltStep(serial: string, direction: unknown): Promise<void> {
+    const value = panTiltDirection(direction);
+    const panTilts = this.panTilts;
+    if (!panTilts) throw new PanTiltError('not_connected');
+    if (this.hub.recoveringStation || this.hub.recoveryDue) throw new PanTiltError('station_busy');
+    await this.stationCommand(() => panTilts.step(serial, value));
   }
   /**
    * A floodlight command (#360), under the same rules as a preset move. A

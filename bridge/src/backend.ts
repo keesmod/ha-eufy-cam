@@ -28,6 +28,8 @@ export interface MediaCapability {
 export type CameraCapabilities = Record<'snapshot' | 'live' | 'recordings', MediaCapability> & {
   /** Preset moves from client 0.30.3. Absent from older clients, which is unavailable (#229). */
   presets?: MediaCapability;
+  /** Pan and tilt steps from client 0.31.13. Absent from older clients, which is unavailable (#430). */
+  panTilt?: MediaCapability;
   /** The floodlight switch from client 0.31.9. Absent from older clients, which is unavailable (#360). */
   light?: MediaCapability;
   /** The camera switch from client 0.31.11. Absent from older clients, which is unavailable (#396). */
@@ -156,6 +158,12 @@ export interface BackendPresets {
   /** Resolves once the HomeBase accepted the move, which is not move completion. */
   move(serial: string, preset: unknown): Promise<void>;
 }
+/** Pan and tilt steps for cameras whose `panTilt` capability is available (#430). */
+export interface BackendPanTilts {
+  readonly metrics: { commands: number; accepted: number; rejected: number; unconfirmed: number; refused: number };
+  /** Resolves once the HomeBase accepted the step, which is not step completion. */
+  step(serial: string, direction: unknown): Promise<void>;
+}
 /** Floodlight commands for cameras whose `light` capability is available (#360). */
 export interface BackendLights {
   readonly metrics: { commands: number; accepted: number; rejected: number; unconfirmed: number; refused: number };
@@ -196,6 +204,7 @@ export interface Backend extends EventEmitter {
   readonly recordings: BackendRecordings;
   readonly stations: BackendStations | undefined;
   readonly presets?: BackendPresets;
+  readonly panTilts?: BackendPanTilts;
   readonly lights?: BackendLights;
   readonly enables?: BackendEnables;
   readonly notifications: { metrics: NotificationMetrics; close(): void };

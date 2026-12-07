@@ -767,7 +767,13 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   default view by itself within 20 seconds. Whether button 1 is the app's
   preset 1 and whether a move starts a recording in the Eufy app are not known.
   No other pan and tilt camera gets preset buttons. See
-  [preset positions](USAGE.md#preset-positions).
+  [preset positions](USAGE.md#preset-positions). From integration 0.8.67
+  with bridge 0.8.58 and client 0.31.13 the same camera also gets **Pan left**,
+  **Pan right**, **Tilt up** and **Tilt down** buttons and arrows in the
+  companion card's live view
+  ([issue #430](https://github.com/keesmod/ha-eufy-cam/issues/430)). They are
+  experimental and not yet confirmed on hardware. See
+  [pan and tilt steps](USAGE.md#pan-and-tilt-steps).
 - **Floodlight Cam E340 `T8425`, type 47**, behind a HomeBase 3 gets a
   **Floodlight** light from integration 0.8.63 with bridge 0.8.54 and client
   0.31.9 ([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). It

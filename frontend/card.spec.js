@@ -1758,3 +1758,167 @@ test('the spinner turns only without a reduced-motion preference', async ({ page
   expect(await animation()).toBe('none');
   await expect(page.locator('.loader')).toHaveText('Connecting…');
 });
+
+/** #430: a camera with the pan and tilt buttons on its device, an explicit capability and a recording button.press. */
+async function withSteps(page, { capability = { available: true }, entities, unavailable = [], translations } = {}) {
+  await page.evaluate(({ capability, entities, unavailable, translations }) => {
+    window.presses = []; window.pressAnswer = null;
+    const registry = entities ?? {
+      'camera.front': { entity_id: 'camera.front', device_id: 'dev1', platform: 'eufy_viewer', translation_key: null },
+      'button.front_pan_left': { entity_id: 'button.front_pan_left', device_id: 'dev1', platform: 'eufy_viewer', translation_key: 'pan_left' },
+      'button.front_pan_right': { entity_id: 'button.front_pan_right', device_id: 'dev1', platform: 'eufy_viewer', translation_key: 'pan_right' },
+      'button.front_tilt_up': { entity_id: 'button.front_tilt_up', device_id: 'dev1', platform: 'eufy_viewer', translation_key: 'tilt_up' },
+      'button.front_tilt_down': { entity_id: 'button.front_tilt_down', device_id: 'dev1', platform: 'eufy_viewer', translation_key: 'tilt_down' },
+      // Same keys on another device or from another integration never count.
+      'button.back_pan_left': { entity_id: 'button.back_pan_left', device_id: 'dev2', platform: 'eufy_viewer', translation_key: 'pan_left' },
+      'button.other_pan_right': { entity_id: 'button.other_pan_right', device_id: 'dev1', platform: 'other', translation_key: 'pan_right' },
+    };
+    const states = { ...card._hass.states };
+    states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, ...(capability ? { capabilities: { panTilt: capability } } : {}) } };
+    for (const id of Object.keys(registry)) if (id.startsWith('button.')) states[id] = { state: unavailable.includes(id) ? 'unavailable' : 'unknown', attributes: {} };
+    window.translationRequests = [];
+    card.hass = { ...card._hass, states, entities: registry, callService: (...args) => {
+      presses.push(args);
+      return window.pressAnswer ? new Promise((resolve, reject) => { window.answerPress = { resolve, reject }; }) : Promise.resolve();
+    }, ...(translations ? { loadBackendTranslation: async (...args) => { translationRequests.push(args); return key => translations[key] ?? ''; } } : {}) };
+  }, { capability, entities, unavailable, translations });
+}
+/** Opens live view and delivers its first JPEG frame, after which the arrows work. */
+async function watchLive(page, name = 'Watch live') {
+  await page.getByRole('button', { name }).click();
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
+    receive({ type: 'frame', subscription: 9, sequence: 1, jpeg: canvas.toDataURL('image/jpeg').split(',')[1] });
+  });
+  await expect(page.locator('.loader')).toBeHidden();
+}
+const ARROWS = ['Pan left', 'Tilt up', 'Tilt down', 'Pan right'];
+
+test('#430 pan and tilt arrows appear only while live view is open and press each button once', async ({ page }) => {
+  await withSteps(page);
+  for (const name of ARROWS) await expect(page.getByRole('button', { name, exact: true })).toBeHidden();
+  await watchLive(page);
+  await expect(page.getByRole('group', { name: 'Pan and tilt' })).toBeVisible();
+  for (const name of ARROWS) await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
+  for (const [name, entity] of [['Pan left', 'button.front_pan_left'], ['Tilt up', 'button.front_tilt_up'], ['Tilt down', 'button.front_tilt_down'], ['Pan right', 'button.front_pan_right']]) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect.poll(() => page.evaluate(() => presses.length)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => presses.splice(0))).toEqual([['button', 'press', {}, { entity_id: entity }, false]]);
+  }
+  // A press never opens another live subscription or sends a viewer command.
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+  await page.getByRole('button', { name: 'Close live view' }).click();
+  await expect.poll(() => page.evaluate(() => closeCount)).toBe(1);
+  for (const name of ARROWS) await expect(page.getByRole('button', { name, exact: true })).toBeHidden();
+  expect(await page.evaluate(() => presses.length)).toBe(0);
+});
+
+test('#430 the arrows wait while live view is connecting, because the HomeBase refuses a step then', async ({ page }) => {
+  await withSteps(page);
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect(page.getByRole('group', { name: 'Pan and tilt' })).toBeVisible();
+  for (const name of ARROWS) await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Pan left', exact: true }).click({ force: true });
+  expect(await page.evaluate(() => presses.length)).toBe(0);
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
+    receive({ type: 'frame', subscription: 9, sequence: 1, jpeg: canvas.toDataURL('image/jpeg').split(',')[1] });
+  });
+  for (const name of ARROWS) await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Pan left', exact: true }).click();
+  expect(await page.evaluate(() => presses.length)).toBe(1);
+});
+
+test('#430 one step at a time: the arrows wait for the pending press and keep keyboard focus', async ({ page }) => {
+  await withSteps(page);
+  await page.evaluate(() => { window.pressAnswer = true; });
+  await watchLive(page);
+  const right = page.getByRole('button', { name: 'Pan right', exact: true });
+  await right.focus();
+  await page.keyboard.press('Enter');
+  for (const name of ARROWS) await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  // Only aria-disabled: a natively disabled button loses its focus at the next rendering frame.
+  await expect(right).toHaveJSProperty('disabled', false);
+  await expect(right).toHaveAttribute('aria-disabled', 'true');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(right).toBeFocused();
+  // Another Enter on the waiting arrow, and a click on another arrow, send nothing.
+  await page.keyboard.press('Enter');
+  await expect(right).toBeFocused();
+  await page.getByRole('button', { name: 'Pan left', exact: true }).dispatchEvent('click');
+  expect(await page.evaluate(() => presses.length)).toBe(1);
+  await page.evaluate(() => answerPress.resolve());
+  await expect(right).toBeEnabled();
+  await expect(right).toBeFocused();
+  // The focused arrow steps again without another click.
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => presses.length)).toBe(2);
+  await page.evaluate(() => answerPress.resolve());
+  expect(await page.evaluate(() => presses.map(press => press[3].entity_id))).toEqual(['button.front_pan_right', 'button.front_pan_right']);
+});
+
+test('#430 a failed step shows its message in the live view and the next step clears it', async ({ page }) => {
+  await withSteps(page);
+  await page.evaluate(() => { window.pressAnswer = true; });
+  await watchLive(page);
+  await page.getByRole('button', { name: 'Tilt up', exact: true }).click();
+  await page.evaluate(() => answerPress.reject({ code: 'home_assistant_error', message: 'The HomeBase refused the step' }));
+  await expect(page.locator('.live-status')).toHaveText('The HomeBase refused the step');
+  await page.getByRole('button', { name: 'Tilt down', exact: true }).click();
+  await expect(page.locator('.live-status')).toHaveText('');
+  // An error without a message gets the card's own text.
+  await page.evaluate(() => answerPress.reject(new Error()));
+  await expect(page.locator('.live-status')).toHaveText('The camera did not turn. Try again.');
+  // Closing the live view clears it too.
+  await page.getByRole('button', { name: 'Close live view' }).click();
+  await expect(page.locator('.status')).toHaveText('');
+});
+
+test("#430 a failed step uses the integration's message in the user's language, never the English text", async ({ page }) => {
+  const key = 'component.eufy_viewer.exceptions.pan_tilt_station_busy.message';
+  await withSteps(page, { translations: { [key]: 'De HomeBase is bezig.' } });
+  await page.evaluate(() => { card.hass = { ...card._hass, language: 'nl' }; window.pressAnswer = true; });
+  await watchLive(page, 'Live bekijken');
+  const failure = { code: 'home_assistant_error', message: 'The HomeBase is busy', translation_domain: 'eufy_viewer', translation_key: 'pan_tilt_station_busy' };
+  await page.getByRole('button', { name: 'Draai links', exact: true }).click();
+  await page.evaluate(failure => answerPress.reject(failure), failure);
+  await expect(page.locator('.live-status')).toHaveText('De HomeBase is bezig.');
+  expect(await page.evaluate(() => translationRequests)).toEqual([['exceptions', 'eufy_viewer']]);
+  // Without a translation the card's own Dutch text replaces the English message.
+  await page.getByRole('button', { name: 'Draai rechts', exact: true }).click();
+  await page.evaluate(failure => answerPress.reject({ ...failure, translation_key: 'unknown_key' }), failure);
+  await expect(page.locator('.live-status')).toHaveText('De camera draaide niet. Probeer het opnieuw.');
+});
+
+test('#430 no arrows without the capability, the registry, the buttons or for an unavailable button', async ({ page }) => {
+  for (const options of [
+    { capability: null },
+    { capability: { available: false } },
+    { entities: {} },
+    { entities: { 'camera.front': { entity_id: 'camera.front', device_id: 'dev1', platform: 'eufy_viewer' }, 'button.front_pan_left': { entity_id: 'button.front_pan_left', device_id: 'dev2', platform: 'eufy_viewer', translation_key: 'pan_left' } } },
+  ]) {
+    await withSteps(page, options);
+    await page.getByRole('button', { name: 'Watch live' }).click();
+    await expect(page.locator('dialog:not(.record-dialog)')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Pan and tilt' })).toBeHidden();
+    await page.getByRole('button', { name: 'Close live view' }).click();
+  }
+  await withSteps(page, { unavailable: ['button.front_tilt_up'] });
+  await watchLive(page);
+  await expect(page.getByRole('button', { name: 'Tilt up', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Pan left', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => presses.length)).toBe(0);
+});
+
+test('#430 inline live view shows the arrows below the video and in Dutch', async ({ page }) => {
+  await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline' }); card.hass = { ...card._hass, language: 'nl' }; });
+  await withSteps(page);
+  await watchLive(page, 'Live bekijken');
+  const group = page.getByRole('group', { name: 'Draaien en kantelen' });
+  await expect(group).toBeVisible();
+  const video = await page.locator('.stage .frame').boundingBox();
+  const arrows = await group.boundingBox();
+  expect(arrows.y).toBeGreaterThanOrEqual(video.y + video.height - 1);
+  await page.getByRole('button', { name: 'Kantel omlaag', exact: true }).click();
+  expect(await page.evaluate(() => presses.map(press => press[3].entity_id))).toEqual(['button.front_tilt_down']);
+});
