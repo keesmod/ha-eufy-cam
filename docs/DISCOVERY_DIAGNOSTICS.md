@@ -465,8 +465,10 @@ HomeBase 3 owner and its firmware. As its own parent it shows
 and `relationship_transport=experimental` with the
 [opt-in](USAGE.md#experimental-standalone-cameras). `T8W11P`, `T8W11C` with
 another type and longer suffixes stay `unsupported_device`. The client's
-[model matrix][403-matrix] records the public reports. Not tested on hardware
-with this integration.
+[model matrix][403-matrix] records the public reports. With bridge 0.8.56 the
+reporter [reported][403-result] that line with `device_type=10010` for both
+cameras before the update, and both cameras under the HomeBase 3 after it.
+Reported, not independently reproduced.
 
 [152]: https://github.com/keesmod/ha-eufy-cam/issues/152
 [152-records]: https://github.com/keesmod/ha-eufy-cam/issues/152#issuecomment-6208097780
@@ -503,6 +505,7 @@ with this integration.
 [352-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8114-z-0318
 [403]: https://github.com/keesmod/ha-eufy-cam/issues/403
 [403-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#indoor-cam-c220-t8w11c-03111
+[403-result]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7460989311
 
 `ref`, `owner_ref` and `device_ref` are anonymous references within a report.
 `inventory_row` is a separate zero-based source position. Use the `report` number
