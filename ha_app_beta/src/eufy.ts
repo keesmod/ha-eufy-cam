@@ -4,7 +4,8 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JpegFramer } from './jpeg.js';
 import { StartNotIssued, StreamHub, STATION_LIMIT_CLOSE_CODE, type Peer } from './streams.js';
-import { EnableError, LightError, PanTiltError, PresetError, SnapshotError, StationError, enabledValue, guardMode, lightValue, panTiltDirection, presetIndex } from './errors.js';
+import { EnableError, LightError, PanTiltError, PresetError, SnapshotError, StationError, TalkbackError, enabledValue, guardMode, lightValue, panTiltDirection, presetIndex } from './errors.js';
+import { TalkbackRelay, type TalkbackRelayOptions, type TalkbackTarget } from './talkback.js';
 import { StreamDiagnostics } from './diagnostics.js';
 import { MediaRelay } from './media.js';
 import { LiveVideoDiagnostics, type LiveVideoObservation } from './live-video-diagnostics.js';
@@ -79,6 +80,9 @@ export class Eufy extends EventEmitter {
   }
   get panTilts() {
     return this.backend?.panTilts;
+  }
+  get talkbacks() {
+    return this.backend?.talkbacks;
   }
   get lights() {
     return this.backend?.lights;
@@ -504,6 +508,21 @@ export class Eufy extends EventEmitter {
     if (!panTilts) throw new PanTiltError('not_connected');
     if (this.hub.recoveringStation || this.hub.recoveryDue) throw new PanTiltError('station_busy');
     await this.stationCommand(() => panTilts.step(serial, value));
+  }
+  /**
+   * A talkback session (#434) for a camera whose live view the hub plays. A
+   * running or due HomeBase recovery refuses it before any client call. The
+   * start counts as a HomeBase command, the session itself does not: it ends
+   * with the live view at the latest.
+   */
+  async startTalkback(serial: string, options?: TalkbackRelayOptions): Promise<TalkbackRelay> {
+    const talkbacks = this.talkbacks;
+    if (!talkbacks) throw new TalkbackError('not_connected');
+    if (this.hub.recoveringStation || this.hub.recoveryDue) throw new TalkbackError('station_busy');
+    if (this.hub.phase(serial) !== 'playing') throw new TalkbackError('live_not_running');
+    let target!: TalkbackTarget;
+    await this.stationCommand(async () => { target = await talkbacks.start(serial); });
+    return new TalkbackRelay(target, options);
   }
   /**
    * A floodlight command (#360), under the same rules as a preset move. A
