@@ -408,7 +408,7 @@ actions:
 mode: single
 ```
 
-Tap the notification, wait for the video and press **Talk**. The card starts talking only on that press, because the browser needs a tap on the page before it plays or records audio. Opening the view wakes the doorbell like any live view. The live view stops when you leave the view, and at the live limit above. A ring event of a `T8214` is not yet confirmed on hardware, so check first in **Developer tools** > **Events** that pressing the doorbell fires `eufy_viewer_event` with `event_type: ring`. This does not replace the Eufy app's call screen.
+Tap the notification and wait for the video. Live view starts muted, so press **Enable sound** to hear who is there, then **Talk** to answer. The doorbell's sound is muted while you talk, so press **Stop talking** to hear the reply. The card starts talking only on that press, because the browser needs a tap on the page before it plays or records audio. Opening the view wakes the doorbell like any live view. The live view stops when you leave the view, and at the live limit above. A ring event of a `T8214` is not yet confirmed on hardware, so check first in **Developer tools** > **Events** that pressing the doorbell fires `eufy_viewer_event` with `event_type: ring`. This does not replace the Eufy app's call screen.
 
 #### Floodlight
 
