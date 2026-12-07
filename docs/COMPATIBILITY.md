@@ -830,10 +830,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   talk from the card's microphone working on a `T8170` (firmware 3.3.6.0) under
   a HomeBase 3 (firmware 3.8.9.4), in Safari over HTTPS with integration
   0.8.67-beta.2 and bridge 0.8.58-beta.2. Reported, not independently
-  reproduced. That user and the owner of a `T8214`
+  reproduced. That user also found that the Home Assistant app on iOS blocks
+  the microphone on a local `http://` address, and the owner of a `T8214`
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7496187469)
-  that the Home Assistant app on iOS and on Android blocks the microphone on a
-  local `http://` address. The same `T8214` owner reported its ring event
+  the same for the Android app. The same `T8214` owner reported its ring event
   arriving about 0.6 seconds after a press, and a notification opening the
   view with the live view running, on integration 0.8.67-beta.3, see
   [answer the doorbell](USAGE.md#answer-the-doorbell). The other cameras are
