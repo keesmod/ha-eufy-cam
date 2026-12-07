@@ -111,6 +111,26 @@ export class LightError extends Error {
     super(code);
   }
 }
+/**
+ * A talkback start refused before the session started, or a session the
+ * library did not confirm (#434). The code becomes the reason of the talkback
+ * WebSocket's close.
+ */
+export class TalkbackError extends Error {
+  constructor(
+    readonly code:
+      | 'capability_unavailable'
+      | 'not_connected'
+      | 'live_not_running'
+      | 'talkback_busy'
+      | 'station_busy'
+      | 'talkback_not_started'
+      | 'talkback_rejected'
+      | 'talkback_unconfirmed',
+  ) {
+    super(code);
+  }
+}
 const enableStatus = {
   invalid_enabled: 400,
   capability_unavailable: 503,
