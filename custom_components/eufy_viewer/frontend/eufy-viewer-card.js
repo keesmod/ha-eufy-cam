@@ -750,11 +750,14 @@ export class EufyViewerCard extends HTMLElement {
     }
     /** The indicator repeats the status over the video. The status lines stay the accessible announcement and keep their space, so only their text turns transparent while it shows. */
     _loading(on) {
+        const changed = this._loader.hidden === on;
         this._loader.hidden = !on;
         for (const status of this.shadowRoot.querySelectorAll(".status,.live-status"))
             status.classList.toggle("covered", on);
         // The arrows wait for the video: the HomeBase refuses a step while this camera's live view is still starting.
-        this._controls();
+        // Every frame calls this, so the controls follow only a change.
+        if (changed)
+            this._controls();
     }
     /** An inline card with autostart keeps its session and its acknowledgement loop while it is scrolled out of view. Every other card stops on intersection loss. */
     _keepsOutOfView() { return this._inline && this._config?.live_autostart === true; }

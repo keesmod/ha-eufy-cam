@@ -1837,6 +1837,11 @@ test('#430 one step at a time: the arrows wait for the pending press and keep ke
   await right.focus();
   await page.keyboard.press('Enter');
   for (const name of ARROWS) await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  // Only aria-disabled: a natively disabled button loses its focus at the next rendering frame.
+  await expect(right).toHaveJSProperty('disabled', false);
+  await expect(right).toHaveAttribute('aria-disabled', 'true');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(right).toBeFocused();
   // Another Enter on the waiting arrow, and a click on another arrow, send nothing.
   await page.keyboard.press('Enter');
   await expect(right).toBeFocused();
