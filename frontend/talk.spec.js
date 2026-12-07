@@ -143,10 +143,19 @@ test('#434 the bridge end of a talk shows why, and closing live view ends a talk
   const before = await page.evaluate(() => talkUnsubscribed);
   await page.evaluate(() => talkReceive({ type: 'ended', reason: 'idle' }));
   await expect(page.locator('.live-status')).toHaveText('Talking stopped because no audio arrived for 3 seconds.');
-  await page.getByRole('button', { name: 'Close live view' }).click();
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(before + 1);
   // The end of live view takes the talk message with it.
+  await page.getByRole('button', { name: 'Close live view' }).click();
   await expect(page.locator('.status')).toHaveText('');
+  // Closing live view ends a running talk.
+  await watchLive(page);
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toBeVisible();
+  await page.evaluate(() => talkReceive({ type: 'ready', subscription: 8 }));
+  const tracks = await page.evaluate(() => stoppedTracks);
+  await page.getByRole('button', { name: 'Close live view' }).click();
+  await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(before + 2);
+  await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(tracks + 1);
 });
 
 test('#434 Talk explains a missing secure context or microphone and sends nothing', async ({ page }) => {
@@ -160,6 +169,9 @@ test('#434 Talk explains a missing secure context or microphone and sends nothin
   await expect(page.locator('.live-status')).toHaveText('The microphone is not available or access was refused.');
   expect(await page.evaluate(() => [microphoneCalls, talkCalls.length])).toEqual([1, 0]);
   await expect(page.getByRole('button', { name: 'Talk', exact: true })).toBeEnabled();
+  // The message goes with the live view.
+  await page.getByRole('button', { name: 'Close live view' }).click();
+  await expect(page.locator('.status')).toHaveText('');
 });
 
 test('#434 no Talk without the bridge route or the capability, and none before the video plays', async ({ page }) => {

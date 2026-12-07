@@ -1947,3 +1947,21 @@ test('#430 #434 painted WebRTC frames leave a step message in place', async ({ p
   await expect.poll(() => page.evaluate(() => card._playback.painted), { timeout: 5000 }).toBeGreaterThan(painted + 1);
   await expect(page.locator('dialog .live-status')).toHaveText('The HomeBase refused the step');
 });
+
+test('#434 a passing message cleared while the loader waits brings back the loader message', async ({ page }) => {
+  await indicatorWebrtcFixture(page, 'dialog');
+  await page.getByRole('button', { name: 'Watch live', exact: true }).click();
+  await page.evaluate(() => receive({ type: 'ready', subscription: 9, fallback: true }));
+  await expect.poll(() => page.evaluate(() => signals())).toEqual([{ audio: false, offer: true, stop: false }]);
+  await page.evaluate(() => { receive({ type: 'answer', sdp: 'PRIVATE' }); peers[0].deliver(videoTrack); });
+  await expect(page.locator('.loader')).toBeHidden();
+  // The connection fails, the card switches to JPEG and a talk message covers the loader's text.
+  await page.evaluate(() => { card._rtc.connectionState = 'failed'; card._rtc.onconnectionstatechange(); });
+  await expect(page.locator('.loader')).toHaveText('Switching to live video without sound…');
+  await page.evaluate(() => card._showNotice('Starting to talk…'));
+  await expect(page.locator('.loader')).toHaveText('Starting to talk…');
+  await page.evaluate(() => card._clearNotice());
+  await expect(page.locator('.loader')).toBeVisible();
+  await expect(page.locator('.loader')).toHaveText('Switching to live video without sound…');
+  await expect(page.locator('dialog .live-status')).toHaveText('Switching to live video without sound…');
+});

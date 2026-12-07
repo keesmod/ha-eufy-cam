@@ -119,6 +119,8 @@ export class EufyViewerCard extends HTMLElement {
   private _ptzPending = false;
   /** A passing message of a step or a talk, cleared by the next step or talk and by the end of live view (#430, #434). */
   private _notice = "";
+  /** The message the loader showed when it appeared, which a passing message may have covered since. */
+  private _loaderMessage = "";
   /** #434: the Talk button and the running Talk press, if any. */
   private _talkButton: HTMLButtonElement;
   private _talk?: Talk;
@@ -374,6 +376,7 @@ export class EufyViewerCard extends HTMLElement {
   }
   /** The indicator repeats the status over the video. The status lines stay the accessible announcement and keep their space, so only their text turns transparent while it shows. */
   _loading(on: boolean) {
+    if (on) this._loaderMessage = this.shadowRoot!.querySelector<HTMLElement>(".loader-text")!.textContent ?? "";
     const changed = this._loader.hidden === on;
     this._loader.hidden = !on;
     for (const status of this.shadowRoot!.querySelectorAll<HTMLElement>(".status,.live-status")) status.classList.toggle("covered", on);
@@ -788,17 +791,17 @@ export class EufyViewerCard extends HTMLElement {
   async _startTalk() {
     const hass = this._hass, entity = this._config?.entity, text = this._text();
     if (this._talk || !hass || !entity || !this._open || !this._loader.hidden || this._talkButton.hidden) return;
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { this._status(text.talkInsecure); return; }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { this._showNotice(text.talkInsecure); return; }
     const generation = this._generation;
     // Created on the click itself, because some browsers start audio only within the user's gesture.
     let context: AudioContext;
-    try { context = new AudioContext(); } catch { this._status(text.talkFailed); return; }
+    try { context = new AudioContext(); } catch { this._showNotice(text.talkFailed); return; }
     let media: MediaStream;
     try {
       media = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch {
       void context.close().catch(() => {});
-      if (generation === this._generation && this._open) this._status(text.talkDenied);
+      if (generation === this._generation && this._open) this._showNotice(text.talkDenied);
       return;
     }
     if (generation !== this._generation || !this._open || this._talk) { for (const track of media.getTracks()) track.stop(); void context.close().catch(() => {}); return; }
@@ -840,7 +843,8 @@ export class EufyViewerCard extends HTMLElement {
     if (typeof subscription !== "number" || talk.subscription !== undefined) return;
     talk.subscription = subscription;
     clearTimeout(talk.timer);
-    this._clearNotice();
+    // Only the starting message goes, a step message from meanwhile stays.
+    if (this._notice === this._text().talkStarting) this._clearNotice();
     const url = URL.createObjectURL(new Blob([TALK_WORKLET], { type: "text/javascript" }));
     try {
       const context = talk.context;
@@ -895,11 +899,11 @@ export class EufyViewerCard extends HTMLElement {
   }
   /**
    * Removes the passing message, unless another status replaced it. The status returns to what the live view shows
-   * without it, which after a switch to JPEG is that the video has no sound.
+   * without it: the loader's own message while it waits, after a switch to JPEG that the video has no sound.
    */
   _clearNotice() {
     if (this._notice && this.shadowRoot!.querySelector<HTMLElement>(".status")!.textContent === this._notice)
-      this._status(this._open && this._jpegFallback && this._loader.hidden ? this._text().videoOnly : "");
+      this._status(!this._open ? "" : !this._loader.hidden ? this._loaderMessage : this._jpegFallback ? this._text().videoOnly : "");
     this._notice = "";
   }
   /**
