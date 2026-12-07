@@ -167,7 +167,7 @@ test('#434 Talk explains a missing secure context or microphone and sends nothin
   await withTalk(page, { secure: false });
   await watchLive(page);
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
-  await expect(page.locator('.live-status')).toHaveText('Talking needs the microphone, which the browser allows only over HTTPS or in the Home Assistant app.');
+  await expect(page.locator('.live-status')).toHaveText('Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.');
   expect(await page.evaluate(() => [microphoneCalls, talkCalls.length])).toEqual([0, 0]);
   await page.getByRole('button', { name: 'Close live view' }).click();
   await expect(page.locator('.status')).toHaveText('');
