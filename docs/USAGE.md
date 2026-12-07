@@ -360,7 +360,7 @@ While the live view of that camera is open, the companion card shows four arrows
 
 #### Talkback
 
-From integration 0.8.67 with bridge 0.8.58 the companion card shows a **Talk** button in the live view of a SoloCam S340 (`T8170`) or eufyCam 3 (`T8160`) on a HomeBase 3 ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434)). This is experimental and not yet confirmed on hardware. Press **Talk** and allow the microphone. Speak once the card no longer says that talking starts, and press **Stop talking** when you are done. The card sends your microphone through Home Assistant and the bridge to the camera's speaker.
+From integration 0.8.67 with bridge 0.8.58 the companion card shows a **Talk** button in the live view of a SoloCam S340 (`T8170`), eufyCam 3 (`T8160`) or Video Doorbell E340 (`T8214`) on a HomeBase 3 ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434), for the doorbell [issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)). This is experimental and not yet confirmed on hardware. Press **Talk** and allow the microphone. Speak once the card no longer says that talking starts, and press **Stop talking** when you are done. The card sends your microphone through Home Assistant and the bridge to the camera's speaker.
 
 - The browser allows the microphone only over HTTPS or in the Home Assistant app. On plain HTTP the card says so and sends nothing.
 - Talk works once the live video shows, and it ends when the live view closes. The camera's own sound is muted while you talk, so it does not come back through your microphone, and the sound button waits until you stop.
@@ -368,6 +368,47 @@ From integration 0.8.67 with bridge 0.8.58 the companion card shows a **Talk** b
 - One talk at a time per bridge. With the default `live_max_streams_per_station` of 1 the HomeBase refuses talking while a recording or another command holds it, and the card then says that the camera is busy.
 - When the camera does not confirm the start or the stop of a talk, its live view stops, because the camera may still be in talk mode.
 - Talkback needs control of the camera entity. A user who may only view the camera cannot talk.
+- A battery camera, such as the doorbell, ends its live view after two minutes by default, and the talk ends with it. [Own live limit per camera](#own-live-limit-per-camera) can give it more time.
+
+#### Answer the doorbell
+
+Home Assistant can tell your phone that someone rang and open the doorbell's live view, so that talking is one more tap away ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)). This combines three parts that already exist:
+
+1. A press of the doorbell arrives as the Home Assistant event `eufy_viewer_event` with `event_type: ring`, see [camera events](NOTIFICATIONS.md).
+2. A companion card with `live_mode: inline` and `live_autostart: true` starts the live view as soon as its dashboard view opens, see [automatic live start](#automatic-live-start).
+3. A notification of the Home Assistant app opens that view when you tap it.
+
+Put the doorbell's card alone on a dashboard view, for example the view `doorbell` of the dashboard `lovelace`:
+
+```yaml
+type: custom:eufy-viewer-card
+entity: camera.front_door
+live_mode: inline
+live_autostart: true
+```
+
+Then send the notification from an automation. `url` opens the view on iOS, `clickAction` on Android:
+
+```yaml
+alias: Someone rang the doorbell
+triggers:
+  - trigger: event
+    event_type: eufy_viewer_event
+    event_data:
+      event_type: ring
+      serial: REPLACE_WITH_DOORBELL_SERIAL
+actions:
+  - action: notify.mobile_app_REPLACE_WITH_YOUR_PHONE
+    data:
+      title: Doorbell
+      message: Someone is at the door.
+      data:
+        url: /lovelace/doorbell
+        clickAction: /lovelace/doorbell
+mode: single
+```
+
+Tap the notification, wait for the video and press **Talk**. The card starts talking only on that press, because the browser needs a tap on the page before it plays or records audio. Opening the view wakes the doorbell like any live view. The live view stops when you leave the view, and at the live limit above. A ring event of a `T8214` is not yet confirmed on hardware, so check first in **Developer tools** > **Events** that pressing the doorbell fires `eufy_viewer_event` with `event_type: ring`. This does not replace the Eufy app's call screen.
 
 #### Floodlight
 

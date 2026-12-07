@@ -29,9 +29,11 @@ Anker.
 A SoloCam S340 (`T8170`) on a HomeBase 3 gets experimental buttons that move
 it to a preset saved in the Eufy app, see [preset positions](docs/USAGE.md#preset-positions),
 and buttons and live view arrows that turn it one step, see
-[pan and tilt steps](docs/USAGE.md#pan-and-tilt-steps). The same camera and the
-eufyCam 3 (`T8160`) get an experimental **Talk** button in the companion card's
-live view, see [talkback](docs/USAGE.md#talkback).
+[pan and tilt steps](docs/USAGE.md#pan-and-tilt-steps). The same camera, the
+eufyCam 3 (`T8160`) and the Video Doorbell E340 (`T8214`) get an experimental
+**Talk** button in the companion card's live view, see
+[talkback](docs/USAGE.md#talkback) and
+[answer the doorbell](docs/USAGE.md#answer-the-doorbell).
 A Floodlight Cam E340 (`T8425`) on a HomeBase 3 gets an experimental light that
 switches its floodlight on or off, see [floodlight](docs/USAGE.md#floodlight).
 Talkback for other cameras, other pan and tilt control, other light control,

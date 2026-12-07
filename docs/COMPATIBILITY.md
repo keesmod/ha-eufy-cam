@@ -799,9 +799,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
   light. See [floodlight](USAGE.md#floodlight).
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
-  the SoloCam S340 `T8170` and the eufyCam 3 `T8160` behind a HomeBase 3 get the
-  companion card's **Talk** button during their live view
-  ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434)).
+  the SoloCam S340 `T8170`, the eufyCam 3 `T8160` and the Video Doorbell E340
+  `T8214` behind a HomeBase 3 get the companion card's **Talk** button during
+  their live view ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434),
+  for the doorbell [issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
   Experimental, not yet confirmed on hardware. See [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
