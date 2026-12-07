@@ -77,6 +77,36 @@ and `dog_poop`. Unclassified device/HomeBase alerts use `notification` with the
 Eufy code. Models and security-mode settings determine available event types.
 Account-only notifications without a known device are excluded.
 
+## A detection as a binary sensor
+
+The integration delivers detections as events, not as binary sensors
+([issue #432](https://github.com/keesmod/ha-eufy-cam/issues/432)). A
+[trigger-based template binary sensor](https://www.home-assistant.io/integrations/template/)
+turns an event into one. This example in `configuration.yaml` turns on when a
+camera detects a person and turns off 30 seconds later:
+
+```yaml
+template:
+  - triggers:
+      - trigger: event
+        event_type: eufy_viewer_event
+        event_data:
+          event_type: person
+          serial: REPLACE_WITH_CAMERA_SERIAL
+    binary_sensor:
+      - name: Front door person
+        device_class: occupancy
+        state: "true"
+        auto_off: "00:00:30"
+```
+
+Add one sensor per camera and type, such as `pet`, `vehicle` or `motion`. One
+detection fires one event with its most specific type, so a person does not
+turn on a `motion` sensor. Remove the `event_type` line for a sensor that turns
+on at any event of the camera. A new event within the 30 seconds starts them
+again. Restart Home Assistant or reload **Template entities** in **Developer
+tools** > **YAML** after the change.
+
 ## All alerts in HA, selected notifications on the phone
 
 Keep Eufy push enabled for the desired cameras in every relevant security mode.
