@@ -468,8 +468,8 @@ channel. A HomeBase download that starts succeeds and gets no record, so in a
 recorded failure `transfer_finished_before_start=true` with
 `transfer_started_ms=null` means the session started the transfer at its finish
 but the download did not take that start, for example after its deadline
-cancel. `transfer_finished_before_start=false` with video frames means no finish
-came within the audio wait, and `transfer_channel_moved=true` that the
+cancel. `transfer_finished_before_start=false` with video frames and without
+`transfer_discarded` means no finish came within the audio wait, and `transfer_channel_moved=true` that the
 announcement moved the transfer to another channel. For the repeat check these
 counts are `null`, 0 or above 0, while the command, discard reason, sign code
 and both flags count by value, and so does whether the headers exceed the

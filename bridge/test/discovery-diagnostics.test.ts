@@ -1308,6 +1308,9 @@ test('a changed session count presence, discard reason or incomplete message is 
       transfer_finished_before_start: true },
     { transfer_binary_datagrams: 3000, transfer_message_headers: 7, transfer_binary_messages: 5, transfer_video_frames: 2,
       transfer_other_command: 4321, transfer_discarded: 'key_undecryptable', transfer_sign_code: 1,
+      transfer_finished_before_start: true, transfer_channel_moved: false },
+    { transfer_binary_datagrams: 3000, transfer_message_headers: 7, transfer_binary_messages: 5, transfer_video_frames: 2,
+      transfer_other_command: 4321, transfer_discarded: 'key_undecryptable', transfer_sign_code: 1,
       transfer_finished_before_start: true, transfer_channel_moved: true },
   ];
   for (const change of variants) f.reporter.recording('PRIVATE_BASE', queryReport({ ...base, ...change }));
@@ -1319,6 +1322,7 @@ test('a changed session count presence, discard reason or incomplete message is 
       [2140, 3, null, null],
       [3000, 5, 'key_undecryptable', null],
       [3000, 6, 'key_undecryptable', null],
+      [3000, 7, 'key_undecryptable', 4321],
       [3000, 7, 'key_undecryptable', 4321],
       [3000, 7, 'key_undecryptable', 4321],
       [3000, 7, 'key_undecryptable', 4321],
