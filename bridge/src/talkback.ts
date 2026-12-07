@@ -148,7 +148,8 @@ export class TalkbackRelay {
     const exited = encoder && encoder.exitCode === null && encoder.signalCode === null
       ? new Promise<void>(resolve => {
         const kill = setTimeout(() => { encoder.kill('SIGKILL'); resolve(); }, this.cleanupMs);
-        encoder.once('exit', () => { clearTimeout(kill); resolve(); });
+        // 'close' follows the exit once stdout is drained, so the last frames went out.
+        encoder.once('close', () => { clearTimeout(kill); resolve(); });
         encoder.stdin?.end();
       })
       : Promise.resolve();

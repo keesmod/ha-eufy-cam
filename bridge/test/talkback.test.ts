@@ -65,7 +65,7 @@ class FakeEncoder extends EventEmitter {
     this.stdin.on('data', (chunk: Buffer) => this.received.push(chunk));
     if (exitOnEnd) this.stdin.on('end', () => setImmediate(() => this.exit(0)));
   }
-  exit(code: number) { if (this.exitCode !== null) return; this.exitCode = code; this.emit('exit', code, null); }
+  exit(code: number) { if (this.exitCode !== null) return; this.exitCode = code; this.emit('exit', code, null); setImmediate(() => this.emit('close', code, null)); }
   kill(signal: string) { this.killed.push(signal); this.exit(137); return true; }
 }
 function target() {

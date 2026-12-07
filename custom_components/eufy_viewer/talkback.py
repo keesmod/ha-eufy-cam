@@ -81,7 +81,7 @@ class Talker:
     def cancel(self) -> None:
         """Called synchronously by HA on unsubscribe or socket loss."""
         self.closed = True
-        self.coordinator.viewers.discard(self)
+        self.coordinator.talkers.discard(self)
         self.hass.data[DOMAIN]["talkers"].pop(
             (self.connection, self.subscription), None
         )
@@ -130,7 +130,7 @@ class Talker:
         finally:
             self.socket = None
             self.ready = False
-            self.coordinator.viewers.discard(self)
+            self.coordinator.talkers.discard(self)
             self.hass.data[DOMAIN]["talkers"].pop(
                 (self.connection, self.subscription), None
             )
@@ -150,13 +150,16 @@ class Talker:
             return False
 
     async def audio(self, chunk: bytes) -> bool:
-        """Forward one PCM chunk once, only while the camera talks."""
+        """Forward one PCM chunk once, only while the camera talks.
+
+        A failed send ends nothing here: the bridge socket's own end wakes
+        run(), which then tells the card.
+        """
         if self.closed or not self.ready or not self.socket:
             return False
         try:
             await self.socket.send_bytes(chunk)
         except aiohttp.ClientError, ConnectionError:
-            self.cancel()
             return False
         return True
 
@@ -218,7 +221,7 @@ async def websocket_talk(
         return
     talker = Talker(hass, connection, msg["id"], coordinator, serial, entity_id)
     talkers[(connection, msg["id"])] = talker
-    coordinator.viewers.add(talker)
+    coordinator.talkers.add(talker)
     connection.subscriptions[msg["id"]] = talker.cancel
     connection.send_result(msg["id"])
     talker.task = entry.async_create_background_task(

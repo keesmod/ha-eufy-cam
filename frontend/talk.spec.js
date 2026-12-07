@@ -70,17 +70,21 @@ test('#434 Talk sends 16 kHz PCM only after the camera talks, mutes nothing it s
   await watchLive(page);
   const talk = page.getByRole('button', { name: 'Talk', exact: true });
   await expect(talk).toBeEnabled();
-  await expect(talk).toHaveAttribute('aria-pressed', 'false');
+  await expect(talk).not.toHaveAttribute('aria-pressed');
   await talk.click();
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
   expect(await page.evaluate(() => talkCalls[0])).toEqual({ message: { type: 'eufy_viewer/talk', entity_id: 'camera.front' }, options: { resubscribe: false } });
   expect(await page.evaluate(() => microphoneConstraints)).toEqual({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const stop = page.getByRole('button', { name: 'Stop talking', exact: true });
-  await expect(stop).toHaveAttribute('aria-pressed', 'true');
-  // Nothing is sent before the camera talks.
+  await expect(stop).toBeVisible();
+  // Nothing is sent before the camera talks, and the card says it is starting.
+  await expect(page.locator('.live-status')).toHaveText('Starting to talk…');
+  // The camera's sound waits while the microphone is open.
+  await expect(page.locator('.sound')).toHaveAttribute('aria-disabled', 'true');
   await page.waitForTimeout(300);
   expect(await talkAudio(page)).toEqual([]);
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 7 }));
+  await expect(page.locator('.live-status')).toHaveText('');
   await expect.poll(async () => (await talkAudio(page)).length, { timeout: 5000 }).toBeGreaterThan(2);
   const chunks = await talkAudio(page);
   for (const chunk of chunks) {
@@ -93,7 +97,8 @@ test('#434 Talk sends 16 kHz PCM only after the camera talks, mutes nothing it s
   await stop.click();
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
   await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(1);
-  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toBeEnabled();
+  await expect(page.locator('.sound')).toHaveAttribute('aria-disabled', 'false');
   const sent = (await talkAudio(page)).length;
   await page.waitForTimeout(300);
   expect((await talkAudio(page)).length).toBe(sent);
@@ -132,7 +137,7 @@ test('#434 Talk explains a missing secure context or microphone and sends nothin
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect(page.locator('.live-status')).toHaveText('The microphone is not available or access was refused.');
   expect(await page.evaluate(() => [microphoneCalls, talkCalls.length])).toEqual([1, 0]);
-  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toBeEnabled();
 });
 
 test('#434 no Talk without the bridge route or the capability, and none before the video plays', async ({ page }) => {

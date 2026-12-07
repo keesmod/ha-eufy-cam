@@ -5191,7 +5191,7 @@ test('the bridge starts talkback only while the hub plays the camera, and never 
     stdin: new PassThrough(), stdout: new PassThrough(), exitCode: null, signalCode: null,
     kill: () => true,
   });
-  encoder.stdin.on('finish', () => setImmediate(() => { (encoder as { exitCode: number | null }).exitCode = 0; encoder.emit('exit', 0, null); }));
+  encoder.stdin.on('finish', () => setImmediate(() => { (encoder as { exitCode: number | null }).exitCode = 0; encoder.emit('exit', 0, null); encoder.emit('close', 0, null); }));
   const relay = await bridge.startTalkback('CAM', { launch: (args) => { launched.push(args); return encoder as never; } });
   assert.equal(launched.length, 1);
   assert.deepEqual(f.talks.map(({ id }) => id), ['CAM']);

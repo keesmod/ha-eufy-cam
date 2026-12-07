@@ -360,12 +360,12 @@ While the live view of that camera is open, the companion card shows four arrows
 
 #### Talkback
 
-From integration 0.8.67 with bridge 0.8.58 the companion card shows a **Talk** button in the live view of a SoloCam S340 (`T8170`) or eufyCam 3 (`T8160`) on a HomeBase 3 ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434)). This is experimental and not yet confirmed on hardware. Press **Talk**, allow the microphone, speak, and press **Stop talking**. The card sends your microphone through Home Assistant and the bridge to the camera's speaker. The `T8160` has talkback so the maintainer bench can test it.
+From integration 0.8.67 with bridge 0.8.58 the companion card shows a **Talk** button in the live view of a SoloCam S340 (`T8170`) or eufyCam 3 (`T8160`) on a HomeBase 3 ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434)). This is experimental and not yet confirmed on hardware. Press **Talk** and allow the microphone. Speak once the card no longer says that talking starts, and press **Stop talking** when you are done. The card sends your microphone through Home Assistant and the bridge to the camera's speaker.
 
 - The browser allows the microphone only over HTTPS or in the Home Assistant app. On plain HTTP the card says so and sends nothing.
-- Talk works once the live video shows, and it ends when the live view closes. The camera's own sound is muted while you talk, so it does not come back through your microphone.
-- A talk ends after 60 seconds, or after 3 seconds without sound from the microphone. Press **Talk** again to continue.
-- One talk at a time per bridge. The HomeBase refuses talking while a recording, another command or a live view that is starting or stopping holds it. The card then says that the camera is busy.
+- Talk works once the live video shows, and it ends when the live view closes. The camera's own sound is muted while you talk, so it does not come back through your microphone, and the sound button waits until you stop.
+- A talk ends after 60 seconds, or when no audio arrives for 3 seconds, for example when the browser pauses the page. Press **Talk** again to continue.
+- One talk at a time per bridge. With the default `live_max_streams_per_station` of 1 the HomeBase refuses talking while a recording or another command holds it, and the card then says that the camera is busy.
 - When the camera does not confirm the start or the stop of a talk, its live view stops, because the camera may still be in talk mode.
 - Talkback needs control of the camera entity. A user who may only view the camera cannot talk.
 

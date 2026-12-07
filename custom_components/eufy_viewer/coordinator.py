@@ -42,8 +42,9 @@ class EufyCoordinator(DataUpdateCoordinator[BridgeState]):
 
         self.recording_diagnostics = PlaybackDiagnostics()
         self.live_diagnostics: list[dict[str, Any]] = []
-        # Live viewers and talkback sessions (#434), closed together.
-        self.viewers: set[Viewer | Talker] = set()
+        self.viewers: set[Viewer] = set()
+        # Talkback sessions (#434), closed with the viewers.
+        self.talkers: set[Talker] = set()
         self._listener: asyncio.Task[None] | None = None
         self._closed = False
         self._seen_events: OrderedDict[str, None] = OrderedDict()
@@ -190,7 +191,10 @@ class EufyCoordinator(DataUpdateCoordinator[BridgeState]):
 
     async def close_viewers(self) -> None:
         """Await all stream cleanup before unloading or changing credentials."""
-        await asyncio.gather(*(viewer.close() for viewer in list(self.viewers)))
+        await asyncio.gather(
+            *(viewer.close() for viewer in list(self.viewers)),
+            *(talker.close() for talker in list(self.talkers)),
+        )
 
     async def close(self) -> None:
         """Unload tasks and viewers deterministically."""

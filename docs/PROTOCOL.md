@@ -294,7 +294,8 @@ talkback sockets are open, and the client runs one talkback at a time.
 On open the bridge asks the client once to start talkback. A started session
 sends the text `{"type":"ready"}`. Each binary message after it is one PCM
 chunk: signed 16-bit little-endian, 16 kHz, mono, an even number of bytes, at
-most 8192. Audio before `ready` is dropped. FFmpeg encodes the PCM into AAC-LC
+most 8192. A larger message closes the socket with code 1009 and no reason.
+Audio before `ready` is dropped. FFmpeg encodes the PCM into AAC-LC
 ADTS frames of 64 ms, and the bridge hands each frame to the client once. The
 text `stop` or the socket's close ends the session: the encoder gets its input
 end and sends its last frames, then the bridge stops talkback once.
@@ -312,7 +313,7 @@ the reason before `ready`:
 | `max_duration` | 60 seconds passed |
 | `idle` | No PCM for 3 seconds |
 | `live_ended` | Talkback ended with the camera's live stream |
-| `invalid_audio` | A chunk was empty, odd, too large, or text other than `stop` |
+| `invalid_audio` | A chunk was empty or odd, or text other than `stop` |
 | `backpressure` | The encoder fell behind |
 | `encoder_failed` | FFmpeg failed or ended |
 | `capability_unavailable` | The camera's `talkback` capability is unavailable |

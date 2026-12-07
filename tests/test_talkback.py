@@ -176,7 +176,7 @@ async def test_audio_reaches_the_bridge_only_after_ready_and_only_for_its_owner(
         )
         assert (await client.receive_json())["success"]
         await asyncio.wait_for(socket.closed.wait(), 1)
-        assert not coordinator.viewers
+        assert not coordinator.talkers
         assert not hass.data[DOMAIN]["talkers"]
         await client.close()
         await other.close()
@@ -294,7 +294,7 @@ async def test_disconnect_and_unload_close_the_bridge_socket(
             else:
                 await coordinator.close_viewers()
             await asyncio.wait_for(socket.closed.wait(), 1)
-            assert not coordinator.viewers
+            assert not coordinator.talkers
             assert not hass.data[DOMAIN]["talkers"]
             if ending == "unload":
                 await client.close()
@@ -315,4 +315,38 @@ async def test_a_bridge_that_never_answers_ends_at_the_relay_bound(
         await client.receive_json()
         assert (await client.receive_json())["event"] == {"type": "ended"}
         await asyncio.wait_for(socket.closed.wait(), 1)
+        await client.close()
+
+
+async def test_a_failed_send_still_tells_the_card_when_the_socket_ends(
+    hass, hass_ws_client, talk_setup
+):
+    socket = TalkSocket()
+
+    async def broken(_value):
+        raise aiohttp.ClientConnectionResetError("reset")
+
+    socket.send_bytes = broken
+    with patch.object(talk_setup.runtime_data.api, "websocket", return_value=socket):
+        client = await hass_ws_client(hass)
+        await client.send_json(
+            {"id": 1, "type": "eufy_viewer/talk", "entity_id": "camera.front_door"}
+        )
+        await client.receive_json()
+        await socket.ready()
+        await client.receive_json()
+        await client.send_json(
+            {
+                "id": 2,
+                "type": "eufy_viewer/talk_audio",
+                "subscription": 1,
+                "audio": pcm(),
+            }
+        )
+        assert not (await client.receive_json())["result"]["accepted"]
+        # The lost socket ends run(), which tells the card.
+        await socket.queue.put(
+            SimpleNamespace(type=aiohttp.WSMsgType.CLOSED, data=None, extra=None)
+        )
+        assert (await client.receive_json())["event"] == {"type": "ended"}
         await client.close()
