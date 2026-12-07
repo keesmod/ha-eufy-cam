@@ -128,6 +128,8 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
   const probes: { id: string; options: unknown }[] = [];
   // Each preset move the backend hands the client (#229).
   const moves: { id: string; preset: number; signal: AbortSignal | undefined }[] = [];
+  // Each talkback start the backend hands the client, and the frames of its sessions (#434).
+  const talks: { id: string; signal: AbortSignal | undefined; frames: Buffer[]; stops: number }[] = [];
   // Each pan or tilt step the backend hands the client (#430).
   const steps: { id: string; direction: string; signal: AbortSignal | undefined }[] = [];
   // Each floodlight command the backend hands the client (#360).
@@ -194,6 +196,19 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     moveToPreset: async (id: string, preset: number, signal?: AbortSignal) => {
       moves.push({ id, preset, signal });
       return { preset, elapsedMs: 5 };
+    },
+    startTalkback: async (id: string, signal?: AbortSignal) => {
+      const talk = { id, signal, frames: [] as Buffer[], stops: 0 };
+      talks.push(talk);
+      let end!: (value: { confirmed: boolean; reason: string }) => void;
+      const ended = new Promise<{ confirmed: boolean; reason: string }>((resolve) => { end = resolve; });
+      return {
+        id: `talk-${id}`,
+        deviceId: id,
+        write: (frame: Buffer) => { talk.frames.push(frame); return frame.length > 0; },
+        stop: async () => { talk.stops++; end({ confirmed: true, reason: 'stopped' }); return ended; },
+        ended,
+      };
     },
     panTiltStep: async (id: string, direction: string, signal?: AbortSignal) => {
       steps.push({ id, direction, signal });
@@ -272,7 +287,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     ports,
     cameras,
   );
-  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, steps, switches, enables, rows };
+  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, steps, talks, switches, enables, rows };
 }
 /** The client's observation of a standalone probe answered with an empty page (#178). */
 function probeAnswer(change: Partial<RecordingObservation> = {}): RecordingObservation {
@@ -1175,7 +1190,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.13-beta.1');
+      assert.equal(summary.software.library,'0.31.13-beta.2');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -5062,4 +5077,125 @@ test('a HomeBase recovery waits for a step in flight and starts on a later tick 
   await ticks(1);
   assert.deepEqual(recoveries, ['CAM']);
   assert.deepEqual(f.steps.map(({ id, direction }) => [id, direction]), [['CAM', 'right']]);
+});
+
+const talkbackAvailable = { available: true, status: 'experimental' as const, reason: null };
+/** A fixture whose camera reports the given talkback capability, or none like client 0.31.13-beta.1 (#434). */
+function talkbackFixture(talkback?: { available: boolean; status: 'experimental' | 'unsupported'; reason: string | null }) {
+  const f = fixture();
+  const media = f.client.getCameraCapabilities;
+  f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), ...(talkback ? { talkback } : {}) });
+  return f;
+}
+test('a talkback start reaches the client once with a 20-second signal and counts the frames it sends (#434)', async (t) => {
+  const f = talkbackFixture(talkbackAvailable);
+  const timeouts: number[] = [];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    timeouts.push(ms);
+    return timeout(ms);
+  });
+  try {
+    await assert.rejects(f.backend.talkbacks.start('CAM'), { code: 'not_connected' });
+    await f.backend.login(presetLogin);
+    assert.deepEqual(f.backend.inventory()[0]?.capabilities?.talkback, talkbackAvailable);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    timeouts.length = 0;
+    const session = await f.backend.talkbacks.start('CAM');
+    assert.deepEqual(timeouts, [20000]);
+    assert.deepEqual(f.talks.map(({ id }) => id), ['CAM']);
+    assert.equal(session.write(Buffer.from([1, 2])), true);
+    assert.equal(session.write(Buffer.alloc(0)), false);
+    assert.deepEqual(f.talks[0]!.frames, [Buffer.from([1, 2]), Buffer.alloc(0)]);
+    await session.stop();
+    assert.equal(f.talks[0]!.stops, 1);
+    assert.deepEqual(await session.ended, { confirmed: true, reason: 'stopped' });
+    assert.equal(changes, 1);
+    assert.deepEqual(f.backend.talkbacks.metrics, { sessions: 1, started: 1, rejected: 0, unconfirmed: 0, refused: 0, frames: 1 });
+  } finally {
+    await f.backend.close();
+  }
+});
+test('a talkback start is refused before the client for a camera without talkback or no connection (#434)', async () => {
+  for (const talkback of [undefined, { available: false, status: 'unsupported' as const, reason: 'operation_outside_hardware_scope' }]) {
+    const f = talkbackFixture(talkback);
+    try {
+      await f.backend.login(presetLogin);
+      for (const serial of ['CAM', 'OTHER', 'BASE'])
+        await assert.rejects(f.backend.talkbacks.start(serial), { code: 'capability_unavailable' }, serial);
+      f.client.connected = false;
+      await assert.rejects(f.backend.talkbacks.start('CAM'), { code: 'not_connected' });
+      assert.deepEqual(f.talks, []);
+      assert.deepEqual(f.backend.talkbacks.metrics, { sessions: 0, started: 0, rejected: 0, unconfirmed: 0, refused: 0, frames: 0 });
+    } finally {
+      await f.backend.close();
+    }
+  }
+});
+test('every library failure of a talkback start becomes a fixed code, is counted once and is never retried (#434)', async () => {
+  const f = talkbackFixture(talkbackAvailable);
+  try {
+    await f.backend.login(presetLogin);
+    const cases: [unknown, string][] = [
+      [new EufyError('talkback_start_unconfirmed'), 'talkback_unconfirmed'],
+      [new EufyError('talkback_start_rejected'), 'talkback_rejected'],
+      [new EufyError('live_not_running'), 'live_not_running'],
+      [new EufyError('talkback_busy'), 'talkback_busy'],
+      [new EufyError('station_busy'), 'station_busy'],
+      [new EufyError('connection_busy'), 'station_busy'],
+      [new EufyError('operation_outside_hardware_scope'), 'capability_unavailable'],
+      [new EufyError('camera_media_unverified'), 'capability_unavailable'],
+      [new EufyError('unknown_camera'), 'capability_unavailable'],
+      [new EufyError('cancelled'), 'talkback_not_started'],
+      [new EufyError('talkback_start_failed'), 'talkback_not_started'],
+      [new Error('PRIVATE detail'), 'talkback_unconfirmed'],
+    ];
+    for (const [failure, code] of cases) {
+      let calls = 0;
+      f.client.startTalkback = async () => {
+        calls++;
+        throw failure;
+      };
+      await assert.rejects(
+        f.backend.talkbacks.start('CAM'),
+        (error: Error & { code?: string }) => error.code === code && error.message === code,
+        code,
+      );
+      assert.equal(calls, 1, code);
+    }
+    assert.deepEqual(f.backend.talkbacks.metrics, { sessions: 12, started: 0, rejected: 1, unconfirmed: 2, refused: 9, frames: 0 });
+  } finally {
+    await f.backend.close();
+  }
+});
+test('the bridge starts talkback only while the hub plays the camera, and never during a recovery (#434)', async (t) => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = talkbackFixture(talkbackAvailable);
+  const bridge = new Eufy(f.storage, 'mega', false, () => f.backend);
+  t.after(() => bridge.close());
+  await bridge.login(presetLogin);
+  await assert.rejects(bridge.startTalkback('CAM'), { code: 'live_not_running' });
+  const viewer = { bufferedAmount: 0, send: () => {}, close: () => {} };
+  assert.equal(bridge.hub.attach('CAM', viewer), true);
+  for (let i = 0; i < 20 && bridge.hub.phase('CAM') !== 'playing'; i++) {
+    (bridge.hub as unknown as { cameras: Map<string, { phase: string }> }).cameras.get('CAM')!.phase = 'playing';
+    await settle();
+  }
+  Object.defineProperty(bridge.hub, 'recoveringStation', { value: true, configurable: true });
+  await assert.rejects(bridge.startTalkback('CAM'), { code: 'station_busy' });
+  delete (bridge.hub as { recoveringStation?: boolean }).recoveringStation;
+  assert.deepEqual(f.talks, []);
+  const launched: string[][] = [];
+  const encoder = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(), stdout: new PassThrough(), exitCode: null, signalCode: null,
+    kill: () => true,
+  });
+  encoder.stdin.on('finish', () => setImmediate(() => { (encoder as { exitCode: number | null }).exitCode = 0; encoder.emit('exit', 0, null); encoder.emit('close', 0, null); }));
+  const relay = await bridge.startTalkback('CAM', { launch: (args) => { launched.push(args); return encoder as never; } });
+  assert.equal(launched.length, 1);
+  assert.deepEqual(f.talks.map(({ id }) => id), ['CAM']);
+  await relay.close('stopped');
+  assert.equal(f.talks[0]!.stops, 1);
+  bridge.hub.detach('CAM', viewer);
 });

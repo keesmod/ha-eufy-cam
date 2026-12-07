@@ -55,7 +55,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(RecordingsView())
     hass.http.register_view(EventsView())
     async_register_commands(hass)
-    hass.data[DOMAIN] = {"viewers": {}, "playback": playback}
+    hass.data[DOMAIN] = {"viewers": {}, "talkers": {}, "playback": playback}
     await async_register_card(hass)
     return True
 

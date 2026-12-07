@@ -611,6 +611,7 @@ class BridgeState:
     light_switch: bool = False
     camera_switch: bool = False
     pan_tilt: bool = False
+    talkback: bool = False
 
     def live_bound_seconds(self, serial: str) -> int:
         """Mirror the bridge's cap for one camera.
@@ -689,7 +690,7 @@ class BridgeState:
                     raise ValueError
                 # Bridges before 0.8.41 report no presets, bridges before
                 # 0.8.54 no light, bridges before 0.8.56 no enable and bridges
-                # before 0.8.58 no panTilt. Gate on their explicit
+                # before 0.8.58 no panTilt or talkback. Gate on their explicit
                 # availability, never on permits(), which admits an absent key.
                 for feature in (
                     "snapshot",
@@ -697,6 +698,7 @@ class BridgeState:
                     "recordings",
                     "presets",
                     "panTilt",
+                    "talkback",
                     "light",
                     "enable",
                 ):
@@ -849,6 +851,7 @@ class BridgeState:
                 camera_switch=type(data.get("camera_switch")) is int
                 and data["camera_switch"] == 1,
                 pan_tilt=type(data.get("pan_tilt")) is int and data["pan_tilt"] == 1,
+                talkback=type(data.get("talkback")) is int and data["talkback"] == 1,
             )
         except (KeyError, TypeError, ValueError) as err:
             raise BridgeError("Invalid bridge protocol") from err

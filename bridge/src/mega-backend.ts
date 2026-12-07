@@ -45,7 +45,7 @@ import { RecordingTranscoder } from './recording-media.js';
 import { LivePacing } from './camera-clock.js';
 import { LiveAudioUnits, LiveEldAudio, type LiveEldOptions } from './live-eld-audio.js';
 import { MegaRecordings } from './mega-recordings.js';
-import { EnableError, LightError, PanTiltError, PresetError, RecordingError, StationError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, panTiltDirection, presetIndex } from './errors.js';
+import { EnableError, LightError, PanTiltError, PresetError, RecordingError, StationError, TalkbackError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, panTiltDirection, presetIndex } from './errors.js';
 import type { LiveAdmission } from './streams.js';
 import type {
   AccessoryInfo,
@@ -55,6 +55,7 @@ import type {
   BackendLights,
   BackendPresets,
   BackendPanTilts,
+  BackendTalkbacks,
   BackendStations,
   Credentials,
   LoginOptions,
@@ -493,6 +494,75 @@ class MegaPanTilts implements BackendPanTilts {
   }
 }
 
+/** The fixed bridge code for a talkback start that failed (#434). */
+function talkbackCode(error: unknown): TalkbackError['code'] {
+  // An error the library did not classify leaves open whether the start was sent.
+  if (!(error instanceof EufyError)) return 'talkback_unconfirmed';
+  switch (error.code) {
+    case 'talkback_start_unconfirmed':
+      return 'talkback_unconfirmed';
+    case 'talkback_start_rejected':
+      return 'talkback_rejected';
+    case 'live_not_running':
+      return 'live_not_running';
+    case 'talkback_busy':
+      return 'talkback_busy';
+    case 'station_busy':
+    case 'connection_busy':
+      return 'station_busy';
+    case 'operation_outside_hardware_scope':
+    case 'camera_media_unverified':
+    case 'unknown_camera':
+      return 'capability_unavailable';
+    default:
+      return 'talkback_not_started';
+  }
+}
+/**
+ * Talkback (#434). The library owns admission, the live stream rule, the one
+ * session per stream and the start and stop bounds. The bridge refuses a
+ * camera without an available talkback capability before the client, starts
+ * once and never retries. It counts the frames it hands the library.
+ */
+class MegaTalkbacks implements BackendTalkbacks {
+  /** Starts that reached the client, their outcome, and frames sent. Numbers only. */
+  readonly metrics = { sessions: 0, started: 0, rejected: 0, unconfirmed: 0, refused: 0, frames: 0 };
+  constructor(
+    private client: () => EufyMegaClient | undefined,
+    /** True only for a known camera whose last talkback capability is available. */
+    private admitted: (serial: string) => boolean,
+    private changed: () => void,
+  ) {}
+  async start(serial: string): Promise<import('./talkback.js').TalkbackTarget> {
+    const client = this.client();
+    if (!client?.connected) throw new TalkbackError('not_connected');
+    if (!this.admitted(serial)) throw new TalkbackError('capability_unavailable');
+    this.metrics.sessions++;
+    try {
+      // Room for the client's own 10-second start bound.
+      const session = await client.startTalkback(serial, AbortSignal.timeout(20000));
+      this.metrics.started++;
+      return {
+        write: (frame: Buffer) => {
+          const sent = session.write(frame);
+          if (sent) this.metrics.frames++;
+          return sent;
+        },
+        stop: () => session.stop(),
+        ended: session.ended,
+      };
+    } catch (error) {
+      const code = talkbackCode(error);
+      if (code === 'talkback_rejected') this.metrics.rejected++;
+      else if (code === 'talkback_unconfirmed') this.metrics.unconfirmed++;
+      else this.metrics.refused++;
+      throw new TalkbackError(code);
+    } finally {
+      this.changed();
+    }
+  }
+}
+
 /**
  * The fixed bridge code for a failed floodlight command (#360). Only
  * light_rejected and light_unconfirmed can follow a send. Every other library
@@ -659,6 +729,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   readonly stations: MegaStations;
   readonly presets: MegaPresets;
   readonly panTilts: MegaPanTilts;
+  readonly talkbacks: MegaTalkbacks;
   readonly lights: MegaLights;
   readonly enables: MegaEnables;
   constructor(
@@ -724,6 +795,11 @@ export class MegaBackend extends EventEmitter implements Backend {
     this.panTilts = new MegaPanTilts(
       () => this.client,
       (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.panTilt?.available === true,
+      () => this.emit('change'),
+    );
+    this.talkbacks = new MegaTalkbacks(
+      () => this.client,
+      (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.talkback?.available === true,
       () => this.emit('change'),
     );
     this.lights = new MegaLights(
