@@ -4,7 +4,7 @@
 
 - Added **Pan left**, **Pan right**, **Tilt up** and **Tilt down** buttons for the SoloCam S340 `T8170` on a HomeBase 3, each turns the camera one step ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, not yet confirmed on hardware.
 - The companion card shows pan and tilt arrows below the live video of such a camera ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
-- The companion card's live view gets a **Talk** button that sends your microphone to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 ([#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, not yet confirmed on hardware.
+- The companion card's live view gets a **Talk** button that sends your microphone to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 ([#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, a bench probe played audio on a `T8160`, not yet through the bridge.
 - The **Talk** button is also available for the Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - A preset move during the camera's own live view now goes through instead of reporting the HomeBase busy ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
 - Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [#434](https://github.com/keesmod/ha-eufy-cam/issues/434), [#431](https://github.com/keesmod/ha-eufy-cam/issues/431)).

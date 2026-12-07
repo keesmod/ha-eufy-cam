@@ -3,7 +3,7 @@
 ## 0.8.58 - Unreleased
 
 - New route turns a SoloCam S340 `T8170` on a HomeBase 3 one step left, right, up or down, for the pan and tilt buttons of integration 0.8.67 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, not yet confirmed on hardware.
-- New talkback socket sends the card's microphone to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 during its live view, for the Talk button of integration 0.8.67 ([#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, not yet confirmed on hardware.
+- New talkback socket sends the card's microphone to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 during its live view, for the Talk button of integration 0.8.67 ([#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, a bench probe played audio on a `T8160`, not yet through the bridge.
 - Talkback is also available for the Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - A preset move or step during the camera's own live view now goes through instead of reporting the HomeBase busy ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
 - Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [#434](https://github.com/keesmod/ha-eufy-cam/issues/434), [#431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
