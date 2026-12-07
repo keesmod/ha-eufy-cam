@@ -91,10 +91,15 @@ test('#434 Talk sends 16 kHz PCM only after the camera talks, mutes nothing it s
   await expect(page.locator('.live-status')).toHaveText('Starting to talk…');
   // The camera's sound waits while the microphone is open.
   await expect(page.locator('.sound')).toHaveAttribute('aria-disabled', 'true');
+  // A step message from meanwhile stays when the camera starts talking.
+  await page.evaluate(() => card._showNotice('The HomeBase refused the step'));
   await page.waitForTimeout(300);
   expect(await talkAudio(page)).toEqual([]);
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 7 }));
-  // The starting message gives way to what the JPEG live view shows without it.
+  await page.waitForTimeout(200);
+  await expect(page.locator('.live-status')).toHaveText('The HomeBase refused the step');
+  // Without such a message the starting message gives way to what the JPEG live view shows.
+  await page.evaluate(() => card._clearNotice());
   await expect(page.locator('.live-status')).toHaveText('Live video without sound');
   await expect.poll(async () => (await talkAudio(page)).length, { timeout: 5000 }).toBeGreaterThan(2);
   const chunks = await talkAudio(page);
@@ -164,6 +169,19 @@ test('#434 Talk explains a missing secure context or microphone and sends nothin
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect(page.locator('.live-status')).toHaveText('Talking needs the microphone, which the browser allows only over HTTPS or in the Home Assistant app.');
   expect(await page.evaluate(() => [microphoneCalls, talkCalls.length])).toEqual([0, 0]);
+  await page.getByRole('button', { name: 'Close live view' }).click();
+  await expect(page.locator('.status')).toHaveText('');
+  // An audio context that cannot start ends the press the same way.
+  await page.evaluate(() => { window.RealAudioContext = window.AudioContext; window.AudioContext = function () { throw new Error('no audio'); }; });
+  await withTalk(page);
+  await watchLive(page);
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect(page.locator('.live-status')).toHaveText('Talking failed. Try again.');
+  expect(await page.evaluate(() => talkCalls.length)).toBe(0);
+  await page.getByRole('button', { name: 'Close live view' }).click();
+  await expect(page.locator('.status')).toHaveText('');
+  await page.evaluate(() => { window.AudioContext = window.RealAudioContext; });
+  await watchLive(page);
   await withTalk(page, { microphone: 'denied' });
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect(page.locator('.live-status')).toHaveText('The microphone is not available or access was refused.');
