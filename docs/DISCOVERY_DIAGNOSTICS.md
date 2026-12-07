@@ -454,9 +454,9 @@ On 2026-12-06 the reporter of [issue #403][403] asked for two Indoor Cam C220
 `T8W11C` on a HomeBase 3, with integration 0.8.64-beta.2 and bridge
 0.8.55-beta.3. Earlier bridges log each of them as
 `Eufy backend: unsupported_device device_model=T8W11C device_type=<type>`. The
-issue has no such line or discovery report, so the type of these cameras is
-unknown. Public reports from other projects name `T8W11C` with type 10010 and
-with type 10008. Client 0.31.11, included in bridge 0.8.56, admits exactly
+request had no such line or discovery report, so the type of these cameras was
+unknown then. Public reports from other projects name `T8W11C` with type 10010
+and with type 10008. Client 0.31.11, included in bridge 0.8.56, admits exactly
 these two pairs. Under a HomeBase 3 the `device` row shows
 `relationship=station` with the H3 media policy, which checks the actual
 HomeBase 3 owner and its firmware. As its own parent it shows
@@ -465,8 +465,10 @@ HomeBase 3 owner and its firmware. As its own parent it shows
 and `relationship_transport=experimental` with the
 [opt-in](USAGE.md#experimental-standalone-cameras). `T8W11P`, `T8W11C` with
 another type and longer suffixes stay `unsupported_device`. The client's
-[model matrix][403-matrix] records the public reports. Not tested on hardware
-with this integration.
+[model matrix][403-matrix] records the public reports. The reporter later
+[sent][403-result] that line from bridge 0.8.55-beta.3 with `device_type=10010`
+for both cameras, and with bridge 0.8.56 both appeared under the HomeBase 3.
+Reported, not independently reproduced.
 
 [152]: https://github.com/keesmod/ha-eufy-cam/issues/152
 [152-records]: https://github.com/keesmod/ha-eufy-cam/issues/152#issuecomment-6208097780
@@ -503,6 +505,7 @@ with this integration.
 [352-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-t8114-z-0318
 [403]: https://github.com/keesmod/ha-eufy-cam/issues/403
 [403-matrix]: https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#indoor-cam-c220-t8w11c-03111
+[403-result]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7460989311
 
 `ref`, `owner_ref` and `device_ref` are anonymous references within a report.
 `inventory_row` is a separate zero-based source position. Use the `report` number

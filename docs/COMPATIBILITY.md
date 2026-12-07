@@ -588,7 +588,7 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   while recordings of the other cameras kept playing after such a failure, see
   the client's
   [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-c220-playback-with-client-03112-beta1-2026-12-06).
-  C220 playback on a HomeBase 3 does not work yet. From bridge 0.8.57 with
+  C220 playback still failed then. From bridge 0.8.57 with
   client 0.31.12 the `recording_query` record of a failed download gives its
   camera model and what the HomeBase answered, in the HA download from
   integration 0.8.66, see
@@ -604,9 +604,16 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   audio, and the transfer still did not start. From bridge 0.8.57 with client
   0.31.12 a transfer without audio that finishes within the session's 3 s audio
   wait starts at its finish, and a download follows a channel that the HomeBase 3
-  announcement moved it to. Whether the C220 then plays is not yet confirmed.
-  Reported, not independently reproduced. The standalone route is not tested on
-  hardware yet.
+  announcement moved it to. With bridge 0.8.57-beta.4 the owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7478866768)
+  on 2026-12-07 that several C220 recordings of both cameras played in a row,
+  each starting in about 3 s, that Floodlight Cam recordings still played after
+  them, and that these C220 recordings have no sound in the Eufy app either. A
+  recording that plays writes no `recording_query` record, so which of the two
+  changes applied is not known, see the client's
+  [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-c220-playback-with-client-03112-beta4-2026-12-07).
+  Reported, not independently reproduced. No C220 event has been reported yet,
+  and the standalone route is not tested on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor
