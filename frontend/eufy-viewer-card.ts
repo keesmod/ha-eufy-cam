@@ -15,7 +15,7 @@ interface HAConnection extends EventTarget {
 }
 /** The entity registry display entry Home Assistant gives every card. */
 interface EntityEntry { entity_id: string; device_id?: string | null; platform?: string; translation_key?: string | null }
-interface HA { user?: { is_admin?: boolean }; fetchWithAuth(path: string, init?: RequestInit): Promise<Response>; language: string; connection: HAConnection; states: Record<string, CameraState>; entities?: Record<string, EntityEntry>; callWS(message: Record<string, unknown>): Promise<{ accepted: boolean }>; callService?(domain: string, service: string, data?: Record<string, unknown>, target?: { entity_id: string }, notifyOnError?: boolean): Promise<unknown> }
+interface HA { user?: { is_admin?: boolean }; fetchWithAuth(path: string, init?: RequestInit): Promise<Response>; language: string; connection: HAConnection; states: Record<string, CameraState>; entities?: Record<string, EntityEntry>; callWS(message: Record<string, unknown>): Promise<{ accepted: boolean }>; callService?(domain: string, service: string, data?: Record<string, unknown>, target?: { entity_id: string }, notifyOnError?: boolean): Promise<unknown>; loadBackendTranslation?(category: string, integration?: string): Promise<(key: string, values?: Record<string, unknown>) => string> }
 interface CardDefinition { type: string; name: string; description: string; preview: boolean }
 /** The Eufy Events card from the same bundle, as the Recordings dialog uses it. */
 interface EmbeddedEvents extends HTMLElement { hass: HA; setConfig(config: { entities: string[]; auto_load: boolean }): void }
@@ -139,7 +139,7 @@ export class EufyViewerCard extends HTMLElement {
         .loader-text{flex:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
         @container (max-width:320px){.loader-body{gap:6px;padding:6px;font-size:12px;line-height:16px}.spinner{width:24px;height:24px}.loader-text{-webkit-line-clamp:2}}@container (max-height:74px){.loader-text{-webkit-line-clamp:1}}@container (max-height:57px){.loader-text{display:none}}
         .status.covered,.live-status.covered{color:transparent;forced-color-adjust:none}
-        .ptz{display:flex;justify-content:center;gap:8px;padding:8px 16px}.ptz[hidden],.ptz .step[hidden]{display:none}.ptz .step{min-width:48px;min-height:44px;font-size:18px;line-height:1}.ptz .step:disabled{cursor:default;opacity:.5}.stage.inline .ptz{order:2;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
+        .ptz{display:flex;justify-content:center;gap:8px;padding:8px 16px}.ptz[hidden],.ptz .step[hidden]{display:none}.ptz .step{min-width:48px;min-height:44px;font-size:18px;line-height:1}.ptz .step:disabled,.ptz .step[aria-disabled=true]{cursor:default;opacity:.5}.stage.inline .ptz{order:2;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
       </style>
       <ha-card>
         <button class="preview" type="button"><img class="snapshot" alt="" hidden><span class="empty"></span><span class="play" aria-hidden="true">▶</span></button>
@@ -341,6 +341,8 @@ export class EufyViewerCard extends HTMLElement {
   _loading(on: boolean) {
     this._loader.hidden = !on;
     for (const status of this.shadowRoot!.querySelectorAll<HTMLElement>(".status,.live-status")) status.classList.toggle("covered", on);
+    // The arrows wait for the video: the HomeBase refuses a step while this camera's live view is still starting.
+    this._controls();
   }
   /** An inline card with autostart keeps its session and its acknowledgement loop while it is scrolled out of view. Every other card stops on intersection loss. */
   _keepsOutOfView() { return this._inline && this._config?.live_autostart === true; }
@@ -718,15 +720,33 @@ export class EufyViewerCard extends HTMLElement {
     this._pauseButton.hidden = this._haltButton.hidden = !autostart;
     this._pausedBar.hidden = !(autostart && this._paused && !this._open);
     // #430: an arrow per pan and tilt button of this camera, only while live view is open and the bridge admits steps.
+    // They wait for the video and for the previous step. A waiting arrow keeps its focus, so it is only aria-disabled.
     const steps = this._open && this._permitsExplicitly("panTilt") ? this._stepEntities() : {};
+    const waiting = this._ptzPending || !this._loader.hidden;
     let shown = 0;
     for (const step of this._ptz.querySelectorAll<HTMLButtonElement>(".step")) {
       const entity = steps[step.dataset.step!];
       step.hidden = !entity;
-      step.disabled = this._ptzPending || !entity || this._hass?.states[entity]?.state === "unavailable";
+      step.disabled = !entity || this._hass?.states[entity]?.state === "unavailable";
+      step.setAttribute("aria-disabled", String(step.disabled || waiting));
       if (entity) shown++;
     }
     this._ptz.hidden = shown === 0;
+  }
+  /**
+   * The integration's own translated message for a failed step, in the user's language. The error's message
+   * is always English, so it is used only for English, and any other failure gets the card's own text.
+   */
+  async _stepMessage(hass: HA, error: unknown): Promise<string> {
+    const failure = error as { message?: unknown; translation_domain?: unknown; translation_key?: unknown; translation_placeholders?: Record<string, unknown> } | null;
+    if (failure?.translation_domain === "eufy_viewer" && typeof failure.translation_key === "string" && /^[a-z_]{1,64}$/.test(failure.translation_key) && hass.loadBackendTranslation) {
+      try {
+        const localize = await hass.loadBackendTranslation("exceptions", "eufy_viewer");
+        const text = localize(`component.eufy_viewer.exceptions.${failure.translation_key}.message`, failure.translation_placeholders);
+        if (typeof text === "string" && text) return text.slice(0, 200);
+      } catch { /* The card's own text follows. */ }
+    }
+    return !hass.language?.startsWith("nl") && typeof failure?.message === "string" ? failure.message.slice(0, 200) : "";
   }
   /** Removes the message of a failed step, unless another status replaced it. */
   _clearStepError() {
@@ -751,7 +771,7 @@ export class EufyViewerCard extends HTMLElement {
   async _step(key: string) {
     const entity = this._stepEntities()[key];
     const hass = this._hass;
-    if (!this._open || this._ptzPending || !entity || !hass?.callService) return;
+    if (!this._open || this._ptzPending || !this._loader.hidden || !entity || !hass?.callService) return;
     this._ptzPending = true; this._controls();
     this._clearStepError();
     const generation = this._generation;
@@ -759,7 +779,7 @@ export class EufyViewerCard extends HTMLElement {
       // The card shows the error itself, because a toast stays behind the modal live dialog.
       await hass.callService("button", "press", {}, { entity_id: entity }, false);
     } catch (error) {
-      const message = typeof (error as { message?: unknown })?.message === "string" ? (error as { message: string }).message.slice(0, 200) : "";
+      const message = await this._stepMessage(hass, error);
       if (generation === this._generation && this._open) { this._ptzError = message || this._text().ptzFailed; this._status(this._ptzError); }
     } finally {
       this._ptzPending = false; this._controls();

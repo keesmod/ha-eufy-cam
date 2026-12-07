@@ -163,7 +163,7 @@
       "message": "The bridge could not reach the HomeBase. No move was sent."
     },
     "preset_station_busy": {
-      "message": "The HomeBase is busy with another camera's live view, a recording or another command, or the bridge is recovering a live view. Try again later."
+      "message": "The HomeBase is busy with another camera's live view, a live view that is starting or stopping, a recording or another command, or the bridge is recovering a live view. Try again later."
     },
     "preset_rejected": {
       "message": "The HomeBase refused the move."
@@ -187,7 +187,7 @@
       "message": "The bridge could not reach the HomeBase. No step was sent."
     },
     "pan_tilt_station_busy": {
-      "message": "The HomeBase is busy with another camera's live view, a recording or another command, or the bridge is recovering a live view. Try again later."
+      "message": "The HomeBase is busy with another camera's live view, a live view that is starting or stopping, a recording or another command, or the bridge is recovering a live view. Try again later."
     },
     "pan_tilt_rejected": {
       "message": "The HomeBase refused the step."

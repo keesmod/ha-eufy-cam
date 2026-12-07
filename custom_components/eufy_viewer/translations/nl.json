@@ -163,7 +163,7 @@
       "message": "De bridge kon de HomeBase niet bereiken. Er is geen beweging verstuurd."
     },
     "preset_station_busy": {
-      "message": "De HomeBase is bezig met het live beeld van een andere camera, een opname of een ander commando, of de bridge herstelt een live beeld. Probeer het later opnieuw."
+      "message": "De HomeBase is bezig met het live beeld van een andere camera, een live beeld dat start of stopt, een opname of een ander commando, of de bridge herstelt een live beeld. Probeer het later opnieuw."
     },
     "preset_rejected": {
       "message": "De HomeBase weigerde de beweging."
@@ -187,7 +187,7 @@
       "message": "De bridge kon de HomeBase niet bereiken. Er is geen stap verstuurd."
     },
     "pan_tilt_station_busy": {
-      "message": "De HomeBase is bezig met het live beeld van een andere camera, een opname of een ander commando, of de bridge herstelt een live beeld. Probeer het later opnieuw."
+      "message": "De HomeBase is bezig met het live beeld van een andere camera, een live beeld dat start of stopt, een opname of een ander commando, of de bridge herstelt een live beeld. Probeer het later opnieuw."
     },
     "pan_tilt_rejected": {
       "message": "De HomeBase weigerde de stap."
