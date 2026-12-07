@@ -402,6 +402,7 @@ attempt](PLAYBACK_REPORT.md#recording-stages-and-limits) keeps the latter.
 | `transfer_other_command` | Client `transfer.otherCommand` | 0 to 65535 | A download only: the command of the first BINARY message that media handling does not handle. `null` without one |
 | `transfer_discarded` | Client `transfer.discarded` | `key_undecryptable`, `key_missing` | A download only: why the session dropped the BINARY stream, for an AES key it could not decrypt or without an RSA key. `null` otherwise |
 | `transfer_sign_code` | Client `transfer.signCode` | 0 to 255 | A download only: the sign code of the first BINARY video frame. `null` without one |
+| `transfer_finished_before_start`, `transfer_channel_moved` | Client `transfer.finishedBeforeStart`, `channelMoved` | Boolean | Since client 0.31.12-beta.4, a download only: whether the owner finished a transfer without audio within the session's audio wait, so the session started it then, and whether the HomeBase 3 announcement moved the transfer to another channel, which the download follows. `null` without counts or announcement |
 | `returned` | Bridge | 100 to 599 | The HTTP status of the bridge's answer to the request, 200 on success. When a video fails after its 200 headers were sent, the bridge closes the response and the record says 503. `null` for a probe, which answers no HTTP request |
 
 A record carries every field except `stage`, `inventory_address` and the lookup
@@ -459,10 +460,20 @@ transfer ended. `transfer_video_frames=0` with a `transfer_other_command` means
 the media came as another command, and `transfer_video_frames` above 0 with
 `transfer_discarded` a stream the session dropped for its AES key. Video frames
 without `transfer_discarded` and without a start came within about 3 s of the
-deadline, or the owner finished the transfer or the operation ended during the
-session's wait for audio. For the repeat check these counts are `null`, 0
-or above 0, the command, discard reason and sign code count as received, and so
-does whether the headers exceed the complete messages.
+deadline, or the operation ended during the session's wait for audio. Before
+client 0.31.12-beta.4 a finish within that wait, or a start on a channel the
+announcement moved the transfer to, also left it unstarted. Since then such a
+finish starts the transfer with its video, and the download follows a moved
+channel. A HomeBase download that starts succeeds and gets no record, so in a
+recorded failure `transfer_finished_before_start=true` with
+`transfer_started_ms=null` means the session started the transfer at its finish
+but the download did not take that start, for example after its deadline
+cancel. `transfer_finished_before_start=false` with video frames and without
+`transfer_discarded` means no finish came within the audio wait, and
+`transfer_channel_moved=true` that the announcement moved the transfer to
+another channel. For the repeat check these counts are `null`, 0 or above 0,
+while the command, discard reason, sign code and both flags count by value, and
+so does whether the headers exceed the complete messages.
 
 Since client 0.31.10 a HomeBase 3 (`T8030`) list whose 10006 answer stayed
 capped reads the same day again with 10011 pages of 50 rows
