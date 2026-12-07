@@ -45,7 +45,7 @@ import { RecordingTranscoder } from './recording-media.js';
 import { LivePacing } from './camera-clock.js';
 import { LiveAudioUnits, LiveEldAudio, type LiveEldOptions } from './live-eld-audio.js';
 import { MegaRecordings } from './mega-recordings.js';
-import { EnableError, LightError, PresetError, RecordingError, StationError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, presetIndex } from './errors.js';
+import { EnableError, LightError, PanTiltError, PresetError, RecordingError, StationError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, panTiltDirection, presetIndex } from './errors.js';
 import type { LiveAdmission } from './streams.js';
 import type {
   AccessoryInfo,
@@ -54,6 +54,7 @@ import type {
   BackendEnables,
   BackendLights,
   BackendPresets,
+  BackendPanTilts,
   BackendStations,
   Credentials,
   LoginOptions,
@@ -427,6 +428,72 @@ class MegaPresets implements BackendPresets {
 }
 
 /**
+ * The fixed bridge code for a failed pan or tilt step (#430). Only
+ * pan_tilt_rejected and pan_tilt_unconfirmed can follow a send. Every other
+ * library code is raised before it, so nothing turned.
+ */
+function panTiltCode(error: unknown): PanTiltError['code'] {
+  // An error the library did not classify leaves open whether the step was sent.
+  if (!(error instanceof EufyError)) return 'pan_tilt_unconfirmed';
+  switch (error.code) {
+    case 'pan_tilt_step_unconfirmed':
+      return 'pan_tilt_unconfirmed';
+    case 'pan_tilt_step_rejected':
+      return 'pan_tilt_rejected';
+    case 'station_busy':
+    case 'connection_busy':
+      return 'station_busy';
+    case 'operation_outside_hardware_scope':
+    case 'camera_media_unverified':
+    case 'unknown_camera':
+      return 'capability_unavailable';
+    case 'invalid_pan_tilt_direction':
+      return 'invalid_direction';
+    default:
+      return 'pan_tilt_not_sent';
+  }
+}
+/**
+ * Pan and tilt steps (#430), under the rules of preset moves. The library owns
+ * admission, the busy rule, the single send and its 40-second result bound. It
+ * also lets a step join the camera's own live view on the primary session. The
+ * bridge refuses a camera without an available panTilt capability before the
+ * client and never retries or queues a step. A result is HomeBase acceptance,
+ * not step completion.
+ */
+class MegaPanTilts implements BackendPanTilts {
+  /** Requests that reached the client, then their outcome. Numbers only. */
+  readonly metrics = { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 };
+  constructor(
+    private client: () => EufyMegaClient | undefined,
+    /** True only for a known camera whose last panTilt capability is available. */
+    private admitted: (serial: string) => boolean,
+    private changed: () => void,
+  ) {}
+  async step(serial: string, direction: unknown): Promise<void> {
+    const value = panTiltDirection(direction);
+    const client = this.client();
+    if (!client?.connected) throw new PanTiltError('not_connected');
+    if (!this.admitted(serial)) throw new PanTiltError('capability_unavailable');
+    this.metrics.commands++;
+    try {
+      // Room for a connect before the client's own 40-second bound. An abort
+      // after the send still ends unconfirmed in the client.
+      await client.panTiltStep(serial, value, AbortSignal.timeout(50000));
+      this.metrics.accepted++;
+    } catch (error) {
+      const code = panTiltCode(error);
+      if (code === 'pan_tilt_rejected') this.metrics.rejected++;
+      else if (code === 'pan_tilt_unconfirmed') this.metrics.unconfirmed++;
+      else this.metrics.refused++;
+      throw new PanTiltError(code);
+    } finally {
+      this.changed();
+    }
+  }
+}
+
+/**
  * The fixed bridge code for a failed floodlight command (#360). Only
  * light_rejected and light_unconfirmed can follow a send. Every other library
  * code is raised before it, so nothing switched.
@@ -591,6 +658,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   readonly recordings: MegaRecordings;
   readonly stations: MegaStations;
   readonly presets: MegaPresets;
+  readonly panTilts: MegaPanTilts;
   readonly lights: MegaLights;
   readonly enables: MegaEnables;
   constructor(
@@ -651,6 +719,11 @@ export class MegaBackend extends EventEmitter implements Backend {
     this.presets = new MegaPresets(
       () => this.client,
       (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.presets?.available === true,
+      () => this.emit('change'),
+    );
+    this.panTilts = new MegaPanTilts(
+      () => this.client,
+      (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.panTilt?.available === true,
       () => this.emit('change'),
     );
     this.lights = new MegaLights(

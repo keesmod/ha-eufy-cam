@@ -75,6 +75,24 @@ export class PresetError extends Error {
     super(code);
   }
 }
+const panTiltStatus = {
+  invalid_direction: 400,
+  capability_unavailable: 503,
+  not_connected: 503,
+  pan_tilt_not_sent: 503,
+  station_busy: 409,
+  pan_tilt_rejected: 502,
+  pan_tilt_unconfirmed: 504,
+} as const;
+/** A pan or tilt step refused before the send, or after it without HomeBase acceptance (#430). */
+export class PanTiltError extends Error {
+  constructor(
+    readonly code: keyof typeof panTiltStatus,
+    readonly status: number = panTiltStatus[code],
+  ) {
+    super(code);
+  }
+}
 const lightStatus = {
   invalid_light: 400,
   capability_unavailable: 503,
@@ -136,6 +154,13 @@ export function presetIndex(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 3)
     throw new PresetError('invalid_preset');
   return value;
+}
+/** The step directions of a pan and tilt request (#430). */
+export const panTiltDirections: readonly string[] = ['left', 'right', 'up', 'down'];
+/** The direction of a pan and tilt request. Only these four strings, never `'LEFT'` or `1`, else invalid_direction. */
+export function panTiltDirection(value: unknown): 'left' | 'right' | 'up' | 'down' {
+  if (typeof value !== 'string' || !panTiltDirections.includes(value)) throw new PanTiltError('invalid_direction');
+  return value as 'left' | 'right' | 'up' | 'down';
 }
 /** The value of a camera switch request. Only a JSON boolean, never `1`, `'on'` or `'true'`, else invalid_enabled. */
 export function enabledValue(value: unknown): boolean {

@@ -1,7 +1,15 @@
 # Changelog
 
-## 0.8.57
-2026-12-07
+## 0.8.58-beta.1
+Unreleased
+
+- New route turns a SoloCam S340 `T8170` on a HomeBase 3 one step left, right, up or down, for the pan and tilt buttons of integration 0.8.67 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, not yet confirmed on hardware.
+- A preset move or step during the camera's own live view now goes through instead of reporting the HomeBase busy ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
+- Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)).
+
+Upgrade: also update the integration to 0.8.67 to get the pan and tilt buttons and card arrows. Rollback: bridge 0.8.57.
+
+## 0.8.57 - 2026-12-07
 
 - Indoor Cam C220 `T8W11C` recordings on a HomeBase 3 now play instead of failing after 40 seconds ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported working on hardware.
 - A HomeBase 3 recording now waits for its first media up to the 40-second transfer limit instead of 20 seconds ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported on hardware to keep other cameras' recordings playing after a failed one.
