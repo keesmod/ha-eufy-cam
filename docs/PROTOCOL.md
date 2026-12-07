@@ -287,8 +287,9 @@ refusal by the bridge itself is not counted.
 ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434)). The socket
 `/v1/talkback/{serial}` takes the bridge token like `/v1/live`. It accepts a
 camera whose `talkback` capability is available, with client 0.31.13 the
-SoloCam S340 `T8170`, eufyCam 3 `T8160` and Video Doorbell E340 `T8214` on a
-HomeBase 3, while the hub
+SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell E340 `T8214`,
+Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3, while
+the hub
 plays that camera's live view. No hardware result exists yet. At most four
 talkback sockets are open, and the client runs one talkback at a time.
 

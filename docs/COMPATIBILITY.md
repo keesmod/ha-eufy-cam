@@ -570,7 +570,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   snapshot, live view and recordings are unsupported, until
   `experimental_standalone` is on. With the option it tries its own local
   session for snapshot and live view, see the standalone cameras below. It has
-  no Camera switch, pan and tilt or talkback. The issue #403 owner runs two on a
+  no Camera switch or pan and tilt. Behind a HomeBase 3 it gets the card's
+  experimental **Talk** button from integration 0.8.67 with bridge 0.8.58 and
+  client 0.31.13 ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)),
+  not on the standalone route, see [talkback](USAGE.md#talkback), not yet
+  confirmed on hardware. The issue #403 owner runs two on a
   HomeBase 3, with camera firmware 2.2.1.7 according to
   [issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380). On
   2026-12-06, with integration 0.8.65, bridge 0.8.56 and HomeBase firmware
@@ -797,12 +801,17 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   not given. Reported, not independently reproduced. Whether the light stays
   on is not known. The
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
-  light. See [floodlight](USAGE.md#floodlight).
+  light. See [floodlight](USAGE.md#floodlight). From integration 0.8.67 with
+  bridge 0.8.58 and client 0.31.13 the `T8425` also gets the card's
+  experimental **Talk** button
+  ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)), see
+  [talkback](USAGE.md#talkback), not yet confirmed on hardware.
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
-  the SoloCam S340 `T8170`, the eufyCam 3 `T8160` and the Video Doorbell E340
-  `T8214` behind a HomeBase 3 get the companion card's **Talk** button during
-  their live view ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434),
-  for the doorbell [issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
+  the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell E340 `T8214`,
+  Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` behind a HomeBase 3
+  get the companion card's **Talk** button during their live view
+  ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434), for the last
+  three [issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
   Experimental, not yet confirmed on hardware. See [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
