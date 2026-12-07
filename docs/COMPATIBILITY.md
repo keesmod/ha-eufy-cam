@@ -776,10 +776,17 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   **Pan right**, **Tilt up** and **Tilt down** buttons and arrows in the
   companion card's live view
   ([issue #430](https://github.com/keesmod/ha-eufy-cam/issues/430)). They are
-  experimental and not yet confirmed on hardware. See
-  [pan and tilt steps](USAGE.md#pan-and-tilt-steps). It also gets the card's
-  experimental **Talk** button, see [talkback](USAGE.md#talkback), not yet
-  confirmed on hardware.
+  experimental. On 2026-12-07 a user
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490079059)
+  all four buttons turning a `T8170` on firmware 3.3.6.0 under a HomeBase 3 on
+  firmware 3.8.9.4 the way they say, without live view, with integration
+  0.8.67-beta.2 and bridge 0.8.58-beta.2. One pan step turned the image roughly
+  15 degrees, and the camera was back in its default view 45 seconds after a
+  step. The arrows showed in the card. Steps during live view are not yet
+  confirmed. See [pan and tilt steps](USAGE.md#pan-and-tilt-steps). It also
+  gets the card's experimental **Talk** button, see
+  [talkback](USAGE.md#talkback), reported working on the same `T8170`.
+  Reported, not independently reproduced.
 - **Floodlight Cam E340 `T8425`, type 47**, behind a HomeBase 3 gets a
   **Floodlight** light from integration 0.8.63 with bridge 0.8.54 and client
   0.31.9 ([issue #360](https://github.com/keesmod/ha-eufy-cam/issues/360)). It
@@ -816,8 +823,14 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   played speech on a `T8160` (firmware 3.4.3.0) under a HomeBase 3 (firmware
   3.8.9.4) with integration 0.8.67-beta.3, bridge 0.8.58-beta.4 and client
   0.31.13-beta.4. The card's own microphone was not used in that test. The
-  other cameras are not yet confirmed on hardware. See
-  [talkback](USAGE.md#talkback).
+  same day a user
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490560254)
+  talk from the card's microphone working on a `T8170` (firmware 3.3.6.0) under
+  a HomeBase 3 (firmware 3.8.9.4), in Safari over HTTPS with integration
+  0.8.67-beta.2 and bridge 0.8.58-beta.2. Reported, not independently
+  reproduced. The Home Assistant app on iOS and Android blocks the microphone
+  on a local `http://` address. The other cameras are not yet confirmed on
+  hardware. See [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
   `T8214` and Floodlight Cam E340 `T8425` behind a HomeBase 3, and the standalone
