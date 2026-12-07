@@ -94,7 +94,8 @@ test('#434 Talk sends 16 kHz PCM only after the camera talks, mutes nothing it s
   await page.waitForTimeout(300);
   expect(await talkAudio(page)).toEqual([]);
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 7 }));
-  await expect(page.locator('.live-status')).toHaveText('');
+  // The starting message gives way to what the JPEG live view shows without it.
+  await expect(page.locator('.live-status')).toHaveText('Live video without sound');
   await expect.poll(async () => (await talkAudio(page)).length, { timeout: 5000 }).toBeGreaterThan(2);
   const chunks = await talkAudio(page);
   for (const chunk of chunks) {
@@ -126,6 +127,11 @@ test('#434 the bridge end of a talk shows why, and closing live view ends a talk
   await expect(page.locator('.live-status')).toHaveText('Talking stopped after 60 seconds.');
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
   await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(1);
+  // The next talk replaces the message.
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect(page.locator('.live-status')).toHaveText('Starting to talk…');
+  await page.getByRole('button', { name: 'Stop talking', exact: true }).click();
+  await expect(page.locator('.live-status')).toHaveText('Live video without sound');
   for (const [reason, text] of [['station_busy', 'The camera is busy. Try again shortly.'], ['talkback_rejected', 'The camera refused talking.'], ['PRIVATE', 'Talking failed. Try again.'], [undefined, 'Talking failed. Try again.']]) {
     await page.getByRole('button', { name: 'Talk', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toBeVisible();
@@ -135,8 +141,12 @@ test('#434 the bridge end of a talk shows why, and closing live view ends a talk
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toBeVisible();
   const before = await page.evaluate(() => talkUnsubscribed);
+  await page.evaluate(() => talkReceive({ type: 'ended', reason: 'idle' }));
+  await expect(page.locator('.live-status')).toHaveText('Talking stopped because no audio arrived for 3 seconds.');
   await page.getByRole('button', { name: 'Close live view' }).click();
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(before + 1);
+  // The end of live view takes the talk message with it.
+  await expect(page.locator('.status')).toHaveText('');
 });
 
 test('#434 Talk explains a missing secure context or microphone and sends nothing', async ({ page }) => {

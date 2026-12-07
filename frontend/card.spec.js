@@ -1872,7 +1872,8 @@ test('#430 a failed step shows its message in the live view and the next step cl
   await expect.poll(() => page.evaluate(() => acks.filter(message => message.type === 'eufy_viewer/ack').length)).toBe(2);
   await expect(page.locator('.live-status')).toHaveText('The HomeBase refused the step');
   await page.getByRole('button', { name: 'Tilt down', exact: true }).click();
-  await expect(page.locator('.live-status')).toHaveText('');
+  // The message gives way to what the JPEG live view shows without it.
+  await expect(page.locator('.live-status')).toHaveText('Live video without sound');
   // An error without a message gets the card's own text.
   await page.evaluate(() => answerPress.reject(new Error()));
   await expect(page.locator('.live-status')).toHaveText('The camera did not turn. Try again.');
@@ -1928,4 +1929,21 @@ test('#430 inline live view shows the arrows below the video and in Dutch', asyn
   expect(arrows.y).toBeGreaterThanOrEqual(video.y + video.height - 1);
   await page.getByRole('button', { name: 'Kantel omlaag', exact: true }).click();
   expect(await page.evaluate(() => presses.map(press => press[3].entity_id))).toEqual(['button.front_tilt_down']);
+});
+
+test('#430 #434 painted WebRTC frames leave a step message in place', async ({ page }) => {
+  await indicatorWebrtcFixture(page, 'dialog');
+  await withSteps(page);
+  await page.evaluate(() => { window.pressAnswer = true; });
+  await page.getByRole('button', { name: 'Watch live', exact: true }).click();
+  await page.evaluate(() => receive({ type: 'ready', subscription: 9, fallback: true }));
+  await expect.poll(() => page.evaluate(() => signals())).toEqual([{ audio: false, offer: true, stop: false }]);
+  await page.evaluate(() => { receive({ type: 'answer', sdp: 'PRIVATE' }); peers[0].deliver(videoTrack); });
+  await expect(page.locator('.loader')).toBeHidden();
+  await page.getByRole('button', { name: 'Pan left', exact: true }).click();
+  await page.evaluate(() => answerPress.reject({ code: 'home_assistant_error', message: 'The HomeBase refused the step' }));
+  await expect(page.locator('dialog .live-status')).toHaveText('The HomeBase refused the step');
+  const painted = await page.evaluate(() => card._playback.painted);
+  await expect.poll(() => page.evaluate(() => card._playback.painted), { timeout: 5000 }).toBeGreaterThan(painted + 1);
+  await expect(page.locator('dialog .live-status')).toHaveText('The HomeBase refused the step');
 });

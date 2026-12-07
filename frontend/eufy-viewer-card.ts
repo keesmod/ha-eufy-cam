@@ -117,8 +117,8 @@ export class EufyViewerCard extends HTMLElement {
   /** #430: the pan and tilt arrows below the live video, and whether a step is waiting for its result. */
   private _ptz: HTMLElement;
   private _ptzPending = false;
-  /** The message of the last failed step, cleared by the next step. */
-  private _ptzError = "";
+  /** A passing message of a step or a talk, cleared by the next step or talk and by the end of live view (#430, #434). */
+  private _notice = "";
   /** #434: the Talk button and the running Talk press, if any. */
   private _talkButton: HTMLButtonElement;
   private _talk?: Talk;
@@ -810,7 +810,7 @@ export class EufyViewerCard extends HTMLElement {
     // The controls end a talk whose camera lost talkback meanwhile.
     if (this._talk !== talk) return;
     // Speech before the camera talks would be lost, so the card says it is starting.
-    this._status(text.talkStarting);
+    this._showNotice(text.talkStarting);
     talk.timer = window.setTimeout(() => { if (this._talk === talk && talk.subscription === undefined) this._stopTalk(this._text().talkFailed); }, 15000);
     try {
       const unsubscribe = await hass.connection.subscribeMessage(event => this._talkEvent(talk, event as unknown as TalkEvent), { type: "eufy_viewer/talk", entity_id: entity }, { resubscribe: false });
@@ -840,7 +840,7 @@ export class EufyViewerCard extends HTMLElement {
     if (typeof subscription !== "number" || talk.subscription !== undefined) return;
     talk.subscription = subscription;
     clearTimeout(talk.timer);
-    this._clearTalkStarting();
+    this._clearNotice();
     const url = URL.createObjectURL(new Blob([TALK_WORKLET], { type: "text/javascript" }));
     try {
       const context = talk.context;
@@ -885,12 +885,22 @@ export class EufyViewerCard extends HTMLElement {
       this._sound.textContent = talk.muted ? this._text().sound : this._text().mute;
     }
     this._controls();
-    this._clearTalkStarting();
-    if (message && this._open) this._status(message);
+    this._clearNotice();
+    if (message && this._open) this._showNotice(message);
   }
-  /** Removes the starting message, unless another status replaced it. */
-  _clearTalkStarting() {
-    if (this.shadowRoot!.querySelector<HTMLElement>(".status")!.textContent === this._text().talkStarting) this._status("");
+  /** Shows a passing message of a step or a talk. */
+  _showNotice(message: string) {
+    this._notice = message;
+    this._status(message);
+  }
+  /**
+   * Removes the passing message, unless another status replaced it. The status returns to what the live view shows
+   * without it, which after a switch to JPEG is that the video has no sound.
+   */
+  _clearNotice() {
+    if (this._notice && this.shadowRoot!.querySelector<HTMLElement>(".status")!.textContent === this._notice)
+      this._status(this._open && this._jpegFallback && this._loader.hidden ? this._text().videoOnly : "");
+    this._notice = "";
   }
   /**
    * The integration's own translated message for a failed step, in the user's language. The error's message
@@ -907,11 +917,7 @@ export class EufyViewerCard extends HTMLElement {
     }
     return !hass.language?.startsWith("nl") && typeof failure?.message === "string" ? failure.message.slice(0, 200) : "";
   }
-  /** Removes the message of a failed step, unless another status replaced it. */
-  _clearStepError() {
-    if (this._ptzError && this.shadowRoot!.querySelector<HTMLElement>(".status")!.textContent === this._ptzError) this._status("");
-    this._ptzError = "";
-  }
+
   /** Only an explicit available capability, because an older bridge reports none. */
   _permitsExplicitly(feature: string) { return this._hass?.states[this._config?.entity ?? ""]?.attributes.capabilities?.[feature]?.available === true; }
   /** #430: the pan and tilt buttons of this camera's device, found by their translation key in the entity registry. */
@@ -932,14 +938,14 @@ export class EufyViewerCard extends HTMLElement {
     const hass = this._hass;
     if (!this._open || this._ptzPending || !this._loader.hidden || !entity || !hass?.callService) return;
     this._ptzPending = true; this._controls();
-    this._clearStepError();
+    this._clearNotice();
     const generation = this._generation;
     try {
       // The card shows the error itself, because a toast stays behind the modal live dialog.
       await hass.callService("button", "press", {}, { entity_id: entity }, false);
     } catch (error) {
       const message = await this._stepMessage(hass, error);
-      if (generation === this._generation && this._open) { this._ptzError = message || this._text().ptzFailed; this._status(this._ptzError); }
+      if (generation === this._generation && this._open) this._showNotice(message || this._text().ptzFailed);
     } finally {
       this._ptzPending = false; this._controls();
     }
@@ -982,7 +988,7 @@ export class EufyViewerCard extends HTMLElement {
     if (this._frameUrl) URL.revokeObjectURL(this._frameUrl);
     this._frameUrl = null;
     this._loading(false);
-    this._clearStepError();
+    this._clearNotice();
     if (reason) this._status(this._text()[reason]);
   }
 }
