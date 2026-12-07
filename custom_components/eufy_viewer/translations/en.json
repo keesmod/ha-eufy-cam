@@ -97,6 +97,18 @@
       },
       "preset": {
         "name": "Move to preset {number}"
+      },
+      "pan_left": {
+        "name": "Pan left"
+      },
+      "pan_right": {
+        "name": "Pan right"
+      },
+      "tilt_up": {
+        "name": "Tilt up"
+      },
+      "tilt_down": {
+        "name": "Tilt down"
       }
     },
     "light": {
@@ -151,7 +163,7 @@
       "message": "The bridge could not reach the HomeBase. No move was sent."
     },
     "preset_station_busy": {
-      "message": "The HomeBase is busy with live view, a recording or another command, or the bridge is recovering a live view. Try again later."
+      "message": "The HomeBase is busy with another camera's live view, a recording or another command, or the bridge is recovering a live view. Try again later."
     },
     "preset_rejected": {
       "message": "The HomeBase refused the move."
@@ -164,6 +176,30 @@
     },
     "preset_failed": {
       "message": "Could not move the camera to the preset. Check the bridge connection."
+    },
+    "pan_tilt_capability_unavailable": {
+      "message": "This camera cannot pan or tilt on its current connection."
+    },
+    "pan_tilt_not_connected": {
+      "message": "The bridge is not connected to Eufy. No step was sent."
+    },
+    "pan_tilt_not_sent": {
+      "message": "The bridge could not reach the HomeBase. No step was sent."
+    },
+    "pan_tilt_station_busy": {
+      "message": "The HomeBase is busy with another camera's live view, a recording or another command, or the bridge is recovering a live view. Try again later."
+    },
+    "pan_tilt_rejected": {
+      "message": "The HomeBase refused the step."
+    },
+    "pan_tilt_unconfirmed": {
+      "message": "The HomeBase did not confirm the step. The camera may still have turned."
+    },
+    "pan_tilt_not_found": {
+      "message": "The bridge does not know this camera."
+    },
+    "pan_tilt_failed": {
+      "message": "Could not turn the camera. Check the bridge connection."
     },
     "guard_mode_unavailable": {
       "message": "The HomeBase is not connected or does not offer this security mode. Nothing was sent."

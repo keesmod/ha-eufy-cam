@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.66";
+const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.1";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -365,8 +365,8 @@ class EufyDiagnosticControl {
 
 /** Eufy Viewer: snapshots at rest, a single explicit user gesture per live session. */
 const TEXT = {
-    en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped." },
-    nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen." },
+    en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", ptzFailed: "The camera did not turn. Try again." },
+    nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", ptzFailed: "De camera draaide niet. Probeer het opnieuw." },
 };
 export class EufyViewerCard extends HTMLElement {
     _config;
@@ -426,6 +426,11 @@ export class EufyViewerCard extends HTMLElement {
     _autostartBlocked = false;
     _paused = false;
     _inline = false;
+    /** #430: the pan and tilt arrows below the live video, and whether a step is waiting for its result. */
+    _ptz;
+    _ptzPending = false;
+    /** The message of the last failed step, cleared by the next step. */
+    _ptzError = "";
     _visibility;
     _pagehide;
     _disconnected;
@@ -481,13 +486,14 @@ export class EufyViewerCard extends HTMLElement {
         .loader-text{flex:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
         @container (max-width:320px){.loader-body{gap:6px;padding:6px;font-size:12px;line-height:16px}.spinner{width:24px;height:24px}.loader-text{-webkit-line-clamp:2}}@container (max-height:74px){.loader-text{-webkit-line-clamp:1}}@container (max-height:57px){.loader-text{display:none}}
         .status.covered,.live-status.covered{color:transparent;forced-color-adjust:none}
+        .ptz{display:flex;justify-content:center;gap:8px;padding:8px 16px}.ptz[hidden],.ptz .step[hidden]{display:none}.ptz .step{min-width:48px;min-height:44px;font-size:18px;line-height:1}.ptz .step:disabled{cursor:default;opacity:.5}.stage.inline .ptz{order:2;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
       </style>
       <ha-card>
         <button class="preview" type="button"><img class="snapshot" alt="" hidden><span class="empty"></span><span class="play" aria-hidden="true">▶</span></button>
         <div class="bar paused" hidden><button class="close resume" type="button"></button><button class="close halt" type="button"></button></div>
         <div class="capability" role="note"></div><div class="meta"><div class="head"><div class="name"></div><span class="battery" role="img" hidden><svg viewBox="0 0 28 14" aria-hidden="true" focusable="false"><rect class="battery-body" x="1" y="1" width="23" height="12" rx="2.5"/><rect class="battery-cap" x="25" y="4.5" width="2.5" height="5" rx="1"/><rect class="battery-fill" x="3" y="3" width="0" height="8" rx="1"/></svg><span class="battery-level"></span></span></div><div class="status" role="status" aria-live="polite"></div><button class="close record-open" type="button"></button></div>
       </ha-card>
-      <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><div class="frame"><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video><div class="loader" aria-hidden="true" hidden><div class="loader-body"><span class="spinner"></span><span class="loader-text"></span></div></div></div></div></dialog>
+      <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><div class="frame"><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video><div class="loader" aria-hidden="true" hidden><div class="loader-body"><span class="spinner"></span><span class="loader-text"></span></div></div></div><div class="ptz" role="group" hidden><button class="close step" type="button" data-step="pan_left">◀</button><button class="close step" type="button" data-step="tilt_up">▲</button><button class="close step" type="button" data-step="tilt_down">▼</button><button class="close step" type="button" data-step="pan_right">▶</button></div></div></dialog>
       <dialog class="record-dialog" aria-labelledby="record-title"><div class="bar"><span id="record-title"></span><button class="close record-close" type="button"></button></div></dialog>`;
         this._recordDialog = this.shadowRoot.querySelector(".record-dialog");
         this.shadowRoot.querySelector(".record-open").addEventListener("click", () => this._openRecordings());
@@ -514,6 +520,9 @@ export class EufyViewerCard extends HTMLElement {
         this._haltButton = this.shadowRoot.querySelector(".stage .halt");
         this._pausedBar = this.shadowRoot.querySelector(".paused");
         this._resumeButton = this.shadowRoot.querySelector(".resume");
+        this._ptz = this.shadowRoot.querySelector(".ptz");
+        for (const step of this._ptz.querySelectorAll(".step"))
+            step.addEventListener("click", () => { void this._step(step.dataset.step); });
         this._pauseButton.addEventListener("click", () => this._pause());
         this._resumeButton.addEventListener("click", () => { void this._start(true); });
         for (const halt of this.shadowRoot.querySelectorAll(".halt"))
@@ -641,6 +650,12 @@ export class EufyViewerCard extends HTMLElement {
         this._resumeButton.textContent = text.resume;
         for (const halt of this.shadowRoot.querySelectorAll(".halt"))
             halt.textContent = text.stopLive;
+        this._ptz.setAttribute("aria-label", text.ptz);
+        for (const step of this._ptz.querySelectorAll(".step")) {
+            const label = text[step.dataset.step];
+            step.setAttribute("aria-label", label);
+            step.title = label;
+        }
         const title = this._config.name || state?.attributes.friendly_name || text.title;
         this.shadowRoot.querySelector(".name").textContent = title;
         this.shadowRoot.querySelector("#live-title").textContent = title;
@@ -1302,6 +1317,65 @@ export class EufyViewerCard extends HTMLElement {
         const autostart = this._inline && this._config?.live_autostart === true;
         this._pauseButton.hidden = this._haltButton.hidden = !autostart;
         this._pausedBar.hidden = !(autostart && this._paused && !this._open);
+        // #430: an arrow per pan and tilt button of this camera, only while live view is open and the bridge admits steps.
+        const steps = this._open && this._permitsExplicitly("panTilt") ? this._stepEntities() : {};
+        let shown = 0;
+        for (const step of this._ptz.querySelectorAll(".step")) {
+            const entity = steps[step.dataset.step];
+            step.hidden = !entity;
+            step.disabled = this._ptzPending || !entity || this._hass?.states[entity]?.state === "unavailable";
+            if (entity)
+                shown++;
+        }
+        this._ptz.hidden = shown === 0;
+    }
+    /** Removes the message of a failed step, unless another status replaced it. */
+    _clearStepError() {
+        if (this._ptzError && this.shadowRoot.querySelector(".status").textContent === this._ptzError)
+            this._status("");
+        this._ptzError = "";
+    }
+    /** Only an explicit available capability, because an older bridge reports none. */
+    _permitsExplicitly(feature) { return this._hass?.states[this._config?.entity ?? ""]?.attributes.capabilities?.[feature]?.available === true; }
+    /** #430: the pan and tilt buttons of this camera's device, found by their translation key in the entity registry. */
+    _stepEntities() {
+        const entities = this._hass?.entities;
+        const device = entities?.[this._config?.entity ?? ""]?.device_id;
+        if (!entities || !device || typeof this._hass?.callService !== "function")
+            return {};
+        const found = {};
+        for (const entry of Object.values(entities)) {
+            const key = entry.translation_key ?? "";
+            if (entry.device_id === device && entry.platform === "eufy_viewer" && entry.entity_id.startsWith("button.") && ["pan_left", "pan_right", "tilt_up", "tilt_down"].includes(key))
+                found[key] = entry.entity_id;
+        }
+        return found;
+    }
+    /** #430: one press of the camera's pan or tilt button. One step at a time. The bridge answers once the HomeBase accepts it. */
+    async _step(key) {
+        const entity = this._stepEntities()[key];
+        const hass = this._hass;
+        if (!this._open || this._ptzPending || !entity || !hass?.callService)
+            return;
+        this._ptzPending = true;
+        this._controls();
+        this._clearStepError();
+        const generation = this._generation;
+        try {
+            // The card shows the error itself, because a toast stays behind the modal live dialog.
+            await hass.callService("button", "press", {}, { entity_id: entity }, false);
+        }
+        catch (error) {
+            const message = typeof error?.message === "string" ? error.message.slice(0, 200) : "";
+            if (generation === this._generation && this._open) {
+                this._ptzError = message || this._text().ptzFailed;
+                this._status(this._ptzError);
+            }
+        }
+        finally {
+            this._ptzPending = false;
+            this._controls();
+        }
     }
     /** Pause releases the lease and shows the snapshot. Resume starts a new session, and so does the next autostart trigger. */
     _pause() {
@@ -1352,6 +1426,7 @@ export class EufyViewerCard extends HTMLElement {
             URL.revokeObjectURL(this._frameUrl);
         this._frameUrl = null;
         this._loading(false);
+        this._clearStepError();
         if (reason)
             this._status(this._text()[reason]);
     }

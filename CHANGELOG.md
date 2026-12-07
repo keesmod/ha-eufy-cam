@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.67 - Unreleased
+
+- Added **Pan left**, **Pan right**, **Tilt up** and **Tilt down** buttons for the SoloCam S340 `T8170` on a HomeBase 3, each turns the camera one step ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, not yet confirmed on hardware.
+- The companion card shows pan and tilt arrows below the live video of such a camera ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
+- A preset move during the camera's own live view now goes through instead of reporting the HomeBase busy ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
+- Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)).
+
+Upgrade: update the bridge app to 0.8.58 first, then the integration. Rollback: 0.8.66 with bridge 0.8.57.
+
 ## 0.8.66 - 2026-12-07
 
 - Indoor Cam C220 `T8W11C` recordings on a HomeBase 3 now play instead of failing after 40 seconds ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported working on hardware.

@@ -9,6 +9,7 @@ Control routes require `Authorization: Bearer <bridge token>`. The media-only ro
 | `GET /v1/snapshot/{serial}` | Cached JPEG/PNG; 404 if absent | None |
 | `POST /v1/stations/{serial}/mode` | Changes the HomeBase guard mode, body `{"mode": N}` with `N` from 0 to 5, 47 or 63, the HomeBase's `modes` in `/v1/state`, or a mode in its `extra_modes`, see [HomeBase accessories](#homebase-accessories-and-guard-mode-off-0844). Returns `{"accepted": true}` once the HomeBase confirmed it. A due HomeBase recovery refuses it, see [preset moves](#preset-moves-0841). Error codes and bounds: [guard mode errors](#guard-mode-errors-and-bounds-0853) | None |
 | `POST /v1/cameras/{serial}/preset` | Moves the camera to a saved preset, body `{"preset": 0..3}`, returns `{"accepted": true}` once the HomeBase accepted it, see [preset moves](#preset-moves-0841) | Moves the camera. Never starts live view |
+| `POST /v1/cameras/{serial}/pan_tilt` | Turns the camera one step, body `{"direction": "left"}`, `"right"`, `"up"` or `"down"`, returns `{"accepted": true}` once the HomeBase accepted it, see [pan and tilt steps](#pan-and-tilt-steps-0858) | Turns the camera. Never starts live view |
 | `POST /v1/cameras/{serial}/light` | Switches the camera's floodlight, body `{"on": true}` or `{"on": false}`, returns `{"accepted": true}` once the HomeBase accepted it, see [floodlight](#floodlight-0854) | Switches the light. Never starts live view |
 | `POST /v1/cameras/{serial}/enabled` | Switches the camera itself on or off, body `{"enabled": true}` or `{"enabled": false}`, returns `{"accepted": true}` once the HomeBase or the standalone camera accepted it, see [camera switch](#camera-switch-0856) | Switches the camera. Never starts live view |
 | `POST /v1/snapshot/{serial}/refresh` | Stores a fresh live frame as the snapshot and returns `{snapshot_received_at}`, see [snapshot refresh](#snapshot-refresh-0839) | Wakes the camera as an internal live viewer with the same admission, limits and confirmed stop. Joins a running session without starting or stopping it |
@@ -190,7 +191,11 @@ With the default `live_max_streams_per_station` of 1, live view uses the primary
 session. A move during live view on any camera of that HomeBase is then refused.
 So is a move right after a snapshot refresh, until the refresh's live session
 stopped or the client gave up on its stop after about 8 seconds. Above 1, live
-views use their own sessions and a move can run during live view.
+views use their own sessions and a move can run during live view. From bridge
+0.8.58 with client 0.31.13 a move during the running live view of the moving
+camera itself goes on the same session, see
+[pan and tilt steps](#pan-and-tilt-steps-0858). A starting or stopping live
+view, and the live view of another camera, still refuse it.
 
 The bridge also refuses a move with `station_busy`, before any client call,
 while it recovers a HomeBase after a live stop that the camera did not confirm.
@@ -228,6 +233,49 @@ retried. After a 502 or 504 the camera may have moved. Failures use allowlisted 
 | 504 | `preset_unconfirmed` | No acceptance arrived after the send. The camera may still have moved |
 
 `preset_metrics` in `/v1/state` counts the `commands` that reached the client
+and their outcomes `accepted`, `rejected`, `unconfirmed` and `refused`. A
+refusal by the bridge itself is not counted.
+
+## Pan and tilt steps, 0.8.58
+
+`/v1/state` advertises `pan_tilt: 1`, and integration 0.8.67 offers its pan and
+tilt buttons only then
+([issue #430](https://github.com/keesmod/ha-eufy-cam/issues/430)).
+`POST /v1/cameras/{serial}/pan_tilt` takes `{"direction": D}`, where `D` is the
+JSON string `"left"`, `"right"`, `"up"` or `"down"`. Any other value, such as
+`"LEFT"`, `1` or `"rotate360"`, is refused with 400 `invalid_direction`. A body
+that is not a JSON object or is larger than 8192 bytes gets 400
+`request_failed`, as on the other routes.
+
+Only a camera whose `panTilt` capability is available can turn, see
+[camera capabilities](CAMERA_CAPABILITIES.md). With client 0.31.13 that is only
+the SoloCam S340 `T8170` on a HomeBase 3. No hardware result exists yet. The
+bridge hands a step to the client once. It never retries or queues a step.
+Success is HTTP 200 with `{"accepted": true}`. It means that the HomeBase
+accepted the step, not that the camera finished turning. A step is relative.
+The client's session can resend a step that the HomeBase did not answer, so one
+request can occasionally turn the camera more than one step.
+
+The busy, recovery and bound rules of [preset moves](#preset-moves-0841) apply,
+with one difference that client 0.31.13 also gives preset moves: a step during
+the running live view of the same camera goes on that live session instead of
+being refused. With the default `live_max_streams_per_station` of 1 the live
+view of another camera on that HomeBase, a starting or stopping live view, a
+recording operation or another command refuses it with `station_busy`. This
+lets the companion card show its arrows during live view.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `invalid_direction` | `direction` is not one of the four strings |
+| 404 | `not_found` | The camera is not in the inventory |
+| 409 | `station_busy` | Another camera's live session, a starting or stopping live session, a recording or a command holds the HomeBase, or its connection is busy, or the bridge recovers a HomeBase after an unconfirmed live stop or such a recovery is due |
+| 502 | `pan_tilt_rejected` | The HomeBase answered with a non-zero code |
+| 503 | `capability_unavailable` | The camera's `panTilt` capability is unavailable |
+| 503 | `not_connected` | The Eufy account or backend is not connected |
+| 503 | `pan_tilt_not_sent` | The client could not send the step, for example because the HomeBase connection failed |
+| 504 | `pan_tilt_unconfirmed` | No acceptance arrived after the send. The camera may still have turned |
+
+`pan_tilt_metrics` in `/v1/state` counts the `commands` that reached the client
 and their outcomes `accepted`, `rejected`, `unconfirmed` and `refused`. A
 refusal by the bridge itself is not counted.
 
@@ -272,8 +320,9 @@ app or by motion on a HomeBase 3, see [floodlight](USAGE.md#floodlight). Rows of
 other cameras have no `light` field. Older integrations ignore the field and the
 flag.
 
-The busy and recovery rules of [preset moves](#preset-moves-0841) apply
-unchanged. The client refuses a command with `station_busy` while a command, a
+The busy and recovery rules of [preset moves](#preset-moves-0841) apply, without
+the exception for the camera's own live view that preset moves have from bridge
+0.8.58. The client refuses a command with `station_busy` while a command, a
 recording operation, or a live start or stream on the primary session holds the
 HomeBase. With the default `live_max_streams_per_station` of 1, a command during
 live view on any camera of that HomeBase is therefore refused. The bridge also

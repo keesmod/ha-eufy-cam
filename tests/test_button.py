@@ -14,6 +14,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.eufy_viewer.api import (
     ENABLE_ERRORS,
     LIGHT_ERRORS,
+    PAN_TILT_ERRORS,
     PRESET_ERRORS,
     SNAPSHOT_ERRORS,
     STATION_ERRORS,
@@ -23,7 +24,7 @@ from custom_components.eufy_viewer.api import (
     BridgeSnapshotError,
     BridgeState,
 )
-from custom_components.eufy_viewer.button import preset_error_key
+from custom_components.eufy_viewer.button import pan_tilt_error_key, preset_error_key
 from custom_components.eufy_viewer.const import DOMAIN
 from custom_components.eufy_viewer.diagnostics import video_report
 from custom_components.eufy_viewer.light import light_error_key
@@ -166,6 +167,8 @@ def test_every_error_code_has_a_message_in_each_language():
         | {"snapshot_refresh_failed"}
         | {preset_error_key(code) for code in PRESET_ERRORS}
         | {"preset_failed"}
+        | {pan_tilt_error_key(code) for code in PAN_TILT_ERRORS}
+        | {"pan_tilt_failed"}
         | {f"guard_mode_{code}" for code in STATION_ERRORS}
         | {"guard_mode_unavailable", "guard_mode_bridge_unreachable"}
         | {"guard_mode_failed"}
@@ -190,6 +193,8 @@ def test_every_error_code_has_a_message_in_each_language():
         assert all(row["message"].endswith(".") for row in data["exceptions"].values())
         assert data["entity"]["button"]["refresh_snapshot"]["name"]
         assert "{number}" in data["entity"]["button"]["preset"]["name"]
+        for key in ("pan_left", "pan_right", "tilt_up", "tilt_down"):
+            assert data["entity"]["button"][key]["name"]
         assert data["entity"]["light"]["floodlight"]["name"]
         assert data["entity"]["switch"]["camera_enabled"]["name"]
 
