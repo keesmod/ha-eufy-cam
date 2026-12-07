@@ -463,10 +463,17 @@ without `transfer_discarded` and without a start came within about 3 s of the
 deadline, or the operation ended during the session's wait for audio. Before
 client 0.31.12-beta.4 a finish within that wait, or a start on a channel the
 announcement moved the transfer to, also left it unstarted. Since then such a
-finish starts the transfer with its video, `transfer_finished_before_start=true`,
-and the download follows a moved channel, `transfer_channel_moved=true`. For the repeat check these counts are `null`, 0
-or above 0, the command, discard reason and sign code count as received, and so
-does whether the headers exceed the complete messages.
+finish starts the transfer with its video, and the download follows a moved
+channel. A HomeBase download that starts succeeds and gets no record, so in a
+recorded failure `transfer_finished_before_start=true` with
+`transfer_started_ms=null` means the session started the transfer at its finish
+but the download did not take that start, for example after its deadline
+cancel. `transfer_finished_before_start=false` with video frames means no finish
+came within the audio wait, and `transfer_channel_moved=true` that the
+announcement moved the transfer to another channel. For the repeat check these
+counts are `null`, 0 or above 0, while the command, discard reason, sign code
+and both flags count by value, and so does whether the headers exceed the
+complete messages.
 
 Since client 0.31.10 a HomeBase 3 (`T8030`) list whose 10006 answer stayed
 capped reads the same day again with 10011 pages of 50 rows

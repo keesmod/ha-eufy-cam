@@ -1,5 +1,5 @@
 {
-  "description": "Representative recording_query rows of bridge 0.8.39 as emitted into recent_events and onto the 'Eufy discovery:' log line, without the diagnostic, schema and timestamp fields every row carries. Since bridge 0.8.55 every row carries history_pages, the 10011 pages of a capped HomeBase 3 day (#380). The paged_day rows are such a list on a HomeBase 3, whose last page is a 10011 page of 50 rows. The probe rows are the opt-in standalone recording probe at login (#178), which has no HTTP answer and so returned null. The download rows are HomeBase 3 transfers that ended at their 40 s deadline. Since bridge 0.8.57 with client 0.31.12 a download row carries its camera and what its transfer saw (#403): the download_accepted_silent row got result 0 and no announcement, the download_unanswered row no command result. Since client 0.31.12-beta.3 a download row also counts what reached the session, and the download_discarded row is a stream the session dropped for its key. The HA download keeps each row unchanged.",
+  "description": "Representative recording_query rows of bridge 0.8.39 as emitted into recent_events and onto the 'Eufy discovery:' log line, without the diagnostic, schema and timestamp fields every row carries. Since bridge 0.8.55 every row carries history_pages, the 10011 pages of a capped HomeBase 3 day (#380). The paged_day rows are such a list on a HomeBase 3, whose last page is a 10011 page of 50 rows. The probe rows are the opt-in standalone recording probe at login (#178), which has no HTTP answer and so returned null. The download rows are HomeBase 3 transfers that ended at their 40 s deadline. Since bridge 0.8.57 with client 0.31.12 a download row carries its camera and what its transfer saw (#403): the download_accepted_silent row got result 0 and no announcement, the download_unanswered row no command result. Since client 0.31.12-beta.3 a download row also counts what reached the session, and the download_discarded row is a stream the session dropped for its key. Since client 0.31.12-beta.4 a download row also says whether the session started a transfer without audio at its finish, and whether the announcement moved the transfer to another channel, null without an announcement. The HA download keeps each row unchanged.",
   "rows": {
     "silent_timeout": {
       "event": "recording_query",
@@ -407,7 +407,7 @@
       "transfer_discarded": null,
       "transfer_sign_code": null,
       "transfer_finished_before_start": false,
-      "transfer_channel_moved": false,
+      "transfer_channel_moved": null,
       "returned": 503
     },
     "download_unanswered": {

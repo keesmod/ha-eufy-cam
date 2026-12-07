@@ -599,8 +599,7 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   130 ms, while no media started within 40 s and the same recording starts in
   about 1 s in the Eufy app. From client 0.31.12 the record also counts what
   reached the bridge's session during the transfer. With bridge 0.8.57-beta.3
-  the owner
-  [reported](https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7467001894)
+  the owner [reported](https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7467001894)
   that the whole recording reached the bridge as 849 video frames without
   audio, and the transfer still did not start. From bridge 0.8.57 with client
   0.31.12 a transfer without audio that finishes within the session's 3 s audio
