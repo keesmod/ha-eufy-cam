@@ -607,10 +607,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   announcement moved it to. With bridge 0.8.57-beta.4 the owner
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7478866768)
   on 2026-12-07 that several C220 recordings of both cameras played in a row,
-  each starting in about 3 s, and that Floodlight Cam recordings still played
-  after them. The C220 recordings have no sound in the Eufy app either. A
-  recording that plays writes no record, so which of the two changes applied is
-  not known, see the client's
+  each starting in about 3 s, that Floodlight Cam recordings still played after
+  them, and that these C220 recordings have no sound in the Eufy app either. A
+  recording that plays writes no `recording_query` record, so which of the two
+  changes applied is not known, see the client's
   [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-c220-playback-with-client-03112-beta4-2026-12-07).
   Reported, not independently reproduced. No C220 event has been reported yet,
   and the standalone route is not tested on hardware yet.
