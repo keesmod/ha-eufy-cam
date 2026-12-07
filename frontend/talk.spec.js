@@ -24,13 +24,20 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** Delivers the next JPEG frame of the live view and waits until the card acknowledged it. */
+async function frame(page) {
+  const before = await page.evaluate(() => acks.filter(message => message.type === 'eufy_viewer/ack').length);
+  await page.evaluate(() => {
+    window.sequence = (window.sequence ?? 0) + 1;
+    const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
+    receive({ type: 'frame', subscription: 9, sequence, jpeg: canvas.toDataURL('image/jpeg').split(',')[1] });
+  });
+  await expect.poll(() => page.evaluate(() => acks.filter(message => message.type === 'eufy_viewer/ack').length)).toBe(before + 1);
+}
 /** Opens live view and delivers its first JPEG frame, after which Talk works. */
 async function watchLive(page, name = 'Watch live') {
   await page.getByRole('button', { name }).click();
-  await page.evaluate(() => {
-    const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
-    receive({ type: 'frame', subscription: 9, sequence: 1, jpeg: canvas.toDataURL('image/jpeg').split(',')[1] });
-  });
+  await frame(page);
   await expect(page.locator('.loader')).toBeHidden();
 }
 
@@ -79,6 +86,9 @@ test('#434 Talk sends 16 kHz PCM only after the camera talks, mutes nothing it s
   await expect(stop).toBeVisible();
   // Nothing is sent before the camera talks, and the card says it is starting.
   await expect(page.locator('.live-status')).toHaveText('Starting to talk…');
+  // Live frames keep coming and leave the message in place.
+  await frame(page);
+  await expect(page.locator('.live-status')).toHaveText('Starting to talk…');
   // The camera's sound waits while the microphone is open.
   await expect(page.locator('.sound')).toHaveAttribute('aria-disabled', 'true');
   await page.waitForTimeout(300);
@@ -111,6 +121,8 @@ test('#434 the bridge end of a talk shows why, and closing live view ends a talk
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 7 }));
   await page.evaluate(() => talkReceive({ type: 'ended', reason: 'max_duration' }));
+  await expect(page.locator('.live-status')).toHaveText('Talking stopped after 60 seconds.');
+  await frame(page);
   await expect(page.locator('.live-status')).toHaveText('Talking stopped after 60 seconds.');
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
   await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(1);

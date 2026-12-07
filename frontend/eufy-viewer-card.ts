@@ -456,7 +456,8 @@ export class EufyViewerCard extends HTMLElement {
       const old = this._frameUrl;
       this._frameUrl = url; this._live.src = url;
       if (old) URL.revokeObjectURL(old);
-      this._status(this._jpegFallback ? this._text().videoOnly : ""); this._loading(false);
+      // Only the frame that ends loading sets the status, so a later message, such as a talk or step result, stays.
+      if (!this._loader.hidden) { this._status(this._jpegFallback ? this._text().videoOnly : ""); this._loading(false); }
       // A hidden/suspended page does not paint or acknowledge frames.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       if (!this._watching(generation) || !this._hass) return;
@@ -638,7 +639,8 @@ export class EufyViewerCard extends HTMLElement {
       const playback = this._playback!;
       playback.painted++; playback.lastFrame = performance.now();
       this._scheduleSoundReport();
-      clearTimeout(this._startup); this._status(""); this._loading(false);
+      clearTimeout(this._startup);
+      if (!this._loader.hidden) { this._status(""); this._loading(false); }
       const tick = this._tick; this._tick = undefined;
       if (tick) playback.sent++;
       if (tick) void this._hass!.callWS({ type: "eufy_viewer/ack", ...tick }).then(result => {

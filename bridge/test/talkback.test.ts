@@ -170,6 +170,19 @@ test('invalid PCM, a pause, the time bound, a full encoder, a failed encoder and
   }
 });
 
+test('the stop waits for the encoder to close its output, not only to exit, so frames written after the exit still go out', async () => {
+  const f = relay({ exitOnEnd: false });
+  const late = adts(90);
+  f.encoder.stdin.on('end', () => {
+    f.encoder.exitCode = 0;
+    f.encoder.emit('exit', 0, null);
+    setImmediate(() => { f.encoder.stdout.write(late); setImmediate(() => f.encoder.emit('close', 0, null)); });
+  });
+  await f.r.close('stopped');
+  assert.deepEqual(f.destination.written, [late]);
+  assert.equal(f.destination.stops(), 1);
+});
+
 test('an encoder that does not exit is killed after the cleanup bound', async () => {
   const f = relay({ exitOnEnd: false, cleanupMs: 20 });
   await f.r.close('stopped');

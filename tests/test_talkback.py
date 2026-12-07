@@ -130,6 +130,9 @@ async def test_audio_reaches_the_bridge_only_after_ready_and_only_for_its_owner(
             "type": "ready",
             "subscription": 1,
         }
+        # A talker is no live viewer, so it never counts toward the viewer cap.
+        assert len(coordinator.talkers) == 1
+        assert not coordinator.viewers
         await client.send_json(
             {
                 "id": 3,

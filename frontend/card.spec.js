@@ -1864,6 +1864,13 @@ test('#430 a failed step shows its message in the live view and the next step cl
   await page.getByRole('button', { name: 'Tilt up', exact: true }).click();
   await page.evaluate(() => answerPress.reject({ code: 'home_assistant_error', message: 'The HomeBase refused the step' }));
   await expect(page.locator('.live-status')).toHaveText('The HomeBase refused the step');
+  // The next live frame leaves the message in place.
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
+    receive({ type: 'frame', subscription: 9, sequence: 2, jpeg: canvas.toDataURL('image/jpeg').split(',')[1] });
+  });
+  await expect.poll(() => page.evaluate(() => acks.filter(message => message.type === 'eufy_viewer/ack').length)).toBe(2);
+  await expect(page.locator('.live-status')).toHaveText('The HomeBase refused the step');
   await page.getByRole('button', { name: 'Tilt down', exact: true }).click();
   await expect(page.locator('.live-status')).toHaveText('');
   // An error without a message gets the card's own text.
