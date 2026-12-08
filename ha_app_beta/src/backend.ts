@@ -202,6 +202,8 @@ export interface LiveMedia {
    * camera's clock. Diagnostics observe the P2P input here.
    */
   source?: { video: Readable; audio: Readable };
+  /** The paced video's skips to a key frame when its consumers fall behind (#430). */
+  catchUp?: { report(): import('./camera-clock.js').LiveCatchUpReport; onCatchUp(listener: () => void): void };
 }
 export interface Backend extends EventEmitter {
   recordAudioEvent?(serial: string, event: DiagnosticEvent): void;

@@ -9,17 +9,38 @@
  *
  * Each track keeps its own anchor: the smallest arrival minus camera time over
  * a sliding window, so the fastest delivery waits the full delay and no frame
- * waits longer. A frame later than its slot leaves at once, and the buffer
- * never holds more than the delay. Video and audio are paced separately,
- * because audio with the same timestamp arrives up to 1.2 s after video, and a
- * shared anchor would delay video by that much as well. Bytes without timing,
- * from before the first frame the library timed or from an older library, pass
- * straight through in order.
+ * waits longer. A frame later than its slot leaves at once, and while the
+ * consumers keep up the buffer never holds more than the delay. Video and
+ * audio are paced separately, because audio with the same timestamp arrives up
+ * to 1.2 s after video, and a shared anchor would delay video by that much as
+ * well. Bytes without timing, from before the first frame the library timed or
+ * from an older library, pass straight through in order.
+ *
+ * The camera sends at its own rate, whether or not the consumers keep up. A
+ * host that decodes the camera's video slower than it arrives used to collect
+ * the rest in the paced stream, so the live view fell further behind with
+ * every second, up to half a minute by the session's end (#430). The video
+ * track therefore writes only while its consumers take the bytes, and when
+ * the oldest waiting frame is more than LIVE_MAX_BEHIND_MS past its slot it
+ * skips to the newest waiting key frame (see TrackPacer.catchUp).
  */
 import { PassThrough, type Readable } from 'node:stream';
 
 /** Playout delay in milliseconds. It covers the p99 key frame lag of 443 to 555 ms measured in #230. */
 export const LIVE_PLAYOUT_DELAY_MS = 700;
+/**
+ * How far past its slot the oldest waiting video frame may be before the
+ * track skips to a key frame. About one key frame interval of the cameras
+ * measured in #230, and far above the short waits of a key frame burst or an
+ * encoder start.
+ */
+export const LIVE_MAX_BEHIND_MS = 2_000;
+/**
+ * What the paced video stream itself buffers on each side before a write
+ * reports backpressure: the 16 KiB of Node before 22. Node's newer default of
+ * 64 KiB would hide about a second of video from the catch-up.
+ */
+const VIDEO_BUFFER_BYTES = 16 * 1024;
 const WINDOW_MS = 10_000;
 // A camera timestamp that jumps by more than this restarts the track's clock.
 const JUMP_MS = 5_000;
@@ -44,13 +65,35 @@ export function liveSmoothing(value: string | undefined): boolean {
 
 const whole = (value: unknown, max: number): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max;
+const count = (value: number) => Math.min(2_147_483_647, value);
 
-interface Scheduled { data: Buffer; at: number }
+// First NAL header bytes that the client's own isIFrame takes for the start of
+// a key frame: HEVC VPS, SPS and PPS, H.264 IDR and SPS. The client leaves out
+// none of these for a HomeBase camera, and it uses the header's key frame flag
+// only when they are missing. The HEVC prefix SEI it also accepts is left out
+// here, because a delta frame can start with one.
+const KEY_NAL_HEADERS = new Set([0x40, 0x42, 0x44, 0x65, 0x67]);
+
+/** The frame starts with a parameter set or IDR NAL unit, after a 3 or 4 byte start code. */
+function startsKeyFrame(data: Buffer): boolean {
+  if (data.length >= 4 && data[0] === 0 && data[1] === 0 && data[2] === 1) return KEY_NAL_HEADERS.has(data[3]!);
+  return data.length >= 5 && data[0] === 0 && data[1] === 0 && data[2] === 0 && data[3] === 1 && KEY_NAL_HEADERS.has(data[4]!);
+}
+
+/**
+ * The video track's skips (#430): how often it skipped to a key frame, how
+ * many frames it left out, and the furthest its oldest waiting frame was past
+ * its slot while the consumers had not taken the bytes already written.
+ */
+export interface LiveCatchUpReport { skips: number; frames: number; max_behind_ms: number }
+
+/** One whole frame with its key frame flag, or bytes without timing (`key` undefined). */
+interface Scheduled { data: Buffer; at: number; key?: boolean }
 
 /** One track: pairs the byte stream with the timings by offset and releases each frame at its slot. */
 export class TrackPacer {
-  readonly output = new PassThrough();
-  private readonly timings: { offset: number; bytes: number; timestampMs: number }[] = [];
+  readonly output: PassThrough;
+  private readonly timings: { offset: number; bytes: number; timestampMs: number; keyFrame: boolean }[] = [];
   private pending: Buffer = Buffer.alloc(0);
   private pendingStart = 0;
   private readonly queue: Scheduled[] = [];
@@ -60,17 +103,32 @@ export class TrackPacer {
   // Arrival minus camera time, increasing, so the first entry is the window's minimum.
   private window: { at: number; lag: number }[] = [];
   private finished = false;
+  private draining = false;
+  private readonly skips: LiveCatchUpReport = { skips: 0, frames: 0, max_behind_ms: 0 };
+  private readonly skipListeners: (() => void)[] = [];
 
-  constructor(private readonly delayMs = LIVE_PLAYOUT_DELAY_MS, private readonly now: () => number = () => performance.now()) {}
+  /**
+   * `maxBehindMs` turns on the video catch-up. Without it the track writes
+   * every due frame at once, as audio always has.
+   */
+  constructor(private readonly delayMs = LIVE_PLAYOUT_DELAY_MS, private readonly now: () => number = () => performance.now(), private readonly maxBehindMs?: number) {
+    this.output = new PassThrough(maxBehindMs === undefined ? {} : { highWaterMark: VIDEO_BUFFER_BYTES });
+  }
 
   /** A timing from the library. It arrives before the bytes it describes. */
-  timing(offset: unknown, bytes: unknown, timestampMs: unknown): void {
+  timing(offset: unknown, bytes: unknown, timestampMs: unknown, keyFrame?: unknown): void {
     if (this.finished || !whole(offset, Number.MAX_SAFE_INTEGER) || !whole(bytes, 64 * 1024 * 1024) || bytes === 0 || !whole(timestampMs, Number.MAX_SAFE_INTEGER)) return;
     const last = this.timings.at(-1);
     if (last && offset < last.offset + last.bytes) return;
-    this.timings.push({ offset, bytes, timestampMs });
+    this.timings.push({ offset, bytes, timestampMs, keyFrame: keyFrame === true });
     if (this.timings.length > MAX_TIMINGS) this.timings.shift();
   }
+
+  /** The skips so far, a copy. */
+  catchUpReport(): LiveCatchUpReport { return { ...this.skips }; }
+
+  /** Called after each skip. A listener's error cannot reach the track. */
+  onCatchUp(listener: () => void): void { this.skipListeners.push(listener); }
 
   /** Bytes from the library's stream, in order. */
   data(chunk: Buffer): void {
@@ -106,18 +164,25 @@ export class TrackPacer {
       if (timing.offset > this.pendingStart) { this.take(Math.min(timing.offset, end) - this.pendingStart, arrival); continue; }
       if (end < timing.offset + timing.bytes) return;
       this.timings.shift();
-      this.take(timing.bytes, this.slot(timing.timestampMs, arrival));
+      this.take(timing.bytes, this.slot(timing.timestampMs, arrival), timing);
     }
   }
 
-  /** Move `bytes` from the pending bytes to the release queue at `at`, behind every earlier frame. */
-  private take(bytes: number, at: number): void {
+  /**
+   * Move `bytes` from the pending bytes to the release queue at `at`, behind
+   * every earlier frame. A timed frame keeps whether it is a key frame: the
+   * header's flag or a leading parameter set or IDR, the NAL check of the
+   * client's isIFrame, here for every camera. Bytes
+   * without timing have no `key`.
+   */
+  private take(bytes: number, at: number, timing?: { keyFrame: boolean }): void {
     const data = this.pending.subarray(0, bytes);
     this.pending = this.pending.subarray(bytes);
     this.pendingStart += bytes;
     const release = Math.max(at, this.lastRelease);
     this.lastRelease = release;
-    this.queue.push({ data, at: release });
+    const key = timing && (timing.keyFrame || (this.maxBehindMs !== undefined && startsKeyFrame(data)));
+    this.queue.push({ data, at: release, ...(key === undefined ? {} : { key }) });
     this.schedule();
   }
 
@@ -143,11 +208,54 @@ export class TrackPacer {
 
   private release(): void {
     const now = this.now();
+    this.catchUp(now);
     for (let head = this.queue[0]; head && head.at <= now; head = this.queue[0]) {
+      // With the catch-up on, a frame waits here until the consumers took the
+      // bytes already written, so a slow consumer never collects a backlog in
+      // the paced stream. Each arriving frame checks the backlog again.
+      if (this.stalled()) { this.awaitDrain(); return; }
       this.queue.shift();
       this.write(head.data);
     }
     this.schedule();
+  }
+
+  private stalled(): boolean {
+    return this.maxBehindMs !== undefined && this.output.writableNeedDrain;
+  }
+
+  private awaitDrain(): void {
+    if (this.draining) return;
+    this.draining = true;
+    this.output.once('drain', () => { this.draining = false; if (!this.finished) this.release(); });
+  }
+
+  /**
+   * The video catch-up (#430). While the consumers have not taken the bytes
+   * already written and the oldest waiting frame is more than maxBehindMs past
+   * its slot, every waiting frame before the newest waiting key frame is left
+   * out. A decoder continues cleanly at a key frame, so the live view stays
+   * within a few seconds of the camera at a lower frame rate. Without a
+   * waiting key frame nothing is left out: the next arrival checks again, and
+   * a camera whose key frames go unrecognised keeps every frame, as before.
+   * Bytes without timing are never left out, because nothing says where a
+   * frame starts in them.
+   */
+  private catchUp(now: number): void {
+    const head = this.queue[0];
+    if (!head || !this.stalled()) return;
+    const behind = now - head.at;
+    if (behind > 0) this.skips.max_behind_ms = Math.max(this.skips.max_behind_ms, Math.min(3_600_000, Math.round(behind)));
+    if (behind <= this.maxBehindMs!) return;
+    const key = this.queue.findLastIndex((item, index) => index > 0 && item.key === true);
+    if (key <= 0) return;
+    const kept = this.queue.slice(0, key).filter(item => item.key === undefined);
+    const frames = key - kept.length;
+    if (!frames) return;
+    this.queue.splice(0, key, ...kept);
+    this.skips.skips = count(this.skips.skips + 1);
+    this.skips.frames = count(this.skips.frames + frames);
+    for (const listener of this.skipListeners) { try { listener(); } catch { /* Observation cannot affect the stream. */ } }
   }
 
   private flush(): void {
@@ -167,20 +275,26 @@ export class TrackPacer {
   }
 }
 
-/** Video and audio of one live stream, each on its own track. */
+/** Video and audio of one live stream, each on its own track. Only video catches up. */
 export class LivePacing {
   private readonly video: TrackPacer;
   private readonly audio: TrackPacer;
-  constructor(delayMs = LIVE_PLAYOUT_DELAY_MS, now?: () => number) {
-    this.video = new TrackPacer(delayMs, now);
+  constructor(delayMs = LIVE_PLAYOUT_DELAY_MS, now?: () => number, maxBehindMs = LIVE_MAX_BEHIND_MS) {
+    this.video = new TrackPacer(delayMs, now, maxBehindMs);
     this.audio = new TrackPacer(delayMs, now);
   }
 
   /** The `onFrameTiming` callback for the library. Errors cannot reach the library. */
   readonly timing = (timing: CameraFrameTiming): void => {
-    if (timing?.kind === 'video') this.video.timing(timing.offset, timing.bytes, timing.timestampMs);
+    if (timing?.kind === 'video') this.video.timing(timing.offset, timing.bytes, timing.timestampMs, timing.keyFrame);
     else if (timing?.kind === 'audio') this.audio.timing(timing.offset, timing.bytes, timing.timestampMs);
   };
+
+  /** The video track's skips so far (#430). */
+  catchUpReport(): LiveCatchUpReport { return this.video.catchUpReport(); }
+
+  /** Called after each video skip. A listener's error cannot reach the stream. */
+  onCatchUp(listener: () => void): void { this.video.onCatchUp(listener); }
 
   /** Consume the library's streams and return the paced ones in their place. */
   attach(video: Readable, audio: Readable): { video: Readable; audio: Readable } {
