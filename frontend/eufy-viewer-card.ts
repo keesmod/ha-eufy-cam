@@ -936,7 +936,7 @@ export class EufyViewerCard extends HTMLElement {
     }
     return found;
   }
-  /** #430: one press of the camera's pan or tilt button. One step at a time. The bridge answers once the HomeBase accepts it. */
+  /** #430: one press of the camera's pan or tilt button. One step at a time. The bridge answers once the HomeBase or a standalone camera accepts it. */
   async _step(key: string) {
     const entity = this._stepEntities()[key];
     const hass = this._hass;

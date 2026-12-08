@@ -184,16 +184,16 @@
       "message": "De bridge is niet met Eufy verbonden. Er is geen stap verstuurd."
     },
     "pan_tilt_not_sent": {
-      "message": "De bridge kon de HomeBase niet bereiken. Er is geen stap verstuurd."
+      "message": "De bridge kon de HomeBase of de camera niet bereiken. Er is geen stap verstuurd."
     },
     "pan_tilt_station_busy": {
-      "message": "De HomeBase is bezig met het live beeld van een andere camera, een live beeld dat start of stopt, een opname of een ander commando, of de bridge herstelt een live beeld. Probeer het later opnieuw."
+      "message": "De HomeBase of de camera is bezig met het live beeld van een andere camera, een live beeld dat start of stopt, een opname of een ander commando, of de bridge herstelt een live beeld. Probeer het later opnieuw."
     },
     "pan_tilt_rejected": {
-      "message": "De HomeBase weigerde de stap."
+      "message": "De HomeBase of de camera weigerde de stap."
     },
     "pan_tilt_unconfirmed": {
-      "message": "De HomeBase bevestigde de stap niet. De camera kan toch gedraaid zijn."
+      "message": "De HomeBase of de camera bevestigde de stap niet. De camera kan toch gedraaid zijn."
     },
     "pan_tilt_not_found": {
       "message": "De bridge kent deze camera niet."

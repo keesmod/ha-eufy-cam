@@ -256,9 +256,9 @@ reported steps working on the `T8170`, see
 [pan and tilt steps](USAGE.md#pan-and-tilt-steps). The bridge hands a step to
 the client once. It never retries or queues a step.
 Success is HTTP 200 with `{"accepted": true}`. It means that the HomeBase, or
-the standalone camera, accepted the step, not that the camera finished turning. A step is relative.
-The client's session can resend a step that the HomeBase did not answer, so one
-request can occasionally turn the camera more than one step.
+the standalone camera, accepted the step, not that the camera finished turning.
+A step is relative. The client's session can resend a step that was not
+answered, so one request can occasionally turn the camera more than one step.
 
 The busy, recovery and bound rules of [preset moves](#preset-moves-0841) apply,
 with one difference that client 0.31.13 also gives preset moves: a step during
@@ -272,11 +272,11 @@ lets the companion card show its arrows during live view.
 |---|---|---|
 | 400 | `invalid_direction` | `direction` is not one of the four strings |
 | 404 | `not_found` | The camera is not in the inventory |
-| 409 | `station_busy` | Another camera's live session, a starting or stopping live session, a recording or a command holds the HomeBase, or its connection is busy, or the bridge recovers a HomeBase after an unconfirmed live stop or such a recovery is due |
+| 409 | `station_busy` | Another camera's live session, a starting or stopping live session, a recording or a command holds the HomeBase or standalone camera, or its connection is busy, or the bridge recovers a HomeBase after an unconfirmed live stop or such a recovery is due |
 | 502 | `pan_tilt_rejected` | The HomeBase or the standalone camera answered with a non-zero code |
 | 503 | `capability_unavailable` | The camera's `panTilt` capability is unavailable |
 | 503 | `not_connected` | The Eufy account or backend is not connected |
-| 503 | `pan_tilt_not_sent` | The client could not send the step, for example because the HomeBase connection failed |
+| 503 | `pan_tilt_not_sent` | The client could not send the step, for example because the connection to the HomeBase or standalone camera failed |
 | 504 | `pan_tilt_unconfirmed` | No acceptance arrived after the send. The camera may still have turned |
 
 `pan_tilt_metrics` in `/v1/state` counts the `commands` that reached the client

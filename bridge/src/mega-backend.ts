@@ -459,8 +459,8 @@ function panTiltCode(error: unknown): PanTiltError['code'] {
  * admission, the busy rule, the single send and its 40-second result bound. It
  * also lets a step join the camera's own live view on the primary session. The
  * bridge refuses a camera without an available panTilt capability before the
- * client and never retries or queues a step. A result is HomeBase acceptance,
- * not step completion.
+ * client and never retries or queues a step. A result is acceptance by the
+ * HomeBase or a standalone camera, not step completion.
  */
 class MegaPanTilts implements BackendPanTilts {
   /** Requests that reached the client, then their outcome. Numbers only. */

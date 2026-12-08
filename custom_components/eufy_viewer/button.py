@@ -202,8 +202,9 @@ class EufyPresetButton(EufyEntity, ButtonEntity):
 class EufyPanTiltButton(EufyEntity, ButtonEntity):
     """Turn the camera one step left, right, up or down (#430).
 
-    A press sends one step and ends when the HomeBase accepts it, not when the
-    camera stops. Nothing presses it at setup or on an inventory update.
+    A press sends one step and ends when the HomeBase, or a standalone camera,
+    accepts it, not when the camera stops. Nothing presses it at setup or on an
+    inventory update.
     """
 
     def __init__(
