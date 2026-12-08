@@ -1453,6 +1453,7 @@ export class MegaBackend extends EventEmitter implements Backend {
           video: paced?.video ?? handle.video,
           audio: owned.eld?.output ?? audio,
           ...(paced || owned.eld ? { source: { video: handle.video, audio: handle.audio } } : {}),
+          ...(pacing ? { catchUp: { report: () => pacing.catchUpReport(), onCatchUp: (listener: () => void) => pacing.onCatchUp(listener) } } : {}),
         };
         owned.audio.attach(handle.audio, metadata.audioCodec, media.audioSupported, () => handle.metadata.audioCodec);
         this.emit('live-start', media);
