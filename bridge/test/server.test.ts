@@ -1014,6 +1014,8 @@ test('silent /v1/events sockets are terminated on missed pong while responding s
     assert.equal(fake.listenerCount('notification'), 1);
     healthy.close();
     await once(healthy, 'close');
+    for (let i = 0; i < 20 && fake.listenerCount('change') > 0; i++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(fake.listenerCount('change'), 0);
     assert.equal(fake.listenerCount('notification'), 0);
   } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
