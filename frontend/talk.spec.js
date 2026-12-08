@@ -342,8 +342,9 @@ test('#431 answer layout and top lens validate config, show only Talk and Hang u
   await page.evaluate(() => {
     const originalGetUserMedia = navigator.mediaDevices.getUserMedia;
     navigator.mediaDevices.getUserMedia = async constraints => {
+      navigator.mediaDevices.getUserMedia = originalGetUserMedia;
       const stream = await originalGetUserMedia(constraints);
-      return await new Promise(resolve => { window.resolveMic = () => resolve(stream); });
+      return await new Promise(resolve => { window.resolveMic = () => { delete window.resolveMic; resolve(stream); }; });
     };
   });
   const tracksBefore = await page.evaluate(() => stoppedTracks);
