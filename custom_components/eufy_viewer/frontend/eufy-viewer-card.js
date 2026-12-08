@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.8";
+const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.9";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -389,8 +389,8 @@ const TALK_WORKLET = `class EufyTalk extends AudioWorkletProcessor {
 registerProcessor("eufy-talk", EufyTalk);`;
 /** Eufy Viewer: snapshots at rest, a single explicit user gesture per live session. */
 const TEXT = {
-    en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no audio arrived for 3 seconds.", talkStarting: "Starting to talk…", talkRefused: "The camera refused talking." },
-    nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staan browsers en de Home Assistant-app alleen toe via HTTPS.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat er 3 seconden geen geluid binnenkwam.", talkStarting: "Praten starten…", talkRefused: "De camera weigerde het praten." },
+    en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", hangUp: "Hang up", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", layoutLabel: "Layout", layoutDefault: "Standard (default)", layoutAnswer: "Answer doorbell (Talk and Hang up)", lensLabel: "Camera view", lensFull: "Full image (default)", lensTop: "Top lens only (dual-camera doorbell)", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no audio arrived for 3 seconds.", talkStarting: "Starting to talk…", talkRefused: "The camera refused talking." },
+    nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", hangUp: "Ophangen", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", layoutLabel: "Indeling", layoutDefault: "Standaard", layoutAnswer: "Deurbel beantwoorden (Praten en Ophangen)", lensLabel: "Camerabeeld", lensFull: "Volledig beeld (standaard)", lensTop: "Alleen bovenste lens (deurbel met twee camera's)", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staan browsers en de Home Assistant-app alleen toe via HTTPS.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat er 3 seconden geen geluid binnenkwam.", talkStarting: "Praten starten…", talkRefused: "De camera weigerde het praten." },
 };
 export class EufyViewerCard extends HTMLElement {
     _config;
@@ -496,6 +496,8 @@ export class EufyViewerCard extends HTMLElement {
         .preview:focus-visible,.close:focus-visible{outline:3px solid var(--primary-color,#03a9f4);outline-offset:-3px}
         .capability{padding:10px 16px;color:var(--secondary-text-color);font-size:12px;line-height:1.5}.capability:empty{display:none}
         .snapshot,.live{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#10161e}
+        .lens-top .snapshot,.lens-top .live,.lens-top .empty{aspect-ratio:4/3}.lens-top .snapshot,.lens-top .live{object-fit:cover;object-position:top}
+        .stage.answer.inline .bar{gap:8px}.stage.answer.inline .close{flex:1 1 0;padding:12px 14px;font-weight:500}
         .snapshot[hidden],.empty[hidden],.live[hidden],.sound[hidden],.talk[hidden],.pause[hidden],.halt[hidden],.record-open[hidden]{display:none}.empty{display:grid;place-items:center;aspect-ratio:16/9;padding:24px;color:var(--secondary-text-color);font-size:13px;background:var(--secondary-background-color,#18212b)}
         .play{position:absolute;right:16px;bottom:16px;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#0008;font-size:20px;color:white;pointer-events:none}.preview:disabled{cursor:default}.preview:disabled .play{display:none}
         .preview[hidden],.stage[hidden],.paused[hidden]{display:none}.stage.inline{background:#10161e}.stage.inline:not([hidden]){display:flex;flex-direction:column}.stage.inline img.live:not([src]){visibility:hidden}.stage.inline .bar{order:1}
@@ -567,11 +569,11 @@ export class EufyViewerCard extends HTMLElement {
         // Escape closes the modal dialog through its cancel event. An inline live view closes on Escape while it has focus.
         this._stage.addEventListener("keydown", event => { if (event.key === "Escape" && this._inline && this._open) {
             event.preventDefault();
-            this._stop();
+            this._hangUp();
         } });
         this._liveDiagnostics = new EufyDiagnosticControl(this.shadowRoot.querySelector(".meta"), () => ({ ha: this._hass, entity: this._config?.entity }));
         this._preview.addEventListener("click", () => { void this._start(true); });
-        this._stopButton.addEventListener("click", () => this._stop());
+        this._stopButton.addEventListener("click", () => this._hangUp());
         this._dialog.addEventListener("cancel", event => { event.preventDefault(); this._stop(); });
         this._dialog.addEventListener("close", () => { if (this._open)
             this._stop(); });
@@ -593,10 +595,16 @@ export class EufyViewerCard extends HTMLElement {
             throw new Error("live_autostart must be true or false");
         if (config.live_autostart && !inline)
             throw new Error('live_autostart requires live_mode "inline"');
+        if (config.layout !== undefined && !["default", "answer"].includes(config.layout))
+            throw new Error('layout must be "default" or "answer"');
+        if (config.lens !== undefined && !["full", "top"].includes(config.lens))
+            throw new Error('lens must be "full" or "top"');
         if (this._config?.entity !== config.entity) {
             this._stop();
             this._closeRecordings();
         }
+        if ((this._config?.layout ?? "default") !== (config.layout ?? "default") && this._talk)
+            this._stopTalk();
         if (inline !== this._inline) {
             // A mode change stops the current view first, then moves the live elements.
             this._stop();
@@ -674,15 +682,20 @@ export class EufyViewerCard extends HTMLElement {
         const available = state && !["unavailable", "unknown"].includes(state.state) && state.attributes.viewer_card;
         const capabilities = state?.attributes.capabilities;
         this._preview.disabled = !available || capabilities?.live?.available === false;
+        const answer = this._answerLayout();
+        const topLens = this._config.lens === "top";
+        this.shadowRoot.querySelector("ha-card").classList.toggle("lens-top", topLens);
+        this._stage.classList.toggle("lens-top", topLens);
+        this._stage.classList.toggle("answer", answer);
         // A camera whose recordings the bridge reports unavailable, such as a standalone camera, gets no Recordings button.
         // An unavailable camera keeps a disabled button, and a bridge that reports no recordings capability keeps it as before.
         const recordOpen = this.shadowRoot.querySelector(".record-open");
-        recordOpen.hidden = capabilities?.recordings?.available === false;
+        recordOpen.hidden = answer || capabilities?.recordings?.available === false;
         recordOpen.disabled = !available || recordOpen.hidden;
         for (const [selector, value] of [[".record-open", text.recordings], [".record-close", text.closeRecordings]])
             this.shadowRoot.querySelector(selector).textContent = value;
         this._preview.setAttribute("aria-label", text.live);
-        this.shadowRoot.querySelector(".stop").textContent = text.close;
+        this.shadowRoot.querySelector(".stop").textContent = answer ? text.hangUp : text.close;
         this._pauseButton.textContent = text.pause;
         this._resumeButton.textContent = text.resume;
         for (const halt of this.shadowRoot.querySelectorAll(".halt"))
@@ -1365,14 +1378,17 @@ export class EufyViewerCard extends HTMLElement {
         this._autostartPending = false;
         void this._start();
     }
-    /** Pause and stop exist only on an inline card with autostart. The paused bar offers resume and stop below the snapshot. */
+    /** #431: answer layout shows only Talk and Hang up, and unmutes live sound on Talk. */
+    _answerLayout() { return this._config?.layout === "answer"; }
+    /** Pause and stop exist only on an inline card with autostart, outside answer layout. The paused bar offers resume and stop below the snapshot. */
     _controls() {
+        const answer = this._answerLayout();
         const autostart = this._inline && this._config?.live_autostart === true;
-        this._pauseButton.hidden = this._haltButton.hidden = !autostart;
-        this._pausedBar.hidden = !(autostart && this._paused && !this._open);
+        this._pauseButton.hidden = this._haltButton.hidden = answer || !autostart;
+        this._pausedBar.hidden = answer || !(autostart && this._paused && !this._open);
         // #430: an arrow per pan and tilt button of this camera, only while live view is open and the bridge admits steps.
         // They wait for the video and for the previous step. A waiting arrow keeps its focus, so it is only aria-disabled.
-        const steps = this._open && this._permitsExplicitly("panTilt") ? this._stepEntities() : {};
+        const steps = !answer && this._open && this._permitsExplicitly("panTilt") ? this._stepEntities() : {};
         const waiting = this._ptzPending || !this._loader.hidden;
         let shown = 0;
         for (const step of this._ptz.querySelectorAll(".step")) {
@@ -1392,6 +1408,8 @@ export class EufyViewerCard extends HTMLElement {
             this._stopTalk();
             return;
         }
+        // #431: answer layout hides Enable sound when Talk is shown because Talk unmutes live sound in one tap.
+        this._sound.hidden = !this._open || this._jpegFallback || (answer && talkable);
         // The label tells the state, so the button is no toggle button as well.
         this._talkButton.textContent = this._talk ? text.stopTalk : text.talk;
         this._talkButton.setAttribute("aria-disabled", String(this._talk === undefined && !this._loader.hidden));
@@ -1405,6 +1423,14 @@ export class EufyViewerCard extends HTMLElement {
         const hass = this._hass, entity = this._config?.entity, text = this._text();
         if (this._talk || !hass || !entity || !this._open || !this._loader.hidden || this._talkButton.hidden)
             return;
+        const answer = this._answerLayout();
+        // #431: in answer layout one tap on Talk unmutes live audio within the click gesture so it is two-way straight away.
+        if (answer && !this._jpegFallback && this._video.muted) {
+            this._video.muted = false;
+            this._scheduleSoundReport();
+            this._sound.textContent = text.mute;
+            void this._video.play().catch(() => { });
+        }
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
             this._showNotice(text.talkInsecure);
             return;
@@ -1435,11 +1461,13 @@ export class EufyViewerCard extends HTMLElement {
             void context.close().catch(() => { });
             return;
         }
-        const talk = { media, context, generation, muted: this._video.muted, inflight: 0 };
+        const talk = { media, context, generation, muted: answer ? false : this._video.muted, inflight: 0 };
         this._talk = talk;
-        // The camera's own sound would come back through the microphone.
-        this._video.muted = true;
-        this._sound.textContent = text.sound;
+        if (!answer) {
+            // The camera's own sound would come back through the microphone.
+            this._video.muted = true;
+            this._sound.textContent = text.sound;
+        }
         this._controls();
         // The controls end a talk whose camera lost talkback meanwhile.
         if (this._talk !== talk)
@@ -1645,6 +1673,15 @@ export class EufyViewerCard extends HTMLElement {
         if (focused && this._pausedBar.contains(focused))
             this._preview.focus({ preventScroll: true });
     }
+    /** #431: Close in standard layout, or Hang up in answer layout (also prevents autostart on wake until the view opens again). */
+    _hangUp() {
+        this._stop();
+        if (this._answerLayout() && this._inline && this._config?.live_autostart) {
+            this._autostartBlocked = true;
+            this._autostartPending = false;
+            this._paused = false;
+        }
+    }
     _stop(reason) {
         this._liveDiagnostics.update(reason !== undefined);
         this._generation++;
@@ -1703,18 +1740,20 @@ class EufyViewerCardEditor extends HTMLElement {
                 this._emit({ ...this._config, entity: value });
             });
             this._form = document.createElement("ha-form");
-            this._form.computeLabel = schema => schema.name === "live_autostart" ? this._text().liveAutostart : this._text().liveMode;
+            this._form.computeLabel = schema => schema.name === "live_autostart" ? this._text().liveAutostart : schema.name === "layout" ? this._text().layoutLabel : schema.name === "lens" ? this._text().lensLabel : this._text().liveMode;
             this._form.computeHelper = schema => schema.name === "live_autostart" ? this._text().liveAutostartHelper : undefined;
             this._form.addEventListener("value-changed", event => {
                 const value = event.detail.value ?? {};
                 if (!this._config)
                     return;
                 // Defaults are stored as absent keys, so a saved card config stays minimal. Autostart is only valid inline.
-                const { live_mode, live_autostart, ...rest } = this._config;
+                const { live_mode, live_autostart, layout, lens, ...rest } = this._config;
                 const inline = value.live_mode === "inline";
                 const autostart = inline && ("live_autostart" in value ? value.live_autostart === true : live_autostart === true);
-                const next = { ...rest, ...(inline ? { live_mode: "inline" } : {}), ...(autostart ? { live_autostart: true } : {}) };
-                if (next.live_mode !== live_mode || next.live_autostart !== live_autostart)
+                const answer = "layout" in value ? value.layout === "answer" : layout === "answer";
+                const topLens = "lens" in value ? value.lens === "top" : lens === "top";
+                const next = { ...rest, ...(inline ? { live_mode: "inline" } : {}), ...(autostart ? { live_autostart: true } : {}), ...(answer ? { layout: "answer" } : {}), ...(topLens ? { lens: "top" } : {}) };
+                if (next.live_mode !== live_mode || next.live_autostart !== live_autostart || next.layout !== layout || next.lens !== lens)
                     this._emit(next);
             });
             this.append(this._picker, this._form);
@@ -1725,8 +1764,18 @@ class EufyViewerCardEditor extends HTMLElement {
         const text = this._text();
         this._form.hass = this._hass;
         const inline = this._config.live_mode === "inline";
-        this._form.schema = [{ name: "live_mode", selector: { select: { mode: "dropdown", options: [{ value: "dialog", label: text.liveModeDialog }, { value: "inline", label: text.liveModeInline }] } } }, ...(inline ? [{ name: "live_autostart", selector: { boolean: {} } }] : [])];
-        this._form.data = inline ? { live_mode: "inline", live_autostart: this._config.live_autostart === true } : { live_mode: "dialog" };
+        this._form.schema = [
+            { name: "live_mode", selector: { select: { mode: "dropdown", options: [{ value: "dialog", label: text.liveModeDialog }, { value: "inline", label: text.liveModeInline }] } } },
+            ...(inline ? [{ name: "live_autostart", selector: { boolean: {} } }] : []),
+            { name: "layout", selector: { select: { mode: "dropdown", options: [{ value: "default", label: text.layoutDefault }, { value: "answer", label: text.layoutAnswer }] } } },
+            { name: "lens", selector: { select: { mode: "dropdown", options: [{ value: "full", label: text.lensFull }, { value: "top", label: text.lensTop }] } } },
+        ];
+        this._form.data = {
+            live_mode: inline ? "inline" : "dialog",
+            ...(inline ? { live_autostart: this._config.live_autostart === true } : {}),
+            layout: this._config.layout === "answer" ? "answer" : "default",
+            lens: this._config.lens === "top" ? "top" : "full",
+        };
     }
 }
 if (!customElements.get("eufy-viewer-card"))
