@@ -769,11 +769,15 @@ test('card editor offers the live mode and stores the default as an absent key',
     return { initial, events, dutch: { options: form.schema[0].selector.select.options.map(option => option.label), label: form.computeLabel(form.schema[0]), data: form.data } };
   });
   expect(result.initial).toEqual({
-    schema: [{ name: 'live_mode', selector: { select: { mode: 'dropdown', options: [{ value: 'dialog', label: 'Popup dialog (default)' }, { value: 'inline', label: 'Inside the card, for several live cameras' }] } } }],
-    data: { live_mode: 'dialog' }, label: 'Live view', picker: 'camera.front', filtered: false,
+    schema: [
+      { name: 'live_mode', selector: { select: { mode: 'dropdown', options: [{ value: 'dialog', label: 'Popup dialog (default)' }, { value: 'inline', label: 'Inside the card, for several live cameras' }] } } },
+      { name: 'layout', selector: { select: { mode: 'dropdown', options: [{ value: 'default', label: 'Standard (default)' }, { value: 'answer', label: 'Answer doorbell (Talk and Hang up)' }] } } },
+      { name: 'lens', selector: { select: { mode: 'dropdown', options: [{ value: 'full', label: 'Full image (default)' }, { value: 'top', label: 'Top lens only (dual-camera doorbell)' }] } } },
+    ],
+    data: { live_mode: 'dialog', layout: 'default', lens: 'full' }, label: 'Live view', picker: 'camera.front', filtered: false,
   });
   expect(result.events).toEqual([{ entity: 'camera.front', live_mode: 'inline' }, { entity: 'camera.back', live_mode: 'inline' }, { entity: 'camera.back' }]);
-  expect(result.dutch).toEqual({ options: ['Pop-updialoog (standaard)', "In de kaart, voor meerdere livecamera's"], label: 'Livebeeld', data: { live_mode: 'dialog' } });
+  expect(result.dutch).toEqual({ options: ['Pop-updialoog (standaard)', "In de kaart, voor meerdere livecamera's"], label: 'Livebeeld', data: { live_mode: 'dialog', layout: 'default', lens: 'full' } });
 });
 
 // Optional autostart: an inline card starts its live view without a tap when it comes into view after it
@@ -1307,9 +1311,9 @@ test('card editor offers automatic start only for the inline mode and stores fal
     return { initial, enabled, dialog, events, dutch: snapshot() };
   });
   const helper = 'Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.';
-  expect(result.initial).toEqual({ names: ['live_mode', 'live_autostart'], selectors: ['select', 'boolean'], data: { live_mode: 'inline', live_autostart: false }, labels: ['Live view', 'Start live automatically'], helpers: [null, helper] });
-  expect(result.enabled.data).toEqual({ live_mode: 'inline', live_autostart: true });
-  expect(result.dialog).toEqual({ names: ['live_mode'], selectors: ['select'], data: { live_mode: 'dialog' }, labels: ['Live view'], helpers: [null] });
+  expect(result.initial).toEqual({ names: ['live_mode', 'live_autostart', 'layout', 'lens'], selectors: ['select', 'boolean', 'select', 'select'], data: { live_mode: 'inline', live_autostart: false, layout: 'default', lens: 'full' }, labels: ['Live view', 'Start live automatically', 'Layout', 'Camera view'], helpers: [null, helper, null, null] });
+  expect(result.enabled.data).toEqual({ live_mode: 'inline', live_autostart: true, layout: 'default', lens: 'full' });
+  expect(result.dialog).toEqual({ names: ['live_mode', 'layout', 'lens'], selectors: ['select', 'select', 'select'], data: { live_mode: 'dialog', layout: 'default', lens: 'full' }, labels: ['Live view', 'Layout', 'Camera view'], helpers: [null, null, null] });
   expect(result.events).toEqual([
     { entity: 'camera.front', live_mode: 'inline', live_autostart: true },
     { entity: 'camera.front', live_mode: 'inline' },
@@ -1317,7 +1321,7 @@ test('card editor offers automatic start only for the inline mode and stores fal
     { entity: 'camera.front' },
     { entity: 'camera.front', live_mode: 'inline' },
   ]);
-  expect(result.dutch).toEqual({ names: ['live_mode', 'live_autostart'], selectors: ['select', 'boolean'], data: { live_mode: 'inline', live_autostart: false }, labels: ['Livebeeld', 'Automatisch live starten'], helpers: [null, 'Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.'] });
+  expect(result.dutch).toEqual({ names: ['live_mode', 'live_autostart', 'layout', 'lens'], selectors: ['select', 'boolean', 'select', 'select'], data: { live_mode: 'inline', live_autostart: false, layout: 'default', lens: 'full' }, labels: ['Livebeeld', 'Automatisch live starten', 'Indeling', 'Camerabeeld'], helpers: [null, 'Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.', null, null] });
   expect(await page.evaluate(() => calls.length)).toBe(0);
 });
 

@@ -850,8 +850,13 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   the same for the Android app. The same `T8214` owner reported its ring event
   arriving about 0.6 seconds after a press, and a notification opening the
   view with the live view running, on integration 0.8.67-beta.3, see
-  [answer the doorbell](USAGE.md#answer-the-doorbell). The other cameras are
-  not yet confirmed on hardware. See [talkback](USAGE.md#talkback).
+  [answer the doorbell](USAGE.md#answer-the-doorbell). On 2026-12-08 the same
+  owner [reported](https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7531376516)
+  two-way talk working on that `T8214` (firmware 3.2.7.2) under a HomeBase 3
+  (firmware 3.8.8.0) after switching the Home Assistant Android app to HTTPS,
+  still on integration 0.8.67-beta.3 and bridge 0.8.58-beta.3. Reported, not
+  independently reproduced. The `T8425` and `T8W11C` are not yet confirmed on
+  hardware. See [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
   `T8214` and Floodlight Cam E340 `T8425` behind a HomeBase 3, and the standalone

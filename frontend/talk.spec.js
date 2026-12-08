@@ -206,3 +206,257 @@ test('#434 no Talk without the bridge route or the capability, and none before t
   await talk.click({ force: true });
   expect(await page.evaluate(() => [microphoneCalls, talkCalls.length])).toEqual([0, 0]);
 });
+
+test('#431 answer layout and top lens validate config, show only Talk and Hang up, unmute on Talk and hang up cleanly', async ({ page }) => {
+  const rejected = config => page.evaluate(cfg => {
+    try { card.setConfig(cfg); return null; } catch (error) { return error.message; }
+  }, config);
+  expect(await rejected({ entity: 'camera.front', layout: 'compact' })).toBe('layout must be "default" or "answer"');
+  expect(await rejected({ entity: 'camera.front', lens: 'bottom' })).toBe('lens must be "full" or "top"');
+
+  await withTalk(page);
+  await page.evaluate(() => {
+    // Re-attach the card after setting autostart so IntersectionObserver fires deterministically.
+    const hass = card._hass;
+    card.remove();
+    window.card = document.createElement('eufy-viewer-card');
+    window.playCalls = 0;
+    card._video.play = async () => { window.playCalls++; };
+    card._video.requestVideoFrameCallback = cb => { window.videoFrameCb = cb; return 1; };
+    card._video.cancelVideoFrameCallback = () => { window.videoFrameCb = undefined; };
+    window.RTCPeerConnection = class {
+      connectionState = 'connected'; iceConnectionState = 'connected'; iceGatheringState = 'complete';
+      localDescription = null; remoteDescription = null;
+      addTransceiver() {}
+      getReceivers() { return []; }
+      async createOffer() { return { sdp: 'v=0', type: 'offer' }; }
+      async setLocalDescription(d) { this.localDescription = d; }
+      async setRemoteDescription(d) { this.remoteDescription = d; }
+      async addIceCandidate() {}
+      close() {}
+    };
+    const states = { ...hass.states };
+    states['camera.front'] = {
+      ...states['camera.front'],
+      attributes: {
+        ...states['camera.front'].attributes,
+        viewer_webrtc: true,
+        capabilities: { talkback: { available: true }, panTilt: { available: true }, recordings: { available: true } },
+      },
+    };
+    const entities = {
+      'camera.front': { entity_id: 'camera.front', device_id: 'dev1', platform: 'eufy_viewer' },
+      'button.pan_left': { entity_id: 'button.pan_left', device_id: 'dev1', platform: 'eufy_viewer', translation_key: 'pan_left' },
+    };
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'answer', lens: 'top' });
+    card.hass = { ...hass, states, entities, callService: async () => {} };
+    document.body.append(card);
+  });
+
+  // Top lens crops to 4:3 from the top on snapshot, video and live image; Recordings is hidden in answer layout.
+  const lensStyle = await page.evaluate(() => {
+    const snap = getComputedStyle(card._snapshot), vid = getComputedStyle(card._video), img = getComputedStyle(card._live);
+    return {
+      snap: { ratio: snap.aspectRatio, fit: snap.objectFit, pos: snap.objectPosition },
+      vid: { ratio: vid.aspectRatio, fit: vid.objectFit, pos: vid.objectPosition },
+      img: { ratio: img.aspectRatio, fit: img.objectFit, pos: img.objectPosition },
+      cardHasClass: card.shadowRoot.querySelector('ha-card').classList.contains('lens-top'),
+      stageHasClass: card._stage.classList.contains('lens-top'),
+    };
+  });
+  expect(lensStyle).toEqual({
+    snap: { ratio: '4 / 3', fit: 'cover', pos: '50% 0%' },
+    vid: { ratio: '4 / 3', fit: 'cover', pos: '50% 0%' },
+    img: { ratio: '4 / 3', fit: 'cover', pos: '50% 0%' },
+    cardHasClass: true, stageHasClass: true,
+  });
+  await expect(page.getByRole('button', { name: 'Recordings' })).toBeHidden();
+
+  // live_autostart starts the inline answer view automatically once in view.
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(1);
+  await page.evaluate(() => { receive({ type: 'ready', subscription: 11, fallback: true }); });
+  await expect.poll(() => page.evaluate(() => typeof window.videoFrameCb)).toBe('function');
+  await page.evaluate(() => { window.videoFrameCb(); });
+  await expect(page.locator('.loader')).toBeHidden();
+
+  // Only Talk and Hang up are visible; Pause, Stop, Enable sound and PTZ arrows are hidden.
+  const talk = page.getByRole('button', { name: 'Talk', exact: true });
+  const hangUp = page.getByRole('button', { name: 'Hang up', exact: true });
+  await expect(talk).toBeVisible();
+  await expect(hangUp).toBeVisible();
+  await expect(page.locator('.stage .pause')).toBeHidden();
+  await expect(page.locator('.stage .halt')).toBeHidden();
+  await expect(page.locator('.sound')).toBeHidden();
+  await expect(page.locator('.ptz')).toBeHidden();
+  expect(await page.evaluate(() => card._video.muted)).toBe(true);
+
+  // One tap on Talk unmutes live audio immediately and keeps it unmuted during and after talk.
+  await talk.click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  expect(await page.evaluate(() => ({ muted: card._video.muted, playCalls: window.playCalls }))).toEqual({ muted: false, playCalls: 1 });
+  await page.evaluate(() => talkReceive({ type: 'ready', subscription: 12 }));
+  await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
+  await page.getByRole('button', { name: 'Stop talking', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
+
+  // Start talking again, then Hang up ends talk, closes live view and blocks autostart on visibility wake.
+  await talk.click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(2);
+  await page.evaluate(() => talkReceive({ type: 'ready', subscription: 13 }));
+  await hangUp.click();
+  await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(2);
+  await expect(page.locator('.stage')).toBeHidden();
+  await expect(page.locator('.preview')).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+
+  // Escape in inline answer layout also hangs up and blocks autostart, while manual tap starts live again.
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(2);
+  await page.evaluate(() => { card._stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await expect(page.locator('.stage')).toBeHidden();
+  expect(await page.evaluate(() => card._autostartBlocked)).toBe(true);
+
+  // Dynamic layout switch while talking stops the active talk cleanly.
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(3);
+  await page.evaluate(() => { receive({ type: 'ready', subscription: 14, fallback: true }); });
+  await expect.poll(() => page.evaluate(() => typeof window.videoFrameCb)).toBe('function');
+  await page.evaluate(() => { window.videoFrameCb(); });
+  await expect(page.locator('.loader')).toBeHidden();
+  await talk.click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(3);
+  await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'default', lens: 'top' }); });
+  await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(3);
+  await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'answer', lens: 'top' }); });
+
+  // Switching layout while getUserMedia is pending aborts talking and stops the microphone track.
+  await page.evaluate(() => {
+    const originalGetUserMedia = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      navigator.mediaDevices.getUserMedia = originalGetUserMedia;
+      const stream = await originalGetUserMedia(constraints);
+      return await new Promise(resolve => { window.resolveMic = () => { delete window.resolveMic; resolve(stream); }; });
+    };
+  });
+  const tracksBefore = await page.evaluate(() => stoppedTracks);
+  await talk.click();
+  await expect.poll(() => page.evaluate(() => typeof window.resolveMic)).toBe('function');
+  await page.evaluate(() => {
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'default', lens: 'top' });
+    window.resolveMic();
+  });
+  await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(tracksBefore + 1);
+  expect(await page.evaluate(() => talkCalls.length)).toBe(3);
+  await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'answer', lens: 'top' }); });
+  await hangUp.click();
+
+  // Dutch labels and fallback to Enable sound when camera has no talkback.
+  await page.evaluate(() => {
+    const states = { ...card._hass.states };
+    states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, viewer_talkback: false } };
+    card.hass = { ...card._hass, language: 'nl', states };
+  });
+  await page.getByRole('button', { name: 'Live bekijken' }).click();
+  await expect(page.getByRole('button', { name: 'Ophangen', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Geluid aan', exact: true })).toBeVisible();
+  await expect(page.locator('.talk')).toBeHidden();
+  await page.getByRole('button', { name: 'Ophangen', exact: true }).click();
+});
+
+test('#431 answer layout handles JPEG fallback, denied mic and dialog mode cleanly', async ({ page }) => {
+  // JPEG fallback: Talk works without touching video playback, and sound button stays hidden even without talkback.
+  await withTalk(page, { talkback: true, microphone: 'ok' });
+  await page.evaluate(() => {
+    window.playCalls = 0;
+    card._video.play = async () => { window.playCalls++; };
+    card.setConfig({ entity: 'camera.front', live_mode: 'dialog', layout: 'answer', lens: 'top' });
+  });
+  expect(await page.evaluate(() => ({
+    cardClass: card.shadowRoot.querySelector('ha-card').classList.contains('lens-top'),
+    stageClass: card._stage.classList.contains('lens-top'),
+    answerClass: card._stage.classList.contains('answer'),
+  }))).toEqual({ cardClass: true, stageClass: true, answerClass: true });
+  await watchLive(page);
+  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hang up', exact: true })).toBeVisible();
+  await expect(page.locator('.sound')).toBeHidden();
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  expect(await page.evaluate(() => ({ muted: card._video.muted, playCalls: window.playCalls }))).toEqual({ muted: true, playCalls: 0 });
+  await page.getByRole('button', { name: 'Stop talking', exact: true }).click();
+  expect(await page.evaluate(() => card._video.muted)).toBe(true);
+  await page.getByRole('button', { name: 'Hang up', exact: true }).click();
+
+  // In JPEG fallback without talkback, sound button stays hidden.
+  await withTalk(page, { talkback: false });
+  await watchLive(page);
+  await expect(page.locator('.sound')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Hang up', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Hang up', exact: true }).click();
+
+  // Denied mic in WebRTC answer layout still unmutes live audio and shows the notice.
+  await withTalk(page, { talkback: true, microphone: 'denied' });
+  await page.evaluate(() => {
+    window.playCalls = 0;
+    card._video.play = async () => { window.playCalls++; };
+    card._video.requestVideoFrameCallback = cb => { window.videoFrameCb = cb; return 1; };
+    card._video.cancelVideoFrameCallback = () => { window.videoFrameCb = undefined; };
+    window.RTCPeerConnection = class {
+      connectionState = 'connected'; iceConnectionState = 'connected'; iceGatheringState = 'complete';
+      localDescription = null; remoteDescription = null;
+      addTransceiver() {}
+      getReceivers() { return []; }
+      async createOffer() { return { sdp: 'v=0', type: 'offer' }; }
+      async setLocalDescription(d) { this.localDescription = d; }
+      async setRemoteDescription(d) { this.remoteDescription = d; }
+      async addIceCandidate() {}
+      close() {}
+    };
+    const states = { ...card._hass.states };
+    states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, viewer_webrtc: true } };
+    card.hass = { ...card._hass, states };
+  });
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await page.evaluate(() => { receive({ type: 'ready', subscription: 21, fallback: true }); });
+  await expect.poll(() => page.evaluate(() => typeof window.videoFrameCb)).toBe('function');
+  await page.evaluate(() => { window.videoFrameCb(); });
+  await expect(page.locator('.loader')).toBeHidden();
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect(page.locator('.live-status')).toHaveText('The microphone is not available or access was refused.');
+  expect(await page.evaluate(() => ({ muted: card._video.muted, playCalls: window.playCalls, talkCalls: talkCalls.length }))).toEqual({ muted: false, playCalls: 1, talkCalls: 0 });
+  await page.getByRole('button', { name: 'Hang up', exact: true }).click();
+});
+
+test('#431 card editor stores layout and lens only when non-default and preserves untouched keys on partial updates', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('eufy-viewer-card-editor');
+    const editor = document.createElement('eufy-viewer-card-editor');
+    const events = [];
+    editor.addEventListener('config-changed', event => events.push(event.detail.config));
+    document.body.append(editor);
+    editor.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true });
+    editor.hass = card._hass;
+    const form = editor.querySelector('ha-form');
+    const change = value => form.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
+    change({ layout: 'answer' });
+    change({ lens: 'top' });
+    change({ layout: 'default' });
+    change({ lens: 'full' });
+    return events;
+  });
+  expect(result).toEqual([
+    { entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'answer' },
+    { entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'answer', lens: 'top' },
+    { entity: 'camera.front', live_mode: 'inline', live_autostart: true, lens: 'top' },
+    { entity: 'camera.front', live_mode: 'inline', live_autostart: true },
+  ]);
+});

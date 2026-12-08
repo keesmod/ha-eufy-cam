@@ -293,7 +293,9 @@ camera whose `talkback` capability is available, with client 0.31.13 the
 SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell E340 `T8214`,
 Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3,
 while the hub plays that camera's live view. On 2026-12-07 a talk through Home
-Assistant and bridge 0.8.58-beta.4 played speech on a bench `T8160`. At
+Assistant and bridge 0.8.58-beta.4 played speech on a bench `T8160`, and users
+reported talk from the companion card working on a `T8170` and a `T8214`, see
+[talkback](USAGE.md#talkback). At
 most four talkback sockets are open, and the client runs one talkback at a
 time.
 
