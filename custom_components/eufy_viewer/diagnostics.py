@@ -306,7 +306,9 @@ _AUDIO_PIPELINE_EVENTS = set(
     "jpeg_encoder_stderr media_encoder_stderr "
     "media_audio_error audio_transport_error "
     # A snapshot refresh attached to this live session, bridge 0.8.39.
-    "snapshot_refresh".split()
+    "snapshot_refresh "
+    # The paced video skipped to a key frame, bridge 0.8.58 (#430).
+    "video_catch_up".split()
 )
 
 
@@ -507,6 +509,15 @@ _VIDEO_START_BOUNDS = {
 }
 
 
+# The paced video's skips to a key frame when the host decoded the camera's
+# video slower than it arrived, bridge 0.8.58 (#430).
+_VIDEO_CATCH_UP_BOUNDS = {
+    "skips": (0, 2**31 - 1),
+    "frames": (0, 2**31 - 1),
+    "max_behind_ms": (0, 3600000),
+}
+
+
 def video_report(raw: Any) -> dict[str, Any]:
     """Preserve the bridge's video path counters, never encoder text or payloads."""
     if not isinstance(raw, dict):
@@ -544,6 +555,8 @@ def video_report(raw: Any) -> dict[str, Any]:
             result[readers] = _bounded(raw[readers], _VIDEO_READER_BOUNDS)
     if isinstance(raw.get("start"), dict):
         result["start"] = _bounded(raw["start"], _VIDEO_START_BOUNDS)
+    if isinstance(raw.get("catch_up"), dict):
+        result["catch_up"] = _bounded(raw["catch_up"], _VIDEO_CATCH_UP_BOUNDS)
     if isinstance(raw.get("pipeline"), list):
         result["pipeline"] = _pipeline(raw["pipeline"])
     return result

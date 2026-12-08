@@ -206,6 +206,8 @@ press joined that live session while it was already running. A refresh that
 starts the session marks the event before this row exists, so this row lacks
 it and only the session's `support.live_video` row has it. Integration 0.8.48
 keeps the event in the download, and an older integration's allowlist drops it.
+From bridge 0.8.58 the event `video_catch_up` marks the first skip to a key
+frame, see `catch_up` in [the bridge video row](#the-bridge-video-row-bridge-0824).
 
 Times are milliseconds since the bridge requested the stream, capped at 3600000.
 `first_data_after_metadata_ms` starts when the library returns its stream metadata.
@@ -355,6 +357,7 @@ no rows and an older integration drops them.
 | `encoder`: `frames`, `dropped`, `duplicated`, `out_time_ms`, `bytes` | FFmpeg's own counters from the live encoder's latest progress block since bridge 0.8.25, see [FFmpeg's progress counters](#ffmpegs-progress-counters-bridge-0825) |
 | `encoder`: `last_progress_ms`, `last_progress_age_ms`, `last_frame_ms`, `last_drop_ms` | When the latest progress block arrived and its age, and the blocks in which `frames` and `dropped` last rose |
 | `readers`, `audio_readers` | The grant's MPEG-TS and AAC readers: `attached`, `backpressure` (destroyed by the bridge because more than 1 000 000 bytes of video or 256 000 bytes of audio were queued for it), `closed` (closed by the client or its connection), `revoked` (destroyed at a grant revoke, an audio stop or the session's end) and `last_destroy_ms` |
+| `catch_up` | Since bridge 0.8.58 with integration 0.8.67, for paced video: `skips` counts jumps to the newest waiting key frame after the live encoders fell more than two seconds behind the camera, `frames` the video frames left out, and `max_behind_ms` the furthest the oldest waiting frame was past its slot while the encoders had not taken the bytes already written ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)) |
 | `pipeline` | The session's named events with their elapsed time, each at most once and at most 48, as in the audio row |
 | `duration_ms`, `age_ms` | The session's length and the row's age at the download |
 
@@ -366,6 +369,19 @@ stopped. A missing `first_data_ms` means that point never received data, not
 zero. The observation listens on the existing streams and callbacks. It never
 starts, pauses or consumes a stream on its own and it changes neither the
 fallback timing nor the encoder.
+
+Many `skips` in one session mean the host decoded the camera's video slower
+than it arrived. A single skip can also follow a delayed burst of P2P video.
+Without the skips the live view falls further behind for the whole session,
+as the JPEG fallback of a SoloCam
+S340 `T8170` did on bridge 0.8.58-beta.2: 1760 P2P video chunks and 1284
+encoded frames in a two-minute session, and a lag behind the camera's own
+clock that grew by about 20 seconds in a minute ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)).
+A host where this happens often plays live view at a lower frame rate.
+`skips` 0 with `max_behind_ms` above 2000 means the encoders fell behind but
+no newer key frame waited to skip to. Either the bridge does not recognise the
+camera's key frames, so the view fell behind as before, or the session ended
+before the next key frame arrived. The assessment names both cases.
 
 A session started by a **Refresh snapshot** press from bridge 0.8.39 is a
 normal live session with a normal `support.live_video` row. Its `pipeline`

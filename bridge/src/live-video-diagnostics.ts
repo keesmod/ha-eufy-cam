@@ -1,6 +1,7 @@
 /** Observe the live video path without starting or changing media flow. */
 import { diagnosticEvents, type DiagnosticEvent } from './diagnostics.js';
 import { diagnosticModel } from './discovery-diagnostics.js';
+import type { LiveCatchUpReport } from './camera-clock.js';
 import type { LiveEncoderProgress } from './live-transcoder.js';
 import { randomInt } from 'node:crypto';
 import type { Readable } from 'node:stream';
@@ -89,6 +90,8 @@ export interface LiveVideoReport {
   readers: LiveVideoReaderReport;
   audio_readers: LiveVideoReaderReport;
   start: LiveVideoStartReport;
+  /** The paced video's skips to a key frame (#430), when the video is paced. */
+  catch_up?: LiveCatchUpReport;
   pipeline?: { event: DiagnosticEvent; elapsed_ms: number }[];
   duration_ms: number;
 }
@@ -124,6 +127,7 @@ export class LiveVideoObservation implements LiveVideoObserver {
   private readonly started: number;
   private closed = false;
   private stream?: Readable;
+  private catchUpSource?: () => LiveCatchUpReport;
   private readonly stages: Record<'input' | 'output' | 'jpeg', Stage>;
   private readonly readerCounts: Record<LiveVideoReaderKind, Readers>;
   /** When the latest progress block arrived, and the counts the next block of the same process is compared with. */
@@ -163,6 +167,23 @@ export class LiveVideoObservation implements LiveVideoObserver {
     // EventEmitter.prependListener does not put a Readable into flowing mode.
     // The existing encoder and JPEG consumers alone decide when data flows.
     stream.prependListener('data', this.observeInput);
+  }
+  /** The pacer's skip counters, read at each snapshot and kept at the session's end. */
+  catchUp(report: () => LiveCatchUpReport): void {
+    if (!this.closed && !this.catchUpSource && typeof report === 'function') this.catchUpSource = report;
+  }
+  private catchUpSnapshot(): LiveCatchUpReport | undefined {
+    if (!this.catchUpSource) return this.report.catch_up && { ...this.report.catch_up };
+    try {
+      const value = this.catchUpSource();
+      const field = (key: keyof LiveCatchUpReport, max: number) => {
+        const number = value?.[key];
+        return typeof number === 'number' && Number.isInteger(number) ? Math.min(max, Math.max(0, number)) : 0;
+      };
+      return { skips: field('skips', 2147483647), frames: field('frames', 2147483647), max_behind_ms: field('max_behind_ms', 3600000) };
+    } catch {
+      return undefined;
+    }
   }
   private readonly observeInput = (chunk: unknown) => {
     if (this.closed || !Buffer.isBuffer(chunk) || chunk.length === 0) return;
@@ -213,6 +234,7 @@ export class LiveVideoObservation implements LiveVideoObserver {
     if (rows.length < 48 && !rows.some(row => row.event === event)) rows.push({ event, elapsed_ms: elapsed(this.now() - this.started) });
   }
   snapshot(): LiveVideoReport {
+    const catchUp = this.catchUpSnapshot();
     return {
       ...this.report,
       age_ms: Math.max(0, Math.round(this.now() - this.started)),
@@ -223,6 +245,7 @@ export class LiveVideoObservation implements LiveVideoObserver {
       readers: { ...this.report.readers },
       audio_readers: { ...this.report.audio_readers },
       start: { ...this.report.start },
+      ...(catchUp ? { catch_up: catchUp } : {}),
       duration_ms: this.closed ? this.report.duration_ms : elapsed(this.now() - this.started),
       ...(this.report.pipeline ? { pipeline: this.report.pipeline.map(row => ({ ...row })) } : {}),
     };
@@ -233,6 +256,9 @@ export class LiveVideoObservation implements LiveVideoObserver {
     for (const stage of Object.values(this.stages)) stage.finish();
     if (this.progressAt !== undefined) this.report.encoder.last_progress_age_ms = elapsed(this.now() - this.progressAt);
     this.report.state = state;
+    const catchUp = this.catchUpSnapshot();
+    if (catchUp) this.report.catch_up = catchUp;
+    this.catchUpSource = undefined;
     this.closed = true;
     this.stream?.off('data', this.observeInput);
     this.stream = undefined;
