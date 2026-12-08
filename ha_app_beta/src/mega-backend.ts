@@ -709,7 +709,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   private pendingAccessories: { rows: Map<string, Accessory>; states: Map<string, AccessoryState> } | null = null;
   private streams = new Map<
     string,
-    { abort: AbortController; handle?: LiveStream; starting: Promise<void>; audio: LiveAudioObservation; eld?: LiveEldAudio }
+    { abort: AbortController; handle?: LiveStream; starting: Promise<void>; audio?: LiveAudioObservation; eld?: LiveEldAudio }
   >();
   /** Process launch and log line of the AAC-ELD live audio stage (#269). Tests replace them. */
   liveEld: LiveEldOptions = {};
@@ -911,8 +911,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       return null;
     }
   }
-  recordAudioEvent(serial: string, event: DiagnosticEvent): void { this.streams.get(serial)?.audio.mark(event); }
-  audioAttempt(serial: string): number | undefined { return this.streams.get(serial)?.audio.report.attempt; }
+  recordAudioEvent(serial: string, event: DiagnosticEvent): void { this.streams.get(serial)?.audio?.mark(event); }
+  audioAttempt(serial: string): number | undefined { return this.streams.get(serial)?.audio?.report.attempt; }
   get connected(): boolean {
     return this.ready && (this.client?.connected ?? false);
   }
@@ -1243,6 +1243,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       }
       if (!this.streams.size && !this.recordings.busy && !this.liveBusy()) {
         for (const [id, state] of this.stationStates) {
+          if (this.closed) return;
+          if (this.streams.size || this.recordings.busy || this.liveBusy()) break;
           if (state.connected) continue;
           // Error/cancellation cleanup deliberately closes the device session.
           // Restore station telemetry while idle without waking a camera. Its
@@ -1251,17 +1253,20 @@ export class MegaBackend extends EventEmitter implements Backend {
           const stages = connectionStages();
           try {
             await this.client.connectStation(id, { onProgress: stages.onProgress, onLookup: stages.onLookup, onKeySetup: stages.onKeySetup });
+            if (this.closed) return;
             phase = 'refresh_state';
             this.stationStates.set(id, await this.client.refreshStationState(id));
             this.discoveryDiagnostics.station(id, phase, this.stationStates.get(id)!.connected ? 'connected' : 'disconnected', undefined, stages.detail);
+            this.emit('change');
           } catch (error) {
+            if (this.closed) return;
             this.discoveryDiagnostics.station(id, phase, 'error', error instanceof EufyError ? error.code : 'connection_failed', stages.detail);
-            throw error;
+            this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');
           }
-          this.emit('change');
         }
       }
-      if (!this.client.eventStatus?.connected === true) await this.client.startEvents();
+      if (this.closed) return;
+      if (this.client.eventStatus?.connected !== true) await this.client.startEvents();
     } catch (error) {
       this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');
     } finally {
@@ -1393,31 +1398,36 @@ export class MegaBackend extends EventEmitter implements Backend {
     // The caller may lower the bound, never raise it above this camera's own.
     const bound = Math.min(maxDurationMs ?? this.liveBoundMs(serial), this.liveBoundMs(serial));
     const client = this.client;
-    const capability = (await client.getCameraCapabilities(serial)).live;
-    if (this.closed || this.client !== client || this.streams.has(serial))
-      throw new Error('Camera unavailable');
-    if (!capability.available) throw new Error(capability.reason ?? 'capability_unavailable');
-    const device = this.devices.get(serial);
-    const owner = device?.stationId ? this.devices.get(device.stationId) : undefined;
     const abort = new AbortController();
     const owned: {
       abort: AbortController;
       handle?: LiveStream;
       starting: Promise<void>;
-      audio: LiveAudioObservation;
+      audio?: LiveAudioObservation;
       eld?: LiveEldAudio;
     } = {
       abort,
       starting: Promise.resolve(),
-      audio: this.liveAudio.begin(device?.model ?? '', { firmware: device?.firmware ?? undefined, owner_model: owner?.model, owner_firmware: owner?.firmware ?? undefined }),
     };
     this.streams.set(serial, owned);
     owned.starting = (async () => {
       try {
+        const capability = (await client.getCameraCapabilities(serial)).live;
+        if (this.closed || this.client !== client || abort.signal.aborted)
+          throw new Error('Camera unavailable');
+        if (!capability.available) throw new Error(capability.reason ?? 'capability_unavailable');
+        const device = this.devices.get(serial);
+        const owner = device?.stationId ? this.devices.get(device.stationId) : undefined;
+        const audioObservation = this.liveAudio.begin(device?.model ?? '', {
+          firmware: device?.firmware ?? undefined,
+          owner_model: owner?.model,
+          owner_firmware: owner?.firmware ?? undefined,
+        });
+        owned.audio = audioObservation;
         const pacing = this.liveSmoothing ? new LivePacing() : undefined;
         // The AAC-ELD stage needs the audio unit boundaries, with or without pacing (#269).
         const units = new LiveAudioUnits();
-        const handle = await this.client!.startLive(serial, {
+        const handle = await client.startLive(serial, {
           signal: abort.signal,
           maxDurationMs: bound,
           onProgress,
@@ -1429,7 +1439,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         owned.handle = handle;
         void handle.ended.then((result) => {
           void owned.eld?.stop();
-          owned.audio.finish('ended', result.confirmed);
+          owned.audio?.finish('ended', result.confirmed);
           if (this.streams.get(serial) === owned) this.streams.delete(serial);
           this.emit('live-stop', { serial, confirmed: result.confirmed });
         });
@@ -1455,10 +1465,10 @@ export class MegaBackend extends EventEmitter implements Backend {
           ...(paced || owned.eld ? { source: { video: handle.video, audio: handle.audio } } : {}),
           ...(pacing ? { catchUp: { report: () => pacing.catchUpReport(), onCatchUp: (listener: () => void) => pacing.onCatchUp(listener) } } : {}),
         };
-        owned.audio.attach(handle.audio, metadata.audioCodec, media.audioSupported, () => handle.metadata.audioCodec);
+        owned.audio?.attach(handle.audio, metadata.audioCodec, media.audioSupported, () => handle.metadata.audioCodec);
         this.emit('live-start', media);
       } catch (error) {
-        owned.audio.finish('failed');
+        owned.audio?.finish('failed');
         if (this.streams.get(serial) === owned) this.streams.delete(serial);
         throw error;
       }
