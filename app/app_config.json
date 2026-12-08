@@ -1,7 +1,7 @@
 {
   "name": "Eufy Security Viewer Bridge",
   "slug": "eufy_viewer_bridge",
-  "description": "Lokale Eufy-camera bridge met kijkersbewaking en stoppen bij sluiten",
+  "description": "Local Eufy camera bridge with viewer tracking and confirmed stop on close",
   "url": "https://github.com/keesmod/ha-eufy-cam",
   "arch": [
     "amd64",

@@ -352,7 +352,12 @@ class WebRTCViewer(Viewer):
             ):
                 await signaling.close()
         if registered:
-            with suppress(Go2RtcClientError, aiohttp.ClientError, TimeoutError):
+            with suppress(
+                asyncio.CancelledError,
+                Go2RtcClientError,
+                aiohttp.ClientError,
+                TimeoutError,
+            ):
                 async with asyncio.timeout(5):
                     async with self.config.session.delete(
                         self.config.url.rstrip("/") + "/api/streams",

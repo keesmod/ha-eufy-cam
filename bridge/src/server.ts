@@ -194,6 +194,8 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
     sockets.handleUpgrade(request, socket, head, ws => {
       ws.on("error", () => ws.terminate());
       if (path === "/v1/events") {
+        eventSocketAlive.set(ws, true);
+        ws.on("pong", () => eventSocketAlive.set(ws, true));
         const changed = () => { if (ws.readyState === WebSocket.OPEN) { if (ws.bufferedAmount > 1_000_000) ws.terminate(); else ws.send(JSON.stringify(state())); } };
         const notification = (event: Notification) => {
           if (ws.readyState === WebSocket.OPEN) {
@@ -288,8 +290,17 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
       }
     });
   });
+  const eventSocketAlive = new WeakMap<WebSocket, boolean>();
   const watchdog = setInterval(() => eufy.hub.tick(), 250);
-  const heartbeat = setInterval(() => { for (const ws of sockets.clients) ws.ping(); }, 20_000);
+  const heartbeat = setInterval(() => {
+    for (const ws of sockets.clients) {
+      if (eventSocketAlive.has(ws)) {
+        if (!eventSocketAlive.get(ws)) { ws.terminate(); continue; }
+        eventSocketAlive.set(ws, false);
+      }
+      ws.ping();
+    }
+  }, 20_000);
   const cleanup = () => { clearInterval(watchdog); clearInterval(heartbeat); for (const ws of [...sockets.clients, ...talkSockets.clients]) ws.terminate(); sockets.close(); talkSockets.close(); };
   server.once("shutdown", cleanup);
   server.once("close", cleanup);

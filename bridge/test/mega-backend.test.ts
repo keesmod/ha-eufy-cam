@@ -5199,3 +5199,90 @@ test('the bridge starts talkback only while the hub plays the camera, and never 
   assert.equal(f.talks[0]!.stops, 1);
   bridge.hub.detach('CAM', viewer);
 });
+
+test('refresh reconnects remaining HomeBases and starts events when one station fails', async () => {
+  const f = fixture();
+  f.client.discoverDevices = async () => ({
+    devices: [
+      { id: 'HB1', name: 'HB1', model: 'T8030', kind: 'station', stationId: 'HB1', battery: null, online: true, firmware: '3.8.6.0' },
+      { id: 'HB2', name: 'HB2', model: 'T8030', kind: 'station', stationId: 'HB2', battery: null, online: true, firmware: '3.8.6.0' },
+      { id: 'CAM', name: 'Cam', model: 'T8160', kind: 'camera', stationId: 'HB2', battery: 90, online: true, firmware: '1.0' },
+    ],
+    relationships: [],
+    issues: [],
+  });
+  let failAll = true;
+  const connectedStations: string[] = [];
+  let startEventsCalls = 0;
+  f.client.connectStation = async (id: string) => {
+    if (failAll || id === 'HB1') throw new EufyError('station_unresponsive');
+    connectedStations.push(id);
+  };
+  f.client.refreshStationState = async (id: string) => ({
+    id, connected: true, guardMode: 1, currentMode: 1, alarm: false, alarmDelay: 0, armDelay: 0,
+  });
+  f.client.eventStatus = { connected: false, registered: false, persistentIds: 0 };
+  f.client.startEvents = async () => {
+    startEventsCalls++;
+    f.client.eventStatus = { connected: true, registered: true, persistentIds: 0 };
+  };
+  const faults: string[] = [];
+  f.backend.on('backend_fault', (code) => faults.push(code));
+  try {
+    await f.backend.login(presetLogin);
+    failAll = false;
+    startEventsCalls = 0;
+    f.client.eventStatus = { connected: false, registered: false, persistentIds: 0 };
+    await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+    assert.deepEqual(connectedStations, ['HB2']);
+    assert.equal(startEventsCalls, 1);
+    assert.ok(faults.includes('station_unresponsive'));
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('stopLive during getCameraCapabilities prevents client.startLive from being called', async () => {
+  const f = fixture();
+  let releaseCap!: () => void;
+  let startCalls = 0;
+  const baseCap = f.client.getCameraCapabilities;
+  try {
+    await f.backend.login(presetLogin);
+    f.client.getCameraCapabilities = async (id: string) => {
+      await new Promise<void>((resolve) => { releaseCap = resolve; });
+      return baseCap(id);
+    };
+    f.client.startLive = async () => {
+      startCalls++;
+      throw new Error('should not start');
+    };
+    const starting = f.backend.startLive('CAM');
+    await settle();
+    const stopping = f.backend.stopLive('CAM');
+    releaseCap();
+    await assert.rejects(starting, /Camera unavailable/);
+    await stopping;
+    assert.equal(startCalls, 0);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('recording thumbnail and video report recording_unavailable instead of throwing when client is disconnected', async () => {
+  const f = fixture();
+  try {
+    await f.backend.login(presetLogin);
+    f.client.connected = false;
+    await assert.rejects(
+      f.backend.recordings.thumbnail('CAM', 'a'.repeat(32), new AbortController().signal),
+      { code: 'recording_unavailable', status: 503 },
+    );
+    await assert.rejects(
+      f.backend.recordings.video('CAM', 'a'.repeat(32), new AbortController().signal, async () => {}),
+      { code: 'recording_unavailable', status: 503 },
+    );
+  } finally {
+    await f.backend.close();
+  }
+});

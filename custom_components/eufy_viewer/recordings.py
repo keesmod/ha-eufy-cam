@@ -88,21 +88,25 @@ class RecordingsView(HomeAssistantView):
         elif not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             raise web.HTTPBadRequest
 
-        async def fetch() -> Any:
-            if recording_id:
-                if media == "thumbnail":
-                    return await coordinator.api.recording_thumbnail(
-                        serial, recording_id
-                    )
-                from .const import DOMAIN
+        if recording_id and media is None:
+            playback = request.app[KEY_HASS].data[DOMAIN]["playback"]
+            async with playback.reserve() as body:
 
-                playback = request.app[KEY_HASS].data[DOMAIN]["playback"]
-                async with playback.reserve() as body:
+                async def download() -> dict[str, bool]:
                     await coordinator.api.recording_media(
                         serial, recording_id, target=body
                     )
-                    camera_access(request, entity_id)
-                    return await playback.send(request, body)
+                    return {"ok": True}
+
+                prepared = await serve(request, download())
+                if prepared.status != 200:
+                    return prepared
+                camera_access(request, entity_id)
+                return await playback.send(request, body)
+
+        async def fetch() -> Any:
+            if recording_id:
+                return await coordinator.api.recording_thumbnail(serial, recording_id)
             return await coordinator.api.request(
                 "GET", f"/v1/recordings/{serial}?date={date}"
             )
@@ -110,11 +114,7 @@ class RecordingsView(HomeAssistantView):
         return await serve(
             request,
             fetch(),
-            "image/jpeg"
-            if media == "thumbnail"
-            else "video/mp4"
-            if recording_id
-            else None,
+            "image/jpeg" if media == "thumbnail" else None,
         )
 
 
@@ -130,8 +130,6 @@ async def serve(
                 if request.transport is None or request.transport.is_closing():
                     raise asyncio.CancelledError
             result = task.result()
-        if isinstance(result, web.StreamResponse):
-            return result
         if content_type:
             return web.Response(
                 body=result,

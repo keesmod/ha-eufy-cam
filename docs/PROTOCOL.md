@@ -26,13 +26,13 @@ Limits: 5 MB cached snapshot, 1 MB state message, 256 KB live JPEG, 4 viewers pe
 
 Upstream references used independently:
 
-- [Eufy Mega client](https://github.com/keesmod/eufy-mega-client), release `0.10.0`, pinned by exact tarball URL and SHA512 in `bridge/package-lock.json`. Its permitted protocol adaptation retains MIT and Apache-2.0 attribution. No eufy-security-client runtime package is shipped.
+- [Eufy Mega client](https://github.com/keesmod/eufy-mega-client), pinned by exact release tarball URL and SHA-512 integrity hash in `bridge/package-lock.json`. Its permitted protocol adaptation retains MIT and Apache-2.0 attribution. No eufy-security-client runtime package is shipped.
 - [Eufy WebSocket protocol](https://github.com/bropat/eufy-security-ws/tree/master/docs), inspected during architecture selection; this project does not require that server.
 - [Home Assistant camera entity](https://developers.home-assistant.io/docs/core/entity/camera/).
 - [Home Assistant WebSocket extension API](https://developers.home-assistant.io/docs/frontend/extending/websocket-api/).
 - [HA frontend WebSocket client](https://github.com/home-assistant/home-assistant-js-websocket/blob/master/lib/connection.ts), including `resubscribe: false`.
 
-`/v1/state` advertises `transports: ["jpeg", "webrtc"]`. WebRTC watch events contain `ready`, `answer`, `candidate`, `tick` or `ended` (optionally with `reason`). The browser sends `eufy_viewer/signal` with its subscription and `offer` or `candidate`, bound to the original connection and current entity permission. Only one offer is accepted; SDP is bounded at 65,536 characters and ICE candidates at 2,048. The card gathers local ICE before offering, queues early remote candidates, and never reconnects media automatically. Each fresh painted video frame can acknowledge at most one pending tick through `eufy_viewer/ack`. Merely receiving control messages does not renew the camera lease.
+`/v1/state` advertises `transports: ["jpeg", "webrtc"]`. WebRTC watch events contain `ready`, `answer`, `candidate`, `tick` or `ended` (optionally with `reason`). The browser sends `eufy_viewer/signal` with its subscription and `offer` or `candidate`, bound to the original connection and current entity permission. Only one offer is accepted, SDP is bounded at 65,536 characters and ICE candidates at 2,048. The card uses trickle ICE after sending its offer, forwards Home Assistant's configured ICE servers, queues early remote candidates, and never reconnects media automatically. Each fresh painted video frame can acknowledge at most one pending tick through `eufy_viewer/ack`. Merely receiving control messages does not renew the camera lease.
 
 
 ## Late live audio, 0.8.17
