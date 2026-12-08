@@ -55,7 +55,7 @@ failed this test. The source was restored byte for byte afterward.
 ## Running the scenarios
 
 Use the repository's pinned dependencies, Node 24 and Python 3.14. FFmpeg is
-required. The full browser suite also needs go2rtc 1.9.14, Chromium and coturn.
+required. The full browser suite also needs go2rtc 1.10.0, Chromium and coturn.
 CI installs its pinned go2rtc binary with checksum verification.
 
 ```sh

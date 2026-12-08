@@ -899,7 +899,7 @@ async def test_audio_transport_exception_keeps_video_and_releases_audio(
     await client.close()
 
 
-async def test_ha_ice_snapshot_is_shared_by_browser_and_go2rtc_per_peer(
+async def test_ha_ice_snapshot_gives_browser_relays_and_go2rtc_stun_per_peer(
     hass, hass_ws_client, rtc_setup
 ):
     socket, _, _, connect = rtc_setup
@@ -926,10 +926,15 @@ async def test_ha_ice_snapshot_is_shared_by_browser_and_go2rtc_per_peer(
     assert await viewer.signal("sdp", None)
     offer = viewer.signaling.send.call_args.args[0]
     assert isinstance(offer, WebRTCOffer)
-    assert [server.to_dict() for server in offer.ice_servers] == initial["ice_servers"]
-    # go2rtc-client normalizes URL strings in-place. HA's provider owns its data.
-    offer.to_json()
-    assert current.urls == "turn:relay.invalid:3478"
+    # go2rtc gets the browser's STUN servers only, never a relay or its
+    # credentials (#430).
+    stun = [
+        {"urls": [u for u in s["urls"] if u.startswith("stun:")]}
+        for s in initial["ice_servers"][:-1]
+    ]
+    assert stun and all(server["urls"] for server in stun)
+    assert [server.to_dict() for server in offer.ice_servers] == stun
+    assert "turn:" not in offer.to_json() and "PRIVATE" not in offer.to_json()
     await socket.queue.put(
         SimpleNamespace(
             type=aiohttp.WSMsgType.TEXT,
@@ -950,13 +955,71 @@ async def test_ha_ice_snapshot_is_shared_by_browser_and_go2rtc_per_peer(
     assert await viewer.signal("audio-sdp", None, True)
     assert [
         s.to_dict() for s in viewer.audio.signaling.send.call_args.args[0].ice_servers
-    ] == late["ice_servers"]
+    ] == stun
     remove()
     assert connect.await_count == 1 and not socket.acks
     await client.close()
     await hass.async_block_till_done()
     assert viewer.ice_servers == [] and viewer.audio.ice_servers == []
     assert "PRIVATE" not in json.dumps(viewer.playback_evidence)
+
+
+async def test_relay_only_ice_snapshot_reaches_go2rtc_per_peer(
+    hass, hass_ws_client, rtc_setup
+):
+    """A list without plain STUN keeps go2rtc's relay, as a per-peer copy."""
+    from homeassistant.components.web_rtc import DATA_ICE_SERVERS_USER
+
+    socket, _, _, _ = rtc_setup
+    client, viewer = await open_viewer(hass, hass_ws_client, late_audio=True)
+    # A user relay replaces HA's default STUN servers.
+    hass.data[DATA_ICE_SERVERS_USER] = [
+        RTCIceServer("turn:user.invalid:3478", "PRIVATE_USER", "PRIVATE_USER_KEY")
+    ]
+    current = RTCIceServer("turn:relay.invalid:3478", "PRIVATE_USER", "PRIVATE_FIRST")
+    remove = async_register_ice_servers(hass, lambda: [current])
+    await socket.queue.put(
+        SimpleNamespace(
+            type=aiohttp.WSMsgType.TEXT,
+            data=json.dumps(
+                {"type": "ready", "path": "/v1/media/" + "a" * 64, "audio": False}
+            ),
+        )
+    )
+    initial = (await client.receive_json())["event"]
+    urls = [
+        url
+        for server in initial["ice_servers"]
+        for url in (
+            [server["urls"]] if isinstance(server["urls"], str) else server["urls"]
+        )
+    ]
+    assert urls and not any(url.startswith("stun:") for url in urls)
+    current.credential = "PRIVATE_NEXT"
+    assert await viewer.signal("sdp", None)
+    offer = viewer.signaling.send.call_args.args[0]
+    assert [server.to_dict() for server in offer.ice_servers] == initial["ice_servers"]
+    # go2rtc-client normalizes URL strings in-place. HA's provider owns its data.
+    offer.to_json()
+    assert current.urls == "turn:relay.invalid:3478"
+    await socket.queue.put(
+        SimpleNamespace(
+            type=aiohttp.WSMsgType.TEXT,
+            data=json.dumps(
+                {"type": "audio_ready", "path": "/v1/media/" + "a" * 64 + "/audio"}
+            ),
+        )
+    )
+    late = (await client.receive_json())["event"]
+    assert late["ice_servers"][-1]["credential"] == "PRIVATE_NEXT"
+    assert await viewer.signal("audio-sdp", None, True)
+    assert [
+        s.to_dict() for s in viewer.audio.signaling.send.call_args.args[0].ice_servers
+    ] == late["ice_servers"]
+    remove()
+    await client.close()
+    await hass.async_block_till_done()
+    assert viewer.ice_servers == [] and viewer.audio.ice_servers == []
 
 
 @pytest.mark.parametrize("failure", ["missing", "provider", "empty"])
@@ -1002,6 +1065,47 @@ async def test_custom_ha_stun_overrides_default_and_provider_removal(hass):
     assert [s.to_dict() for s in ice_configuration(hass)[0]] == [
         {"urls": ["stun:custom.invalid:3478"]}
     ]
+
+
+def test_go2rtc_ice_servers_keep_stun_without_relays_or_credentials():
+    """go2rtc's own peer waits on each TURN permission, so it gets STUN only (#430)."""
+    from custom_components.eufy_viewer.ice import go2rtc_ice_servers
+
+    servers = [
+        RTCIceServer(["STUN:a.invalid:3478", "stuns:b.invalid:5349"]),
+        RTCIceServer(
+            ["turn:relay.invalid:3478?transport=udp", "stun:relay.invalid:3478"],
+            "PRIVATE_USER",
+            "PRIVATE_SECRET",
+        ),
+        RTCIceServer("turns:relay.invalid:443?transport=tcp", "PRIVATE_USER", "x"),
+        RTCIceServer("stun:c.invalid"),
+    ]
+    assert [s.to_dict() for s in go2rtc_ice_servers(servers)] == [
+        {"urls": ["STUN:a.invalid:3478"]},
+        {"urls": ["stun:relay.invalid:3478"]},
+        {"urls": ["stun:c.invalid"]},
+    ]
+    # The browser's own list is left as it was.
+    assert servers[1].urls[0].startswith("turn:") and servers[1].credential
+
+
+def test_go2rtc_ice_servers_keep_a_relay_only_or_empty_list():
+    """Without a plain STUN URL go2rtc keeps the relay it would otherwise lack.
+
+    go2rtc gathers no server-reflexive candidate from stuns:, so a stuns: URL
+    does not replace a relay.
+    """
+    from custom_components.eufy_viewer.ice import go2rtc_ice_servers
+
+    relay = [RTCIceServer("turn:relay.invalid:3478", "user", "secret")]
+    assert go2rtc_ice_servers(relay) is relay
+    tls = [
+        RTCIceServer("stuns:b.invalid:5349"),
+        RTCIceServer("turns:relay.invalid:443?transport=tcp", "user", "secret"),
+    ]
+    assert go2rtc_ice_servers(tls) is tls
+    assert go2rtc_ice_servers([]) == []
 
 
 async def test_webrtc_relay_follows_the_camera_own_bound(
