@@ -831,8 +831,8 @@ export class EufyViewerCard extends HTMLElement {
       if (generation === this._generation && this._open) this._showNotice(text.talkDenied);
       return;
     }
-    if (generation !== this._generation || !this._open || this._talk) { for (const track of media.getTracks()) track.stop(); void context.close().catch(() => {}); return; }
-    const talk: Talk = { media, context, generation, muted: answer ? false : this._video.muted, inflight: 0 };
+    if (generation !== this._generation || !this._open || this._talk || this._answerLayout() !== answer) { for (const track of media.getTracks()) track.stop(); void context.close().catch(() => {}); return; }
+    const talk: Talk = { media, context, generation, muted: this._video.muted, inflight: 0 };
     this._talk = talk;
     if (!answer) {
       // The camera's own sound would come back through the microphone.
@@ -1065,7 +1065,7 @@ class EufyViewerCardEditor extends HTMLElement {
         if (!this._config) return;
         // Defaults are stored as absent keys, so a saved card config stays minimal. Autostart is only valid inline.
         const { live_mode, live_autostart, layout, lens, ...rest } = this._config;
-        const inline = value.live_mode === "inline";
+        const inline = "live_mode" in value ? value.live_mode === "inline" : live_mode === "inline";
         const autostart = inline && ("live_autostart" in value ? value.live_autostart === true : live_autostart === true);
         const answer = "layout" in value ? value.layout === "answer" : layout === "answer";
         const topLens = "lens" in value ? value.lens === "top" : lens === "top";
