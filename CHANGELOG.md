@@ -12,7 +12,7 @@
 - Live view with Home Assistant Cloud relays no longer stalls and falls back to video without sound, because go2rtc now gets only the STUN servers ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [details](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/WEBRTC_ICE.md#relays-stay-in-the-browser)), not yet confirmed on hardware.
 - Known limit: remote live view from a Home Assistant host that cannot send any UDP to the internet now falls back to video without sound, because go2rtc no longer uses its own relay ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [details](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/WEBRTC_ICE.md#relays-stay-in-the-browser)), expected from the design, not seen on hardware.
 - Hardened bridge reconnect, recording workspace recovery, live-start cancellation, event WebSocket cleanup, direct recording timeouts and WebRTC stream cleanup ([#451](https://github.com/keesmod/ha-eufy-cam/pull/451)), software-verified.
-- Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [#434](https://github.com/keesmod/ha-eufy-cam/issues/434), [#431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
+- Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [#434](https://github.com/keesmod/ha-eufy-cam/issues/434), [#431](https://github.com/keesmod/ha-eufy-cam/issues/431), [eufy-mega-client#373](https://github.com/keesmod/eufy-mega-client/pull/373)).
 
 Upgrade: update the bridge app to 0.8.58 first, then the integration. Talk needs Home Assistant over HTTPS, in the app too. Rollback: 0.8.66 with bridge 0.8.57.
 
