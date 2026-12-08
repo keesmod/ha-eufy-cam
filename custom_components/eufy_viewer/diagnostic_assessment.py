@@ -556,6 +556,22 @@ def assess(report: dict[str, Any]) -> dict[str, Any]:
                 "support.live_video",
                 row.get("attempt"),
             )
+        catch_up = row.get("catch_up")
+        if (
+            isinstance(catch_up, dict)
+            and type(skips := catch_up.get("skips")) is int
+            and skips > 0
+        ):
+            add(
+                "video_catch_up",
+                f"The bridge skipped {catch_up.get('frames', 0)} video frames in "
+                f"{skips} jumps to a key frame, because the live encoders took the "
+                "camera's video slower than it arrived. The live view stayed near "
+                "the camera at a lower frame rate instead of falling further "
+                "behind.",
+                "support.live_video.catch_up",
+                row.get("attempt"),
+            )
         start = row.get("start")
         if isinstance(start, dict) and not row.get("input", {}).get("chunks"):
             add(

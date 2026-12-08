@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
-import { LIVE_PLAYOUT_DELAY_MS, LivePacing, TrackPacer, liveSmoothing } from '../src/camera-clock.js';
+import { LIVE_MAX_BEHIND_MS, LIVE_PLAYOUT_DELAY_MS, LivePacing, TrackPacer, liveSmoothing } from '../src/camera-clock.js';
 
 /** A track on a mocked clock. `releases` holds each output chunk with the clock time it left at. */
 function track(t: { mock: { timers: { enable(o: { apis: string[] }): void; tick(ms: number): void } } }, delay = LIVE_PLAYOUT_DELAY_MS) {
@@ -195,6 +195,143 @@ test('LivePacing routes timings by kind and mirrors end, close and errors of the
   replaced.destroy();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(second.video.destroyed, true, 'a stream destroyed without its end closes the paced stream');
+});
+
+/**
+ * A camera at 15 fps with a key frame every 30th frame, and a consumer that
+ * reads one frame every `readEveryMs`, like an encoder on a host that decodes
+ * slower than the camera sends (#430). Each frame is 10 kB and starts with its
+ * index, so the paced stream holds about one and a half frames before writes
+ * report backpressure. Returns each read frame's index with its wait since
+ * arrival, and the track.
+ */
+async function slowConsumer(t: { mock: { timers: { enable(o: { apis: string[] }): void; tick(ms: number): void } } }, options: { maxBehindMs?: number; readEveryMs: number; seconds: number }) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 0;
+  const pacer = new TrackPacer(LIVE_PLAYOUT_DELAY_MS, () => clock, options.maxBehindMs);
+  const size = 10_240, total = Math.round(options.seconds * 15);
+  const arrival = (i: number) => 40 + i * 67;
+  const read: { index: number; waited: number }[] = [];
+  let sent = 0, offset = 0, nextRead = 0;
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  for (let step = 0; sent < total || pacer.output.readableLength || read.length + pacer.catchUpReport().frames < total; step++) {
+    if (step > 200_000) throw new Error('the consumer never finished');
+    clock += 5; t.mock.timers.tick(5);
+    for (; sent < total && arrival(sent) <= clock; sent++) {
+      const frame = Buffer.alloc(size);
+      frame.writeUInt32BE(sent);
+      pacer.timing(offset, size, 100_000 + sent * 67, sent % 30 === 0);
+      offset += size;
+      pacer.data(frame);
+    }
+    await settle();
+    if (clock >= nextRead) {
+      const chunk = pacer.output.read(size) as Buffer | null;
+      if (chunk) { const index = chunk.readUInt32BE(0); read.push({ index, waited: clock - arrival(index) }); nextRead = clock + options.readEveryMs; }
+      await settle();
+    }
+  }
+  return { read, pacer, total };
+}
+
+test('a consumer slower than the camera stays near the camera and continues at key frames (#430)', async (t) => {
+  // 11 of 15 frames a second, as the reporter's bridge encoded from an S340.
+  const { read, pacer, total } = await slowConsumer(t, { maxBehindMs: LIVE_MAX_BEHIND_MS, readEveryMs: 91, seconds: 60 });
+  const report = pacer.catchUpReport();
+  assert.ok(report.skips >= 5, `skips ${report.skips}`);
+  assert.equal(read.length + report.frames, total, 'every frame was either read or left out');
+  for (const [i, frame] of read.entries()) {
+    if (i && frame.index !== read[i - 1]!.index + 1) assert.equal(frame.index % 30, 0, `after a skip frame ${frame.index} is a key frame`);
+  }
+  const worst = Math.max(...read.map((r) => r.waited));
+  assert.ok(worst <= LIVE_PLAYOUT_DELAY_MS + LIVE_MAX_BEHIND_MS + 600, `worst wait ${worst} ms`);
+  assert.ok(report.max_behind_ms > LIVE_MAX_BEHIND_MS && report.max_behind_ms <= LIVE_MAX_BEHIND_MS + 100, `max behind ${report.max_behind_ms} ms`);
+});
+
+test('without the catch-up the same consumer falls further behind with every second', async (t) => {
+  const { read, pacer, total } = await slowConsumer(t, { readEveryMs: 91, seconds: 30 });
+  assert.equal(read.length, total, 'nothing is left out');
+  assert.deepEqual(pacer.catchUpReport(), { skips: 0, frames: 0, max_behind_ms: 0 });
+  // 30 seconds at 11 of 15 frames a second leave about 8 seconds behind.
+  assert.ok(read.at(-1)!.waited > 7_000, `last wait ${read.at(-1)!.waited} ms`);
+});
+
+test('a consumer that keeps up never skips', async (t) => {
+  const { read, pacer, total } = await slowConsumer(t, { maxBehindMs: LIVE_MAX_BEHIND_MS, readEveryMs: 50, seconds: 20 });
+  assert.equal(read.length, total);
+  assert.equal(pacer.catchUpReport().skips, 0);
+  assert.equal(pacer.catchUpReport().frames, 0);
+});
+
+test('a skip without a waiting key frame leaves out frames up to the next key frame, never bytes without timing', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 0;
+  const pacer = new TrackPacer(LIVE_PLAYOUT_DELAY_MS, () => clock, LIVE_MAX_BEHIND_MS);
+  const skipped: number[] = [];
+  pacer.onCatchUp(() => skipped.push(clock));
+  pacer.onCatchUp(() => { throw new Error('listener'); });
+  const size = 10_240;
+  let offset = 0;
+  // Header bytes from before the first timed frame.
+  pacer.data(Buffer.from('hdr'));
+  offset += 3;
+  const frame = (index: number, key: boolean) => {
+    const data = Buffer.alloc(size);
+    data.writeUInt32BE(index);
+    pacer.timing(offset, size, 100_000 + index * 67, key);
+    offset += size;
+    pacer.data(data);
+  };
+  // Nobody reads: the header and frames 0 to 2 fill the paced stream's 16 KiB
+  // on each side, the frames behind them wait in the track.
+  for (let i = 0; i < 8; i++) {
+    clock = 40 + i * 67; t.mock.timers.tick(67);
+    frame(i, i === 0);
+  }
+  clock += LIVE_PLAYOUT_DELAY_MS + LIVE_MAX_BEHIND_MS + 100; t.mock.timers.tick(LIVE_PLAYOUT_DELAY_MS + LIVE_MAX_BEHIND_MS + 100);
+  frame(8, false);
+  assert.equal(skipped.length, 1, 'the late arrival skips once, also with a listener that throws');
+  frame(9, false);
+  frame(10, true);
+  frame(11, false);
+  // Frames 3 to 8 waited without a key frame, and 9 came before the next one.
+  assert.deepEqual(pacer.catchUpReport(), { skips: 1, frames: 7, max_behind_ms: pacer.catchUpReport().max_behind_ms });
+  clock += LIVE_PLAYOUT_DELAY_MS + 10; t.mock.timers.tick(LIVE_PLAYOUT_DELAY_MS + 10);
+  const got: string[] = [];
+  pacer.output.on('data', (chunk: Buffer) => got.push(chunk.length === size ? String(chunk.readUInt32BE(0)) : chunk.toString()));
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(got, ['hdr', '0', '1', '2', '10', '11'], 'the header and the frames already written stay, the next key frame follows');
+});
+
+test('LivePacing catches up on video only and reports it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 0;
+  const pacing = new LivePacing(LIVE_PLAYOUT_DELAY_MS, () => clock);
+  const video = new PassThrough(), audio = new PassThrough();
+  const paced = pacing.attach(video, audio);
+  let skips = 0;
+  pacing.onCatchUp(() => skips++);
+  const size = 10_240;
+  for (let i = 0; i < 12; i++) {
+    clock = i * 67; t.mock.timers.tick(67);
+    pacing.timing({ kind: 'video', offset: i * size, bytes: size, timestampMs: i * 67, keyFrame: i % 6 === 0 });
+    pacing.timing({ kind: 'audio', offset: i * size, bytes: size, timestampMs: i * 67, keyFrame: false });
+    video.write(Buffer.alloc(size, i));
+    audio.write(Buffer.alloc(size, i));
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  clock += LIVE_PLAYOUT_DELAY_MS + LIVE_MAX_BEHIND_MS + 100; t.mock.timers.tick(LIVE_PLAYOUT_DELAY_MS + LIVE_MAX_BEHIND_MS + 100);
+  pacing.timing({ kind: 'video', offset: 12 * size, bytes: size, timestampMs: 12 * 67, keyFrame: false });
+  video.write(Buffer.alloc(size, 12));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(skips, 1);
+  assert.equal(pacing.catchUpReport().skips, 1);
+  assert.ok(pacing.catchUpReport().frames > 0);
+  let audioBytes = 0;
+  paced.audio.on('data', (chunk: Buffer) => { audioBytes += chunk.length; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(audioBytes, 12 * size, 'audio keeps every frame, as before');
 });
 
 test('EUFY_LIVE_SMOOTHING defaults to on and accepts only true or false', () => {

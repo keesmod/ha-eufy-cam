@@ -210,6 +210,26 @@ test('reports are bounded, sanitized, capped at one hour and detach evicted obse
   stream.destroy();
 });
 
+test('the paced video\'s skips are read at each snapshot, bounded, and kept after the end (#430)', () => {
+  let now = 0;
+  const reports = new LiveVideoDiagnostics(() => now);
+  const row = reports.begin('T8170');
+  assert.equal('catch_up' in row.snapshot(), false, 'no catch_up without paced video');
+  let counters = { skips: 0, frames: 0, max_behind_ms: 40 };
+  row.catchUp(() => counters);
+  row.catchUp(() => { throw new Error('second source is ignored'); });
+  assert.deepEqual(row.snapshot().catch_up, { skips: 0, frames: 0, max_behind_ms: 40 });
+  counters = { skips: 3, frames: 2.5, max_behind_ms: 9_999_999 } as never;
+  assert.deepEqual(row.snapshot().catch_up, { skips: 3, frames: 0, max_behind_ms: 3_600_000 }, 'whole numbers only, capped');
+  counters = { skips: 4, frames: 61, max_behind_ms: 2_050 };
+  row.finish('ended');
+  counters = { skips: 99, frames: 99, max_behind_ms: 99 };
+  assert.deepEqual(row.snapshot().catch_up, { skips: 4, frames: 61, max_behind_ms: 2_050 }, 'frozen at the end');
+  const failing = reports.begin('T8170');
+  failing.catchUp(() => { throw new Error('pacer gone'); });
+  assert.equal('catch_up' in failing.snapshot(), false, 'a failing source never breaks the report');
+});
+
 test('the report keeps a row for fifteen minutes by default and for the live cap plus fifteen minutes when asked', () => {
   let now = 0;
   const reports = new LiveVideoDiagnostics(() => now);

@@ -615,6 +615,46 @@ def test_video_evidence_is_bounded_and_contains_no_identifiers_or_encoder_text()
         assert not [f for f in assessment["findings"] if f["stage"] == "video_stall"]
 
 
+def test_video_catch_up_is_bounded_and_explained():
+    """Bridge 0.8.58 reports skips of the paced video to a key frame (#430)."""
+    from custom_components.eufy_viewer.diagnostic_assessment import assess
+    from custom_components.eufy_viewer.diagnostics import video_report
+
+    row = video_report(
+        {
+            "attempt": 7,
+            "state": "ended",
+            "codec": "hevc",
+            "catch_up": {
+                "skips": 9,
+                "frames": 412,
+                "max_behind_ms": 2061,
+                "serial": "PRIVATE",
+            },
+            "pipeline": [{"event": "video_catch_up", "elapsed_ms": 9400}],
+        }
+    )
+    assert row["catch_up"] == {"skips": 9, "frames": 412, "max_behind_ms": 2061}
+    assert row["pipeline"] == [{"event": "video_catch_up", "elapsed_ms": 9400}]
+    assert video_report(
+        {"catch_up": {"skips": -1, "frames": True, "max_behind_ms": 3600001}}
+    ) == {"catch_up": {}}
+    assert "catch_up" not in video_report({"catch_up": "PRIVATE"})
+    findings = assess({"support": {"live_video": [row]}})["findings"]
+    skips = [f for f in findings if f["stage"] == "video_catch_up"]
+    assert len(skips) == 1
+    assert skips[0]["attempt"] == 7
+    assert skips[0]["evidence"] == "support.live_video.catch_up"
+    assert "412 video frames in 9 jumps" in skips[0]["observation"]
+    # A session that never skipped, or a bridge without the counters, adds none.
+    for quiet in (
+        {**row, "catch_up": {"skips": 0, "frames": 0, "max_behind_ms": 120}},
+        {key: value for key, value in row.items() if key != "catch_up"},
+    ):
+        findings = assess({"support": {"live_video": [quiet]}})["findings"]
+        assert not [f for f in findings if f["stage"] == "video_catch_up"]
+
+
 def test_live_start_stages_are_bounded_and_explain_a_start_without_video():
     from custom_components.eufy_viewer.diagnostic_assessment import assess
     from custom_components.eufy_viewer.diagnostics import video_report

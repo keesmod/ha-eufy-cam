@@ -364,7 +364,7 @@ export class Eufy extends EventEmitter {
     });
     backend.on(
       'live-start',
-      ({ serial, videoCodec, audioSupported, fps, video, audio, source }: LiveMedia) => {
+      ({ serial, videoCodec, audioSupported, fps, video, audio, source, catchUp }: LiveMedia) => {
         this.metrics.started_events++;
         this.metrics.last_started_event = new Date().toISOString();
         // Audio rides its own reader, so its transport failing ends only the
@@ -392,6 +392,11 @@ export class Eufy extends EventEmitter {
         // Diagnostics observe the P2P input, before any pacing on the camera's clock.
         const input = source ?? { video, audio };
         row?.attach(input.video, codec);
+        // A host that decodes slower than the camera sends skips to key frames (#430).
+        if (catchUp) {
+          row?.catchUp(catchUp.report);
+          catchUp.onCatchUp(() => this.diagnostics.mark(serial, 'video_catch_up'));
+        }
         // The library's startup classification is observation only. It no
         // longer selects a pipeline: audio always travels through the late
         // audio reader, and audio_late marks its first complete frame.
