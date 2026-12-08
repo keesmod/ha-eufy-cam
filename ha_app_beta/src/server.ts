@@ -25,7 +25,7 @@ async function body(request: IncomingMessage, limit = 8192): Promise<Record<stri
 function json(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); response.end(JSON.stringify(value));
 }
-export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
+export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartbeatMs = 20_000) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
   // Talkback carries PCM chunks of up to 256 ms, so it has its own larger message limit (#434).
   const talkSockets = new WebSocketServer({ noServer: true, maxPayload: TALKBACK_MAX_CHUNK, perMessageDeflate: false });
@@ -194,6 +194,8 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
     sockets.handleUpgrade(request, socket, head, ws => {
       ws.on("error", () => ws.terminate());
       if (path === "/v1/events") {
+        eventSocketAlive.set(ws, true);
+        ws.on("pong", () => eventSocketAlive.set(ws, true));
         const changed = () => { if (ws.readyState === WebSocket.OPEN) { if (ws.bufferedAmount > 1_000_000) ws.terminate(); else ws.send(JSON.stringify(state())); } };
         const notification = (event: Notification) => {
           if (ws.readyState === WebSocket.OPEN) {
@@ -288,8 +290,17 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string) {
       }
     });
   });
+  const eventSocketAlive = new WeakMap<WebSocket, boolean>();
   const watchdog = setInterval(() => eufy.hub.tick(), 250);
-  const heartbeat = setInterval(() => { for (const ws of sockets.clients) ws.ping(); }, 20_000);
+  const heartbeat = setInterval(() => {
+    for (const ws of sockets.clients) {
+      if (eventSocketAlive.has(ws)) {
+        if (!eventSocketAlive.get(ws)) { ws.terminate(); continue; }
+        eventSocketAlive.set(ws, false);
+      }
+      ws.ping();
+    }
+  }, heartbeatMs);
   const cleanup = () => { clearInterval(watchdog); clearInterval(heartbeat); for (const ws of [...sockets.clients, ...talkSockets.clients]) ws.terminate(); sockets.close(); talkSockets.close(); };
   server.once("shutdown", cleanup);
   server.once("close", cleanup);

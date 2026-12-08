@@ -311,11 +311,11 @@ export class MegaRecordings implements BackendRecordings {
     return ref.record;
   }
   async thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer> {
-    await this.checkCapability(serial);
-    const record = this.reference(serial, id);
-    return this.run(signal, 'thumbnail', [record.stationId], (client, _abort, options) =>
-      client.recordingThumbnail(record.id, options(record.stationId)),
-    );
+    return this.run(signal, 'thumbnail', this.owners([serial]), async (client, _abort, options) => {
+      await this.checkCapability(serial);
+      const record = this.reference(serial, id);
+      return client.recordingThumbnail(record.id, options(record.stationId));
+    });
   }
   async video(serial: string, id: string, signal: AbortSignal,
     consume: (result: RecordingResult, signal: AbortSignal) => Promise<void>,
@@ -323,9 +323,9 @@ export class MegaRecordings implements BackendRecordings {
     const observation = this.diagnostics.begin(format);
     try { started?.(observation.data.attempt); } catch { /* Diagnostic delivery is optional. */ }
     try {
-      await this.checkCapability(serial);
-      const record = this.reference(serial, id);
-      await this.run(signal, 'download', [record.stationId], async (client, abort, options) => {
+      await this.run(signal, 'download', this.owners([serial]), async (client, abort, options) => {
+        await this.checkCapability(serial);
+        const record = this.reference(serial, id);
         this.metrics.downloads++;
         observation.stage('download');
         let transfer: RecordingDownload | undefined;
@@ -381,7 +381,7 @@ export class MegaRecordings implements BackendRecordings {
             catch (error) { observation.data.files_removed = false; throw error; }
           }
         }
-      }, record.deviceId);
+      }, serial);
       if (observation.data.outcome !== 'cancelled') observation.finish('completed');
     } catch (error) {
       observation.finish(signal.aborted || observation.data.outcome === 'cancelled' ? 'cancelled' : 'failed', error);
