@@ -337,7 +337,8 @@ for (const outcome of ['rejected', 'stalled', 'closed']) test(`live diagnostics 
     expect(await page.evaluate(()=>acks.filter(m=>m.type==='eufy_viewer/live_diagnostics').length)).toBe(1);
     await page.getByRole('button',{name:'Close live view',exact:true}).click();
   } else {
-    await page.waitForTimeout(1100);
+    // Past the 3 s statistics deadline, so the closed-session guard decides.
+    await page.waitForTimeout(3200);
     expect(await page.evaluate(()=>acks.filter(m=>m.type==='eufy_viewer/live_diagnostics').length)).toBe(0);
   }
   expect(await page.evaluate(()=>acks.some(m=>m.type==='eufy_viewer/ack'))).toBe(false);

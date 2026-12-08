@@ -51,9 +51,9 @@ for (const {ending:initialEnding,profile,iceMode='direct',reopen=false,inline=fa
   const blockCandidates = value => value.replace(/(candidate:\S+ \d+ (?:udp|tcp) \d+ )\S+( \d+ typ)/gi, '$1192.0.2.1$2');
   const relay = {urls:[`turn:${address}:23478?transport=udp`],username:'fixture',credential:iceMode==='relay-bad-auth'?'wrong':'fixture-secret'};
   const iceServers = iceMode==='unreachable' ? [{urls:['stun:192.0.2.1:3478']}] : iceMode==='relay-browser' ? [{urls:[`stun:${address}:23478`]},relay] : relayOnly && iceMode!=='relay-missing' ? [relay] : [];
-  // Mirror the integration's go2rtc_ice_servers: go2rtc gets only the STUN
-  // URLs, or the whole list when it has none.
-  const go2rtcIce = servers => {const stun=servers.map(s=>({urls:[s.urls].flat().filter(u=>/^stuns?:/i.test(u))})).filter(s=>s.urls.length);return stun.length?stun:servers;};
+  // Mirror the integration's go2rtc_ice_servers: go2rtc gets only the plain
+  // stun: URLs, or the whole list when it has none.
+  const go2rtcIce = servers => {const stun=servers.map(s=>({urls:[s.urls].flat().filter(u=>/^stun:/i.test(u))})).filter(s=>s.urls.length);return stun.length?stun:servers;};
   // This fixture removes all direct candidates and requires browser relay ICE.
   // Successful decoded media therefore requires the temporary TURN server.
   // With 'relay-browser' only the browser is held to its relay, because

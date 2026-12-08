@@ -36,8 +36,8 @@ and [HA camera negotiation](https://github.com/home-assistant/core/blob/2026.9.2
 
 References [camera issue #430](https://github.com/keesmod/ha-eufy-cam/issues/430).
 
-Since integration 0.8.67 a go2rtc offer carries only the STUN URLs of the
-peer's snapshot, without credentials. The browser keeps the whole list,
+Since integration 0.8.67 a go2rtc offer carries only the plain `stun:` URLs of
+the peer's snapshot, without credentials. The browser keeps the whole list,
 relays included. go2rtc's ICE agent waits for each TURN permission of its own
 relays. With Home Assistant Cloud's relays that delayed its answers to the
 browser's checks and its DTLS start by many seconds, and a permission that
@@ -49,9 +49,11 @@ go2rtc 1.10.0 in Home Assistant 2026.12.1 creates fewer, but still waits for
 each permission.
 
 The browser's relay still reaches go2rtc. The browser grants the relay
-permission for go2rtc's server-reflexive address, which STUN provides, and
-go2rtc answers from that address. A list without any STUN URL goes to go2rtc
-unchanged, so a relay-only configuration keeps its server-side relay. A Home
+permission for go2rtc's server-reflexive address, which a `stun:` URL provides,
+and go2rtc answers from that address. go2rtc gathers no server-reflexive
+candidate from `stuns:`. A list without a plain `stun:` URL, such as a
+relay-only list or `stuns:` with relays, therefore goes to go2rtc unchanged and
+keeps its server-side relay. A Home
 Assistant host that cannot send any UDP to the internet loses go2rtc's own
 TCP or TLS relay, and remote live view then falls back to JPEG.
 
