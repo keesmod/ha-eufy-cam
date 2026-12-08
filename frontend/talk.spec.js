@@ -223,7 +223,7 @@ test('#431 answer layout and top lens validate config, show only Talk and Hang u
     window.playCalls = 0;
     card._video.play = async () => { window.playCalls++; };
     card._video.requestVideoFrameCallback = cb => { window.videoFrameCb = cb; return 1; };
-    card._video.cancelVideoFrameCallback = () => {};
+    card._video.cancelVideoFrameCallback = () => { window.videoFrameCb = undefined; };
     window.RTCPeerConnection = class {
       connectionState = 'connected'; iceConnectionState = 'connected'; iceGatheringState = 'complete';
       localDescription = null; remoteDescription = null;
@@ -329,11 +329,32 @@ test('#431 answer layout and top lens validate config, show only Talk and Hang u
   await page.getByRole('button', { name: 'Watch live' }).click();
   await expect.poll(() => page.evaluate(() => calls.length)).toBe(3);
   await page.evaluate(() => { receive({ type: 'ready', subscription: 14, fallback: true }); });
+  await expect.poll(() => page.evaluate(() => typeof window.videoFrameCb)).toBe('function');
   await page.evaluate(() => { window.videoFrameCb(); });
+  await expect(page.locator('.loader')).toBeHidden();
   await talk.click();
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(3);
   await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'default', lens: 'top' }); });
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(3);
+  await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'answer', lens: 'top' }); });
+
+  // Switching layout while getUserMedia is pending aborts talking and stops the microphone track.
+  await page.evaluate(() => {
+    const originalGetUserMedia = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      const stream = await originalGetUserMedia(constraints);
+      return await new Promise(resolve => { window.resolveMic = () => resolve(stream); });
+    };
+  });
+  const tracksBefore = await page.evaluate(() => stoppedTracks);
+  await talk.click();
+  await expect.poll(() => page.evaluate(() => typeof window.resolveMic)).toBe('function');
+  await page.evaluate(() => {
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'default', lens: 'top' });
+    window.resolveMic();
+  });
+  await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(tracksBefore + 1);
+  expect(await page.evaluate(() => talkCalls.length)).toBe(3);
   await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'answer', lens: 'top' }); });
   await hangUp.click();
 
@@ -387,7 +408,7 @@ test('#431 answer layout handles JPEG fallback, denied mic and dialog mode clean
     window.playCalls = 0;
     card._video.play = async () => { window.playCalls++; };
     card._video.requestVideoFrameCallback = cb => { window.videoFrameCb = cb; return 1; };
-    card._video.cancelVideoFrameCallback = () => {};
+    card._video.cancelVideoFrameCallback = () => { window.videoFrameCb = undefined; };
     window.RTCPeerConnection = class {
       connectionState = 'connected'; iceConnectionState = 'connected'; iceGatheringState = 'complete';
       localDescription = null; remoteDescription = null;
