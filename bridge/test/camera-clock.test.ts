@@ -200,7 +200,8 @@ test('LivePacing routes timings by kind and mirrors end, close and errors of the
 /**
  * A camera at 15 fps with a key frame every 30th frame, and a consumer that
  * reads one frame every `readEveryMs`, like an encoder on a host that decodes
- * slower than the camera sends (#430). Each frame is 10 kB and starts with its
+ * slower than the camera sends (#430). Each frame is 10 kB, starts with the
+ * start code and NAL header of an HEVC delta frame and carries its
  * index, so the paced stream holds about one and a half frames on each side
  * before writes report backpressure. Returns each read frame's index with its wait since
  * arrival, and the track.
@@ -298,6 +299,8 @@ test('a skip waits for a key frame, finds one by its NAL header too, and never d
   for (let i = 0; i < 8; i++) {
     clock = 40 + i * 67; t.mock.timers.tick(67);
     frame(i, i === 0 ? 'flag' : 'delta');
+    // Bytes without timing between two waiting frames.
+    if (i === 5) { pacer.data(Buffer.from('mid')); offset += 3; }
   }
   clock += LIVE_PLAYOUT_DELAY_MS + LIVE_MAX_BEHIND_MS + 100; t.mock.timers.tick(LIVE_PLAYOUT_DELAY_MS + LIVE_MAX_BEHIND_MS + 100);
   frame(8, 'delta');
@@ -313,7 +316,7 @@ test('a skip waits for a key frame, finds one by its NAL header too, and never d
   pacer.output.on('data', (chunk: Buffer) => got.push(chunk.length === size ? String(chunk.readUInt32BE(8)) : chunk.toString()));
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(got, ['hdr', '0', '1', '2', '9', '10'], 'the header and the frames already written stay, the key frame follows');
+  assert.deepEqual(got, ['hdr', '0', '1', '2', 'mid', '9', '10'], 'bytes without timing and the frames already written stay, the key frame follows');
 });
 
 test('LivePacing catches up on video only and reports it', async (t) => {

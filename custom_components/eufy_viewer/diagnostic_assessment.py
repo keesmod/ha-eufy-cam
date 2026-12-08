@@ -566,14 +566,28 @@ def assess(report: dict[str, Any]) -> dict[str, Any]:
             left_out = (
                 f"{frames} video frames" if type(frames) is int else "video frames"
             )
+            jumps = "1 jump" if skips == 1 else f"{skips} jumps"
             add(
                 "video_catch_up",
-                f"The bridge left out {left_out} in {skips} jumps to a key frame, "
+                f"The bridge left out {left_out} in {jumps} to a newer key frame, "
                 "because the live encoders had fallen more than two seconds behind "
-                "the camera. A host that decodes the camera's video slower than it "
-                "arrives does that all the time, a delayed burst of P2P video once. "
-                "The live view stayed within a few seconds of the camera at a lower "
-                "frame rate instead of falling further behind.",
+                "the camera. Repeated jumps mean the host decodes the camera's "
+                "video slower than it arrives, and live view then plays at a lower "
+                "frame rate. A single jump can also follow a delayed burst of P2P "
+                "video.",
+                "support.live_video.catch_up",
+                row.get("attempt"),
+            )
+        elif (
+            isinstance(catch_up, dict)
+            and type(behind := catch_up.get("max_behind_ms")) is int
+            and behind > 2000
+        ):
+            add(
+                "video_catch_up",
+                f"The live encoders fell up to {behind} ms behind the camera, but "
+                "no waiting key frame was recognised, so the bridge skipped nothing "
+                "and live view fell behind.",
                 "support.live_video.catch_up",
                 row.get("attempt"),
             )

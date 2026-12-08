@@ -171,7 +171,8 @@ export class TrackPacer {
   /**
    * Move `bytes` from the pending bytes to the release queue at `at`, behind
    * every earlier frame. A timed frame keeps whether it is a key frame: the
-   * header's flag or, as in the client, a leading parameter set or IDR. Bytes
+   * header's flag or a leading parameter set or IDR, the NAL check of the
+   * client's isIFrame, here for every camera. Bytes
    * without timing have no `key`.
    */
   private take(bytes: number, at: number, timing?: { keyFrame: boolean }): void {

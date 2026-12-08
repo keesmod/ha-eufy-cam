@@ -649,12 +649,20 @@ def test_video_catch_up_is_bounded_and_explained():
     partial = {**row, "catch_up": {"skips": 1}}
     findings = assess({"support": {"live_video": [partial]}})["findings"]
     assert (
-        "left out video frames in 1 jumps"
+        "left out video frames in 1 jump to"
         in [f for f in findings if f["stage"] == "video_catch_up"][0]["observation"]
     )
+    # A backlog above two seconds without a recognised key frame is named.
+    stuck = {**row, "catch_up": {"skips": 0, "frames": 0, "max_behind_ms": 9000}}
+    findings = assess({"support": {"live_video": [stuck]}})["findings"]
+    assert [f["observation"] for f in findings if f["stage"] == "video_catch_up"] == [
+        "The live encoders fell up to 9000 ms behind the camera, but no waiting "
+        "key frame was recognised, so the bridge skipped nothing and live view "
+        "fell behind."
+    ]
     # A session that never skipped, or a bridge without the counters, adds none.
     for quiet in (
-        {**row, "catch_up": {"skips": 0, "frames": 0, "max_behind_ms": 120}},
+        {**row, "catch_up": {"skips": 0, "frames": 0, "max_behind_ms": 2000}},
         {key: value for key, value in row.items() if key != "catch_up"},
     ):
         findings = assess({"support": {"live_video": [quiet]}})["findings"]
