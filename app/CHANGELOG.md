@@ -8,6 +8,7 @@
 - Talkback is also available for the Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - A preset move or step during the camera's own live view now goes through instead of reporting the HomeBase busy ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
 - Live view skips ahead to a newer key frame when the host decodes the camera's video too slowly, so it stays within a few seconds of the camera instead of falling further behind ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
+- Hardened multi-HomeBase refresh recovery, recording workspace retry, live-start cancellation, recording capability guards, event WebSocket liveness and native ELD decoder compiler flags ([#451](https://github.com/keesmod/ha-eufy-cam/pull/451)), software-verified.
 - Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [#434](https://github.com/keesmod/ha-eufy-cam/issues/434), [#431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
 
 Upgrade: also update the integration to 0.8.67 to get the pan and tilt buttons, card arrows and Talk. Rollback: bridge 0.8.57.

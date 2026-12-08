@@ -9,6 +9,7 @@
 - The **Talk** button is also available for the Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - A preset move during the camera's own live view now goes through instead of reporting the HomeBase busy ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
 - Live view stays within a few seconds of the camera on a host that decodes its video too slowly, instead of falling further behind ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
+- Hardened bridge reconnect, recording workspace recovery, live-start cancellation, event WebSocket cleanup, direct recording timeouts and WebRTC stream cleanup ([#451](https://github.com/keesmod/ha-eufy-cam/pull/451)), software-verified.
 - Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [#434](https://github.com/keesmod/ha-eufy-cam/issues/434), [#431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
 
 Upgrade: update the bridge app to 0.8.58 first, then the integration. Talk needs Home Assistant over HTTPS, in the app too. Rollback: 0.8.66 with bridge 0.8.57.
