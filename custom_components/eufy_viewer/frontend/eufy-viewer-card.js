@@ -1263,8 +1263,12 @@ export class EufyViewerCard extends HTMLElement {
             const peers = [pc, ...(this._audioRtc ? [this._audioRtc] : [])];
             if (typeof pc.getTransceivers === "function")
                 report.audio_negotiated = peers.some(peer => peer.getTransceivers().some(t => t.receiver.track.kind === "audio" && ["recvonly", "sendrecv"].includes(t.currentDirection ?? "")));
-            const reports = await Promise.race([Promise.all(peers.map(peer => peer.getStats().catch(() => undefined))), new Promise(resolve => { timer = window.setTimeout(resolve, 1000); })]);
-            for (const stats of reports ?? []) {
+            // Each peer has its own deadline, so a slow or stalled audio peer cannot
+            // hide the video peer's statistics. A peer that is still negotiating
+            // ICE can take more than a second to answer (#430).
+            const deadline = new Promise(resolve => { timer = window.setTimeout(resolve, 3000); });
+            const reports = await Promise.all(peers.map(peer => Promise.race([peer.getStats().catch(() => undefined), deadline])));
+            for (const stats of reports) {
                 if (!stats)
                     continue;
                 report.stats_available = true;
@@ -1320,14 +1324,14 @@ export class EufyViewerCard extends HTMLElement {
                                 report.audio_energy = Boolean(report.audio_energy) || stat.totalAudioEnergy > 0;
                         }
                     }
-                    const prefix = stats === reports?.[0] ? "" : "audio_";
+                    const prefix = stats === reports[0] ? "" : "audio_";
                     if (["local-candidate", "remote-candidate"].includes(stat.type) && ["host", "srflx", "prflx", "relay"].includes(stat.candidateType)) {
                         count(`${prefix}${stat.type === "local-candidate" ? "local" : "remote"}_${stat.candidateType}`, 1);
                     }
                     if (stat.type === "candidate-pair" && ["frozen", "waiting", "in-progress", "failed", "succeeded"].includes(stat.state))
                         count(`${prefix}pairs_${stat.state.replace("-", "_")}`, 1);
                     // Selected transport type only. Never copy candidate addresses or IDs.
-                    if (stats === reports?.[0] && stat.type === "transport" && stat.selectedCandidatePairId) {
+                    if (stats === reports[0] && stat.type === "transport" && stat.selectedCandidatePairId) {
                         const pair = stats.get(stat.selectedCandidatePairId);
                         const local = pair && stats.get(pair.localCandidateId), remote = pair && stats.get(pair.remoteCandidateId);
                         if (local) {

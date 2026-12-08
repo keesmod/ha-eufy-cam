@@ -23,6 +23,9 @@ const cases = [
   {ending:'audio-answer-loss',profile:'late-admission'},
   ...['normal','late-admission'].map(profile=>({ending:'close',profile,iceMode:'relay'})),
   ...['relay-missing','relay-bad-auth'].map(iceMode=>({ending:'blocked',profile:'normal',iceMode})),
+  // Home Assistant lists STUN and a relay. go2rtc gets only the STUN server
+  // (#430), so the browser's own relay must reach go2rtc's direct candidates.
+  {ending:'close',profile:'normal',iceMode:'relay-browser'},
   {ending:'close',profile:'normal',iceMode:'unreachable'},
   {ending:'blocked',profile:'normal',reopen:true},
   {ending:'before-audio',profile:'late-admission',reopen:true},
@@ -46,10 +49,17 @@ for (const {ending:initialEnding,profile,iceMode='direct',reopen=false,inline=fa
   // Hosts can advertise several interfaces. Rewrite every candidate in both
   // directions so another interface cannot make the blocked-route test pass.
   const blockCandidates = value => value.replace(/(candidate:\S+ \d+ (?:udp|tcp) \d+ )\S+( \d+ typ)/gi, '$1192.0.2.1$2');
-  const iceServers = iceMode==='unreachable' ? [{urls:['stun:192.0.2.1:3478']}] : relayOnly && iceMode!=='relay-missing' ? [{urls:[`turn:${address}:23478?transport=udp`],username:'fixture',credential:iceMode==='relay-bad-auth'?'wrong':'fixture-secret'}] : [];
+  const relay = {urls:[`turn:${address}:23478?transport=udp`],username:'fixture',credential:iceMode==='relay-bad-auth'?'wrong':'fixture-secret'};
+  const iceServers = iceMode==='unreachable' ? [{urls:['stun:192.0.2.1:3478']}] : iceMode==='relay-browser' ? [{urls:[`stun:${address}:23478`]},relay] : relayOnly && iceMode!=='relay-missing' ? [relay] : [];
+  // Mirror the integration's go2rtc_ice_servers: go2rtc gets only the STUN
+  // URLs, or the whole list when it has none.
+  const go2rtcIce = servers => {const stun=servers.map(s=>({urls:[s.urls].flat().filter(u=>/^stuns?:/i.test(u))})).filter(s=>s.urls.length);return stun.length?stun:servers;};
   // This fixture removes all direct candidates and requires browser relay ICE.
   // Successful decoded media therefore requires the temporary TURN server.
-  const relaySdp = sdp => relayOnly ? sdp.split('\r\n').filter(line=>!line.startsWith('a=candidate:')||line.includes(' typ relay')).join('\r\n') : sdp;
+  // With 'relay-browser' only the browser is held to its relay, because
+  // go2rtc has no relay of its own.
+  const stripDirect = relayOnly && iceMode!=='relay-browser';
+  const relaySdp = sdp => stripDirect ? sdp.split('\r\n').filter(line=>!line.startsWith('a=candidate:')||line.includes(' typ relay')).join('\r\n') : sdp;
   const turn = relayOnly && iceMode!=='relay-missing' ? spawn(process.env.TURN_SERVER_BINARY ?? 'turnserver', ['-n','--no-cli','--no-tls','--no-tcp','--lt-cred-mech','--fingerprint','--realm=eufy-fixture',`--listening-ip=${address}`,`--relay-ip=${address}`,'--listening-port=23478','--min-port=23500','--max-port=23550','--user=fixture:fixture-secret',`--userdb=${directory}/turn.sqlite`,'--no-multicast-peers','--relay-threads=1',`--pidfile=${directory}/turn.pid`,'--log-file=stdout'], {stdio:['ignore','pipe','pipe']}) : undefined;
   let turnFailure;turn?.on('error',error=>{turnFailure=error;});
   turn?.stdout.resume();turn?.stderr.resume();
@@ -126,7 +136,7 @@ for (const {ending:initialEnding,profile,iceMode='direct',reopen=false,inline=fa
           signaling.on('message',raw=>{
             const message=JSON.parse(raw.toString());
             if(message.type==='webrtc'&&message.value.type==='answer'&&ending!=='answer-loss')void deliver({type:'answer',sdp:relayOnly?relaySdp(message.value.sdp):ending==='blocked'?blockCandidates(message.value.sdp):message.value.sdp});
-            else if(message.type==='webrtc/candidate'&&(!relayOnly||message.value.includes(' typ relay')))void deliver({type:'candidate',candidate:!relayOnly&&ending==='blocked'?blockCandidates(message.value):message.value});
+            else if(message.type==='webrtc/candidate'&&(!stripDirect||message.value.includes(' typ relay')))void deliver({type:'candidate',candidate:!relayOnly&&ending==='blocked'?blockCandidates(message.value):message.value});
             else if(message.type==='error'){console.error('go2rtc fixture:',message.value);void deliver({type:'ended'});}
           });
           await once(signaling,'open');await deliver({type:'ready',subscription:1,fallback:message.fallback,diagnostics:true,ice_servers:iceServers,ice_configuration:'home_assistant'});
@@ -138,7 +148,7 @@ for (const {ending:initialEnding,profile,iceMode='direct',reopen=false,inline=fa
           audioSignaling.on('message',raw=>{
             const message=JSON.parse(raw.toString());
             if(message.type==='webrtc'&&message.value.type==='answer'&&ending!=='audio-answer-loss')void deliver({type:'audio_answer',sdp:relaySdp(message.value.sdp)});
-            else if(message.type==='webrtc/candidate'&&(!relayOnly||message.value.includes(' typ relay')))void deliver({type:'audio_candidate',candidate:message.value});
+            else if(message.type==='webrtc/candidate'&&(!stripDirect||message.value.includes(' typ relay')))void deliver({type:'audio_candidate',candidate:message.value});
             else if(message.type==='error')void deliver({type:'audio_ended'});
           });
           await once(audioSignaling,'open');await deliver({type:'audio_ready',ice_servers:iceServers,ice_configuration:'home_assistant'});
@@ -158,7 +168,7 @@ for (const {ending:initialEnding,profile,iceMode='direct',reopen=false,inline=fa
       else if(message.audio){
         if(message.stop){audioSignaling?.close();await changeStream('src=acceptance_audio','DELETE');}
         else if(message.candidate)audioSignaling.send(JSON.stringify({type:'webrtc/candidate',value:message.candidate}));
-        else if(message.offer)audioSignaling.send(JSON.stringify({type:'webrtc',value:{type:'offer',sdp:message.offer,ice_servers:iceServers}}));
+        else if(message.offer)audioSignaling.send(JSON.stringify({type:'webrtc',value:{type:'offer',sdp:message.offer,ice_servers:go2rtcIce(iceServers)}}));
       }
       else if(message.candidate){
         const candidate=!relayOnly&&ending==='blocked'?blockCandidates(message.candidate):message.candidate;
@@ -168,7 +178,7 @@ for (const {ending:initialEnding,profile,iceMode='direct',reopen=false,inline=fa
         // Model a remote browser whose advertised media address is unreachable.
         // Both directions are replaced, so peer-reflexive ICE cannot bridge the fixture.
         const offer=!relayOnly&&ending==='blocked'?blockCandidates(message.offer):message.offer;
-        signaling.send(JSON.stringify({type:'webrtc',value:{type:'offer',sdp:offer,ice_servers:iceServers}}));
+        signaling.send(JSON.stringify({type:'webrtc',value:{type:'offer',sdp:offer,ice_servers:go2rtcIce(iceServers)}}));
       }
       return{accepted:true};
     });
@@ -213,12 +223,13 @@ for (const {ending:initialEnding,profile,iceMode='direct',reopen=false,inline=fa
     }
     await expect.poll(()=>acks).toBeGreaterThan(previousAcks+2);
     await expect.poll(()=>reports.some(r=>r.trigger==='playing'&&r.painted>0&&r.acks_accepted>0&&r.video_decoded>0)).toBe(true);
-    if (iceMode==='relay') {
+    if (iceMode==='relay'||iceMode==='relay-browser') {
       const peers=await page.evaluate(async()=>Promise.all([card._rtc,...(card._audioRtc?[card._audioRtc]:[])].map(async pc=>{const stats=await pc.getStats();const pair=[...stats.values()].find(s=>s.type==='candidate-pair'&&s.state==='succeeded'&&s.nominated);return {local:stats.get(pair?.localCandidateId)?.candidateType,remote:stats.get(pair?.remoteCandidateId)?.candidateType,serverRelay: [...stats.values()].some(s=>s.type==='remote-candidate'&&s.candidateType==='relay')};})));
       expect(peers).toHaveLength(profile==='video-only'?1:2);
       // go2rtc may nominate a peer-reflexive response through the browser's
-      // relay. The browser still has no direct route and both servers gather relay.
-      for(const peer of peers){expect(peer.local).toBe('relay');expect(['relay','prflx']).toContain(peer.remote);expect(peer.serverRelay).toBe(true);}
+      // relay. The browser still has no direct route. With 'relay' both servers
+      // gather relay, with 'relay-browser' go2rtc gathers none (#430).
+      for(const peer of peers){expect(peer.local).toBe('relay');expect(iceMode==='relay'?['relay','prflx']:['host','srflx','prflx']).toContain(peer.remote);expect(peer.serverRelay).toBe(iceMode==='relay');}
     }
     if(profile!=='normal'&&ending!=='before-audio') {
       const before=acks; await new Promise(resolve=>setTimeout(resolve,8000));

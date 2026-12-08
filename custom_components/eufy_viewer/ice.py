@@ -28,3 +28,24 @@ def ice_configuration(hass: HomeAssistant) -> tuple[list[RTCIceServer], str]:
             "Home Assistant ICE configuration unavailable, trying direct ICE"
         )
         return [], "unavailable"
+
+
+def go2rtc_ice_servers(servers: list[RTCIceServer]) -> list[RTCIceServer]:
+    """Give go2rtc's own peer only the STUN part of its browser's servers (#430).
+
+    go2rtc's ICE agent waits for each TURN permission of its own relays. With
+    Home Assistant Cloud's relays, that delayed its answers to the browser's
+    checks and its DTLS start by seconds, or stalled the peer when a permission
+    went unanswered, and live view fell back to JPEG. The browser keeps every
+    relay, and its relay reaches go2rtc's server-reflexive candidate, which
+    STUN provides. A list without any STUN URL stays complete, so a relay-only
+    configuration keeps its relay.
+    """
+    stun = []
+    for server in servers:
+        urls = [server.urls] if isinstance(server.urls, str) else server.urls
+        kept = [url for url in urls if url.lower().startswith(("stun:", "stuns:"))]
+        if kept:
+            # STUN needs no credentials, so none reach go2rtc.
+            stun.append(RTCIceServer(kept))
+    return stun or servers

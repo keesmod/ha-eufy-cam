@@ -405,6 +405,28 @@ test('audio diagnostics retain negotiated format and track state without codec I
   expect(await page.evaluate(()=>acks.some(m=>m.type==='eufy_viewer/ack'))).toBe(false);
 });
 
+test('a stalled audio peer does not hide the video peer statistics (#430)', async ({ page }) => {
+  const report = await page.evaluate(async () => {
+    card._open = true; card._rtcSubscription = 9;
+    card._playback = {enabled:true,reports:new Set(),start:performance.now(),ticks:0,sent:0,accepted:0,painted:0};
+    card._rtc = {
+      connectionState:'connecting', iceConnectionState:'connected', localDescription:{sdp:'PRIVATE'},remoteDescription:{sdp:'PRIVATE'},
+      getTransceivers:()=>[],
+      getStats:async()=>new Map([
+        ['remote',{type:'remote-candidate',candidateType:'relay',address:'PRIVATE'}],
+        ['pair',{type:'candidate-pair',state:'waiting'}],
+      ]), close(){},
+    };
+    card._audioRtc = { iceConnectionState:'checking', iceGatheringState:'complete', getTransceivers:()=>[], getStats:()=>new Promise(()=>{}), close(){} };
+    const started = performance.now();
+    await card._reportLive('startup');
+    return {elapsed: performance.now()-started, report: acks.find(m=>m.type==='eufy_viewer/live_diagnostics')?.report};
+  });
+  expect(report.elapsed).toBeGreaterThan(2500);
+  expect(report.report).toMatchObject({trigger:'startup',stats_available:true,remote_relay:1,pairs_waiting:1,audio_ice:'checking'});
+  expect(JSON.stringify(report.report)).not.toContain('PRIVATE');
+});
+
 test('late audio check runs once at fifteen seconds and is cancelled on close', async ({ page }) => {
   await page.clock.install();
   await page.evaluate(() => {

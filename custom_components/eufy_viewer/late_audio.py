@@ -21,7 +21,7 @@ from go2rtc_client.ws import (
 from homeassistant.core import HomeAssistant, callback
 from webrtc_models import RTCIceServer
 
-from .ice import ice_configuration
+from .ice import go2rtc_ice_servers, ice_configuration
 from .live_diagnostics import LATE_AUDIO_END_REASONS as END_REASONS
 from .live_diagnostics import LATE_AUDIO_STAGES as STAGES
 
@@ -104,7 +104,9 @@ class LateAudioTrack:
             async with asyncio.timeout(10):
                 if offer is not None and not self.offered:
                     self.offered = True
-                    await self.signaling.send(WebRTCOffer(offer, self.ice_servers))
+                    await self.signaling.send(
+                        WebRTCOffer(offer, go2rtc_ice_servers(self.ice_servers))
+                    )
                     self.stage("offered")
                 elif candidate is not None and self.offered:
                     await self.signaling.send(WebRTCCandidate(candidate))

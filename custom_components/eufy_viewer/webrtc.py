@@ -29,7 +29,7 @@ from webrtc_models import RTCIceServer
 
 from .api import BridgeError
 from .const import DOMAIN, MAX_FRAME_BYTES
-from .ice import ice_configuration
+from .ice import go2rtc_ice_servers, ice_configuration
 from .late_audio import LateAudioTrack
 from .live_diagnostics import browser_report, relay_report
 from .viewers import Viewer, ended_event
@@ -225,8 +225,10 @@ class WebRTCViewer(Viewer):
                     if self.offered:
                         return False
                     self.offered = True
-                    # Use the same per-peer configuration sent to its browser.
-                    await self.signaling.send(WebRTCOffer(offer, self.ice_servers))
+                    # go2rtc gets the STUN part of its browser's configuration.
+                    await self.signaling.send(
+                        WebRTCOffer(offer, go2rtc_ice_servers(self.ice_servers))
+                    )
                     self.playback_evidence["offered"] = True
                 elif candidate is not None and self.offered:
                     await self.signaling.send(WebRTCCandidate(candidate))
