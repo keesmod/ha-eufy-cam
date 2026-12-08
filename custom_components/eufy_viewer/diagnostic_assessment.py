@@ -586,8 +586,9 @@ def assess(report: dict[str, Any]) -> dict[str, Any]:
             add(
                 "video_catch_up",
                 f"The live encoders fell up to {behind} ms behind the camera, but "
-                "no waiting key frame was recognised, so the bridge skipped nothing "
-                "and live view fell behind.",
+                "no newer key frame waited, so the bridge skipped nothing. Either "
+                "the bridge does not recognise this camera's key frames, or the "
+                "session ended before the next one arrived.",
                 "support.live_video.catch_up",
                 row.get("attempt"),
             )

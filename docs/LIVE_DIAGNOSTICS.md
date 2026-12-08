@@ -379,8 +379,9 @@ encoded frames in a two-minute session, and a lag behind the camera's own
 clock that grew by about 20 seconds in a minute ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)).
 A host where this happens often plays live view at a lower frame rate.
 `skips` 0 with `max_behind_ms` above 2000 means the encoders fell behind but
-the bridge recognised no waiting key frame to skip to, so the view fell behind
-as before. The assessment names both cases.
+no newer key frame waited to skip to. Either the bridge does not recognise the
+camera's key frames, so the view fell behind as before, or the session ended
+before the next key frame arrived. The assessment names both cases.
 
 A session started by a **Refresh snapshot** press from bridge 0.8.39 is a
 normal live session with a normal `support.live_video` row. Its `pipeline`
