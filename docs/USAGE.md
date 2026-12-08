@@ -279,7 +279,7 @@ On supported clients, live viewing uses **WebRTC video with listen-only audio** 
 
 From bridge 0.8.41 live video and audio play on the camera's own clock with a 0.7 s buffer ([#231](https://github.com/keesmod/ha-eufy-cam/issues/231)). Each camera key frame can take half a second to arrive over P2P, which earlier bridges showed as a short freeze every two seconds ([#230](https://github.com/keesmod/ha-eufy-cam/issues/230)). The buffer adds up to 0.7 s of latency. The app option `live_smoothing: false` (Docker: `EUFY_LIVE_SMOOTHING=false`) keeps the lower latency with those freezes. The Docker variable accepts `true`, the default, or `false`, and other values stop the bridge at startup.
 
-From bridge 0.8.58 live view no longer falls behind on a host that decodes the camera's video slower than the camera sends it ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)). Earlier bridges collected the frames the host had not decoded yet, so the picture fell further behind with every second, up to about half a minute by the end of a two-minute view. The bridge now skips to the camera's next key frame once it is more than about two seconds behind. The picture then jumps ahead and plays at the frame rate the host manages, both over WebRTC and in the JPEG fallback. The [live diagnostics](LIVE_DIAGNOSTICS.md#the-bridge-video-row-bridge-0824) count these skips. This needs `live_smoothing` on, the default.
+From bridge 0.8.58 live view no longer falls behind on a host that decodes the camera's video slower than the camera sends it ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)). Earlier bridges collected the frames the host had not decoded yet, so the picture fell further behind with every second, up to about half a minute by the end of a two-minute view. Once the waiting video is more than two seconds late, the bridge now skips to the newest key frame it holds, so the picture stays within a few seconds of the camera. It jumps ahead now and then and plays at the frame rate the host manages, both over WebRTC and in the JPEG fallback. A delayed burst of P2P video can cause one such jump on any host. The [live diagnostics](LIVE_DIAGNOSTICS.md#the-bridge-video-row-bridge-0824) count these skips. This needs `live_smoothing` on, the default.
 
 A normal HA camera card/more-info dialog shows snapshots only. Use the companion card for live video. [Talkback](#talkback) other than for the cameras listed there, new live recordings, HLS, permanent RTSP, pan and tilt control other than [preset moves](#preset-positions) and [pan and tilt steps](#pan-and-tilt-steps), and light control other than the [floodlight](#floodlight) switch are not provided. Use **Recordings** on a companion card to choose a date and play an existing HomeBase recording. The date and times are HomeBase-local. Clips are downloaded on demand into private temporary files, then played as MP4. Close or navigation cancels preparation. No Eufy Cloud subscription is required for these local files.
 
@@ -911,8 +911,8 @@ and `audio_input` mean input bytes arrived, not that decoding succeeded.
 `frame_ack` means the viewer acknowledged a delivered frame. `viewer_timeout`
 means that acknowledgement deadline expired. `snapshot_refresh` means a
 **Refresh snapshot** press attached to that live session. `video_catch_up`
-means the bridge skipped to a key frame because the host decoded the camera's
-video slower than it arrived. `camera_timeout`
+means the bridge skipped to a key frame because the live encoders had fallen
+more than two seconds behind the camera. `camera_timeout`
 means the camera frame deadline or the maximum viewing duration expired (120 s, the
 configured `live_max_seconds_mains` for a camera without a battery value, or a listed
 camera's own value from `live_max_seconds_cameras`), so a

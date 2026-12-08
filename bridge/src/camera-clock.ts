@@ -9,12 +9,12 @@
  *
  * Each track keeps its own anchor: the smallest arrival minus camera time over
  * a sliding window, so the fastest delivery waits the full delay and no frame
- * waits longer. A frame later than its slot leaves at once, and the buffer
- * never holds more than the delay. Video and audio are paced separately,
- * because audio with the same timestamp arrives up to 1.2 s after video, and a
- * shared anchor would delay video by that much as well. Bytes without timing,
- * from before the first frame the library timed or from an older library, pass
- * straight through in order.
+ * waits longer. A frame later than its slot leaves at once, and while the
+ * consumers keep up the buffer never holds more than the delay. Video and
+ * audio are paced separately, because audio with the same timestamp arrives up
+ * to 1.2 s after video, and a shared anchor would delay video by that much as
+ * well. Bytes without timing, from before the first frame the library timed or
+ * from an older library, pass straight through in order.
  *
  * The camera sends at its own rate, whether or not the consumers keep up. A
  * host that decodes the camera's video slower than it arrives used to collect
@@ -22,7 +22,7 @@
  * every second, up to half a minute by the session's end (#430). The video
  * track therefore writes only while its consumers take the bytes, and when
  * the oldest waiting frame is more than LIVE_MAX_BEHIND_MS past its slot it
- * skips to a key frame (see TrackPacer.catchUp).
+ * skips to the newest waiting key frame (see TrackPacer.catchUp).
  */
 import { PassThrough, type Readable } from 'node:stream';
 
@@ -67,6 +67,19 @@ const whole = (value: unknown, max: number): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max;
 const count = (value: number) => Math.min(2_147_483_647, value);
 
+// First NAL header bytes that the client's own isIFrame takes for the start of
+// a key frame: HEVC VPS, SPS and PPS, H.264 IDR and SPS. The client leaves out
+// none of these for a HomeBase camera, and it uses the header's key frame flag
+// only when they are missing. The HEVC prefix SEI it also accepts is left out
+// here, because a delta frame can start with one.
+const KEY_NAL_HEADERS = new Set([0x40, 0x42, 0x44, 0x65, 0x67]);
+
+/** The frame starts with a parameter set or IDR NAL unit, after a 3 or 4 byte start code. */
+function startsKeyFrame(data: Buffer): boolean {
+  if (data.length >= 4 && data[0] === 0 && data[1] === 0 && data[2] === 1) return KEY_NAL_HEADERS.has(data[3]!);
+  return data.length >= 5 && data[0] === 0 && data[1] === 0 && data[2] === 0 && data[3] === 1 && KEY_NAL_HEADERS.has(data[4]!);
+}
+
 /**
  * The video track's skips (#430): how often it skipped to a key frame, how
  * many frames it left out, and the furthest its oldest waiting frame was past
@@ -91,8 +104,6 @@ export class TrackPacer {
   private window: { at: number; lag: number }[] = [];
   private finished = false;
   private draining = false;
-  // After a skip without a waiting key frame: frames are left out until the next one.
-  private awaitKey = false;
   private readonly skips: LiveCatchUpReport = { skips: 0, frames: 0, max_behind_ms: 0 };
   private readonly skipListeners: (() => void)[] = [];
 
@@ -153,24 +164,23 @@ export class TrackPacer {
       if (timing.offset > this.pendingStart) { this.take(Math.min(timing.offset, end) - this.pendingStart, arrival); continue; }
       if (end < timing.offset + timing.bytes) return;
       this.timings.shift();
-      this.take(timing.bytes, this.slot(timing.timestampMs, arrival), timing.keyFrame);
+      this.take(timing.bytes, this.slot(timing.timestampMs, arrival), timing);
     }
   }
 
   /**
    * Move `bytes` from the pending bytes to the release queue at `at`, behind
-   * every earlier frame. `key` is the frame's key frame flag, undefined for
-   * bytes without timing. While the track waits for a key frame after a skip,
-   * a timed frame that is not one is left out.
+   * every earlier frame. A timed frame keeps whether it is a key frame: the
+   * header's flag or, as in the client, a leading parameter set or IDR. Bytes
+   * without timing have no `key`.
    */
-  private take(bytes: number, at: number, key?: boolean): void {
+  private take(bytes: number, at: number, timing?: { keyFrame: boolean }): void {
     const data = this.pending.subarray(0, bytes);
     this.pending = this.pending.subarray(bytes);
     this.pendingStart += bytes;
     const release = Math.max(at, this.lastRelease);
     this.lastRelease = release;
-    if (this.awaitKey && key === false) { this.skips.frames = count(this.skips.frames + 1); return; }
-    if (key) this.awaitKey = false;
+    const key = timing && (timing.keyFrame || (this.maxBehindMs !== undefined && startsKeyFrame(data)));
     this.queue.push({ data, at: release, ...(key === undefined ? {} : { key }) });
     this.schedule();
   }
@@ -223,11 +233,12 @@ export class TrackPacer {
    * The video catch-up (#430). While the consumers have not taken the bytes
    * already written and the oldest waiting frame is more than maxBehindMs past
    * its slot, every waiting frame before the newest waiting key frame is left
-   * out. Without a waiting key frame all waiting frames are left out and so is
-   * every later frame up to the camera's next key frame. A decoder continues
-   * cleanly at a key frame, so the live view stays near the camera at a lower
-   * frame rate. Bytes without timing are never left out, because nothing says
-   * where a frame starts in them.
+   * out. A decoder continues cleanly at a key frame, so the live view stays
+   * within a few seconds of the camera at a lower frame rate. Without a
+   * waiting key frame nothing is left out: the next arrival checks again, and
+   * a camera whose key frames go unrecognised keeps every frame, as before.
+   * Bytes without timing are never left out, because nothing says where a
+   * frame starts in them.
    */
   private catchUp(now: number): void {
     const head = this.queue[0];
@@ -236,12 +247,11 @@ export class TrackPacer {
     if (behind > 0) this.skips.max_behind_ms = Math.max(this.skips.max_behind_ms, Math.min(3_600_000, Math.round(behind)));
     if (behind <= this.maxBehindMs!) return;
     const key = this.queue.findLastIndex((item, index) => index > 0 && item.key === true);
-    const end = key > 0 ? key : this.queue.length;
-    const kept = this.queue.slice(0, end).filter(item => item.key === undefined);
-    const frames = end - kept.length;
+    if (key <= 0) return;
+    const kept = this.queue.slice(0, key).filter(item => item.key === undefined);
+    const frames = key - kept.length;
     if (!frames) return;
-    this.queue.splice(0, end, ...kept);
-    if (key <= 0) this.awaitKey = true;
+    this.queue.splice(0, key, ...kept);
     this.skips.skips = count(this.skips.skips + 1);
     this.skips.frames = count(this.skips.frames + frames);
     for (const listener of this.skipListeners) { try { listener(); } catch { /* Observation cannot affect the stream. */ } }

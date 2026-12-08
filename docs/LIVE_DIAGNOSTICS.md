@@ -357,7 +357,7 @@ no rows and an older integration drops them.
 | `encoder`: `frames`, `dropped`, `duplicated`, `out_time_ms`, `bytes` | FFmpeg's own counters from the live encoder's latest progress block since bridge 0.8.25, see [FFmpeg's progress counters](#ffmpegs-progress-counters-bridge-0825) |
 | `encoder`: `last_progress_ms`, `last_progress_age_ms`, `last_frame_ms`, `last_drop_ms` | When the latest progress block arrived and its age, and the blocks in which `frames` and `dropped` last rose |
 | `readers`, `audio_readers` | The grant's MPEG-TS and AAC readers: `attached`, `backpressure` (destroyed by the bridge because more than 1 000 000 bytes of video or 256 000 bytes of audio were queued for it), `closed` (closed by the client or its connection), `revoked` (destroyed at a grant revoke, an audio stop or the session's end) and `last_destroy_ms` |
-| `catch_up` | Since bridge 0.8.58 with integration 0.8.67, for paced video: `skips` counts jumps to a key frame because the live encoders took the camera's video slower than it arrived, `frames` the video frames left out, and `max_behind_ms` the furthest the oldest waiting frame was past its slot while the encoders had not taken the bytes already written ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)) |
+| `catch_up` | Since bridge 0.8.58 with integration 0.8.67, for paced video: `skips` counts jumps to the newest waiting key frame after the live encoders fell more than two seconds behind the camera, `frames` the video frames left out, and `max_behind_ms` the furthest the oldest waiting frame was past its slot while the encoders had not taken the bytes already written ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)) |
 | `pipeline` | The session's named events with their elapsed time, each at most once and at most 48, as in the audio row |
 | `duration_ms`, `age_ms` | The session's length and the row's age at the download |
 
@@ -370,9 +370,10 @@ zero. The observation listens on the existing streams and callbacks. It never
 starts, pauses or consumes a stream on its own and it changes neither the
 fallback timing nor the encoder.
 
-A `catch_up` with `skips` above zero means the host decoded the camera's
-video slower than it arrived. Without the skips the live view would have
-fallen behind by the time the frames needed, as the JPEG fallback of a SoloCam
+Many `skips` in one session mean the host decoded the camera's video slower
+than it arrived. A single skip can also follow a delayed burst of P2P video.
+Without the skips the live view falls further behind for the whole session,
+as the JPEG fallback of a SoloCam
 S340 `T8170` did on bridge 0.8.58-beta.2: 1760 P2P video chunks and 1284
 encoded frames in a two-minute session, and a lag behind the camera's own
 clock that grew by about 20 seconds in a minute ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)).

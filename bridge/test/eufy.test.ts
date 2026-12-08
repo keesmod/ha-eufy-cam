@@ -166,7 +166,14 @@ test('live diagnostics observe the library streams when the media is paced on th
   try {
     assert.equal((await bridge.login({ username: 'test@example.invalid', password: 'fixture-only', country: 'NL' })).state, 'connected');
     bridge.hub.attach('CAM123', { bufferedAmount: 0, send: () => {}, close: () => {} });
-    backend.emit('live-start', { serial: 'CAM123', videoCodec: 'h264', audioSupported: true, fps: 15, video: paced.video, audio: paced.audio, source });
+    let skip: (() => void) | undefined;
+    const counters = { skips: 2, frames: 31, max_behind_ms: 2_040 };
+    const catchUp = { report: () => counters, onCatchUp: (listener: () => void) => { skip = listener; } };
+    backend.emit('live-start', { serial: 'CAM123', videoCodec: 'h264', audioSupported: true, fps: 15, video: paced.video, audio: paced.audio, source, catchUp });
+    // A skip of the paced video is marked and its counters reach the row (#430).
+    skip?.();
+    assert.ok(diagnosticEvents.includes('video_catch_up'));
+    assert.deepEqual(bridge.supportReport().live_video![0]!.catch_up, counters);
     // Bytes reach the library streams while the paced streams still hold them.
     source.video.write(Buffer.from([0, 0, 0, 1, 0x65, 0]));
     source.audio.write(Buffer.from([0xff, 0xf1, 0x50]));

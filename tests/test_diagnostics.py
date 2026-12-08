@@ -646,6 +646,12 @@ def test_video_catch_up_is_bounded_and_explained():
     assert skips[0]["attempt"] == 7
     assert skips[0]["evidence"] == "support.live_video.catch_up"
     assert "412 video frames in 9 jumps" in skips[0]["observation"]
+    partial = {**row, "catch_up": {"skips": 1}}
+    findings = assess({"support": {"live_video": [partial]}})["findings"]
+    assert (
+        "left out video frames in 1 jumps"
+        in [f for f in findings if f["stage"] == "video_catch_up"][0]["observation"]
+    )
     # A session that never skipped, or a bridge without the counters, adds none.
     for quiet in (
         {**row, "catch_up": {"skips": 0, "frames": 0, "max_behind_ms": 120}},
