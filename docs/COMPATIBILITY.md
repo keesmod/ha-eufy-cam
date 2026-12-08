@@ -757,8 +757,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   with bridge 0.8.58 and client 0.31.13 the standalone `T8410` gets the
   experimental pan and tilt buttons and the card's arrows
   ([issue #430](https://github.com/keesmod/ha-eufy-cam/issues/430)), see
-  [pan and tilt steps](USAGE.md#pan-and-tilt-steps), not yet confirmed on
-  hardware. See
+  [pan and tilt steps](USAGE.md#pan-and-tilt-steps),
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7524276096)
+  working on hardware on 2026-12-08, with versions and firmware not given.
+  Reported, not independently reproduced. See
   [experimental standalone cameras](USAGE.md#experimental-standalone-cameras)
   and [standalone T84A1 events](USAGE.md#standalone-t84a1-events).
 - **Standalone Floodlight Cam 2K `T8424`, type 39**, is recognized as a
@@ -823,8 +825,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   versions it gets the experimental **Pan left**, **Pan right**, **Tilt up**
   and **Tilt down** buttons and the card's arrows
   ([issue #430](https://github.com/keesmod/ha-eufy-cam/issues/430)), see
-  [pan and tilt steps](USAGE.md#pan-and-tilt-steps), not yet confirmed on
-  hardware.
+  [pan and tilt steps](USAGE.md#pan-and-tilt-steps),
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7524276096)
+  working on hardware on 2026-12-08, with versions and firmware not given.
+  Reported, not independently reproduced.
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
   the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell E340 `T8214`,
   Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` behind a HomeBase 3

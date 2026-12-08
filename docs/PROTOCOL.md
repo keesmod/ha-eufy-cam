@@ -251,8 +251,8 @@ that is not a JSON object or is larger than 8192 bytes gets 400
 Only a camera whose `panTilt` capability is available can turn, see
 [camera capabilities](CAMERA_CAPABILITIES.md). With client 0.31.13 that is only
 the SoloCam S340 `T8170` and Floodlight Cam E340 `T8425` on a HomeBase 3 and the
-Indoor Cam 2K Pan & Tilt `T8410` on the experimental standalone route. A user
-reported steps working on the `T8170`, see
+Indoor Cam 2K Pan & Tilt `T8410` on the experimental standalone route. Users
+reported steps working on all three cameras, see
 [pan and tilt steps](USAGE.md#pan-and-tilt-steps). The bridge hands a step to
 the client once. It never retries or queues a step.
 Success is HTTP 200 with `{"accepted": true}`. It means that the HomeBase, or
