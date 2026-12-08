@@ -299,3 +299,26 @@ async def test_unsupported_other_camera_keeps_authorized_calendar_available(
             query.reset_mock()
             assert (await client.get(url)).status == 403
             query.assert_not_called()
+
+
+async def test_direct_recording_route_maps_reserve_errors_to_json(
+    hass, hass_client, viewer_setup
+):
+    from contextlib import asynccontextmanager
+
+    from custom_components.eufy_viewer.api import BridgeRecordingError
+    from custom_components.eufy_viewer.const import DOMAIN
+
+    client = await hass_client()
+    playback = hass.data[DOMAIN]["playback"]
+
+    @asynccontextmanager
+    async def busy_reserve():
+        raise BridgeRecordingError("recording_busy", 409)
+        yield
+
+    with patch.object(playback, "reserve", busy_reserve):
+        response = await client.get(BASE + "/" + CLIP)
+        assert response.status == 409
+        assert response.headers.get("Cache-Control") == "no-store"
+        assert await response.json() == {"error": "recording_busy"}

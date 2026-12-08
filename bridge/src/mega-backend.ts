@@ -1243,6 +1243,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       }
       if (!this.streams.size && !this.recordings.busy && !this.liveBusy()) {
         for (const [id, state] of this.stationStates) {
+          if (this.closed) return;
+          if (this.streams.size || this.recordings.busy || this.liveBusy()) break;
           if (state.connected) continue;
           // Error/cancellation cleanup deliberately closes the device session.
           // Restore station telemetry while idle without waking a camera. Its
@@ -1251,16 +1253,19 @@ export class MegaBackend extends EventEmitter implements Backend {
           const stages = connectionStages();
           try {
             await this.client.connectStation(id, { onProgress: stages.onProgress, onLookup: stages.onLookup, onKeySetup: stages.onKeySetup });
+            if (this.closed) return;
             phase = 'refresh_state';
             this.stationStates.set(id, await this.client.refreshStationState(id));
             this.discoveryDiagnostics.station(id, phase, this.stationStates.get(id)!.connected ? 'connected' : 'disconnected', undefined, stages.detail);
             this.emit('change');
           } catch (error) {
+            if (this.closed) return;
             this.discoveryDiagnostics.station(id, phase, 'error', error instanceof EufyError ? error.code : 'connection_failed', stages.detail);
             this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');
           }
         }
       }
+      if (this.closed) return;
       if (this.client.eventStatus?.connected !== true) await this.client.startEvents();
     } catch (error) {
       this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');

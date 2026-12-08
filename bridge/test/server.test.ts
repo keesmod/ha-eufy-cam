@@ -983,3 +983,38 @@ test('talkback is an authenticated WebSocket per known camera that relays PCM an
     assert.equal(state.talkback, 1); assert.deepEqual(state.talkback_metrics, metrics);
   } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
 });
+
+test('silent /v1/events sockets are terminated on missed pong while responding sockets stay open', async () => {
+  const net = await import('node:net');
+  const token = 't'.repeat(32);
+  const fake = Object.assign(new EventEmitter(), {
+    auth: { state: 'connected' }, inventory: () => [], accessories: () => [], hasCamera: () => false, pictures: new Map(),
+    hub: new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} }),
+  });
+  const server = createBridge(fake as unknown as Eufy, token, 'bridge-test', 40);
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const headers = { Authorization: `Bearer ${token}` };
+  try {
+    const healthy = new WebSocket(`ws://127.0.0.1:${address.port}/v1/events?notifications=1`, { headers });
+    await once(healthy, 'message');
+    // Raw WebSocket upgrade that never replies to ping frames.
+    const silent = net.connect(address.port, '127.0.0.1');
+    silent.resume();
+    await once(silent, 'connect');
+    const silentClosed = once(silent, 'close');
+    silent.write(
+      `GET /v1/events?notifications=1 HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer ${token}\r\n\r\n`,
+    );
+    // Wait until the server terminates the unresponsive socket after missed pong.
+    await Promise.race([silentClosed, new Promise((_, reject) => setTimeout(() => reject(new Error('silent socket not evicted')), 1000))]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(healthy.readyState, WebSocket.OPEN);
+    assert.equal(fake.listenerCount('change'), 1);
+    assert.equal(fake.listenerCount('notification'), 1);
+    healthy.close();
+    await once(healthy, 'close');
+    assert.equal(fake.listenerCount('change'), 0);
+    assert.equal(fake.listenerCount('notification'), 0);
+  } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
+});

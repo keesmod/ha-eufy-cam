@@ -90,19 +90,30 @@ class RecordingsView(HomeAssistantView):
 
         if recording_id and media is None:
             playback = request.app[KEY_HASS].data[DOMAIN]["playback"]
-            async with playback.reserve() as body:
+            sending = False
+            try:
+                async with playback.reserve() as body:
 
-                async def download() -> dict[str, bool]:
-                    await coordinator.api.recording_media(
-                        serial, recording_id, target=body
-                    )
-                    return {"ok": True}
+                    async def download() -> dict[str, bool]:
+                        await coordinator.api.recording_media(
+                            serial, recording_id, target=body
+                        )
+                        return {"ok": True}
 
-                prepared = await serve(request, download())
-                if prepared.status != 200:
-                    return prepared
-                camera_access(request, entity_id)
-                return await playback.send(request, body)
+                    prepared = await serve(request, download())
+                    if prepared.status != 200:
+                        return prepared
+                    camera_access(request, entity_id)
+                    sending = True
+                    return await playback.send(request, body)
+            except BridgeRecordingError as err:
+                if sending:
+                    raise
+                return web.json_response(
+                    {"error": err.code},
+                    status=err.status,
+                    headers={"Cache-Control": "no-store"},
+                )
 
         async def fetch() -> Any:
             if recording_id:

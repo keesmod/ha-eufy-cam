@@ -1045,3 +1045,21 @@ async def test_relay_ends_at_its_own_bound_without_a_bridge_close(
     assert not socket.acks
     assert not session.deleted
     assert not hass.data[DOMAIN]["viewers"]
+
+
+async def test_webrtc_cleanup_suppresses_cancelled_error_during_stream_delete(
+    hass, hass_ws_client, rtc_setup
+):
+    socket, _, session, _ = rtc_setup
+    client, viewer = await open_viewer(hass, hass_ws_client)
+    await ready(client, socket)
+    assert viewer.registered
+
+    def cancelling_delete(*_args, **_kwargs):
+        raise asyncio.CancelledError
+
+    with patch.object(session, "delete", cancelling_delete):
+        await viewer._cleanup()
+    assert not viewer.registered
+    await client.close()
+    await hass.async_block_till_done()
