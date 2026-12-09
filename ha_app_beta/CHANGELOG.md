@@ -1,12 +1,12 @@
 # Changelog
 
-## 0.8.58-beta.8
+## 0.8.58-beta.9
 Unreleased
 
 - New route turns a SoloCam S340 `T8170` on a HomeBase 3 one step left, right, up or down, for the pan and tilt buttons of integration 0.8.67 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
 - The same route also turns a Floodlight Cam E340 `T8425` on a HomeBase 3 and a standalone Indoor Cam 2K Pan & Tilt `T8410` ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
 - New talkback socket sends the card's microphone to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 during its live view, for the Talk button of integration 0.8.67 ([#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, confirmed on hardware for the `T8160` and reported working on the `T8170`.
-- Talkback is also available for the Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
+- Talkback is also available for the Video Doorbell Dual `T8213`, Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, reported working on the `T8214`, not yet confirmed on the `T8213`, `T8425` or `T8W11C`.
 - A preset move or step during the camera's own live view now goes through instead of reporting the HomeBase busy ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
 - Live view skips ahead to a newer key frame when the host decodes the camera's video too slowly, so it stays within a few seconds of the camera instead of falling further behind ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), reported working on hardware.
 - Hardened multi-HomeBase refresh recovery, recording workspace retry, live-start cancellation, recording capability guards, event WebSocket liveness and native ELD decoder compiler flags ([#451](https://github.com/keesmod/ha-eufy-cam/pull/451)), software-verified.
