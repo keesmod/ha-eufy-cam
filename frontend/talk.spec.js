@@ -207,7 +207,7 @@ test('#434 no Talk without the bridge route or the capability, and none before t
   expect(await page.evaluate(() => [microphoneCalls, talkCalls.length])).toEqual([0, 0]);
 });
 
-test('#431 answer layout and top lens validate config, show only Talk and Hang up, unmute on Talk and hang up cleanly', async ({ page }) => {
+test('#431 answer layout and top lens validate config, start with live sound on, show only Talk and Hang up and hang up cleanly', async ({ page }) => {
   const rejected = config => page.evaluate(cfg => {
     try { card.setConfig(cfg); return null; } catch (error) { return error.message; }
   }, config);
@@ -411,26 +411,35 @@ test('#431 answer layout falls back to muted WebRTC and shows Enable sound when 
     card.hass = { ...card._hass, states };
   });
 
-  // Main track autoplay rejection retries muted instead of falling back to JPEG, and exposes Enable sound.
+  // Two concurrent main-peer ontrack events under blocked unmuted autoplay retry muted without falling back to JPEG.
   await page.getByRole('button', { name: 'Watch live' }).click();
   await page.evaluate(() => { receive({ type: 'ready', subscription: 31, fallback: true }); });
   await expect.poll(() => page.evaluate(() => window.peers.length)).toBe(1);
   await page.evaluate(() => {
-    const fakeVideoTrack = { kind: 'video', muted: false, enabled: true, readyState: 'live', stop() {} };
-    card._video.srcObject = { tracks: [], addTrack(t) { this.tracks.push(t); }, getAudioTracks() { return this.tracks.filter(t => t.kind === 'audio'); }, getTracks() { return this.tracks; } };
-    window.peers[0].ontrack({ track: fakeVideoTrack });
+    const canvas = document.createElement('canvas');
+    canvas.width = 16; canvas.height = 16;
+    canvas.getContext('2d').fillRect(0, 0, 16, 16);
+    const v1 = canvas.captureStream(5).getVideoTracks()[0];
+    const v2 = canvas.captureStream(5).getVideoTracks()[0];
+    window.peers[0].ontrack({ track: v1 });
+    window.peers[0].ontrack({ track: v2 });
   });
   await expect.poll(() => page.evaluate(() => card._video.muted)).toBe(true);
-  expect(await page.evaluate(() => ({ attempts: window.playAttempts, fallbacks: window.fallbacks }))).toEqual({ attempts: [false, true], fallbacks: [] });
+  expect(await page.evaluate(() => ({ attempts: window.playAttempts, fallbacks: window.fallbacks }))).toEqual({ attempts: [false, false, true, true], fallbacks: [] });
   await expect(page.getByRole('button', { name: 'Enable sound', exact: true })).toBeVisible();
 
   // Tapping Enable sound unmutes and hides Enable sound again in answer layout.
-  await page.evaluate(() => { window.blockUnmuted = false; });
+  await page.evaluate(() => { window.blockUnmuted = false; window.videoFrameCb(); });
+  await expect(page.locator('.loader')).toBeHidden();
   await page.getByRole('button', { name: 'Enable sound', exact: true }).click();
   expect(await page.evaluate(() => card._video.muted)).toBe(false);
   await expect(page.locator('.sound')).toBeHidden();
 
-  // Late-audio track autoplay rejection retries muted without closing the audio peer, and Talk unmutes it again.
+  // Late-audio autoplay rejection while talking in answer layout retries muted without closing audio and leaves Enable sound clickable.
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  await page.evaluate(() => talkReceive({ type: 'ready', subscription: 32 }));
+  await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toBeVisible();
   await page.evaluate(() => {
     window.blockUnmuted = true;
     window.playAttempts = [];
@@ -438,19 +447,23 @@ test('#431 answer layout falls back to muted WebRTC and shows Enable sound when 
   });
   await expect.poll(() => page.evaluate(() => window.peers.length)).toBe(2);
   await page.evaluate(() => {
-    const fakeAudioTrack = { kind: 'audio', muted: false, enabled: true, readyState: 'live', stop() {} };
-    window.peers[1].ontrack({ track: fakeAudioTrack });
+    const ctx = new AudioContext();
+    const audioTrack = ctx.createMediaStreamDestination().stream.getAudioTracks()[0];
+    window.peers[1].ontrack({ track: audioTrack });
   });
   await expect.poll(() => page.evaluate(() => card._video.muted)).toBe(true);
   expect(await page.evaluate(() => ({ attempts: window.playAttempts, audioStops: window.audioStops }))).toEqual({ attempts: [false, true], audioStops: 0 });
-  await expect(page.getByRole('button', { name: 'Enable sound', exact: true })).toBeVisible();
+  const enableSound = page.getByRole('button', { name: 'Enable sound', exact: true });
+  await expect(enableSound).toBeVisible();
+  await expect(enableSound).toHaveAttribute('aria-disabled', 'false');
 
-  await page.evaluate(() => { window.blockUnmuted = false; window.videoFrameCb(); });
-  await expect(page.locator('.loader')).toBeHidden();
-  await page.getByRole('button', { name: 'Talk', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  await page.evaluate(() => { window.blockUnmuted = false; });
+  await enableSound.click();
   expect(await page.evaluate(() => card._video.muted)).toBe(false);
   await expect(page.locator('.sound')).toBeHidden();
+  await page.getByRole('button', { name: 'Stop talking', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
   await page.getByRole('button', { name: 'Hang up', exact: true }).click();
 });
 
