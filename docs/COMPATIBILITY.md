@@ -856,10 +856,16 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   two-way talk working on that `T8214` (firmware 3.2.7.2) under a HomeBase 3
   (firmware 3.8.8.0) after switching the Home Assistant Android app to HTTPS,
   still on integration 0.8.67-beta.3 and bridge 0.8.58-beta.3. Reported, not
-  independently reproduced. On 2026-12-09 a talk through Home Assistant played
-  speech on a `T8213` (firmware 0.2.1.8) under a HomeBase 3 (firmware 3.8.9.4)
-  with integration 0.8.67-beta.10, bridge 0.8.58-beta.9 and client 0.31.13-beta.7,
-  confirmed on hardware without the card's microphone. The `T8425` and `T8W11C`
+  independently reproduced. On 2026-12-09 the same owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7564298413)
+  the card's `layout: answer` and `lens: top` working on that `T8214`, with one
+  **Talk** tap for two-way sound, on integration 0.8.67-beta.9, bridge
+  0.8.58-beta.9 and client 0.31.13-beta.7, see
+  [answer the doorbell](USAGE.md#answer-the-doorbell). On 2026-12-09 a talk
+  through Home Assistant played speech on a `T8213` (firmware 0.2.1.8) under a
+  HomeBase 3 (firmware 3.8.9.4) with integration 0.8.67-beta.10, bridge
+  0.8.58-beta.9 and client 0.31.13-beta.7, confirmed on hardware without the
+  card's microphone. The `T8425` and `T8W11C`
   are not yet confirmed on hardware. See [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
