@@ -830,11 +830,12 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   working on hardware on 2026-12-08, with versions and firmware not given.
   Reported, not independently reproduced.
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
-  the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell E340 `T8214`,
-  Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` behind a HomeBase 3
+  the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell Dual `T8213`,
+  Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220
+  `T8W11C` behind a HomeBase 3
   get the companion card's **Talk** button during their live view
   ([issue #434](https://github.com/keesmod/ha-eufy-cam/issues/434), for the last
-  three [issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
+  four [issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
   Experimental. On 2026-12-07 a talk through Home Assistant's talkback relay
   played speech on a `T8160` (firmware 3.4.3.0) under a HomeBase 3 (firmware
   3.8.9.4) with integration 0.8.67-beta.3, bridge 0.8.58-beta.4 and client
@@ -855,8 +856,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   two-way talk working on that `T8214` (firmware 3.2.7.2) under a HomeBase 3
   (firmware 3.8.8.0) after switching the Home Assistant Android app to HTTPS,
   still on integration 0.8.67-beta.3 and bridge 0.8.58-beta.3. Reported, not
-  independently reproduced. The `T8425` and `T8W11C` are not yet confirmed on
-  hardware. See [talkback](USAGE.md#talkback).
+  independently reproduced. The `T8213`, `T8425` and `T8W11C` are not yet
+  confirmed on hardware. See [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
   `T8214` and Floodlight Cam E340 `T8425` behind a HomeBase 3, and the standalone

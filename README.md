@@ -32,9 +32,10 @@ and buttons and live view arrows that turn it one step, see
 [pan and tilt steps](docs/USAGE.md#pan-and-tilt-steps). A Floodlight Cam E340
 (`T8425`) on a HomeBase 3 and a standalone Indoor Cam 2K Pan & Tilt (`T8410`)
 get the same step buttons and arrows. The S340, the
-eufyCam 3 (`T8160`), Video Doorbell E340 (`T8214`), Floodlight Cam E340
-(`T8425`) and Indoor Cam C220 (`T8W11C`) on a HomeBase 3 get an experimental
-**Talk** button in the companion card's live view, see
+eufyCam 3 (`T8160`), Video Doorbell Dual (`T8213`), Video Doorbell E340
+(`T8214`), Floodlight Cam E340 (`T8425`) and Indoor Cam C220 (`T8W11C`) on a
+HomeBase 3 get an experimental **Talk** button in the companion card's live
+view, see
 [talkback](docs/USAGE.md#talkback) and
 [answer the doorbell](docs/USAGE.md#answer-the-doorbell).
 A Floodlight Cam E340 (`T8425`) on a HomeBase 3 gets an experimental light that
