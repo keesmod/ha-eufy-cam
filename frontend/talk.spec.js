@@ -279,7 +279,7 @@ test('#431 answer layout and top lens validate config, show only Talk and Hang u
   await page.evaluate(() => { window.videoFrameCb(); });
   await expect(page.locator('.loader')).toBeHidden();
 
-  // Only Talk and Hang up are visible; Pause, Stop, Enable sound and PTZ arrows are hidden.
+  // Only Talk and Hang up are visible; Pause, Stop, Enable sound and PTZ arrows are hidden, and live sound starts on.
   const talk = page.getByRole('button', { name: 'Talk', exact: true });
   const hangUp = page.getByRole('button', { name: 'Hang up', exact: true });
   await expect(talk).toBeVisible();
@@ -288,12 +288,12 @@ test('#431 answer layout and top lens validate config, show only Talk and Hang u
   await expect(page.locator('.stage .halt')).toBeHidden();
   await expect(page.locator('.sound')).toBeHidden();
   await expect(page.locator('.ptz')).toBeHidden();
-  expect(await page.evaluate(() => card._video.muted)).toBe(true);
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
 
-  // One tap on Talk unmutes live audio immediately and keeps it unmuted during and after talk.
+  // Talk keeps live audio unmuted during and after talk for a two-way conversation.
   await talk.click();
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
-  expect(await page.evaluate(() => ({ muted: card._video.muted, playCalls: window.playCalls }))).toEqual({ muted: false, playCalls: 1 });
+  expect(await page.evaluate(() => ({ muted: card._video.muted, playCalls: window.playCalls }))).toEqual({ muted: false, playCalls: 0 });
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 12 }));
   await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toBeVisible();
   expect(await page.evaluate(() => card._video.muted)).toBe(false);
@@ -359,7 +359,7 @@ test('#431 answer layout and top lens validate config, show only Talk and Hang u
   await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true, layout: 'answer', lens: 'top' }); });
   await hangUp.click();
 
-  // Dutch labels and fallback to Enable sound when camera has no talkback.
+  // Dutch labels and sound toggle when camera has no talkback (live sound starts on).
   await page.evaluate(() => {
     const states = { ...card._hass.states };
     states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, viewer_talkback: false } };
@@ -367,9 +367,91 @@ test('#431 answer layout and top lens validate config, show only Talk and Hang u
   });
   await page.getByRole('button', { name: 'Live bekijken' }).click();
   await expect(page.getByRole('button', { name: 'Ophangen', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Geluid aan', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Geluid uit', exact: true })).toBeVisible();
   await expect(page.locator('.talk')).toBeHidden();
   await page.getByRole('button', { name: 'Ophangen', exact: true }).click();
+});
+
+test('#431 answer layout falls back to muted WebRTC and shows Enable sound when autoplay blocks unmuted playback', async ({ page }) => {
+  await withTalk(page, { talkback: true, microphone: 'ok' });
+  await page.evaluate(() => {
+    window.peers = [];
+    window.fallbacks = [];
+    window.audioStops = 0;
+    const origCallWS = card._hass.callWS;
+    card._hass.callWS = async message => {
+      if (message.type === 'eufy_viewer/fallback') { window.fallbacks.push(message.reason); return { accepted: true }; }
+      if (message.type === 'eufy_viewer/signal' && message.audio && message.stop) { window.audioStops++; return { accepted: true }; }
+      if (message.type === 'eufy_viewer/signal') return { accepted: true };
+      return origCallWS(message);
+    };
+    window.playAttempts = [];
+    window.blockUnmuted = true;
+    card._video.play = async () => {
+      window.playAttempts.push(card._video.muted);
+      if (window.blockUnmuted && !card._video.muted) throw new DOMException('Not allowed', 'NotAllowedError');
+    };
+    card._video.requestVideoFrameCallback = cb => { window.videoFrameCb = cb; return 1; };
+    card._video.cancelVideoFrameCallback = () => { window.videoFrameCb = undefined; };
+    window.RTCPeerConnection = class {
+      connectionState = 'connected'; iceConnectionState = 'connected'; iceGatheringState = 'complete';
+      localDescription = null; remoteDescription = null;
+      constructor() { window.peers.push(this); }
+      addTransceiver() {}
+      getReceivers() { return []; }
+      async createOffer() { return { sdp: 'v=0', type: 'offer' }; }
+      async setLocalDescription(d) { this.localDescription = d; }
+      async setRemoteDescription(d) { this.remoteDescription = d; }
+      async addIceCandidate() {}
+      close() {}
+    };
+    const states = { ...card._hass.states };
+    states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, viewer_webrtc: true, viewer_late_audio: true } };
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline', layout: 'answer', lens: 'top' });
+    card.hass = { ...card._hass, states };
+  });
+
+  // Main track autoplay rejection retries muted instead of falling back to JPEG, and exposes Enable sound.
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await page.evaluate(() => { receive({ type: 'ready', subscription: 31, fallback: true }); });
+  await expect.poll(() => page.evaluate(() => window.peers.length)).toBe(1);
+  await page.evaluate(() => {
+    const fakeVideoTrack = { kind: 'video', muted: false, enabled: true, readyState: 'live', stop() {} };
+    card._video.srcObject = { tracks: [], addTrack(t) { this.tracks.push(t); }, getAudioTracks() { return this.tracks.filter(t => t.kind === 'audio'); }, getTracks() { return this.tracks; } };
+    window.peers[0].ontrack({ track: fakeVideoTrack });
+  });
+  await expect.poll(() => page.evaluate(() => card._video.muted)).toBe(true);
+  expect(await page.evaluate(() => ({ attempts: window.playAttempts, fallbacks: window.fallbacks }))).toEqual({ attempts: [false, true], fallbacks: [] });
+  await expect(page.getByRole('button', { name: 'Enable sound', exact: true })).toBeVisible();
+
+  // Tapping Enable sound unmutes and hides Enable sound again in answer layout.
+  await page.evaluate(() => { window.blockUnmuted = false; });
+  await page.getByRole('button', { name: 'Enable sound', exact: true }).click();
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
+  await expect(page.locator('.sound')).toBeHidden();
+
+  // Late-audio track autoplay rejection retries muted without closing the audio peer, and Talk unmutes it again.
+  await page.evaluate(() => {
+    window.blockUnmuted = true;
+    window.playAttempts = [];
+    receive({ type: 'audio_ready' });
+  });
+  await expect.poll(() => page.evaluate(() => window.peers.length)).toBe(2);
+  await page.evaluate(() => {
+    const fakeAudioTrack = { kind: 'audio', muted: false, enabled: true, readyState: 'live', stop() {} };
+    window.peers[1].ontrack({ track: fakeAudioTrack });
+  });
+  await expect.poll(() => page.evaluate(() => card._video.muted)).toBe(true);
+  expect(await page.evaluate(() => ({ attempts: window.playAttempts, audioStops: window.audioStops }))).toEqual({ attempts: [false, true], audioStops: 0 });
+  await expect(page.getByRole('button', { name: 'Enable sound', exact: true })).toBeVisible();
+
+  await page.evaluate(() => { window.blockUnmuted = false; window.videoFrameCb(); });
+  await expect(page.locator('.loader')).toBeHidden();
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
+  await expect(page.locator('.sound')).toBeHidden();
+  await page.getByRole('button', { name: 'Hang up', exact: true }).click();
 });
 
 test('#431 answer layout handles JPEG fallback, denied mic and dialog mode cleanly', async ({ page }) => {
@@ -403,7 +485,7 @@ test('#431 answer layout handles JPEG fallback, denied mic and dialog mode clean
   await expect(page.getByRole('button', { name: 'Hang up', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Hang up', exact: true }).click();
 
-  // Denied mic in WebRTC answer layout still unmutes live audio and shows the notice.
+  // Denied mic in WebRTC answer layout after muted autoplay fallback still unmutes live audio, hides Enable sound and shows the notice.
   await withTalk(page, { talkback: true, microphone: 'denied' });
   await page.evaluate(() => {
     window.playCalls = 0;
@@ -428,10 +510,12 @@ test('#431 answer layout handles JPEG fallback, denied mic and dialog mode clean
   await page.getByRole('button', { name: 'Watch live' }).click();
   await page.evaluate(() => { receive({ type: 'ready', subscription: 21, fallback: true }); });
   await expect.poll(() => page.evaluate(() => typeof window.videoFrameCb)).toBe('function');
-  await page.evaluate(() => { window.videoFrameCb(); });
+  await page.evaluate(() => { window.videoFrameCb(); card._video.muted = true; card._controls(); });
   await expect(page.locator('.loader')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Enable sound', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect(page.locator('.live-status')).toHaveText('The microphone is not available or access was refused.');
+  await expect(page.locator('.sound')).toBeHidden();
   expect(await page.evaluate(() => ({ muted: card._video.muted, playCalls: window.playCalls, talkCalls: talkCalls.length }))).toEqual({ muted: false, playCalls: 1, talkCalls: 0 });
   await page.getByRole('button', { name: 'Hang up', exact: true }).click();
 });

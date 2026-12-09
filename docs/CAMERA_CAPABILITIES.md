@@ -68,8 +68,8 @@ eufyCam 3 `T8160`, and since
 [#431](https://github.com/keesmod/ha-eufy-cam/issues/431) the Video Doorbell
 Dual `T8213`, Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and
 Indoor Cam C220 `T8W11C`, on a HomeBase 3.
-This is experimental. Talk was confirmed on hardware for the `T8160` and
-reported working on the `T8170` and `T8214`, see [talkback](USAGE.md#talkback). A missing
+This is experimental. Talk was confirmed on hardware for the `T8160` and `T8213`
+and reported working on the `T8170` and `T8214`, see [talkback](USAGE.md#talkback). A missing
 field means unavailable. Integration 0.8.67 shows the
 card's Talk button only for an available capability on a bridge that
 advertises `talkback: 1`, see [talkback](PROTOCOL.md#talkback-0858).

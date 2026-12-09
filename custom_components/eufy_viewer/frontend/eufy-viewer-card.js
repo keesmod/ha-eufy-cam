@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.10";
+const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.11";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -543,7 +543,7 @@ export class EufyViewerCard extends HTMLElement {
                 return;
             this._video.muted = !this._video.muted;
             this._scheduleSoundReport();
-            this._sound.textContent = this._video.muted ? this._text().sound : this._text().mute;
+            this._controls();
             if (this._open)
                 void this._video.play().catch(() => this._stop("error"));
         });
@@ -833,8 +833,9 @@ export class EufyViewerCard extends HTMLElement {
         this._live.hidden = webrtc;
         this._video.hidden = !webrtc;
         this._sound.hidden = !webrtc;
-        this._video.muted = true;
-        this._sound.textContent = this._text().sound;
+        const startUnmuted = webrtc && this._answerLayout();
+        this._video.muted = !startUnmuted;
+        this._sound.textContent = startUnmuted ? this._text().mute : this._text().sound;
         this._open = true;
         this._autostartPending = false;
         this._paused = false;
@@ -882,6 +883,7 @@ export class EufyViewerCard extends HTMLElement {
             this._closeRTC();
             this._live.hidden = false;
             this._video.hidden = true;
+            this._video.muted = true;
             this._sound.hidden = true;
             // The video stopped with WebRTC. The indicator stays until the first JPEG frame.
             this._status(this._text().videoOnly);
@@ -951,6 +953,22 @@ export class EufyViewerCard extends HTMLElement {
                 this._stop("error");
         }
     }
+    _playVideo(active, onFailure) {
+        void this._video.play().catch(() => {
+            if (!active())
+                return;
+            // #431: answer layout starts with live sound on. If the browser blocks unmuted autoplay,
+            // retry muted and expose Enable sound instead of dropping WebRTC or late audio.
+            if (!this._video.muted) {
+                this._video.muted = true;
+                this._controls();
+                void this._video.play().catch(() => { if (active())
+                    onFailure(); });
+                return;
+            }
+            onFailure();
+        });
+    }
     _closeAudio(notify = false) {
         clearTimeout(this._audioTimeout);
         const pc = this._audioRtc;
@@ -1008,8 +1026,7 @@ export class EufyViewerCard extends HTMLElement {
                     clearTimeout(this._audioTimeout); };
                 if (!event.track.muted)
                     clearTimeout(this._audioTimeout);
-                void this._video.play().catch(() => { if (active())
-                    this._closeAudio(true); });
+                this._playVideo(active, () => this._closeAudio(true));
             };
             pc.onconnectionstatechange = () => {
                 if (active() && ["disconnected", "failed", "closed"].includes(pc.connectionState))
@@ -1163,8 +1180,7 @@ export class EufyViewerCard extends HTMLElement {
                 if (!this._watching(generation) || this._rtc !== pc)
                     return;
                 stream.addTrack(event.track);
-                void this._video.play().catch(() => { if (this._rtc === pc)
-                    void this._fallback("playback_error", generation); });
+                this._playVideo(() => this._watching(generation) && this._rtc === pc, () => { void this._fallback("playback_error", generation); });
             };
             pc.onconnectionstatechange = () => {
                 if (this._rtc === pc && ["disconnected", "failed", "closed"].includes(pc.connectionState))
@@ -1408,8 +1424,10 @@ export class EufyViewerCard extends HTMLElement {
             this._stopTalk();
             return;
         }
-        // #431: answer layout hides Enable sound when Talk is shown because Talk unmutes live sound in one tap.
-        this._sound.hidden = !this._open || this._jpegFallback || (answer && talkable);
+        // #431: answer layout starts with live sound on and hides Enable sound while sound is already on.
+        // If the browser blocked unmuted autoplay, Enable sound appears until the user taps it or Talk.
+        this._sound.hidden = !this._open || this._jpegFallback || (answer && talkable && !this._video.muted);
+        this._sound.textContent = this._video.muted ? text.sound : text.mute;
         // The label tells the state, so the button is no toggle button as well.
         this._talkButton.textContent = this._talk ? text.stopTalk : text.talk;
         this._talkButton.setAttribute("aria-disabled", String(this._talk === undefined && !this._loader.hidden));
@@ -1424,11 +1442,11 @@ export class EufyViewerCard extends HTMLElement {
         if (this._talk || !hass || !entity || !this._open || !this._loader.hidden || this._talkButton.hidden)
             return;
         const answer = this._answerLayout();
-        // #431: in answer layout one tap on Talk unmutes live audio within the click gesture so it is two-way straight away.
+        // #431: if answer layout fell back to muted autoplay, one tap on Talk unmutes live audio within the click gesture.
         if (answer && !this._jpegFallback && this._video.muted) {
             this._video.muted = false;
             this._scheduleSoundReport();
-            this._sound.textContent = text.mute;
+            this._controls();
             void this._video.play().catch(() => { });
         }
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
