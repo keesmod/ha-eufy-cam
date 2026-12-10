@@ -6,7 +6,7 @@ the [installation guide](INSTALLATION.md#troubleshooting).
 
 ## Events timeline
 
-**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, a [detection type](#detection-types) filter, date selection with previous and next day buttons, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default.
+**Eufy Events** is a second card bundled in the same dashboard resource. It shows all your Eufy Viewer cameras in one timeline, with a camera filter, a [detection type](#detection-types) filter, date selection with previous day, next day and **Today** buttons, a calendar marking HomeBase recording days, existing-event previews, and previous/next playback. Add **Eufy Events** in the card picker, all accessible Viewer cameras are selected by default.
 
 The card has no visual editor. Set its options in the card's code editor:
 
@@ -34,6 +34,18 @@ any day. Quick taps load only the last day, so the HomeBase gets one request.
 An open calendar marks the new day. It closes when the month changes or before
 its recording days have loaded, and opening it again loads them.
 
+From integration 0.8.67 the **Today** button after them returns to today and
+loads it, without the calendar
+([issue #463](https://github.com/keesmod/ha-eufy-cam/issues/463)). It is off
+while the chosen day is today. With `auto_load` the card then follows today
+again, as when it filled in the day itself.
+
+From integration 0.8.67 the **Camera** filter opens a list in which you tick one
+or more cameras, and the card shows the recordings of each ticked camera
+([issue #463](https://github.com/keesmod/ha-eufy-cam/issues/463)). **All
+cameras** clears the choice. A ticked camera that becomes unavailable leaves the
+choice. To limit a card to some cameras for good, set `entities`.
+
 Requests begin with an explicit action, or with [`auto_load`](#load-recordings-when-the-view-opens) when the view opens. The card fetches at most 12 stored previews per displayed page, keeps at most 24 previews in browser memory and cancels work when hidden, disconnected or removed. From integration 0.8.63 an open recording keeps playing while the page scrolls the card out of view, and stops when the card is hidden. Previews use the thumbnail path from the existing event, no snapshot capture or live recording is used. Calendar marks apply to all cameras on the HomeBase, and are only available to a user authorized for the entire bridge camera inventory. Filtering the timeline to a camera does not change the calendar's scope. When a camera becomes unavailable or returns, the loaded timeline leaves out or adds its recordings without a new request and closes an open recording, so a tap always plays the tapped recording.
 
 On the tested HB3, increasing the SDK's existing query limit retrieved 105 database rows for 5 September, including events beyond the original first 100. These contained 95 files from the four known cameras and 10 zero-byte rows outside that camera inventory. The day list grows through bounded requests instead of silently stopping at 100. If the HomeBase returns an unchanged full prefix, inconsistent IDs or reaches the safety ceiling, the UI reports that completeness could not be confirmed. Some HomeBase 3 firmware answers at most 100 rows. From bridge 0.8.55 the bridge then reads that day again page by page, 50 rows at a time, and shows it only when it is complete ([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). One owner reported a day above 100 recordings loading with firmware 3.8.8.0, see [compatibility](COMPATIBILITY.md#dated-0864-homebase-3-day-above-100-recordings). Firmware outside the tested device may behave differently. See [0.3 validation](VALIDATION_0.3.md).
@@ -59,7 +71,7 @@ unavailable, for example while the bridge or Home Assistant restarts, the card
 clears its results. It loads once more when the first camera returns, at most
 once per opening of the view or return to the page. That load covers the
 cameras that are back at that moment. Until you pick another
-date, the day is today. Each load sends the same requests as a tap: the day's
+date, the day is today. **Today** makes the card follow today again. Each load sends the same requests as a tap: the day's
 list and up to 12 previews. When no camera has available recordings as the view
 opens, the card loads once one becomes available while the view stays open.
 
@@ -206,7 +218,7 @@ time, such as `front_door_2026-09-05_12-06-33.mp4`.
 - Camera entities show Eufy's latest received snapshot, image requests never start a camera.
 - A visual-editor Lovelace card starts live video after a click or keyboard activation. Supported clients use WebRTC with optional listen-only audio, clients without WebRTC use JPEG video. The live view opens as a popup dialog, or inside the card with `live_mode: inline`, see [card options](#card-options). Until the first frame arrives, a spinner with the status, such as **Connecting…**, covers the video area.
 - Choose **Recordings** to play an existing HomeBase event of the camera in Home Assistant. This reads stored events, it does not record a new live stream.
-  - From integration 0.8.63 the dialog shows the [Eufy Events card](#events-timeline) for this camera, without its camera filter: previews, the [detection type](#detection-types) filter and labels, the date with previous and next day buttons, the calendar and the player ([issue #371](https://github.com/keesmod/ha-eufy-cam/issues/371)). It loads today's recordings when it opens. Each opening starts at today, and closing it stops its requests and playback. Close the player before **Close recordings**. As in the Events card, the calendar marks the recording days of every camera on the HomeBase. Recordings stays open while the page scrolls under it, and closes when the card is hidden.
+  - From integration 0.8.63 the dialog shows the [Eufy Events card](#events-timeline) for this camera, without its camera filter: previews, the [detection type](#detection-types) filter and labels, the date with previous day, next day and **Today** buttons, the calendar and the player ([issue #371](https://github.com/keesmod/ha-eufy-cam/issues/371)). It loads today's recordings when it opens. Each opening starts at today, and closing it stops its requests and playback. Close the player before **Close recordings**. As in the Events card, the calendar marks the recording days of every camera on the HomeBase. Recordings stays open while the page scrolls under it, and closes when the card is hidden.
   - A camera whose recordings are not available, such as a [standalone camera](#experimental-standalone-cameras), has no **Recordings** button ([issue #352](https://github.com/keesmod/ha-eufy-cam/issues/352)).
 - Closing the live view, leaving the dashboard, hiding the tab, disconnecting or failing to process frames releases the viewer.
 - Multiple viewers of a camera share one upstream stream. Closing one viewer does not interrupt the others.
