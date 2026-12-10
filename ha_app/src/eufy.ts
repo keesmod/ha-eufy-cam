@@ -4,7 +4,8 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JpegFramer } from './jpeg.js';
 import { StartNotIssued, StreamHub, STATION_LIMIT_CLOSE_CODE, type Peer } from './streams.js';
-import { EnableError, LightError, PresetError, SnapshotError, StationError, enabledValue, guardMode, lightValue, presetIndex } from './errors.js';
+import { EnableError, LightError, PanTiltError, PresetError, SnapshotError, StationError, TalkbackError, enabledValue, guardMode, lightValue, panTiltDirection, presetIndex } from './errors.js';
+import { TalkbackRelay, type TalkbackRelayOptions, type TalkbackTarget } from './talkback.js';
 import { StreamDiagnostics } from './diagnostics.js';
 import { MediaRelay } from './media.js';
 import { LiveVideoDiagnostics, type LiveVideoObservation } from './live-video-diagnostics.js';
@@ -77,6 +78,12 @@ export class Eufy extends EventEmitter {
   get presets() {
     return this.backend?.presets;
   }
+  get panTilts() {
+    return this.backend?.panTilts;
+  }
+  get talkbacks() {
+    return this.backend?.talkbacks;
+  }
   get lights() {
     return this.backend?.lights;
   }
@@ -111,8 +118,9 @@ export class Eufy extends EventEmitter {
   snapshotRefreshSettleMs = 1000;
   /**
    * HomeBase commands handed to the backend and not yet settled: preset moves
-   * (#229), floodlight commands (#360), camera switch commands (#396) and
-   * guard mode changes. A HomeBase recovery waits for them.
+   * (#229), pan and tilt steps (#430), floodlight commands (#360), camera
+   * switch commands (#396) and guard mode changes. A HomeBase recovery waits
+   * for them.
    */
   private commandsInFlight = 0;
   readonly hub = new StreamHub({
@@ -356,7 +364,7 @@ export class Eufy extends EventEmitter {
     });
     backend.on(
       'live-start',
-      ({ serial, videoCodec, audioSupported, fps, video, audio, source }: LiveMedia) => {
+      ({ serial, videoCodec, audioSupported, fps, video, audio, source, catchUp }: LiveMedia) => {
         this.metrics.started_events++;
         this.metrics.last_started_event = new Date().toISOString();
         // Audio rides its own reader, so its transport failing ends only the
@@ -384,6 +392,11 @@ export class Eufy extends EventEmitter {
         // Diagnostics observe the P2P input, before any pacing on the camera's clock.
         const input = source ?? { video, audio };
         row?.attach(input.video, codec);
+        // A host that decodes slower than the camera sends skips to key frames (#430).
+        if (catchUp) {
+          row?.catchUp(catchUp.report);
+          catchUp.onCatchUp(() => this.diagnostics.mark(serial, 'video_catch_up'));
+        }
         // The library's startup classification is observation only. It no
         // longer selects a pipeline: audio always travels through the late
         // audio reader, and audio_late marks its first complete frame.
@@ -489,6 +502,32 @@ export class Eufy extends EventEmitter {
     if (!presets) throw new PresetError('not_connected');
     if (this.hub.recoveringStation || this.hub.recoveryDue) throw new PresetError('station_busy');
     await this.stationCommand(() => presets.move(serial, index));
+  }
+  /**
+   * A pan or tilt step (#430), under the same rules as a preset move. A
+   * running or due HomeBase recovery refuses it before any client call.
+   */
+  async panTiltStep(serial: string, direction: unknown): Promise<void> {
+    const value = panTiltDirection(direction);
+    const panTilts = this.panTilts;
+    if (!panTilts) throw new PanTiltError('not_connected');
+    if (this.hub.recoveringStation || this.hub.recoveryDue) throw new PanTiltError('station_busy');
+    await this.stationCommand(() => panTilts.step(serial, value));
+  }
+  /**
+   * A talkback session (#434) for a camera whose live view the hub plays. A
+   * running or due HomeBase recovery refuses it before any client call. The
+   * start counts as a HomeBase command, the session itself does not: it ends
+   * with the live view at the latest.
+   */
+  async startTalkback(serial: string, options?: TalkbackRelayOptions): Promise<TalkbackRelay> {
+    const talkbacks = this.talkbacks;
+    if (!talkbacks) throw new TalkbackError('not_connected');
+    if (this.hub.recoveringStation || this.hub.recoveryDue) throw new TalkbackError('station_busy');
+    if (this.hub.phase(serial) !== 'playing') throw new TalkbackError('live_not_running');
+    let target!: TalkbackTarget;
+    await this.stationCommand(async () => { target = await talkbacks.start(serial); });
+    return new TalkbackRelay(target, options);
   }
   /**
    * A floodlight command (#360), under the same rules as a preset move. A

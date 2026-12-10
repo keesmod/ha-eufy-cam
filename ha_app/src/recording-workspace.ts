@@ -18,6 +18,9 @@ export function recordingWorkspace(): Promise<string> {
     const path = join(parent, own);
     await mkdir(path, { mode: 0o700 });
     return path;
-  })();
+  })().catch((error) => {
+    root = undefined;
+    throw error;
+  });
   return root.then(path => mkdtemp(join(path, 'clip-')));
 }

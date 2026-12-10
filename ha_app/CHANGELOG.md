@@ -1,7 +1,18 @@
 # Changelog
 
-## 0.8.57
-2026-12-07
+## 0.8.58
+2026-12-10
+
+- New route turns a SoloCam S340 `T8170` or Floodlight Cam E340 `T8425` on a HomeBase 3, or a standalone Indoor Cam 2K Pan & Tilt `T8410`, one step, for the pan and tilt buttons of integration 0.8.67 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
+- New talkback socket sends the card's microphone to the speaker of a `T8170`, eufyCam 3 `T8160`, Video Doorbell `T8213` or `T8214`, `T8425` or Indoor Cam C220 `T8W11C` on a HomeBase 3 during its live view ([#434](https://github.com/keesmod/ha-eufy-cam/issues/434), [#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, confirmed on the `T8160` and `T8213`, reported working on the `T8170` and `T8214`, not yet confirmed on the `T8425` or `T8W11C`.
+- A preset move or step during the camera's own live view now goes through instead of reporting the HomeBase busy ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
+- Live view skips ahead to a newer key frame when the host decodes too slowly, so it stays within a few seconds of the camera ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), reported working on hardware.
+- Hardened multi-HomeBase refresh recovery, recording workspace retry, live-start cancellation, recording capability guards, event WebSocket liveness and decoder compiler flags ([#451](https://github.com/keesmod/ha-eufy-cam/pull/451)), software-verified.
+- Updated the client to 0.31.13 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430), [#434](https://github.com/keesmod/ha-eufy-cam/issues/434), [#431](https://github.com/keesmod/ha-eufy-cam/issues/431), [eufy-mega-client#373](https://github.com/keesmod/eufy-mega-client/pull/373)).
+
+Upgrade: also update the integration to 0.8.67 to get the pan and tilt buttons, card arrows and Talk. Rollback: bridge 0.8.57.
+
+## 0.8.57 - 2026-12-07
 
 - Indoor Cam C220 `T8W11C` recordings on a HomeBase 3 now play instead of failing after 40 seconds ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported working on hardware.
 - A HomeBase 3 recording now waits for its first media up to the 40-second transfer limit instead of 20 seconds ([#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported on hardware to keep other cameras' recordings playing after a failed one.

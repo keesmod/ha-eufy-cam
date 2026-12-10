@@ -45,7 +45,7 @@ import { RecordingTranscoder } from './recording-media.js';
 import { LivePacing } from './camera-clock.js';
 import { LiveAudioUnits, LiveEldAudio, type LiveEldOptions } from './live-eld-audio.js';
 import { MegaRecordings } from './mega-recordings.js';
-import { EnableError, LightError, PresetError, RecordingError, StationError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, presetIndex } from './errors.js';
+import { EnableError, LightError, PanTiltError, PresetError, RecordingError, StationError, TalkbackError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, panTiltDirection, presetIndex } from './errors.js';
 import type { LiveAdmission } from './streams.js';
 import type {
   AccessoryInfo,
@@ -54,6 +54,8 @@ import type {
   BackendEnables,
   BackendLights,
   BackendPresets,
+  BackendPanTilts,
+  BackendTalkbacks,
   BackendStations,
   Credentials,
   LoginOptions,
@@ -427,6 +429,141 @@ class MegaPresets implements BackendPresets {
 }
 
 /**
+ * The fixed bridge code for a failed pan or tilt step (#430). Only
+ * pan_tilt_rejected and pan_tilt_unconfirmed can follow a send. Every other
+ * library code is raised before it, so nothing turned.
+ */
+function panTiltCode(error: unknown): PanTiltError['code'] {
+  // An error the library did not classify leaves open whether the step was sent.
+  if (!(error instanceof EufyError)) return 'pan_tilt_unconfirmed';
+  switch (error.code) {
+    case 'pan_tilt_step_unconfirmed':
+      return 'pan_tilt_unconfirmed';
+    case 'pan_tilt_step_rejected':
+      return 'pan_tilt_rejected';
+    case 'station_busy':
+    case 'connection_busy':
+      return 'station_busy';
+    case 'operation_outside_hardware_scope':
+    case 'camera_media_unverified':
+    case 'unknown_camera':
+      return 'capability_unavailable';
+    case 'invalid_pan_tilt_direction':
+      return 'invalid_direction';
+    default:
+      return 'pan_tilt_not_sent';
+  }
+}
+/**
+ * Pan and tilt steps (#430), under the rules of preset moves. The library owns
+ * admission, the busy rule, the single send and its 40-second result bound. It
+ * also lets a step join the camera's own live view on the primary session. The
+ * bridge refuses a camera without an available panTilt capability before the
+ * client and never retries or queues a step. A result is acceptance by the
+ * HomeBase or a standalone camera, not step completion.
+ */
+class MegaPanTilts implements BackendPanTilts {
+  /** Requests that reached the client, then their outcome. Numbers only. */
+  readonly metrics = { commands: 0, accepted: 0, rejected: 0, unconfirmed: 0, refused: 0 };
+  constructor(
+    private client: () => EufyMegaClient | undefined,
+    /** True only for a known camera whose last panTilt capability is available. */
+    private admitted: (serial: string) => boolean,
+    private changed: () => void,
+  ) {}
+  async step(serial: string, direction: unknown): Promise<void> {
+    const value = panTiltDirection(direction);
+    const client = this.client();
+    if (!client?.connected) throw new PanTiltError('not_connected');
+    if (!this.admitted(serial)) throw new PanTiltError('capability_unavailable');
+    this.metrics.commands++;
+    try {
+      // Room for a connect before the client's own 40-second bound. An abort
+      // after the send still ends unconfirmed in the client.
+      await client.panTiltStep(serial, value, AbortSignal.timeout(50000));
+      this.metrics.accepted++;
+    } catch (error) {
+      const code = panTiltCode(error);
+      if (code === 'pan_tilt_rejected') this.metrics.rejected++;
+      else if (code === 'pan_tilt_unconfirmed') this.metrics.unconfirmed++;
+      else this.metrics.refused++;
+      throw new PanTiltError(code);
+    } finally {
+      this.changed();
+    }
+  }
+}
+
+/** The fixed bridge code for a talkback start that failed (#434). */
+function talkbackCode(error: unknown): TalkbackError['code'] {
+  // An error the library did not classify leaves open whether the start was sent.
+  if (!(error instanceof EufyError)) return 'talkback_unconfirmed';
+  switch (error.code) {
+    case 'talkback_start_unconfirmed':
+      return 'talkback_unconfirmed';
+    case 'talkback_start_rejected':
+      return 'talkback_rejected';
+    case 'live_not_running':
+      return 'live_not_running';
+    case 'talkback_busy':
+      return 'talkback_busy';
+    case 'station_busy':
+    case 'connection_busy':
+      return 'station_busy';
+    case 'operation_outside_hardware_scope':
+    case 'camera_media_unverified':
+    case 'unknown_camera':
+      return 'capability_unavailable';
+    default:
+      return 'talkback_not_started';
+  }
+}
+/**
+ * Talkback (#434). The library owns admission, the live stream rule, the one
+ * session per stream and the start and stop bounds. The bridge refuses a
+ * camera without an available talkback capability before the client, starts
+ * once and never retries. It counts the frames it hands the library.
+ */
+class MegaTalkbacks implements BackendTalkbacks {
+  /** Starts that reached the client, their outcome, and frames sent. Numbers only. */
+  readonly metrics = { sessions: 0, started: 0, rejected: 0, unconfirmed: 0, refused: 0, frames: 0 };
+  constructor(
+    private client: () => EufyMegaClient | undefined,
+    /** True only for a known camera whose last talkback capability is available. */
+    private admitted: (serial: string) => boolean,
+    private changed: () => void,
+  ) {}
+  async start(serial: string): Promise<import('./talkback.js').TalkbackTarget> {
+    const client = this.client();
+    if (!client?.connected) throw new TalkbackError('not_connected');
+    if (!this.admitted(serial)) throw new TalkbackError('capability_unavailable');
+    this.metrics.sessions++;
+    try {
+      // Room for the client's own 10-second start bound.
+      const session = await client.startTalkback(serial, AbortSignal.timeout(20000));
+      this.metrics.started++;
+      return {
+        write: (frame: Buffer) => {
+          const sent = session.write(frame);
+          if (sent) this.metrics.frames++;
+          return sent;
+        },
+        stop: () => session.stop(),
+        ended: session.ended,
+      };
+    } catch (error) {
+      const code = talkbackCode(error);
+      if (code === 'talkback_rejected') this.metrics.rejected++;
+      else if (code === 'talkback_unconfirmed') this.metrics.unconfirmed++;
+      else this.metrics.refused++;
+      throw new TalkbackError(code);
+    } finally {
+      this.changed();
+    }
+  }
+}
+
+/**
  * The fixed bridge code for a failed floodlight command (#360). Only
  * light_rejected and light_unconfirmed can follow a send. Every other library
  * code is raised before it, so nothing switched.
@@ -572,7 +709,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   private pendingAccessories: { rows: Map<string, Accessory>; states: Map<string, AccessoryState> } | null = null;
   private streams = new Map<
     string,
-    { abort: AbortController; handle?: LiveStream; starting: Promise<void>; audio: LiveAudioObservation; eld?: LiveEldAudio }
+    { abort: AbortController; handle?: LiveStream; starting: Promise<void>; audio?: LiveAudioObservation; eld?: LiveEldAudio }
   >();
   /** Process launch and log line of the AAC-ELD live audio stage (#269). Tests replace them. */
   liveEld: LiveEldOptions = {};
@@ -591,6 +728,8 @@ export class MegaBackend extends EventEmitter implements Backend {
   readonly recordings: MegaRecordings;
   readonly stations: MegaStations;
   readonly presets: MegaPresets;
+  readonly panTilts: MegaPanTilts;
+  readonly talkbacks: MegaTalkbacks;
   readonly lights: MegaLights;
   readonly enables: MegaEnables;
   constructor(
@@ -651,6 +790,16 @@ export class MegaBackend extends EventEmitter implements Backend {
     this.presets = new MegaPresets(
       () => this.client,
       (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.presets?.available === true,
+      () => this.emit('change'),
+    );
+    this.panTilts = new MegaPanTilts(
+      () => this.client,
+      (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.panTilt?.available === true,
+      () => this.emit('change'),
+    );
+    this.talkbacks = new MegaTalkbacks(
+      () => this.client,
+      (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.talkback?.available === true,
       () => this.emit('change'),
     );
     this.lights = new MegaLights(
@@ -762,8 +911,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       return null;
     }
   }
-  recordAudioEvent(serial: string, event: DiagnosticEvent): void { this.streams.get(serial)?.audio.mark(event); }
-  audioAttempt(serial: string): number | undefined { return this.streams.get(serial)?.audio.report.attempt; }
+  recordAudioEvent(serial: string, event: DiagnosticEvent): void { this.streams.get(serial)?.audio?.mark(event); }
+  audioAttempt(serial: string): number | undefined { return this.streams.get(serial)?.audio?.report.attempt; }
   get connected(): boolean {
     return this.ready && (this.client?.connected ?? false);
   }
@@ -1094,6 +1243,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       }
       if (!this.streams.size && !this.recordings.busy && !this.liveBusy()) {
         for (const [id, state] of this.stationStates) {
+          if (this.closed) return;
+          if (this.streams.size || this.recordings.busy || this.liveBusy()) break;
           if (state.connected) continue;
           // Error/cancellation cleanup deliberately closes the device session.
           // Restore station telemetry while idle without waking a camera. Its
@@ -1102,17 +1253,20 @@ export class MegaBackend extends EventEmitter implements Backend {
           const stages = connectionStages();
           try {
             await this.client.connectStation(id, { onProgress: stages.onProgress, onLookup: stages.onLookup, onKeySetup: stages.onKeySetup });
+            if (this.closed) return;
             phase = 'refresh_state';
             this.stationStates.set(id, await this.client.refreshStationState(id));
             this.discoveryDiagnostics.station(id, phase, this.stationStates.get(id)!.connected ? 'connected' : 'disconnected', undefined, stages.detail);
+            this.emit('change');
           } catch (error) {
+            if (this.closed) return;
             this.discoveryDiagnostics.station(id, phase, 'error', error instanceof EufyError ? error.code : 'connection_failed', stages.detail);
-            throw error;
+            this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');
           }
-          this.emit('change');
         }
       }
-      if (!this.client.eventStatus?.connected === true) await this.client.startEvents();
+      if (this.closed) return;
+      if (this.client.eventStatus?.connected !== true) await this.client.startEvents();
     } catch (error) {
       this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');
     } finally {
@@ -1244,31 +1398,36 @@ export class MegaBackend extends EventEmitter implements Backend {
     // The caller may lower the bound, never raise it above this camera's own.
     const bound = Math.min(maxDurationMs ?? this.liveBoundMs(serial), this.liveBoundMs(serial));
     const client = this.client;
-    const capability = (await client.getCameraCapabilities(serial)).live;
-    if (this.closed || this.client !== client || this.streams.has(serial))
-      throw new Error('Camera unavailable');
-    if (!capability.available) throw new Error(capability.reason ?? 'capability_unavailable');
-    const device = this.devices.get(serial);
-    const owner = device?.stationId ? this.devices.get(device.stationId) : undefined;
     const abort = new AbortController();
     const owned: {
       abort: AbortController;
       handle?: LiveStream;
       starting: Promise<void>;
-      audio: LiveAudioObservation;
+      audio?: LiveAudioObservation;
       eld?: LiveEldAudio;
     } = {
       abort,
       starting: Promise.resolve(),
-      audio: this.liveAudio.begin(device?.model ?? '', { firmware: device?.firmware ?? undefined, owner_model: owner?.model, owner_firmware: owner?.firmware ?? undefined }),
     };
     this.streams.set(serial, owned);
     owned.starting = (async () => {
       try {
+        const capability = (await client.getCameraCapabilities(serial)).live;
+        if (this.closed || this.client !== client || abort.signal.aborted)
+          throw new Error('Camera unavailable');
+        if (!capability.available) throw new Error(capability.reason ?? 'capability_unavailable');
+        const device = this.devices.get(serial);
+        const owner = device?.stationId ? this.devices.get(device.stationId) : undefined;
+        const audioObservation = this.liveAudio.begin(device?.model ?? '', {
+          firmware: device?.firmware ?? undefined,
+          owner_model: owner?.model,
+          owner_firmware: owner?.firmware ?? undefined,
+        });
+        owned.audio = audioObservation;
         const pacing = this.liveSmoothing ? new LivePacing() : undefined;
         // The AAC-ELD stage needs the audio unit boundaries, with or without pacing (#269).
         const units = new LiveAudioUnits();
-        const handle = await this.client!.startLive(serial, {
+        const handle = await client.startLive(serial, {
           signal: abort.signal,
           maxDurationMs: bound,
           onProgress,
@@ -1280,7 +1439,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         owned.handle = handle;
         void handle.ended.then((result) => {
           void owned.eld?.stop();
-          owned.audio.finish('ended', result.confirmed);
+          owned.audio?.finish('ended', result.confirmed);
           if (this.streams.get(serial) === owned) this.streams.delete(serial);
           this.emit('live-stop', { serial, confirmed: result.confirmed });
         });
@@ -1304,11 +1463,12 @@ export class MegaBackend extends EventEmitter implements Backend {
           video: paced?.video ?? handle.video,
           audio: owned.eld?.output ?? audio,
           ...(paced || owned.eld ? { source: { video: handle.video, audio: handle.audio } } : {}),
+          ...(pacing ? { catchUp: { report: () => pacing.catchUpReport(), onCatchUp: (listener: () => void) => pacing.onCatchUp(listener) } } : {}),
         };
-        owned.audio.attach(handle.audio, metadata.audioCodec, media.audioSupported, () => handle.metadata.audioCodec);
+        owned.audio?.attach(handle.audio, metadata.audioCodec, media.audioSupported, () => handle.metadata.audioCodec);
         this.emit('live-start', media);
       } catch (error) {
-        owned.audio.finish('failed');
+        owned.audio?.finish('failed');
         if (this.streams.get(serial) === owned) this.streams.delete(serial);
         throw error;
       }
