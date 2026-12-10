@@ -29,7 +29,7 @@ export interface Control {
   bound?(serial: string): number;
   start(serial: string): Promise<void>;
   recover?(serial: string): Promise<string[]>;
-  /** True when no HomeBase command, such as a preset move (#229), a floodlight command (#360), a camera switch command (#396) or a guard mode change, is in flight. A recovery starts only then. */
+  /** True when no HomeBase command, such as a preset move (#229), a pan or tilt step (#430), a floodlight command (#360), a camera switch command (#396) or a guard mode change, is in flight. A recovery starts only then. */
   idle?(): boolean;
   stop(serial: string): Promise<void>;
   disposeMedia(serial: string): void;
