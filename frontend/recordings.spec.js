@@ -178,13 +178,13 @@ test('Escape closes the type list first, then the player, then Recordings, and t
   await events(page).locator('.type').click();await expect(events(page).locator('.types')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(events(page).locator('.types')).toBeHidden();await expect(page.locator('.record-dialog')).toBeVisible();
-  expect(await events(page).evaluate(e=>e.shadowRoot.activeElement?.className)).toBe('type');
+  expect(await events(page).evaluate(e=>e.shadowRoot.activeElement?.className)).toBe('choice type');
   // Also when a press in the list left the focus outside it, as a tap in Safari does.
   await events(page).locator('.type').click();await events(page).locator('.types').click({position:{x:2,y:2}});
   await events(page).evaluate(e=>e.shadowRoot.activeElement?.blur());
   await page.keyboard.press('Escape');
   await expect(events(page).locator('.types')).toBeHidden();await expect(page.locator('.record-dialog')).toBeVisible();
-  expect(await events(page).evaluate(e=>e.shadowRoot.activeElement?.className)).toBe('type');
+  expect(await events(page).evaluate(e=>e.shadowRoot.activeElement?.className)).toBe('choice type');
   await page.locator('.event').click();
   await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
   await page.keyboard.press('Escape');

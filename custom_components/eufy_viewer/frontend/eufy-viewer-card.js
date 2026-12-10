@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.12";
+const EUFY_VIEWER_CARD_VERSION = "0.8.67-beta.13";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -1834,11 +1834,105 @@ const DETECTION_TEXT = {
     en: { person: 'Person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion' }
 };
 const EVENTS_TEXT = {
-    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.' },
-    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noneType: 'No recordings of this type for this camera and day.', noneTypes: 'No recordings of these types for this camera and day.', dayPrev: 'Previous day', dayNext: 'Next day', download: 'Download', downloadTitle: 'Save this recording as an MP4 file', downloadExpired: 'The download link expired. Open the recording again to download it.' }
+    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', today: 'Vandaag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.' },
+    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noneType: 'No recordings of this type for this camera and day.', noneTypes: 'No recordings of these types for this camera and day.', dayPrev: 'Previous day', dayNext: 'Next day', today: 'Today', download: 'Download', downloadTitle: 'Save this recording as an MP4 file', downloadExpired: 'The download link expired. Open the recording again to download it.' }
 };
 /** #358: a day arrow waits this long for another click before it loads, so a run of clicks sends one HomeBase query. A cancelled query still gets the 750 ms settle. */
 const DAY_STEP_WAIT = 500;
+/** #463: a filter button that opens a list of choices to tick, such as cameras or detection types. The card shows the recordings of any ticked choice, and none ticked means all. The button names the ticked choices.
+ * While the list is open, the button keeps its width, so ticking never moves the list under the pointer. Escape anywhere closes the list first, also when Safari left the focus outside it, or inside a dialog that Escape would close. A press outside the list or focus that leaves it closes it too. */
+class EufyChoiceList {
+    filter;
+    card;
+    changed;
+    /** The ticked choices, in the order of the list. */
+    chosen = [];
+    key = '';
+    options = [];
+    all = '';
+    button;
+    panel;
+    constructor(filter, card, changed) {
+        this.filter = filter;
+        this.card = card;
+        this.changed = changed;
+        this.button = filter.querySelector('.choice');
+        this.panel = filter.querySelector('.choices');
+        this.button.onclick = () => this.show(this.panel.hidden);
+        this.panel.onchange = event => this.pick(event.target);
+        // A press on blank room in the list can hand the focus to a container of the card, such as the Recordings dialog. That is no focus leaving the list: the press handler decides.
+        filter.addEventListener('focusout', event => { const next = event.relatedTarget; if (next instanceof Node && !filter.contains(next) && !this.within(next))
+            this.show(false); });
+    }
+    /** Offers these choices after All and names the ticked ones on the button. A list rebuilt under keyboard focus, for example when the day arrives, keeps the focus on the same choice, or on All. */
+    update(options, all) {
+        this.options = options;
+        this.all = all;
+        const key = JSON.stringify([all, options]);
+        if (key !== this.key) {
+            this.key = key;
+            const focused = this.filter.getRootNode().activeElement, value = focused instanceof HTMLInputElement && this.panel.contains(focused) ? focused.value : undefined;
+            this.panel.replaceChildren(...[['', all], ...options].map(([value, text]) => { const label = document.createElement('label'), box = document.createElement('input'); box.type = 'checkbox'; box.value = value; label.append(box, text); return label; }));
+            if (value !== undefined)
+                (this.boxes().find(box => box.value === value) ?? this.boxes()[0])?.focus({ preventScroll: true });
+            this.place();
+        }
+        for (const box of this.boxes())
+            box.checked = box.value === '' ? !this.chosen.length : this.chosen.includes(box.value);
+        const names = new Map(options);
+        this.button.querySelector('.choice-value').textContent = this.chosen.length ? this.chosen.map(value => names.get(value) ?? value).join(', ') : all;
+    }
+    boxes() { return Array.from(this.panel.querySelectorAll('input')); }
+    /** A ticked or cleared choice changes the ticked choices. All clears them, and stays ticked while none is ticked. */
+    pick(box) {
+        const chosen = box.value === '' ? [] : this.options.map(([value]) => value).filter(value => value === box.value ? box.checked : this.chosen.includes(value)), changed = chosen.join() !== this.chosen.join();
+        this.chosen = chosen;
+        this.update(this.options, this.all);
+        if (changed)
+            this.changed();
+    }
+    /** Opens or closes the list. */
+    show(open) {
+        if (this.panel.hidden !== open)
+            return;
+        this.button.style.width = open ? `${this.button.getBoundingClientRect().width}px` : '';
+        this.panel.hidden = !open;
+        this.button.setAttribute('aria-expanded', String(open));
+        if (open) {
+            this.place();
+            document.addEventListener('pointerdown', this.outside, true);
+            document.addEventListener('keydown', this.escape, true);
+        }
+        else {
+            this.card.style.minHeight = '';
+            document.removeEventListener('pointerdown', this.outside, true);
+            document.removeEventListener('keydown', this.escape, true);
+        }
+    }
+    /** Whether the card lies within this node, also across shadow roots. */
+    within(node) { for (let n = this.filter.getRootNode().host; n; n = n instanceof ShadowRoot ? n.host : n.parentNode)
+        if (n === node)
+            return true; return false; }
+    outside = (event) => { if (!event.composedPath().includes(this.filter))
+        this.show(false); };
+    escape = (event) => { if (event.key !== 'Escape')
+        return; event.preventDefault(); event.stopPropagation(); this.show(false); this.button.focus(); };
+    /** An open list stays within the card's content, also for a filter at the end of a row or in a narrow card. A card too short for it, for example without recordings, grows while the list is open, so the list neither covers the next card nor is cut off. */
+    place() {
+        const panel = this.panel, card = this.card;
+        if (panel.hidden)
+            return;
+        card.style.minHeight = '';
+        const style = getComputedStyle(card), box = card.getBoundingClientRect(), start = box.left + parseFloat(style.paddingLeft), end = box.right - parseFloat(style.paddingRight);
+        panel.style.transform = '';
+        panel.style.maxWidth = `${Math.max(0, end - start)}px`;
+        const list = panel.getBoundingClientRect(), shift = list.right > end ? end - list.right : list.left < start ? start - list.left : 0;
+        panel.style.transform = shift ? `translateX(${shift}px)` : '';
+        const bottom = list.bottom + parseFloat(style.paddingBottom);
+        if (bottom > box.bottom)
+            card.style.minHeight = `${bottom - box.top}px`;
+    }
+}
 /** Finite HomeBase browsing. No live sessions or polling. A load starts on a user action, or with auto_load once per trigger. */
 export class EufyEventsCard extends HTMLElement {
     config = {};
@@ -1856,22 +1950,22 @@ export class EufyEventsCard extends HTMLElement {
     playback = new EufyRecordingPlayback();
     controls;
     diagnostics;
-    /** Download diagnostics under the status, for an administrator after a day failed to load. It reports the integration entry of the camera in the filter, or of the first camera. The player has its own. */
+    /** Download diagnostics under the status, for an administrator after a day failed to load. It reports the integration entry of the first ticked camera, or of the first camera. The player has its own. */
     listDiagnostics;
     observer;
     /** Stops the work when the card is no longer rendered, for example in a hidden view, also with the player open. */
     rendered;
-    cameraKey = '';
-    typeKey = '';
-    /** #463: the chosen detection types in the order of the type filter, none for all. They start at the detection option. */
-    chosen = [];
+    /** #463: the camera filter. Its ticked cameras follow the cameras that stay available. */
+    cameraList;
+    /** #463: the type filter. Its ticked types start at the detection option. */
+    typeList;
     /** The day load that has not set its recordings yet. A filter change meanwhile applies when they arrive. */
     pendingLoad;
     loadedDate = '';
     /** auto_load: an attach (the view opens) or page visibility trigger that has not loaded yet. It fires once the card is in view. */
     autoPending = false;
     inView = false;
-    /** The date the card filled in itself. While the date input still holds it, an automatic load follows today. */
+    /** The date the card filled in itself, or that Today chose (#463). While the date input still holds it, an automatic load follows today. */
     autoDate = '';
     /** The status shows that no camera has available recordings. */
     empty = false;
@@ -1902,8 +1996,8 @@ export class EufyEventsCard extends HTMLElement {
     kind(type) { return DETECTION_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en'][type] ?? type; }
     /** The detection types of a recording. A recognized person shows the names, such as Person: Peter (#372). */
     kinds(record) { return (record.detections ?? []).map(type => type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type)).join(' · '); }
-    /** A recording of the chosen camera that has one of the chosen types, such as Person or Vehicle (#463). */
-    filtered() { const camera = this.q('.camera').value, chosen = this.chosen; return this.records.filter(r => this.cameras().includes(r.entity_id) && (!camera || r.entity_id === camera) && (!chosen.length || chosen.some(type => r.detections?.includes(type) === true))); }
+    /** A recording of a ticked camera that has one of the ticked types, such as Person or Vehicle (#463). */
+    filtered() { const cameras = this.cameraList.chosen, types = this.typeList.chosen; return this.records.filter(r => this.cameras().includes(r.entity_id) && (!cameras.length || cameras.includes(r.entity_id)) && (!types.length || types.some(type => r.detections?.includes(type) === true))); }
     static getStubConfig() { return {}; }
     getCardSize() { return 8; }
     getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
@@ -1914,14 +2008,17 @@ export class EufyEventsCard extends HTMLElement {
         this.shadowRoot.innerHTML = `<style>
       :host{display:block}*{box-sizing:border-box}[hidden]{display:none!important}ha-card{display:block;padding:20px;border-radius:16px;color:var(--primary-text-color,#152028);background:var(--card-background-color,#fff)}
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.status:focus-visible,.player-status:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
-      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.type-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its select within the card instead of covering the type filter. */.filters>label,.type-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters select,.filters .date,.filters .type,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370: WebKit ignores the height and padding of a native select, so the selects draw their own arrow and match the date field. The type button looks the same. */.filters select,.filters .type{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters select:dir(rtl),.filters .type:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters select{-webkit-appearance:auto;appearance:auto;padding-right:8px;background-image:none}.filters .type{padding-right:8px;background-image:none}.filters select:dir(rtl),.filters .type:dir(rtl){padding-left:8px}.type:after{content:'▾'}}/* #463: the type filter is a button that opens a list of types to tick. The list lies over the card below the button, within the card. */.type{display:flex;align-items:center;gap:6px;text-align:start}/* A long choice ends in an ellipsis, the list shows it in full. */.filters .type{max-width:min(100%,16em)}.type-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.type-filter{position:relative}.types{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2)}.filters .types label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}.types label:hover{background:var(--secondary-background-color,#f2f5f6)}.types input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
+      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.choice-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its filter within the card instead of covering the type filter. */.choice-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters .date,.filters .choice,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370, #463: the camera and type filters draw their own arrow and match the date field, also in WebKit. */.filters .choice{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters .choice:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters .choice{padding-right:8px;background-image:none}.filters .choice:dir(rtl){padding-left:8px}.choice:after{content:'▾'}}/* #463: each filter is a button that opens a list to tick. The list lies over the card below the button, within the card. */.choice{display:flex;align-items:center;gap:6px;text-align:start}/* A long choice ends in an ellipsis, the list shows it in full. */.filters .choice{max-width:min(100%,16em)}.choice-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.choice-filter{position:relative}.choices{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2)}.filters .choices label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}.choices label:hover{background:var(--secondary-background-color,#f2f5f6)}.choices input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}.day-nav>.day-today{width:auto;padding:8px 13px;font-size:inherit;line-height:normal}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
       dialog{width:min(1000px,95vw);max-width:95vw;overscroll-behavior:contain;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-actions{display:flex;gap:10px;margin-inline-start:auto}.player-status{padding:4px 16px 12px}.player-status:focus-visible{outline-offset:-3px}video{display:block;width:100%;max-height:65vh;background:#10161e}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
-      @media(max-width:450px){.ring-badge{top:6px;inset-inline-start:6px;width:24px;height:24px}.ring-badge svg{width:15px;height:15px}.rung .preview{padding-inline:32px}ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>label:first-child{flex:1;min-width:130px}.event-time,.event-type{font-size:11px}}
+      @media(max-width:450px){.ring-badge{top:6px;inset-inline-start:6px;width:24px;height:24px}.ring-badge svg{width:15px;height:15px}.rung .preview{padding-inline:32px}ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>.camera-filter{flex:1;min-width:130px}.event-time,.event-type{font-size:11px}}
       /* #371: inside the camera card's Recordings dialog, which names the camera, the card has no heading, frame or camera filter. */
       :host([embedded]) ha-card{padding:0 16px 16px;border:0;border-radius:0;box-shadow:none;background:none}:host([embedded]) h2,:host([embedded]) .camera-filter{display:none}
-    </style><ha-card><h2></h2><div class="filters"><label class="camera-filter"><span data-text="camera"></span><select class="camera"></select></label><div class="type-filter"><span id="type-label" data-text="type"></span><button class="type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="type-value" id="type-value"></span></button><div class="types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
+    </style><ha-card><h2></h2><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
+        // The diagnostics below ask for the ticked camera at once, so the filters come first.
+        this.cameraList = new EufyChoiceList(this.q('.camera-filter'), this.q('ha-card'), () => this.filterChanged());
+        this.typeList = new EufyChoiceList(this.q('.type-filter'), this.q('ha-card'), () => this.filterChanged());
         this.diagnostics = new EufyDiagnosticControl(this.q('dialog'), () => ({ ha: this.ha, entity: this.filtered()[this.selected]?.entity_id }));
-        this.listDiagnostics = new EufyDiagnosticControl(this.q('.list-diagnostics'), () => ({ ha: this.ha, entity: this.q('.camera').value || this.cameras()[0] }));
+        this.listDiagnostics = new EufyDiagnosticControl(this.q('.list-diagnostics'), () => ({ ha: this.ha, entity: this.cameraList.chosen[0] || this.cameras()[0] }));
         this.controls = new EufyRecordingControls(this.q('dialog'), () => this.ha?.language, () => {
             if (this.q('dialog').open) {
                 const v = this.q('video');
@@ -1932,16 +2029,12 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.date').value = date;
         this.q('.month').value = date.slice(0, 7);
         this.q('.show').onclick = () => this.load();
-        this.q('.camera').onchange = () => this.filterChanged();
-        // #463: the type button opens the list of types. A ticked type adds its recordings, All types shows every type again. Escape, a press outside the list or focus that leaves it closes the list.
-        this.q('.type').onclick = () => this.showTypes(this.q('.types').hidden);
-        this.q('.types').onchange = event => this.pick(event.target);
-        // A press on blank room in the list can hand the focus to a container of the card, such as the Recordings dialog. That is no focus leaving the list: the press handler decides.
-        this.q('.type-filter').addEventListener('focusout', event => { const next = event.relatedTarget; if (next instanceof Node && !this.q('.type-filter').contains(next) && !this.within(next))
-            this.showTypes(false); });
         this.q('.date').onchange = () => this.setDate(this.q('.date').value);
         this.q('.day-prev').onclick = () => this.step(-1);
         this.q('.day-next').onclick = () => this.step(1);
+        // #463: Today returns to the browser's today and loads it, like a date change. With auto_load the card then follows today again.
+        this.q('.day-today').onclick = () => { if (!this.cameras().length)
+            return; const today = this.today(); this.autoDate = today; this.setDate(today); };
         this.q('details').ontoggle = () => { if (this.q('details').open)
             this.loadCalendar(); };
         this.q('.month').onchange = () => this.loadCalendar();
@@ -1969,9 +2062,8 @@ export class EufyEventsCard extends HTMLElement {
         const detection = chosenTypes(config.detection), changed = detection.join() !== chosenTypes(this.config.detection).join();
         this.stop();
         this.config = { ...config };
-        this.cameraKey = '';
         if (changed) {
-            this.chosen = detection;
+            this.typeList.chosen = detection;
             this.page = 0;
         }
         // An attached card that never loaded and has no automatic load armed, for example after an edit that adds auto_load, keeps Show recordings.
@@ -2028,16 +2120,16 @@ export class EufyEventsCard extends HTMLElement {
         else if (!this.q('dialog').open)
             this.stop(); });
         this.observer.observe(this);
-        // A card that is no longer rendered also closes its type list. A rendered card places an open list after the resize, outside the observer callback.
+        // A card that is no longer rendered also closes its filter lists. A rendered card places an open list after the resize, outside the observer callback.
         this.rendered = new ResizeObserver(() => { if (!this.getClientRects().length) {
-            this.showTypes(false);
+            this.closeLists();
             this.stop();
         }
         else
-            requestAnimationFrame(() => this.placeTypes()); });
+            requestAnimationFrame(() => { this.cameraList.place(); this.typeList.place(); }); });
         this.rendered.observe(this);
     }
-    disconnectedCallback() { this.showTypes(false); this.autoPending = false; this.inView = false; this.controls.disconnect(); this.stop(); this.observer?.disconnect(); this.rendered?.disconnect(); document.removeEventListener('visibilitychange', this.visibilityChanged); window.removeEventListener('pagehide', this.leave); this.ha?.connection.removeEventListener('disconnected', this.leave); }
+    disconnectedCallback() { this.closeLists(); this.autoPending = false; this.inView = false; this.controls.disconnect(); this.stop(); this.observer?.disconnect(); this.rendered?.disconnect(); document.removeEventListener('visibilitychange', this.visibilityChanged); window.removeEventListener('pagehide', this.leave); this.ha?.connection.removeEventListener('disconnected', this.leave); }
     labels() {
         this.controls.update();
         for (const element of Array.from(this.shadowRoot.querySelectorAll('[data-text]')))
@@ -2050,19 +2142,10 @@ export class EufyEventsCard extends HTMLElement {
             button.setAttribute('aria-label', this.text[key]);
             button.title = this.text[key];
         }
-        const cameras = this.cameras(), key = JSON.stringify(cameras.map(id => [id, this.name(id)])) + this.text.all;
-        if (key !== this.cameraKey) {
-            this.cameraKey = key;
-            const select = this.q('.camera'), selected = select.value;
-            select.replaceChildren();
-            for (const id of ['', ...cameras]) {
-                const option = document.createElement('option');
-                option.value = id;
-                option.textContent = id ? this.name(id) : this.text.all;
-                select.append(option);
-            }
-            select.value = cameras.includes(selected) ? selected : '';
-        }
+        // A camera that leaves also leaves the camera filter. With no ticked camera left, the filter shows all cameras again.
+        const cameras = this.cameras();
+        this.cameraList.chosen = this.cameraList.chosen.filter(id => cameras.includes(id));
+        this.cameraList.update(cameras.map(id => [id, this.name(id)]), this.text.all);
         this.q('.show').disabled = !cameras.length;
         // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint. An outage that clears a loaded day offers Show recordings.
         if (!cameras.length) {
@@ -2088,73 +2171,12 @@ export class EufyEventsCard extends HTMLElement {
     /** A camera or type filter change shows the loaded day with it. While a day loads, the load applies it. */
     filterChanged() { this.page = 0; if (this.pendingLoad && !this.pendingLoad.signal.aborted)
         return; this.run(signal => this.renderEvents(signal)); }
-    /** The type filter offers the types of the loaded day and the chosen types. Motion includes the recordings without a notification (#412). The button names the chosen types (#463). */
+    /** The type filter offers the types of the loaded day and the ticked types. Motion includes the recordings without a notification (#412). */
     types() {
-        const present = new Set(this.records.flatMap(r => r.detections ?? [])), options = ['', ...DETECTIONS.filter(type => present.has(type) || this.chosen.includes(type))];
-        const panel = this.q('.types'), key = JSON.stringify(options) + this.text.allTypes + this.kind('person');
-        if (key !== this.typeKey) {
-            this.typeKey = key;
-            // A list rebuilt under keyboard focus, for example when the day arrives, keeps the focus on the same type, or on All types.
-            const focused = this.shadowRoot.activeElement, value = focused instanceof HTMLInputElement && panel.contains(focused) ? focused.value : undefined;
-            panel.replaceChildren(...options.map(type => { const label = document.createElement('label'), box = document.createElement('input'); box.type = 'checkbox'; box.value = type; label.append(box, type === '' ? this.text.allTypes : this.kind(type)); return label; }));
-            if (value !== undefined)
-                (Array.from(panel.querySelectorAll('input')).find(box => box.value === value) ?? panel.querySelector('input'))?.focus({ preventScroll: true });
-            this.placeTypes();
-        }
-        for (const box of Array.from(panel.querySelectorAll('input')))
-            box.checked = box.value === '' ? !this.chosen.length : this.chosen.includes(box.value);
-        this.q('.type-value').textContent = this.chosen.length ? this.chosen.map(type => this.kind(type)).join(', ') : this.text.allTypes;
+        const present = new Set(this.records.flatMap(r => r.detections ?? []));
+        this.typeList.update(DETECTIONS.filter(type => present.has(type) || this.typeList.chosen.includes(type)).map(type => [type, this.kind(type)]), this.text.allTypes);
     }
-    /** #463: a ticked or cleared type changes the chosen types. All types clears them, and stays ticked while none is chosen. */
-    pick(box) {
-        const chosen = box.value === '' ? [] : DETECTIONS.filter(type => type === box.value ? box.checked : this.chosen.includes(type)), changed = chosen.join() !== this.chosen.join();
-        this.chosen = chosen;
-        this.types();
-        if (changed)
-            this.filterChanged();
-    }
-    /** While the list is open, the button keeps its width, so ticking types never moves the list under the pointer. Escape anywhere closes the list first, also when Safari left the focus outside it, or inside a dialog that Escape would close. */
-    showTypes(open) {
-        const panel = this.q('.types'), button = this.q('.type'), card = this.q('ha-card');
-        if (panel.hidden !== open)
-            return;
-        button.style.width = open ? `${button.getBoundingClientRect().width}px` : '';
-        panel.hidden = !open;
-        button.setAttribute('aria-expanded', String(open));
-        if (open) {
-            this.placeTypes();
-            document.addEventListener('pointerdown', this.outside, true);
-            document.addEventListener('keydown', this.escape, true);
-        }
-        else {
-            card.style.minHeight = '';
-            document.removeEventListener('pointerdown', this.outside, true);
-            document.removeEventListener('keydown', this.escape, true);
-        }
-    }
-    /** Whether the card lies within this node, also across shadow roots. */
-    within(node) { for (let n = this; n; n = n instanceof ShadowRoot ? n.host : n.parentNode)
-        if (n === node)
-            return true; return false; }
-    outside = (event) => { if (!event.composedPath().includes(this.q('.type-filter')))
-        this.showTypes(false); };
-    escape = (event) => { if (event.key !== 'Escape')
-        return; event.preventDefault(); event.stopPropagation(); this.showTypes(false); this.q('.type').focus(); };
-    /** An open list of types stays within the card's content, also for a type filter at the end of a row or in a narrow card. A card too short for it, for example without recordings, grows while the list is open, so the list neither covers the next card nor is cut off. */
-    placeTypes() {
-        const panel = this.q('.types'), card = this.q('ha-card');
-        if (panel.hidden)
-            return;
-        card.style.minHeight = '';
-        const style = getComputedStyle(card), box = card.getBoundingClientRect(), start = box.left + parseFloat(style.paddingLeft), end = box.right - parseFloat(style.paddingRight);
-        panel.style.transform = '';
-        panel.style.maxWidth = `${Math.max(0, end - start)}px`;
-        const list = panel.getBoundingClientRect(), shift = list.right > end ? end - list.right : list.left < start ? start - list.left : 0;
-        panel.style.transform = shift ? `translateX(${shift}px)` : '';
-        const bottom = list.bottom + parseFloat(style.paddingBottom);
-        if (bottom > box.bottom)
-            card.style.minHeight = `${bottom - box.top}px`;
-    }
+    closeLists() { this.cameraList.show(false); this.typeList.show(false); }
     /** auto_load loads the chosen day once per trigger, without a tap. A day the card filled in itself follows today. A camera that is unavailable when the view opens loads once it becomes available while the view stays open. */
     autoLoad() {
         if (!this.autoPending)
@@ -2308,12 +2330,13 @@ export class EufyEventsCard extends HTMLElement {
     }
     /** Whether day a comes after day b. A year can have more than four digits. */
     later(a, b) { return a.length !== b.length ? a.length > b.length : a > b; }
-    /** #358: the day arrows need a camera. The next day stops at the browser's today, the previous day at the year 1. */
+    /** #358: the day arrows need a camera. The next day stops at the browser's today, the previous day at the year 1. Today is off on that day (#463). */
     dayButtons() {
-        const none = !this.cameras().length, date = this.q('.date').value, prev = this.q('.day-prev'), next = this.q('.day-next'), focused = this.shadowRoot.activeElement;
+        const none = !this.cameras().length, date = this.q('.date').value, prev = this.q('.day-prev'), next = this.q('.day-next'), today = this.q('.day-today'), focused = this.shadowRoot.activeElement;
         prev.disabled = none || date === '0001-01-01';
         next.disabled = none || !date || !this.later(this.today(), date);
-        if ((prev.disabled && focused === prev) || (next.disabled && focused === next))
+        today.disabled = none || date === this.today();
+        if ([prev, next, today].some(button => button.disabled && focused === button))
             this.keepFocus();
     }
     /** Show recordings that hides itself, or a day arrow that disables itself, under keyboard focus hands the focus to the status, which has no key actions and announces the result. */
@@ -2389,7 +2412,7 @@ export class EufyEventsCard extends HTMLElement {
         root.replaceChildren();
         this.renderedCameras = this.cameras().join();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
-        this.q('.status').textContent = records.length ? `${records.length} ${this.text.results} · ${this.loadedDate} · ${this.text.time}` : this.chosen.length && this.records.length ? this.chosen.length > 1 ? this.text.noneTypes : this.text.noneType : this.text.none;
+        this.q('.status').textContent = records.length ? `${records.length} ${this.text.results} · ${this.loadedDate} · ${this.text.time}` : this.typeList.chosen.length && this.records.length ? this.typeList.chosen.length > 1 ? this.text.noneTypes : this.text.noneType : this.text.none;
         this.q('.pagination').hidden = records.length <= 12;
         this.q('.page-info').textContent = `${this.page + 1} / ${Math.max(1, Math.ceil(records.length / 12))}`;
         this.q('.page-prev').disabled = this.page === 0;

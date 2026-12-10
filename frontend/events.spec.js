@@ -8,6 +8,8 @@ const mp4=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=3
 const jpeg=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=teal:s=320x180','-frames:v','1','-f','image2pipe','pipe:1']);
 // #353: 35 person, 15 pet (5 of them also person), 60 without a notification, one unknown type that the card drops. Those 60 show as Motion (#412).
 const rows=Array.from({length:105},(_,i)=>({id:(i+1).toString(16).padStart(32,'0'),entity_id:i%2?'camera.garden':'camera.front',start:`2026-09-05T12:${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}`,end:'2026-09-05T12:03:00',thumbnail:true,detections:i===104?['alien']:[...(i%3===0?['person']:[]),...(i%7===1?['pet']:[])]}));
+// #463: ticks exactly these cameras in the camera list, none for All cameras, and closes the list with Escape.
+const chooseCameras=async(page,...cameras)=>{await page.locator('.camera').click();await page.locator('.cameras input[value=""]').check();for(const camera of cameras)await page.locator(`.cameras input[value="${camera}"]`).check();await page.keyboard.press('Escape');await expect(page.locator('.cameras')).toBeHidden();};
 // #387: Playwright routes do not serve a download from a link, so it ends cancelled. Its download event still names the URL. The integration names the file, see tests/test_playback.py.
 let saved;
 test.beforeEach(async({page})=>{
@@ -21,7 +23,7 @@ test('105 events, camera filter, bounded previews, marked calendar and adjacent 
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();
  await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.event')).toHaveCount(12);await expect(page.locator('.preview img')).toHaveCount(12);expect(await page.locator('.preview').first().evaluate(e=>Math.abs(e.getBoundingClientRect().width/e.getBoundingClientRect().height-16/9))).toBeLessThan(.03);
  expect((await page.evaluate(()=>urls)).filter(u=>u.includes('thumbnail')).length).toBe(12);
- await page.locator('.camera').selectOption('camera.garden');await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.camera-name').first()).toHaveText('Garden');
+ await chooseCameras(page,'camera.garden');await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.camera-name').first()).toHaveText('Garden');
  await page.getByRole('button',{name:'Next page',exact:true}).click();await expect(page.locator('.page-info')).toHaveText('2 / 5');
  await page.locator('summary').click();await page.locator('.month').fill('2026-09');await expect(page.locator('.marked')).toHaveCount(2);
  await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
@@ -59,11 +61,11 @@ test('the camera, type and date fields share one height',async({page})=>{
  await page.evaluate(()=>{card.dir='rtl';});
  for(const select of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>{const s=getComputedStyle(e);return [s.paddingLeft,s.paddingRight,s.backgroundPositionX];})))expect(select).toEqual(['30px','8px','12px, 17px']);
  await page.evaluate(()=>{card.dir='';});
- // Forced colors keep the native select, which draws its own arrow, with the same padding on both sides in both directions. WebKit reports 0px there.
+ // Forced colors keep the same padding on both sides in both directions. WebKit reports 0px there.
  await page.emulateMedia({forcedColors:'active'});
- const [camera,type]=await fields();expect(camera.appearance).toBe('auto');expect(camera.arrow).toBe('none');
- // #463: forced colors drop the drawn arrow of the type button too, so it shows a text arrow.
- expect(type.arrow).toBe('none');expect(await page.locator('.type').evaluate(e=>getComputedStyle(e,'::after').content)).toBe('"▾"');
+ // #463: forced colors drop the drawn arrow of the camera and type buttons, so they show a text arrow.
+ for(const select of (await fields()).slice(0,2))expect(select.arrow).toBe('none');
+ for(const arrow of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>getComputedStyle(e,'::after').content)))expect(arrow).toBe('"▾"');
  for(const dir of ['','rtl']){await page.evaluate(dir=>{card.dir=dir;},dir);for(const [left,right] of await page.locator('.camera, .type').evaluateAll(list=>list.map(e=>[getComputedStyle(e).paddingLeft,getComputedStyle(e).paddingRight])))expect(left).toBe(right);}
  // An engine without :dir(), such as Safari before 16.4, drops those rules. Right to left it keeps the arrow and its room together on the right.
  await page.emulateMedia({forcedColors:'none'});
@@ -82,7 +84,7 @@ test('Download diagnostics under the list takes no room until a day fails, follo
  await expect(download).toBeVisible();
  // It reports the entry of the first camera, or of the camera in the filter.
  await download.click();await expect.poll(()=>page.evaluate(()=>window.asked)).toBe('camera.front');
- await page.locator('.camera').selectOption('camera.garden');await download.click();await expect.poll(()=>page.evaluate(()=>window.asked)).toBe('camera.garden');
+ await chooseCameras(page,'camera.garden');await download.click();await expect.poll(()=>page.evaluate(()=>window.asked)).toBe('camera.garden');
  await outage(page);await expect(download).toBeHidden();
 });
 test('a download that fails after the list loads again leaves no message',async({page})=>{
@@ -229,10 +231,13 @@ test('a long camera name shortens the camera filter within the card instead of c
  const fullDate=await page.locator('.date').boundingBox();
  for(const [width,cardWidth] of [[390,0],[390,180],[1280,240]]){
   await page.setViewportSize({width,height:844});await page.evaluate(cardWidth=>{card.style.width=cardWidth?cardWidth+'px':'';},cardWidth);
+  // #463: the camera filter names a ticked camera, and a long name ends in an ellipsis.
+  await chooseCameras(page,'camera.front');await expect(page.locator('.camera')).toHaveText('Front door camera above the garage entrance');
   const layout=await page.evaluate(()=>{const q=s=>card.shadowRoot.querySelector(s),c=q('ha-card'),r=c.getBoundingClientRect(),s=getComputedStyle(c),camera=q('.camera').getBoundingClientRect(),type=q('.type').getBoundingClientRect();return {overflow:c.scrollWidth>c.clientWidth,right:r.right-parseFloat(s.paddingRight),camera:camera.right,overlap:camera.left<type.right&&type.left<camera.right&&camera.top<type.bottom&&type.top<camera.bottom};});
   expect(layout.overflow).toBe(false);expect(layout.overlap).toBe(false);expect(layout.camera).toBeLessThanOrEqual(layout.right+.5);
   expect(Math.abs((await page.locator('.date').boundingBox()).width-fullDate.width)).toBeLessThan(1);
-  await page.locator('.camera').selectOption('camera.front');await expect(page.locator('.camera')).toHaveValue('camera.front');await page.locator('.camera').selectOption('');
+  expect(await page.locator('.camera .choice-value').evaluate(e=>e.scrollWidth>e.clientWidth)).toBe(true);
+  await chooseCameras(page);
  }
 });
 test('a card at its six-column minimum wraps the day arrows within the card',async({page})=>{
@@ -243,7 +248,7 @@ test('a card at its six-column minimum wraps the day arrows within the card',asy
   await page.setViewportSize({width,height:844});await page.evaluate(cardWidth=>{card.style.width=cardWidth+'px';},cardWidth);
   const content=await page.locator('ha-card').evaluate(c=>{const r=c.getBoundingClientRect(),s=getComputedStyle(c);return {left:r.left+parseFloat(s.paddingLeft),right:r.right-parseFloat(s.paddingRight),overflow:c.scrollWidth>c.clientWidth};});
   expect(content.overflow).toBe(false);
-  for(const selector of ['.camera','.type','.day-prev','.date','.day-next','.show']){const box=await page.locator(selector).boundingBox();expect(box.x).toBeGreaterThanOrEqual(content.left-.5);expect(box.x+box.width).toBeLessThanOrEqual(content.right+.5);}
+  for(const selector of ['.camera','.type','.day-prev','.date','.day-next','.day-today','.show']){const box=await page.locator(selector).boundingBox();expect(box.x).toBeGreaterThanOrEqual(content.left-.5);expect(box.x+box.width).toBeLessThanOrEqual(content.right+.5);}
   // The date keeps its full width and the arrows keep their size and the reading order.
   const [prev,date,next]=await Promise.all(['.day-prev','.date','.day-next'].map(selector=>page.locator(selector).boundingBox()));
   expect(Math.abs(date.width-fullDate.width)).toBeLessThan(1);expect(prev.width).toBeGreaterThanOrEqual(42);expect(next.width).toBeGreaterThanOrEqual(42);
@@ -398,12 +403,12 @@ test('detection types label the tiles and filter the list together with the came
  await chooseTypes(page,'person');await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.event-type').first()).toHaveText('Person');
  await chooseTypes(page,'pet');await expect(page.locator('.status')).toContainText('15 recordings');await expect(page.locator('.event-type').filter({hasText:'Person · Pet'})).toHaveCount(4);
  await chooseTypes(page,'motion');await expect(page.locator('.status')).toContainText('60 recordings');await expect(page.locator('.event-type')).toHaveText(Array(12).fill('Motion'));
- await chooseTypes(page,'person');await page.locator('.camera').selectOption('camera.garden');await expect(page.locator('.status')).toContainText('17 recordings');
+ await chooseTypes(page,'person');await chooseCameras(page,'camera.garden');await expect(page.locator('.status')).toContainText('17 recordings');
  await page.locator('.event').first().click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:03 · Person');
  await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:09 · Person');
  await page.getByRole('button',{name:'Close',exact:true}).click();
  // A camera without recordings of the chosen type says so, and the choice stays for the next day.
- await page.locator('.camera').selectOption('camera.front');await chooseTypes(page,'motion');await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
+ await chooseCameras(page,'camera.front');await chooseTypes(page,'motion');await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
  expect(await typeOptions(page)).toEqual([['','Alle typen'],['person','Persoon'],['pet','Huisdier'],['motion','Beweging']]);await expect(page.locator('.type')).toHaveText('Beweging');
  await page.locator('.date').fill('2026-09-06');await page.locator('.date').dispatchEvent('change');await expect(page.locator('.status')).toContainText('30 opnames');await expect(page.locator('.type')).toHaveText('Beweging');
 });
@@ -508,8 +513,8 @@ test('another detection option shows the loaded day with its type, and other edi
 test('camera and type chosen while the day loads apply when it arrives',async({page})=>{
  await page.route('**/api/eufy_viewer/events?**',async route=>{await new Promise(resolve=>setTimeout(resolve,800));await route.fulfill({json:{recordings:rows,complete:true}});});
  await autoCard(page,{detection:'person'});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toHaveText('Loading recordings…');
- await chooseTypes(page);await page.locator('.camera').selectOption('camera.garden');
- await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.type')).toHaveText('All types');await expect(page.locator('.camera')).toHaveValue('camera.garden');await expect(page.locator('.preview img')).toHaveCount(12);
+ await chooseTypes(page);await chooseCameras(page,'camera.garden');
+ await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.type')).toHaveText('All types');await expect(page.locator('.camera')).toHaveText('Garden');await expect(page.locator('.preview img')).toHaveCount(12);
 });
 
 // #463: several types at once, from the type list or the detection option.
@@ -524,10 +529,10 @@ test('the type list chooses several types and shows the recordings that have any
  await expect(button).toHaveText('Person, Pet');await expect(button).toHaveAccessibleName('Type Person, Pet');await expect(box('All types')).not.toBeChecked();
  expect((await page.locator('.event-type').allTextContents()).every(text=>/^(Person|Pet)/.test(text))).toBe(true);
  // The camera filter applies on top of the types. The player steps through the same recordings.
- await page.locator('.camera').selectOption('camera.garden');await expect(page.locator('.status')).toContainText('22 recordings');
+ await chooseCameras(page,'camera.garden');await expect(page.locator('.status')).toContainText('22 recordings');
  await page.locator('.event').nth(1).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:03 · Person');
  await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:09 · Person');
- await page.getByRole('button',{name:'Close',exact:true}).click();await page.locator('.camera').selectOption('');
+ await page.getByRole('button',{name:'Close',exact:true}).click();await chooseCameras(page);
  // Motion together with a type, then clearing the last type shows all types again.
  await button.click();await box('Pet').uncheck();await box('Motion').check();await expect(page.locator('.status')).toContainText('95 recordings');await expect(button).toHaveText('Person, Motion');
  await box('Person').uncheck();await box('Motion').uncheck();await expect(page.locator('.status')).toContainText('105 recordings');await expect(box('All types')).toBeChecked();await expect(button).toHaveText('All types');
@@ -545,7 +550,7 @@ test('the type list opens from the keyboard and closes with Escape, a press outs
  await button.focus();await page.keyboard.press('Enter');await expect(list).toBeVisible();
  await page.keyboard.press('Tab');expect(await active()).toBe('box:');
  await page.keyboard.press('Tab');expect(await active()).toBe('box:person');await page.keyboard.press('Space');await expect(page.locator('.status')).toContainText('35 recordings');
- await page.keyboard.press('Escape');await expect(list).toBeHidden();await expect(button).toHaveAttribute('aria-expanded','false');expect(await active()).toBe('type');
+ await page.keyboard.press('Escape');await expect(list).toBeHidden();await expect(button).toHaveAttribute('aria-expanded','false');expect(await active()).toBe('choice type');
  // Space opens it too. Tab past the last type closes it and moves on.
  await page.keyboard.press('Space');await expect(list).toBeVisible();for(let i=0;i<4;i++)await page.keyboard.press('Tab');expect(await active()).toBe('box:motion');
  await page.keyboard.press('Tab');await expect(list).toBeHidden();expect(await active()).toBe('day-prev');
@@ -554,7 +559,7 @@ test('the type list opens from the keyboard and closes with Escape, a press outs
  // A press inside the list, also beside a type, keeps it open. Escape still closes it when that press left the focus outside the list, as a tap in Safari does.
  await button.click();await list.click({position:{x:2,y:2}});await expect(list).toBeVisible();
  await page.evaluate(()=>card.shadowRoot.activeElement?.blur());expect(await active()).toBeUndefined();
- await page.keyboard.press('Escape');await expect(list).toBeHidden();expect(await active()).toBe('type');
+ await page.keyboard.press('Escape');await expect(list).toBeHidden();expect(await active()).toBe('choice type');
  // A press elsewhere in the card or on the page closes it.
  await button.click();await expect(list).toBeVisible();await page.locator('h2').click();await expect(list).toBeHidden();
  await button.click();await expect(list).toBeVisible();await page.mouse.click(5,5);await expect(list).toBeHidden();
@@ -602,6 +607,61 @@ test('an open type list follows a narrower card without a resize loop, and close
  await expect.poll(()=>page.evaluate(()=>card.shadowRoot.querySelector('.types').hidden)).toBe(true);
  await page.keyboard.press('Escape');expect(await page.evaluate(()=>escapes)).toBe(1);
  await page.evaluate(()=>{card.style.display='';card.style.width='';});await page.locator('.type').click();await expect(page.locator('.types')).toBeVisible();
+});
+// #463: several cameras at once.
+test('the camera list ticks several cameras and works together with the type list',async({page})=>{
+ const three=rows.map((row,i)=>({...row,entity_id:['camera.drive','camera.front','camera.garden'][i%3]}));
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:three,complete:true}}));
+ await page.evaluate(()=>{card.hass={...card.ha,states:{...card.ha.states,'camera.drive':{state:'idle',attributes:{viewer_card:true,friendly_name:'Drive'}}}};});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ const button=page.locator('.camera'),list=page.locator('.cameras'),box=name=>list.getByRole('checkbox',{name,exact:true});
+ await expect(button).toHaveText('All cameras');await expect(button).toHaveAccessibleName('Camera All cameras');
+ await button.click();await expect(list).toBeVisible();
+ expect(await list.locator('label').allTextContents()).toEqual(['All cameras','Drive','Front','Garden']);
+ await box('Front').check();await expect(page.locator('.status')).toContainText('35 recordings');
+ await box('Garden').check();await expect(page.locator('.status')).toContainText('70 recordings');await expect(button).toHaveText('Front, Garden');await expect(button).toHaveAccessibleName('Camera Front, Garden');
+ expect(new Set(await page.locator('.camera-name').allTextContents())).toEqual(new Set(['Front','Garden']));
+ // Opening the type list closes the camera list. 5 pet recordings come from each camera.
+ await page.locator('.type').click();await expect(list).toBeHidden();await expect(page.locator('.types')).toBeVisible();
+ await page.locator('.types').getByRole('checkbox',{name:'Pet',exact:true}).check();await expect(page.locator('.status')).toContainText('10 recordings');
+ await page.keyboard.press('Escape');await expect(page.locator('.types')).toBeHidden();
+ // All cameras clears the ticked cameras.
+ await button.click();await box('All cameras').check();await expect(page.locator('.status')).toContainText('15 recordings');await expect(button).toHaveText('All cameras');
+ // A ticked camera that leaves leaves the filter, the other ticked camera stays. It is not ticked again when it returns.
+ await box('Front').check();await box('Garden').check();await page.keyboard.press('Escape');await expect(page.locator('.status')).toContainText('10 recordings');
+ // With the previews loaded, so the camera does not interrupt them.
+ await expect(page.locator('.preview img')).toHaveCount(10);await expect.poll(()=>page.evaluate(()=>card.active)).toBe(false);
+ const full=await page.evaluate(()=>card.ha);
+ await page.evaluate(()=>{card.hass={...card.ha,states:{...card.ha.states,'camera.garden':{state:'unavailable',attributes:{friendly_name:'Garden'}}}};});
+ await expect(button).toHaveText('Front');await expect(page.locator('.status')).toContainText('5 recordings');
+ await page.evaluate(full=>{card.hass={...card.ha,states:full.states};},full);await expect(button).toHaveText('Front');await expect(page.locator('.status')).toContainText('5 recordings');
+ await button.click();expect(await list.locator('label').allTextContents()).toEqual(['All cameras','Drive','Front','Garden']);await expect(box('Garden')).not.toBeChecked();
+});
+// #463: Today next to the day arrows.
+test('Today returns to the browser today and loads it, and is off on that day',async({page})=>{
+ await fakeNow(page,2026,8,5,9,0);await autoCard(page,{});
+ const today=page.getByRole('button',{name:'Today',exact:true});
+ await expect(today).toBeDisabled();
+ await prevDay(page).click();await expect(page.locator('.date')).toHaveValue('2026-09-04');await expect(today).toBeEnabled();await expect.poll(()=>lastList(page)).toBe('2026-09-04');
+ await today.click();await expect(page.locator('.date')).toHaveValue('2026-09-05');await expect.poll(()=>lastList(page)).toBe('2026-09-05');
+ await expect(page.locator('.status')).toContainText('105 recordings · 2026-09-05');await expect(today).toBeDisabled();await expect(nextDay(page)).toBeDisabled();
+ // Another month: the month follows and an open calendar closes, as with a date change.
+ await page.locator('.date').fill('2026-08-20');await page.locator('.date').dispatchEvent('change');await expect.poll(()=>lastList(page)).toBe('2026-08-20');
+ await page.locator('summary').click();await expect(page.locator('.month')).toHaveValue('2026-08');
+ // From the keyboard, Today that turns off hands the focus to the status, which reads the new day.
+ await today.focus();await page.keyboard.press('Enter');await expect(page.locator('.date')).toHaveValue('2026-09-05');await expect(page.locator('.month')).toHaveValue('2026-09');await expect(page.locator('details')).not.toHaveAttribute('open');
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('status');await expect(page.locator('.status')).toContainText('105 recordings · 2026-09-05');
+ await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});await expect(page.getByRole('button',{name:'Vandaag',exact:true})).toBeDisabled();
+ // After midnight a Home Assistant update turns Today on again.
+ await page.evaluate(()=>{window.now=new Date(2026,8,6,0,1).valueOf();card.hass={...card.ha};});await expect(page.getByRole('button',{name:'Vandaag',exact:true})).toBeEnabled();
+});
+test('with auto_load, a day chosen by hand stays, and Today makes the card follow today again',async({page})=>{
+ await fakeNow(page,2026,8,5,9,0);await autoCard(page,{auto_load:true});await expect.poll(()=>lastList(page)).toBe('2026-09-05');
+ await prevDay(page).click();await expect.poll(()=>lastList(page)).toBe('2026-09-04');await expect(page.locator('.status')).toContainText('105 recordings · 2026-09-04');
+ const next=async(...parts)=>{await page.evaluate(parts=>{window.now=new Date(...parts).valueOf();},parts);const count=(await lists(page)).length;await pageVisible(page,false);await pageVisible(page,true);await expect.poll(()=>lists(page).then(dates=>dates.length)).toBe(count+1);};
+ await next(2026,8,6,8,0);expect(await lastList(page)).toBe('2026-09-04');await expect(page.locator('.date')).toHaveValue('2026-09-04');
+ await page.getByRole('button',{name:'Today',exact:true}).click();await expect.poll(()=>lastList(page)).toBe('2026-09-06');
+ await next(2026,8,7,8,0);expect(await lastList(page)).toBe('2026-09-07');await expect(page.locator('.date')).toHaveValue('2026-09-07');
 });
 test('the detection option takes a list of types, and a list is validated',async({page})=>{
  await autoCard(page,{detection:['vehicle','person'],auto_load:true});await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.type')).toHaveText('Person, Vehicle');
@@ -716,9 +776,9 @@ test('tiles follow a camera that becomes unavailable or returns without a reques
 test('a camera that leaves resets its camera filter, and a tap plays the tapped recording',async({page})=>{
  const id=i=>(i+1).toString(16).padStart(32,'0');
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
- await page.locator('.camera').selectOption('camera.garden');await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.camera-name').first()).toHaveText('Garden');await expect(page.locator('.preview img')).toHaveCount(12);await expect.poll(()=>page.evaluate(()=>card.active)).toBe(false);
+ await chooseCameras(page,'camera.garden');await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.camera-name').first()).toHaveText('Garden');await expect(page.locator('.preview img')).toHaveCount(12);await expect.poll(()=>page.evaluate(()=>card.active)).toBe(false);
  await page.evaluate(()=>{card.hass={...card.ha,states:{...card.ha.states,'camera.garden':{state:'unavailable',attributes:{friendly_name:'Garden'}}}};});
- await expect(page.locator('.camera')).toHaveValue('');await expect(page.locator('.status')).toContainText('53 recordings');await expect(page.locator('.camera-name')).toHaveText(Array(12).fill('Front'));
+ await expect(page.locator('.camera')).toHaveText('All cameras');await expect(page.locator('.status')).toContainText('53 recordings');await expect(page.locator('.camera-name')).toHaveText(Array(12).fill('Front'));
  await page.locator('.event').nth(1).click();await expect.poll(()=>page.evaluate(()=>urls.filter(u=>u.endsWith('/playback')||u.includes('/playback?')).map(u=>u.split('/').slice(-3,-1).join('/')))).toEqual([`camera.front/${id(2)}`]);
 });
 
