@@ -40,6 +40,8 @@ test('incomplete history is not displayed as a successful empty day',async({page
 });
 test('mobile layout stays within the screen',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ // #463: the camera button fills its column, as the camera select did.
+ expect(await page.locator('.camera').evaluate(b=>Math.abs(b.getBoundingClientRect().width-b.parentElement.getBoundingClientRect().width))).toBeLessThan(1);
  // #358: the day arrows sit on one row with the date input, within the screen. #359: also with auto_load, which hides Show recordings.
  for(const config of [{},{auto_load:true}]){
   if(config.auto_load){await autoCard(page,config);await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.show')).toBeHidden();}
@@ -625,6 +627,10 @@ test('the camera list ticks several cameras and works together with the type lis
  await page.locator('.type').click();await expect(list).toBeHidden();await expect(page.locator('.types')).toBeVisible();
  await page.locator('.types').getByRole('checkbox',{name:'Pet',exact:true}).check();await expect(page.locator('.status')).toContainText('10 recordings');
  await page.keyboard.press('Escape');await expect(page.locator('.types')).toBeHidden();
+ // Also an activation without a press, as some screen readers send, keeps one list open at a time.
+ await page.evaluate(()=>{card.shadowRoot.querySelector('.camera').click();card.shadowRoot.querySelector('.type').click();});
+ await expect(page.locator('.types')).toBeVisible();await expect(list).toBeHidden();await expect(button).toHaveAttribute('aria-expanded','false');
+ await page.keyboard.press('Escape');await expect(page.locator('.types')).toBeHidden();
  // All cameras clears the ticked cameras.
  await button.click();await box('All cameras').check();await expect(page.locator('.status')).toContainText('15 recordings');await expect(button).toHaveText('All cameras');
  // A ticked camera that leaves leaves the filter, the other ticked camera stays. It is not ticked again when it returns.
@@ -648,8 +654,9 @@ test('Today returns to the browser today and loads it, and is off on that day',a
  // Another month: the month follows and an open calendar closes, as with a date change.
  await page.locator('.date').fill('2026-08-20');await page.locator('.date').dispatchEvent('change');await expect.poll(()=>lastList(page)).toBe('2026-08-20');
  await page.locator('summary').click();await expect(page.locator('.month')).toHaveValue('2026-08');
- // From the keyboard, Today that turns off hands the focus to the status, which reads the new day.
- await today.focus();await page.keyboard.press('Enter');await expect(page.locator('.date')).toHaveValue('2026-09-05');await expect(page.locator('.month')).toHaveValue('2026-09');await expect(page.locator('details')).not.toHaveAttribute('open');
+ // From the keyboard, Today that turns off hands the focus to the status, which already reads the load, not the previous day.
+ await page.evaluate(()=>{const status=card.shadowRoot.querySelector('.status');status.addEventListener('focus',()=>{window.focusText=status.textContent;},{once:true});});
+ await today.focus();await page.keyboard.press('Enter');await expect.poll(()=>page.evaluate(()=>window.focusText)).toBe('Loading recordings…');await expect(page.locator('.date')).toHaveValue('2026-09-05');await expect(page.locator('.month')).toHaveValue('2026-09');await expect(page.locator('details')).not.toHaveAttribute('open');
  expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('status');await expect(page.locator('.status')).toContainText('105 recordings · 2026-09-05');
  await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});await expect(page.getByRole('button',{name:'Vandaag',exact:true})).toBeDisabled();
  // After midnight a Home Assistant update turns Today on again.
