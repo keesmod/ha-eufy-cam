@@ -24,7 +24,7 @@ auto_load: true
 | `entities` | a list of up to 100 Eufy Viewer camera entities | Optional. Limits the timeline and the camera filter to these cameras. The default is every Viewer camera whose recordings are available. |
 | `title` | text | Optional heading. The default is **Events**, or **Gebeurtenissen** when Home Assistant uses Dutch. |
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
-| `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion` | Optional. Opens the card with this type chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
+| `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion`, or a list of them | Optional. Opens the card with these types chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
 
 From integration 0.8.62 the **‹** and **›** buttons next to the date step one
 day back or forward and load that day, like a date change
@@ -86,13 +86,36 @@ From integration 0.8.62 each recording in the card shows the detection type of
 the Eufy notification that Home Assistant received for its camera while it
 recorded, such as **Person**, **Pet**, **Vehicle** or **Doorbell pressed**
 ([issue #353](https://github.com/keesmod/ha-eufy-cam/issues/353)). The
-**Type** filter next to the camera filter shows only the recordings of one
-type. To open the card with a type chosen, set `detection` in its code editor:
+**Type** filter next to the camera filter shows only the recordings of the
+chosen types. To open the card with a type chosen, set `detection` in its code
+editor:
 
 ```yaml
 type: custom:eufy-events-card
 detection: person
 ```
+
+From integration 0.8.67 the **Type** filter opens a list in which you tick one
+or more types. The card then shows the recordings that have any of them, and
+**All types** clears the choice
+([issue #463](https://github.com/keesmod/ha-eufy-cam/issues/463)). The card
+does not save a choice made in it. To keep one, give `detection` a list. This
+card opens every time with only people and vehicles of two cameras, on every
+device:
+
+```yaml
+type: custom:eufy-events-card
+entities:
+  - camera.front_door
+  - camera.driveway
+detection:
+  - person
+  - vehicle
+auto_load: true
+```
+
+An empty list shows all types. Add one card per set of cameras and types that
+you want at hand.
 
 The values are `person`, `stranger`, `pet`, `dog`, `dog_lick`, `dog_poop`,
 `vehicle`, `ring`, `package_delivered`, `package_taken`, `package_stranded`,

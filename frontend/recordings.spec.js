@@ -151,7 +151,7 @@ test('the Recordings dialog closes with the camera, its recordings capability or
   await openRecordings(page);
   // A Home Assistant update reaches the Events card, which then shows Dutch.
   await page.evaluate(()=>{ card.hass={...card._hass,language:'nl'}; });
-  await expect(events(page).locator('.type option').first()).toHaveText('Alle typen');
+  await expect(events(page).locator('.types label').first()).toHaveText('Alle typen');await expect(events(page).locator('.type')).toHaveText('Alle typen');
   // The modal stays on screen while the page scrolls the card out of view, and keeps playing.
   await page.evaluate(()=>{ card.style.marginTop='3000px'; });
   await expect.poll(()=>page.evaluate(()=>card._visible)).toBe(false);
@@ -172,8 +172,13 @@ test('the Recordings dialog closes with the camera, its recordings capability or
   expect(await page.evaluate(()=>starts)).toBe(0);
 });
 
-test('Escape closes the player first, then Recordings, and the focus returns to the Recordings button', async ({ page }) => {
+test('Escape closes the type list first, then the player, then Recordings, and the focus returns to the Recordings button', async ({ page }) => {
   await openRecordings(page);
+  // #463: an open type list closes first and hands the focus back to its button.
+  await events(page).locator('.type').click();await expect(events(page).locator('.types')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(events(page).locator('.types')).toBeHidden();await expect(page.locator('.record-dialog')).toBeVisible();
+  expect(await events(page).evaluate(e=>e.shadowRoot.activeElement?.className)).toBe('type');
   await page.locator('.event').click();
   await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
