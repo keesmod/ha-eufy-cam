@@ -590,6 +590,19 @@ test('the open type list lies over the tiles below its button and stays within t
   await page.keyboard.press('Escape');await expect(page.locator('.types')).toBeHidden();
  }
 });
+test('an open type list follows a narrower card without a resize loop, and closes when the card hides',async({page})=>{
+ await page.evaluate(()=>{window.loops=0;window.addEventListener('error',event=>{if(/ResizeObserver/.test(event.message))loops++;});});
+ await autoCard(page,{detection:['vehicle','ring','package_delivered','package_taken','loitering','crying'],auto_load:true});await expect(page.locator('.status')).toHaveText('No recordings of these types for this camera and day.');
+ await page.locator('.type').click();await expect(page.locator('.types')).toBeVisible();
+ await page.evaluate(()=>{card.style.width='170px';});
+ await expect.poll(()=>page.evaluate(()=>{const q=s=>card.shadowRoot.querySelector(s),c=q('ha-card'),r=c.getBoundingClientRect(),s=getComputedStyle(c),l=q('.types').getBoundingClientRect();return l.bottom<=r.bottom-parseFloat(s.paddingBottom)+.5&&l.left>=r.left+parseFloat(s.paddingLeft)-.5&&l.right<=r.right-parseFloat(s.paddingRight)+.5;})).toBe(true);
+ await page.waitForTimeout(200);expect(await page.evaluate(()=>loops)).toBe(0);
+ // A card that stops rendering closes its list and leaves the next Escape to the page.
+ await page.evaluate(()=>{window.escapes=0;document.addEventListener('keydown',event=>{if(event.key==='Escape')escapes++;});card.style.display='none';});
+ await expect.poll(()=>page.evaluate(()=>card.shadowRoot.querySelector('.types').hidden)).toBe(true);
+ await page.keyboard.press('Escape');expect(await page.evaluate(()=>escapes)).toBe(1);
+ await page.evaluate(()=>{card.style.display='';card.style.width='';});await page.locator('.type').click();await expect(page.locator('.types')).toBeVisible();
+});
 test('the detection option takes a list of types, and a list is validated',async({page})=>{
  await autoCard(page,{detection:['vehicle','person'],auto_load:true});await expect(page.locator('.status')).toContainText('35 recordings');await expect(page.locator('.type')).toHaveText('Person, Vehicle');
  expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['vehicle','Vehicle'],['motion','Motion']]);
