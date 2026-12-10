@@ -1914,7 +1914,7 @@ export class EufyEventsCard extends HTMLElement {
         this.shadowRoot.innerHTML = `<style>
       :host{display:block}*{box-sizing:border-box}[hidden]{display:none!important}ha-card{display:block;padding:20px;border-radius:16px;color:var(--primary-text-color,#152028);background:var(--card-background-color,#fff)}
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.status:focus-visible,.player-status:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
-      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.type-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its select within the card instead of covering the type filter. */.filters>label,.type-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters select,.filters .date,.filters .type,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370: WebKit ignores the height and padding of a native select, so the selects draw their own arrow and match the date field. The type button looks the same. */.filters select,.filters .type{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters select:dir(rtl),.filters .type:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters select{-webkit-appearance:auto;appearance:auto;padding-right:8px;background-image:none}.filters .type{padding-right:8px}.filters select:dir(rtl),.filters .type:dir(rtl){padding-left:8px}.type:after{content:'▾'}}/* #463: the type filter is a button that opens a list of types to tick. The list lies over the card below the button, within the card. */.type{display:flex;align-items:center;gap:6px;text-align:start}.type-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.type-filter{position:relative}.types{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2);font-size:14px}.filters .types label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;overflow-wrap:anywhere}.types label:hover{background:var(--secondary-background-color,#f2f5f6)}.types input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
+      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.type-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its select within the card instead of covering the type filter. */.filters>label,.type-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters select,.filters .date,.filters .type,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370: WebKit ignores the height and padding of a native select, so the selects draw their own arrow and match the date field. The type button looks the same. */.filters select,.filters .type{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters select:dir(rtl),.filters .type:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters select{-webkit-appearance:auto;appearance:auto;padding-right:8px;background-image:none}.filters .type{padding-right:8px}.filters select:dir(rtl),.filters .type:dir(rtl){padding-left:8px}.type:after{content:'▾'}}/* #463: the type filter is a button that opens a list of types to tick. The list lies over the card below the button, within the card. */.type{display:flex;align-items:center;gap:6px;text-align:start}/* A long choice ends in an ellipsis, the list shows it in full. */.filters .type{max-width:min(100%,16em)}.type-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.type-filter{position:relative}.types{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2)}.filters .types label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}.types label:hover{background:var(--secondary-background-color,#f2f5f6)}.types input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
       dialog{width:min(1000px,95vw);max-width:95vw;overscroll-behavior:contain;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-actions{display:flex;gap:10px;margin-inline-start:auto}.player-status{padding:4px 16px 12px}.player-status:focus-visible{outline-offset:-3px}video{display:block;width:100%;max-height:65vh;background:#10161e}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
       @media(max-width:450px){.ring-badge{top:6px;inset-inline-start:6px;width:24px;height:24px}.ring-badge svg{width:15px;height:15px}.rung .preview{padding-inline:32px}ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>label:first-child{flex:1;min-width:130px}.event-time,.event-type{font-size:11px}}
       /* #371: inside the camera card's Recordings dialog, which names the camera, the card has no heading, frame or camera filter. */
@@ -1936,13 +1936,8 @@ export class EufyEventsCard extends HTMLElement {
         // #463: the type button opens the list of types. A ticked type adds its recordings, All types shows every type again. Escape, a press outside the list or focus that leaves it closes the list.
         this.q('.type').onclick = () => this.showTypes(this.q('.types').hidden);
         this.q('.types').onchange = event => this.pick(event.target);
-        this.q('.type-filter').addEventListener('keydown', event => { if (event.key === 'Escape' && !this.q('.types').hidden) {
-            event.preventDefault();
-            event.stopPropagation();
-            this.showTypes(false);
-            this.q('.type').focus();
-        } });
-        this.q('.type-filter').addEventListener('focusout', event => { const next = event.relatedTarget; if (next instanceof Node && !this.q('.type-filter').contains(next))
+        // A press on blank room in the list can hand the focus to a container of the card, such as the Recordings dialog. That is no focus leaving the list: the press handler decides.
+        this.q('.type-filter').addEventListener('focusout', event => { const next = event.relatedTarget; if (next instanceof Node && !this.q('.type-filter').contains(next) && !this.within(next))
             this.showTypes(false); });
         this.q('.date').onchange = () => this.setDate(this.q('.date').value);
         this.q('.day-prev').onclick = () => this.step(-1);
@@ -2034,7 +2029,9 @@ export class EufyEventsCard extends HTMLElement {
             this.stop(); });
         this.observer.observe(this);
         this.rendered = new ResizeObserver(() => { if (!this.getClientRects().length)
-            this.stop(); });
+            this.stop();
+        else
+            this.placeTypes(); });
         this.rendered.observe(this);
     }
     disconnectedCallback() { this.showTypes(false); this.autoPending = false; this.inView = false; this.controls.disconnect(); this.stop(); this.observer?.disconnect(); this.rendered?.disconnect(); document.removeEventListener('visibilitychange', this.visibilityChanged); window.removeEventListener('pagehide', this.leave); this.ha?.connection.removeEventListener('disconnected', this.leave); }
@@ -2099,11 +2096,11 @@ export class EufyEventsCard extends HTMLElement {
             panel.replaceChildren(...options.map(type => { const label = document.createElement('label'), box = document.createElement('input'); box.type = 'checkbox'; box.value = type; label.append(box, type === '' ? this.text.allTypes : this.kind(type)); return label; }));
             if (value !== undefined)
                 (Array.from(panel.querySelectorAll('input')).find(box => box.value === value) ?? panel.querySelector('input'))?.focus({ preventScroll: true });
+            this.placeTypes();
         }
         for (const box of Array.from(panel.querySelectorAll('input')))
             box.checked = box.value === '' ? !this.chosen.length : this.chosen.includes(box.value);
         this.q('.type-value').textContent = this.chosen.length ? this.chosen.map(type => this.kind(type)).join(', ') : this.text.allTypes;
-        this.placeTypes();
     }
     /** #463: a ticked or cleared type changes the chosen types. All types clears them, and stays ticked while none is chosen. */
     pick(box) {
@@ -2114,31 +2111,47 @@ export class EufyEventsCard extends HTMLElement {
             this.filterChanged();
     }
     /** Opens or closes the list of types. An open list closes on a press outside it. */
+    /** While the list is open, the button keeps its width, so ticking types never moves the list under the pointer. Escape anywhere closes the list first, also when Safari left the focus outside it, or inside a dialog that Escape would close. */
     showTypes(open) {
-        const panel = this.q('.types');
+        const panel = this.q('.types'), button = this.q('.type'), card = this.q('ha-card');
         if (panel.hidden !== open)
             return;
+        button.style.width = open ? `${button.getBoundingClientRect().width}px` : '';
         panel.hidden = !open;
-        this.q('.type').setAttribute('aria-expanded', String(open));
+        button.setAttribute('aria-expanded', String(open));
         if (open) {
             this.placeTypes();
             document.addEventListener('pointerdown', this.outside, true);
+            document.addEventListener('keydown', this.escape, true);
         }
-        else
+        else {
+            card.style.minHeight = '';
             document.removeEventListener('pointerdown', this.outside, true);
+            document.removeEventListener('keydown', this.escape, true);
+        }
     }
+    /** Whether the card lies within this node, also across shadow roots. */
+    within(node) { for (let n = this; n; n = n instanceof ShadowRoot ? n.host : n.parentNode)
+        if (n === node)
+            return true; return false; }
     outside = (event) => { if (!event.composedPath().includes(this.q('.type-filter')))
         this.showTypes(false); };
-    /** An open list of types stays within the card's content, also for a type filter at the end of a row or in a narrow card. */
+    escape = (event) => { if (event.key !== 'Escape')
+        return; event.preventDefault(); event.stopPropagation(); this.showTypes(false); this.q('.type').focus(); };
+    /** An open list of types stays within the card's content, also for a type filter at the end of a row or in a narrow card. A card too short for it, for example without recordings, grows while the list is open, so the list neither covers the next card nor is cut off. */
     placeTypes() {
         const panel = this.q('.types'), card = this.q('ha-card');
         if (panel.hidden)
             return;
+        card.style.minHeight = '';
         const style = getComputedStyle(card), box = card.getBoundingClientRect(), start = box.left + parseFloat(style.paddingLeft), end = box.right - parseFloat(style.paddingRight);
         panel.style.transform = '';
         panel.style.maxWidth = `${Math.max(0, end - start)}px`;
         const list = panel.getBoundingClientRect(), shift = list.right > end ? end - list.right : list.left < start ? start - list.left : 0;
         panel.style.transform = shift ? `translateX(${shift}px)` : '';
+        const bottom = list.bottom + parseFloat(style.paddingBottom);
+        if (bottom > box.bottom)
+            card.style.minHeight = `${bottom - box.top}px`;
     }
     /** auto_load loads the chosen day once per trigger, without a tap. A day the card filled in itself follows today. A camera that is unavailable when the view opens loads once it becomes available while the view stays open. */
     autoLoad() {

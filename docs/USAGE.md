@@ -100,8 +100,8 @@ or more types. The card then shows the recordings that have any of them, and
 **All types** clears the choice
 ([issue #463](https://github.com/keesmod/ha-eufy-cam/issues/463)). The card
 does not save a choice made in it. To keep one, give `detection` a list. This
-card opens every time with only people and vehicles of two cameras, on every
-device:
+card opens every time with only the **Person** and **Vehicle** recordings of two
+cameras, on every device:
 
 ```yaml
 type: custom:eufy-events-card

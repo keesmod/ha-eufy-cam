@@ -551,9 +551,12 @@ test('the type list opens from the keyboard and closes with Escape, a press outs
  await page.keyboard.press('Tab');await expect(list).toBeHidden();expect(await active()).toBe('day-prev');
  // The button closes an open list.
  await button.click();await expect(list).toBeVisible();await button.click();await expect(list).toBeHidden();
- // A press inside the list, also beside a type, keeps it open. A press elsewhere in the card or on the page closes it.
+ // A press inside the list, also beside a type, keeps it open. Escape still closes it when that press left the focus outside the list, as a tap in Safari does.
  await button.click();await list.click({position:{x:2,y:2}});await expect(list).toBeVisible();
- await page.locator('h2').click();await expect(list).toBeHidden();
+ await page.evaluate(()=>card.shadowRoot.activeElement?.blur());expect(await active()).toBeUndefined();
+ await page.keyboard.press('Escape');await expect(list).toBeHidden();expect(await active()).toBe('type');
+ // A press elsewhere in the card or on the page closes it.
+ await button.click();await expect(list).toBeVisible();await page.locator('h2').click();await expect(list).toBeHidden();
  await button.click();await expect(list).toBeVisible();await page.mouse.click(5,5);await expect(list).toBeHidden();
  // A tap on a tile closes the list and plays the tile.
  await button.click();await page.locator('.event').nth(11).click();await expect(list).toBeHidden();await expect(page.locator('dialog')).toBeVisible();
@@ -562,6 +565,14 @@ test('the type list opens from the keyboard and closes with Escape, a press outs
  await button.click();await expect(list).toBeVisible();expect(await page.evaluate(()=>{const list=card.shadowRoot.querySelector('.types');card.remove();return list.hidden;})).toBe(true);
 });
 test('the open type list lies over the tiles below its button and stays within the card',async({page})=>{
+ // A card without recordings grows while the list is open, and shrinks back when it closes.
+ await autoCard(page,{detection:['vehicle','ring'],auto_load:true});await expect(page.locator('.status')).toHaveText('No recordings of these types for this camera and day.');
+ const height=await page.locator('ha-card').evaluate(c=>c.getBoundingClientRect().height);
+ await page.locator('.type').click();await expect(page.locator('.types')).toBeVisible();
+ const short=await page.evaluate(()=>{const q=s=>card.shadowRoot.querySelector(s),c=q('ha-card'),r=c.getBoundingClientRect();return {bottom:r.bottom-parseFloat(getComputedStyle(c).paddingBottom),list:q('.types').getBoundingClientRect().bottom};});
+ expect(short.list).toBeLessThanOrEqual(short.bottom+.5);
+ await page.keyboard.press('Escape');await expect(page.locator('.types')).toBeHidden();expect(await page.locator('ha-card').evaluate(c=>c.getBoundingClientRect().height)).toBeCloseTo(height,0);
+ await autoCard(page,{});
  // A day with every type gives the longest list, which scrolls within its own height.
  const types=['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion'];
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:rows.map((row,i)=>({...row,detections:[types[i%types.length]]})),complete:true}}));
@@ -572,6 +583,10 @@ test('the open type list lies over the tiles below its button and stays within t
   const layout=await page.evaluate(()=>{const q=s=>card.shadowRoot.querySelector(s),c=q('ha-card'),r=c.getBoundingClientRect(),s=getComputedStyle(c),list=q('.types').getBoundingClientRect(),button=q('.type').getBoundingClientRect(),hit=card.shadowRoot.elementFromPoint(list.left+list.width/2,list.bottom-8);return {start:r.left+parseFloat(s.paddingLeft),end:r.right-parseFloat(s.paddingRight),list:[list.left,list.right,list.top,list.bottom],button:button.bottom,over:hit?.closest('.types')===q('.types'),tile:q('.event').getBoundingClientRect().top,scroll:document.documentElement.scrollWidth};});
   expect(layout.list[0]).toBeGreaterThanOrEqual(layout.start-.5);expect(layout.list[1]).toBeLessThanOrEqual(layout.end+.5);expect(layout.list[2]).toBeGreaterThanOrEqual(layout.button);
   expect(layout.list[3]).toBeGreaterThan(layout.tile);expect(layout.list[3]-layout.list[2]).toBeLessThanOrEqual(360.5);expect(layout.over).toBe(true);expect(layout.scroll).toBe(width);
+  // Ticking types keeps the button's width, so the list stays where it is.
+  const where=()=>page.evaluate(()=>{const q=s=>card.shadowRoot.querySelector(s),b=q('.type').getBoundingClientRect(),l=q('.types').getBoundingClientRect();return [b.width,l.left,l.top];});
+  const before=await where();for(const type of ['person','vehicle','ring','package_delivered','package_taken'])await page.locator(`.types input[value="${type}"]`).check();
+  expect(await where()).toEqual(before);await page.locator('.types input[value=""]').check();
   await page.keyboard.press('Escape');await expect(page.locator('.types')).toBeHidden();
  }
 });
@@ -593,10 +608,12 @@ test('the detection option takes a list of types, and a list is validated',async
  for(const detection of [['person','cat'],[1],['Person'],[['person']],{},true,null,''])expect(await page.evaluate(detection=>{try{document.createElement('eufy-events-card').setConfig({detection});}catch(error){return error.message;}},detection)).toBe('detection must be a detection type such as person or motion, or a list of them');
 });
 test('a type list rebuilt when the day arrives keeps the keyboard focus on its type',async({page})=>{
- await page.route('**/api/eufy_viewer/events?**',async route=>{await new Promise(resolve=>setTimeout(resolve,800));await route.fulfill({json:{recordings:rows,complete:true}});});
+ // The day arrives only after the focus is in the list.
+ let arrive;const held=new Promise(resolve=>{arrive=resolve;});
+ await page.route('**/api/eufy_viewer/events?**',async route=>{await held;await route.fulfill({json:{recordings:rows,complete:true}});});
  await autoCard(page,{detection:'pet'});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toHaveText('Loading recordings…');
  await page.locator('.type').click();expect(await typeOptions(page)).toEqual([['','All types'],['pet','Pet']]);await page.locator('.types input[value="pet"]').focus();
- await expect(page.locator('.status')).toContainText('15 recordings');expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['motion','Motion']]);
+ arrive();await expect(page.locator('.status')).toContainText('15 recordings');expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['pet','Pet'],['motion','Motion']]);
  await expect(page.locator('.types')).toBeVisible();expect(await page.evaluate(()=>card.shadowRoot.activeElement?.value)).toBe('pet');
  await page.keyboard.press('Space');await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.type')).toHaveText('All types');
 });
