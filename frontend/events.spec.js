@@ -1226,6 +1226,27 @@ test('a recording link just after midnight finds the recording that started the 
  newDay=[{id:'f'.repeat(32),entity_id:'camera.front',start:'2026-09-06T00:00:10',end:'2026-09-06T00:01:10',thumbnail:true,detections:['person']}];
  await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T22:00:30Z');
  await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-06 00:00:10 · Person');expect((await lists(page)).slice(3)).toEqual(['2026-09-06']);
+ // A recording on the new day that started before the moment but does not match it still keeps the day before out.
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();
+ newDay=[{id:'f'.repeat(32),entity_id:'camera.front',start:'2026-09-06T00:00:00',end:'2026-09-06T00:00:01',thumbnail:true}];
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T22:04:00Z');
+ await expect(page.locator('dialog')).toBeVisible();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-06 00:04:00');
+ await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');expect((await lists(page)).slice(4)).toEqual(['2026-09-06']);
+});
+test('a camera that leaves while a recording link waits or plays shows Stopped and offers Show recordings',async({page})=>{
+ await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');
+ await linkHass(page);await page.evaluate(()=>{window.fullHass=card.ha;});
+ const leave=()=>page.evaluate(()=>{const states={...fullHass.states};delete states['camera.garden'];card.hass={...fullHass,states};});
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ await leave();
+ await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.show')).toBeVisible();
+ await page.clock.install({time:new Date('2026-09-05T10:00:40Z')});
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:[],complete:true}}));
+ await page.evaluate(()=>{card.hass=fullHass;});await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect(page.locator('.player-status')).toHaveText('Waiting for the recording to finish…');
+ await leave();
+ await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.show')).toBeVisible();
 });
 test('a page that hides while a linked recording plays stops it and offers Show recordings for the skipped previews',async({page})=>{
  await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');

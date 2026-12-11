@@ -148,8 +148,9 @@ mode: queued
 
 The button opens the view. The card ticks that camera, shows the day of the
 moment with all types, and plays the newest recording of the camera that
-started at most 2 seconds after the moment and lasts until it. A moment in the
-first 5 minutes of a day also finds a recording that started the day before.
+started at most 2 seconds after the moment and did not end more than 2 seconds
+before it. A moment in the first 5 minutes of a day also finds a recording that
+started the day before.
 **Previous** and **Next** then step through the recordings of that camera on
 that day, and the previews of the day load when the player closes. The card
 reads the moment in Home Assistant's time zone, which must match the
@@ -158,11 +159,11 @@ HomeBase's. Each camera entity also has the `serial` attribute from integration
 
 A recording that the camera is still making is not on the HomeBase yet. The
 player then shows "Waiting for the recording to finish…", and the card asks the
-HomeBase again every 15 seconds, until 5 minutes after the moment. A recording
-that ended before the moment counts as the one before, so the card keeps
-waiting. After those 5 minutes, and for an older link, the moment may come up
-to 30 seconds after the recording ended, the same rule that gives a recording
-its [detection type](USAGE.md#detection-types). Without a recording then, the
+HomeBase again every 15 seconds, until 5 minutes after the moment, or after now
+for a moment still to come. A recording that ended earlier counts as the one
+before, so the card keeps waiting. After those 5 minutes, and for an older
+link, the moment may come up to 30 seconds after the recording ended, the same
+rule that gives a recording its [detection type](USAGE.md#detection-types). Without a recording then, the
 player shows "No recording of this camera at that moment." with the day of the
 moment under it. Closing the player stops the wait. The link loads the day like
 **Show recordings**, so it needs the HomeBase free of live view.

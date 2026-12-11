@@ -2143,7 +2143,7 @@ export class EufyEventsCard extends HTMLElement {
         }
         const previous = this.cameras();
         this.ha = value;
-        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.controller?.signal.aborted && !this.q('dialog').open;
+        const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && (this.active && !this.controller?.signal.aborted && !this.q('dialog').open || this.linkPending());
         if (removed)
             this.stop(false);
         // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
@@ -2279,9 +2279,10 @@ export class EufyEventsCard extends HTMLElement {
     /** Close or Escape in the player. After a recording link, the previews it skipped load (#432). */
     closed() { const linked = this.linked; this.linked = false; this.closePlayer(); if (linked && this.records.length)
         this.run(signal => this.renderEvents(signal)); }
-    /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
-    /** A recording link whose previews still wait for the player to close counts as interrupted work, so the card offers Show recordings (#432). */
-    stop(all = true) { const interrupted = this.active || this.linked; this.linked = false; this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
+    /** #432: a recording link still waits, or its day's previews wait for the player to close. */
+    linkPending() { return this.waiting || this.linked && this.records.length > 0; }
+    /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
+    stop(all = true) { const interrupted = this.active || this.linkPending(); this.linked = false; this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
         if (all || !this.records.some(r => r.id === id && cameras.includes(r.entity_id))) {
             URL.revokeObjectURL(url);
             this.urls.delete(id);
