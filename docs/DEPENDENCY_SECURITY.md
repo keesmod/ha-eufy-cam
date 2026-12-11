@@ -119,8 +119,12 @@ homeassistant 2026.10.3, which pins uv 0.13.5, and the lock no longer holds
 uv 0.12.23. The Pillow exception ended on 2026-11-06. That day the test pin
 moved to homeassistant 2026.11.0, which pins Pillow 13.0.0, and the tests moved
 from the discontinued pytest-homeassistant-custom-component to
-pytest-homeassistant, which Home Assistant publishes for each release. No
-exception is listed now. CI runs the audit with uv 0.13.4.
+pytest-homeassistant, which Home Assistant publishes for each release. The
+exception for orjson 3.13.0 was accepted by the maintainer on 2026-12-11. It
+covers PYSEC-2026-4403, PYSEC-2026-4404, PYSEC-2026-4405 and PYSEC-2026-4406,
+published on 2026-12-08 and 2026-12-10. homeassistant 2026.11.0 to 2026.12.2
+pin orjson 3.13.0, and no orjson release fixes them yet. CI runs the audit with
+uv 0.13.4.
 
 ## Local verification and limits
 

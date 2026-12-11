@@ -127,9 +127,26 @@ class UvAuditTests(unittest.TestCase):
         self.assertTrue(all(line.startswith("pillow 12.3.0: ") for line in lines))
 
     def test_clean_report_passes_without_exceptions(self):
-        self.assertEqual(audit.EXCEPTIONS, {})
         output = self.run_main(json.dumps(report()), ["Pillow==13.0.0"], exceptions={}, release="2026.11.0")
         self.assertEqual(output, "No advisories in uv.lock. The newest homeassistant release is 2026.11.0.\n")
+
+    def test_orjson_advisories_pass_only_while_home_assistant_pins_orjson_3_13_0(self):
+        ids = ["PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"]
+        self.assertEqual(audit.EXCEPTIONS, {("orjson", "3.13.0"): frozenset(ids)})
+        data = json.dumps(report(*(finding("orjson", "3.13.0", identifier) for identifier in ids)))
+        output = self.run_main(data, ["orjson==3.13.0", "Pillow==13.0.0"], exceptions=audit.EXCEPTIONS, release="2026.12.2")
+        self.assertEqual(output, "4 advisories accepted while homeassistant 2026.12.2 pins them: orjson 3.13.0\n")
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main(data, ["orjson==3.13.1"], exceptions=audit.EXCEPTIONS, release="2026.12.3")
+        self.assertEqual(
+            raised.exception.code,
+            "homeassistant 2026.12.3 no longer requires orjson==3.13.0. "
+            "Raise the homeassistant test pin, relock and remove this exception.",
+        )
+        with self.assertRaises(SystemExit) as raised:
+            other = json.dumps(report(finding("orjson", "3.13.0", "PYSEC-2026-9999")))
+            self.run_main(other, ["orjson==3.13.0"], exceptions=audit.EXCEPTIONS, release="2026.12.2")
+        self.assertIn("orjson 3.13.0: PYSEC-2026-9999 is not an accepted advisory", raised.exception.code)
 
     def test_recorded_report_fails_once_home_assistant_moves_a_pin(self):
         with self.assertRaises(SystemExit) as raised:
