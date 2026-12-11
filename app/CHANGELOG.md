@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.59 - Unreleased
+
+- Updated the bridge dependency `ws` to 8.23.2 for advisories [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) and [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr), along with `date-and-time` 4.9.0 and `object-inspect` 1.14.0 ([#471](https://github.com/keesmod/ha-eufy-cam/pull/471)).
+
+Upgrade: no changes needed. Rollback: bridge 0.8.58.
+
 ## 0.8.58 - 2026-12-10
 
 - New route turns a SoloCam S340 `T8170` or Floodlight Cam E340 `T8425` on a HomeBase 3, or a standalone Indoor Cam 2K Pan & Tilt `T8410`, one step, for the pan and tilt buttons of integration 0.8.67 ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
