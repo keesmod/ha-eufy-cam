@@ -105,6 +105,8 @@ class EufyRecordingPlayback {
     mutedVideo;
     media;
     releaseMedia() { const release = this.release; this.release = this.saved = undefined; this.cleanup = this.cleanup.then(() => release?.()); return this.cleanup; }
+    /** Whether a recording is being prepared or plays. A clear ends it before it turns the sound on again (#432). */
+    get current() { return Boolean(this.cancel); }
     /** Whether the recording plays without sound because this player muted it. A mute from the video's own controls does not count. */
     get autoMuted() { return Boolean(this.mutedVideo?.muted); }
     /** Turns the sound on again in a video this player muted. Inside a tap the browser then keeps playing it with sound. */
@@ -2142,7 +2144,9 @@ export class EufyEventsCard extends HTMLElement {
         };
         this.q('dialog').addEventListener('cancel', e => { e.preventDefault(); this.closed(); });
         // #432: Enable sound shows while the player had to start a recording muted. A tap turns the sound on. The button then hides, so its focus moves to the video.
-        this.q('video').addEventListener('volumechange', () => this.soundButton());
+        // A clear that turns the sound on again is no news: the card's own clearVideo() follows, after a failure once the status names it.
+        this.q('video').addEventListener('volumechange', () => { if (this.playback.current)
+            this.soundButton(); });
         this.q('.sound').onclick = () => { const focused = this.shadowRoot.activeElement === this.q('.sound'); this.playback.unmute(); if (focused)
             this.q('video').focus({ preventScroll: true }); this.soundButton(); };
         this.labels();
@@ -2367,9 +2371,10 @@ export class EufyEventsCard extends HTMLElement {
             }
             catch (error) {
                 if (!controller.signal.aborted) {
-                    const message = this.failure(error);
+                    const message = this.failure(error), status = this.q('.player-status');
                     this.q('.status').textContent = message;
-                    this.q('.player-status').textContent = message;
+                    if (status.textContent !== message)
+                        status.textContent = message;
                 }
             }
             finally {
@@ -2818,10 +2823,13 @@ export class EufyEventsCard extends HTMLElement {
                 this.soundButton();
                 this.controls.update(this.playback.media, true);
                 this.saveable(true);
+                // The status names the failure before clearVideo() can hand it the focus of a hidden Enable sound (#432).
             }
             catch (error) {
-                if (!signal.aborted)
+                if (!signal.aborted) {
+                    this.q('.player-status').textContent = this.failure(error);
                     this.clearVideo();
+                }
                 throw error;
             }
         });

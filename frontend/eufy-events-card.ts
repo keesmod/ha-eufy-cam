@@ -224,7 +224,8 @@ export class EufyEventsCard extends HTMLElement {
     };
     this.q('dialog').addEventListener('cancel', e=>{e.preventDefault();this.closed();});
     // #432: Enable sound shows while the player had to start a recording muted. A tap turns the sound on. The button then hides, so its focus moves to the video.
-    this.q('video').addEventListener('volumechange',()=>this.soundButton());
+    // A clear that turns the sound on again is no news: the card's own clearVideo() follows, after a failure once the status names it.
+    this.q('video').addEventListener('volumechange',()=>{if(this.playback.current)this.soundButton();});
     this.q('.sound').onclick=()=>{const focused=this.shadowRoot!.activeElement===this.q('.sound');this.playback.unmute();if(focused)this.q('video').focus({preventScroll:true});this.soundButton();};
     this.labels(); this.q('.status').textContent=this.text.hint;
   }
@@ -349,7 +350,7 @@ export class EufyEventsCard extends HTMLElement {
         // An early return still reaches finally, so a job cancelled while it waits does not leave active set.
         if(controller.signal.aborted || !this.isConnected || document.visibilityState!=='visible')return;
         await action(controller.signal);
-      }catch(error){if(!controller.signal.aborted){const message=this.failure(error);this.q('.status').textContent=message;this.q('.player-status').textContent=message;}}
+      }catch(error){if(!controller.signal.aborted){const message=this.failure(error),status=this.q('.player-status');this.q('.status').textContent=message;if(status.textContent!==message)status.textContent=message;}}
       finally{if(this.controller===controller)this.active=false;}
     });
   }
@@ -551,7 +552,8 @@ export class EufyEventsCard extends HTMLElement {
         },restore,record.start);
         if(signal.aborted)return;
         this.q('.player-status').textContent='';this.soundButton();this.controls.update(this.playback.media,true);this.saveable(true);
-      } catch(error) { if(!signal.aborted)this.clearVideo(); throw error; }
+      // The status names the failure before clearVideo() can hand it the focus of a hidden Enable sound (#432).
+      } catch(error) { if(!signal.aborted){this.q('.player-status').textContent=this.failure(error);this.clearVideo();} throw error; }
     });
   }
 }

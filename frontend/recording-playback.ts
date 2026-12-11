@@ -81,6 +81,8 @@ class EufyRecordingPlayback {
   media?: RecordingMedia;
 
   private releaseMedia(): Promise<void> { const release = this.release; this.release = this.saved = undefined; this.cleanup = this.cleanup.then(() => release?.()); return this.cleanup; }
+  /** Whether a recording is being prepared or plays. A clear ends it before it turns the sound on again (#432). */
+  get current(): boolean { return Boolean(this.cancel); }
   /** Whether the recording plays without sound because this player muted it. A mute from the video's own controls does not count. */
   get autoMuted(): boolean { return Boolean(this.mutedVideo?.muted); }
   /** Turns the sound on again in a video this player muted. Inside a tap the browser then keeps playing it with sound. */
