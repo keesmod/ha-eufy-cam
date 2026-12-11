@@ -1300,6 +1300,8 @@ test('a recording the browser refuses to start with sound plays muted with Enabl
  const video=page.locator('video'),sound=page.getByRole('button',{name:'Enable sound',exact:true}),status=page.locator('.player-status');
  const state=()=>video.evaluate(v=>({muted:v.muted,paused:v.paused}));
  await page.setViewportSize({width:390,height:844});
+ // Each change of the status, and its text whenever it takes the focus.
+ await page.evaluate(()=>{const status=card.shadowRoot.querySelector('.player-status');window.changes=0;window.focusTexts=[];new MutationObserver(list=>{changes+=list.length;}).observe(status,{childList:true,characterData:true,subtree:true});status.addEventListener('focus',()=>focusTexts.push(status.textContent));});
  await linkHass(page);await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
  await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:true,paused:false});
  await expect(sound).toBeVisible();
@@ -1307,6 +1309,8 @@ test('a recording the browser refuses to start with sound plays muted with Enabl
  expect(await page.locator('.player-actions button:not([hidden])').evaluateAll(list=>list.map(b=>b.className))).toEqual(['sound','download','close']);
  expect(await page.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth)).toBe(true);
  await expect(status).toHaveText('Playing without sound.');
+ // Home Assistant updates the card at each state change. The muted status is not written again, so a screen reader says it once.
+ const before=await page.evaluate(()=>changes);await page.evaluate(()=>{for(let i=0;i<5;i++)card.hass={...card.ha};});await video.evaluate(v=>{v.volume=.5;});await page.waitForTimeout(100);expect(await page.evaluate(()=>changes)).toBe(before);
  // In Dutch the button and the status follow, and a tap clears the status in either language.
  await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});const geluid=page.getByRole('button',{name:'Geluid aan',exact:true});await expect(geluid).toBeVisible();await expect(status).toHaveText('Speelt af zonder geluid.');
  await geluid.click();await expect(geluid).toBeHidden();expect(await state()).toEqual({muted:false,paused:false});await expect(status).toHaveText('');
@@ -1333,6 +1337,8 @@ test('a recording the browser refuses to start with sound plays muted with Enabl
  await sound.focus();await video.evaluate(v=>v.dispatchEvent(new Event('error')));
  await expect(status).toHaveText('Recordings unavailable. Load the date again.');await expect(sound).toBeHidden();
  expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ // The status never took the focus while it still said the recording plays without sound.
+ expect(await page.evaluate(()=>focusTexts.filter(text=>text==='Playing without sound.'))).toEqual([]);
  // Closing the player hides the button with the video.
  await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(sound).toBeVisible();
  await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();await expect(sound).toBeHidden();expect(await state()).toEqual({muted:false,paused:true});

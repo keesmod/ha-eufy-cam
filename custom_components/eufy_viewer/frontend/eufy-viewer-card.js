@@ -2143,8 +2143,8 @@ export class EufyEventsCard extends HTMLElement {
         this.q('dialog').addEventListener('cancel', e => { e.preventDefault(); this.closed(); });
         // #432: Enable sound shows while the player had to start a recording muted. A tap turns the sound on. The button then hides, so its focus moves to the video.
         this.q('video').addEventListener('volumechange', () => this.soundButton());
-        this.q('.sound').onclick = () => { const focused = this.shadowRoot.activeElement === this.q('.sound'); this.playback.unmute(); this.soundButton(); if (focused)
-            this.q('video').focus({ preventScroll: true }); };
+        this.q('.sound').onclick = () => { const focused = this.shadowRoot.activeElement === this.q('.sound'); this.playback.unmute(); if (focused)
+            this.q('video').focus({ preventScroll: true }); this.soundButton(); };
         this.labels();
         this.q('.status').textContent = this.text.hint;
     }
@@ -2308,15 +2308,15 @@ export class EufyEventsCard extends HTMLElement {
         const muted = !this.q('video').hidden && this.playback.autoMuted, status = this.q('.player-status'), button = this.q('.sound');
         // The muted text of either language, so a language change while muted neither keeps nor doubles it.
         const shown = Object.values(EVENTS_TEXT).some(text => text.muted === status.textContent);
+        // The text changes only when it differs, so the live region does not repeat it at each hass update. It changes before a focus hand-off lands on the status.
+        const text = muted && (!status.textContent || shown) ? this.text.muted : !muted && shown ? '' : status.textContent;
+        if (status.textContent !== text)
+            status.textContent = text;
         if (!muted && !button.hidden && this.shadowRoot.activeElement === button) {
             button.hidden = true;
             status.focus({ preventScroll: true });
         }
         button.hidden = !muted;
-        if (muted && (!status.textContent || shown))
-            status.textContent = this.text.muted;
-        else if (!muted && shown)
-            status.textContent = '';
     }
     /** #387: Download works only while a prepared recording plays. */
     saveable(on) { const focused = this.shadowRoot.activeElement; this.q('.download').disabled = !(on && this.playback.downloadable); this.keepPlayerFocus(focused); }
