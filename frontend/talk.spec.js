@@ -584,9 +584,16 @@ test('#431 hangup_action runs after Hang up through Home Assistant, ends talk an
     card.setConfig({ entity: 'camera.front', live_mode: 'inline', layout: 'answer', hangup_action: { action: 'navigate', navigation_path: '/eufy-security/front-door' } });
   });
   await watchLive(page);
-  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  // A keyboard press on Talk keeps a visible focus ring on its pressed fill, also in forced colours.
+  await page.getByRole('button', { name: 'Talk', exact: true }).focus();
+  await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 41 }));
+  const ring = () => page.evaluate(() => { const style = getComputedStyle(card._talkButton); return { focus: card._talkButton.matches(':focus-visible'), pressed: card._talkButton.getAttribute('aria-pressed'), outline: style.outlineStyle, ringMatchesText: style.outlineColor === style.color, ringOnFill: style.outlineColor === style.backgroundColor }; });
+  expect(await ring()).toEqual({ focus: true, pressed: 'true', outline: 'solid', ringMatchesText: true, ringOnFill: false });
+  await page.emulateMedia({ forcedColors: 'active' });
+  expect(await ring()).toEqual({ focus: true, pressed: 'true', outline: 'solid', ringMatchesText: true, ringOnFill: false });
+  await page.emulateMedia({ forcedColors: 'none' });
   await page.getByRole('button', { name: 'Hang up', exact: true }).click();
   // One action, the way Home Assistant runs a card's tap action, after talk and live view ended.
   expect(await page.evaluate(() => actions)).toEqual([{
