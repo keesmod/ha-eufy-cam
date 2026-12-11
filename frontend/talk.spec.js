@@ -89,8 +89,8 @@ test('#434 Talk sends 16 kHz PCM only after the camera talks, mutes nothing it s
   // Live frames keep coming and leave the message in place.
   await frame(page);
   await expect(page.locator('.live-status')).toHaveText('Starting to talk…');
-  // The camera's sound waits while the microphone is open.
-  await expect(page.locator('.sound')).toHaveAttribute('aria-disabled', 'true');
+  // #431: the sound button stays usable while the microphone is open.
+  await expect(page.locator('.sound')).not.toHaveAttribute('aria-disabled', 'true');
   // A step message from meanwhile stays when the camera starts talking.
   await page.evaluate(() => card._showNotice('The HomeBase refused the step'));
   await page.waitForTimeout(300);
@@ -114,10 +114,70 @@ test('#434 Talk sends 16 kHz PCM only after the camera talks, mutes nothing it s
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
   await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(1);
   await expect(page.getByRole('button', { name: 'Talk', exact: true })).toBeEnabled();
-  await expect(page.locator('.sound')).toHaveAttribute('aria-disabled', 'false');
+  await expect(page.locator('.sound')).not.toHaveAttribute('aria-disabled', 'true');
   const sent = (await talkAudio(page)).length;
   await page.waitForTimeout(300);
   expect((await talkAudio(page)).length).toBe(sent);
+});
+
+test('#431 Talk in the standard layout turns live sound on for two-way talk, and the sound button stays usable', async ({ page }) => {
+  await withTalk(page);
+  await page.evaluate(() => {
+    window.playCalls = 0;
+    card._video.play = async () => { window.playCalls++; };
+    card._video.requestVideoFrameCallback = cb => { window.videoFrameCb = cb; return 1; };
+    card._video.cancelVideoFrameCallback = () => { window.videoFrameCb = undefined; };
+    window.RTCPeerConnection = class {
+      connectionState = 'connected'; iceConnectionState = 'connected'; iceGatheringState = 'complete';
+      localDescription = null; remoteDescription = null;
+      addTransceiver() {}
+      getReceivers() { return []; }
+      async createOffer() { return { sdp: 'v=0', type: 'offer' }; }
+      async setLocalDescription(d) { this.localDescription = d; }
+      async setRemoteDescription(d) { this.remoteDescription = d; }
+      async addIceCandidate() {}
+      close() {}
+    };
+    const states = { ...card._hass.states };
+    states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, viewer_webrtc: true } };
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline' });
+    card.hass = { ...card._hass, states };
+  });
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(1);
+  await page.evaluate(() => { receive({ type: 'ready', subscription: 11, fallback: true }); });
+  await expect.poll(() => page.evaluate(() => typeof window.videoFrameCb)).toBe('function');
+  await page.evaluate(() => { window.videoFrameCb(); });
+  await expect(page.locator('.loader')).toBeHidden();
+  // The standard layout starts muted.
+  const sound = page.locator('.sound');
+  await expect(sound).toHaveText('Enable sound');
+  expect(await page.evaluate(() => card._video.muted)).toBe(true);
+  // One tap on Talk opens the microphone and turns live sound on within the same gesture.
+  const playsBefore = await page.evaluate(() => window.playCalls);
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
+  expect(await page.evaluate(() => window.playCalls)).toBeGreaterThan(playsBefore);
+  await page.evaluate(() => talkReceive({ type: 'ready', subscription: 13 }));
+  await expect(sound).toHaveText('Mute sound');
+  await expect(sound).not.toHaveAttribute('aria-disabled', 'true');
+  // The sound button mutes and unmutes the camera while the talk keeps running.
+  await sound.click();
+  expect(await page.evaluate(() => card._video.muted)).toBe(true);
+  await expect(sound).toHaveText('Enable sound');
+  await sound.click();
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
+  expect(await page.evaluate(() => talkUnsubscribed)).toBe(0);
+  // Stop talking leaves the sound as it is.
+  await page.getByRole('button', { name: 'Stop talking', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
+  await expect(sound).toHaveText('Mute sound');
+  // A talk that starts with the sound on keeps it on.
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(2);
+  expect(await page.evaluate(() => card._video.muted)).toBe(false);
 });
 
 test('#434 the bridge end of a talk shows why, and closing live view ends a talk', async ({ page }) => {
@@ -469,7 +529,7 @@ test('#431 answer layout falls back to muted WebRTC and shows Enable sound when 
   expect(await page.evaluate(() => ({ attempts: window.playAttempts, audioStops: window.audioStops }))).toEqual({ attempts: [false, true], audioStops: 0 });
   const enableSound = page.getByRole('button', { name: 'Enable sound', exact: true });
   await expect(enableSound).toBeVisible();
-  await expect(enableSound).toHaveAttribute('aria-disabled', 'false');
+  await expect(enableSound).not.toHaveAttribute('aria-disabled', 'true');
 
   await page.evaluate(() => { window.blockUnmuted = false; });
   await enableSound.click();

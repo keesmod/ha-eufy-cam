@@ -828,7 +828,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   [pan and tilt steps](USAGE.md#pan-and-tilt-steps),
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7524276096)
   working on hardware on 2026-12-08, with versions and firmware not given.
-  Reported, not independently reproduced.
+  Reported, not independently reproduced. From integration 0.8.68 with bridge
+  0.8.59 and client 0.31.14 it also gets the experimental **Move to preset 1**
+  to **Move to preset 4** buttons and the card's **Home** button
+  ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)), see
+  [preset positions](USAGE.md#preset-positions), not yet confirmed on hardware.
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
   the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell Dual `T8213`,
   Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220
@@ -865,8 +869,15 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   through Home Assistant played speech on a `T8213` (firmware 0.2.1.8) under a
   HomeBase 3 (firmware 3.8.9.4) with integration 0.8.67-beta.10, bridge
   0.8.58-beta.9 and client 0.31.13-beta.7, confirmed on hardware without the
-  card's microphone. The `T8425` and `T8W11C`
-  are not yet confirmed on hardware. See [talkback](USAGE.md#talkback).
+  card's microphone. On 2026-12-11 the owner of the `T8214`
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7635289200)
+  **Talk** playing their voice on their `T8425` and `T8W11C` in the Home
+  Assistant Android app over HTTPS, with integration 0.8.68-beta.1 and bridge
+  0.8.58. On the `T8425` talk took a few seconds to start, and a word was
+  clipped now and then. Room audio stopped while talking, because the card's
+  standard layout muted its live sound, which integration 0.8.68 no longer
+  does. Firmware was not given. Reported, not independently reproduced. See
+  [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
   `T8214` and Floodlight Cam E340 `T8425` behind a HomeBase 3, and the standalone

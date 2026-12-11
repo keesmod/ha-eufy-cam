@@ -4,8 +4,12 @@
 
 - New card option `hangup_action` runs a Home Assistant action after **Hang up** in `layout: answer`, for example going back to the door view ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the bench, reported working on the `T8214`.
 - In `layout: answer` **Talk** stays next to **Hang up** and shows as pressed while you talk, and a second tap stops talking ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the `T8213`, reported working on the `T8214`.
+- **Talk** also turns the live sound on in the standard layout, so talking is two-way, and **Mute sound** works while you talk ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), not yet confirmed on hardware.
+- A **Home** button next to the card's pan and tilt arrows moves the camera to preset 1 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), not yet confirmed on hardware.
+- The Floodlight Cam E340 `T8425` gets the **Move to preset 1** to **4** buttons ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - A link can open the Eufy Events card at one recording and play it, for example from a phone alert, and waits while the camera still records it ([#432](https://github.com/keesmod/ha-eufy-cam/issues/432), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/NOTIFICATIONS.md#open-the-recording-from-a-phone-alert)), not yet confirmed on hardware.
 - Updated the bridge dependency `ws` to 8.23.2 for advisories [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) and [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr), along with `date-and-time` 4.9.0 and `object-inspect` 1.14.0 ([#471](https://github.com/keesmod/ha-eufy-cam/pull/471)).
+- Updated the client to 0.31.14 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
 
 Upgrade: update the bridge app to 0.8.59 first, then the integration. Rollback: 0.8.67 with bridge 0.8.58.
 
