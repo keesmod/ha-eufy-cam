@@ -832,7 +832,12 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   0.8.59 and client 0.31.14 it also gets the experimental **Move to preset 1**
   to **Move to preset 4** buttons and the card's **Home** button
   ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)), see
-  [preset positions](USAGE.md#preset-positions), not yet confirmed on hardware.
+  [preset positions](USAGE.md#preset-positions). On 2026-12-11 the owner of two
+  `T8425` [reported](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7637047054) the four buttons appearing for both, with integration
+  0.8.68-beta.3 and bridge 0.8.59-beta.2. A move through them is not yet
+  reported. A preset move with index 0 through another integration, labelled
+  HOME there, moved their `T8425` back each time. Reported, not independently
+  reproduced.
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
   the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell Dual `T8213`,
   Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220
@@ -876,7 +881,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   0.8.58. On the `T8425` talk took a few seconds to start, and a word was
   clipped now and then. Room audio stopped while talking, because the card's
   standard layout muted its live sound, which integration 0.8.68 no longer
-  does. Firmware was not given. Reported, not independently reproduced. See
+  does. Firmware was not given. Reported, not independently reproduced. The
+  same evening, with integration 0.8.68-beta.3 and bridge 0.8.59-beta.2, they
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7637047054) two-way talk on the `T8W11C`, hearing the room while talking
+  with a little lag. Reported, not independently reproduced. See
   [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
