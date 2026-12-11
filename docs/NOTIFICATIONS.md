@@ -148,16 +148,20 @@ mode: queued
 
 The button opens the view. The card ticks that camera, shows the day of the
 moment with all types, and plays the newest recording of the camera that
-started at most 2 seconds after the moment. This is the same rule that gives a
-recording its [detection type](USAGE.md#detection-types). **Previous** and
-**Next** then step through the recordings of that camera on that day. The card
-reads the moment in Home Assistant's time zone, which must match the
-HomeBase's. Each camera entity also has the `serial` attribute from integration
-0.8.68.
+started at most 2 seconds after the moment, if the moment came at most 30
+seconds after it ended. This is the same rule that gives a recording its
+[detection type](USAGE.md#detection-types). A moment in the first 5 minutes of
+a day also finds a recording that started the day before. **Previous** and
+**Next** then step through the recordings of that camera on that day, and the
+previews of the day load when the player closes. The card reads the moment in
+Home Assistant's time zone, which must match the HomeBase's. Each camera entity
+also has the `serial` attribute from integration 0.8.68.
 
 A recording that the camera is still making is not on the HomeBase yet. The
 player then shows "Waiting for the recording to finish…", and the card asks the
-HomeBase again every 15 seconds, until 5 minutes after the moment. Closing the
+HomeBase again every 15 seconds, until 5 minutes after the moment. While it
+waits, it takes only a recording that lasts until the moment, so an alert
+during a new recording does not play the recording before it. Closing the
 player stops this. Without a recording after that, the player shows "No
 recording of this camera at that moment." with the day of the moment under it.
 The link loads the day like **Show recordings**, so it needs the HomeBase free
@@ -166,7 +170,8 @@ of live view.
 The card removes both parameters from the address when it opens the player, so
 a reload does not open the recording again. The first Events card on the view
 that shows the camera takes the link. The Recordings dialog of the camera card
-ignores it.
+ignores it. A link whose time is not valid opens nothing, and the card's status
+shows "This recording link has no valid time."
 
 ## All alerts in HA, selected notifications on the phone
 
