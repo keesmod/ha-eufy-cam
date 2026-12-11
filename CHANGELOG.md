@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.68 - Unreleased
+
+- New card option `hangup_action` runs a Home Assistant action after **Hang up** in `layout: answer`, for example going back to the door view ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), not yet confirmed by the reporter.
+- In `layout: answer` **Talk** stays next to **Hang up** and shows as pressed while you talk, and a second tap stops talking ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), not yet confirmed by the reporter.
+
+Upgrade: update the integration. The bridge stays at 0.8.58. Rollback: 0.8.67 with bridge 0.8.58.
+
 ## 0.8.67 - 2026-12-10
 
 - Added pan and tilt buttons, and arrows in the companion card's live view, that turn a SoloCam S340 `T8170`, Floodlight Cam E340 `T8425` or standalone Indoor Cam 2K Pan & Tilt `T8410` one step ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
