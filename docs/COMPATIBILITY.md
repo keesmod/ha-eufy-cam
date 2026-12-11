@@ -817,7 +817,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   not given. Reported, not independently reproduced. Whether the light stays
   on is not known. The
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
-  light. See [floodlight](USAGE.md#floodlight). From integration 0.8.67 with
+  light, except the eufyCam E330 Professional `T8600` on a HomeBase 3 from
+  integration 0.8.68 with bridge 0.8.59 and client 0.31.14
+  ([issue #475](https://github.com/keesmod/ha-eufy-cam/issues/475)), not yet
+  confirmed on hardware. See [floodlight](USAGE.md#floodlight). From integration 0.8.67 with
   bridge 0.8.58 and client 0.31.13 the `T8425` also gets the card's
   experimental **Talk** button
   ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)), see

@@ -40,7 +40,7 @@ view, see
 [answer the doorbell](docs/USAGE.md#answer-the-doorbell).
 A Floodlight Cam E340 (`T8425`) on a HomeBase 3 gets an experimental light that
 switches its floodlight on or off, and a eufyCam E330 Professional (`T8600`)
-there one that switches its spotlight, see [floodlight](docs/USAGE.md#floodlight).
+there gets one that switches its spotlight, see [floodlight](docs/USAGE.md#floodlight).
 Talkback for other cameras, other pan and tilt control, other light control,
 recording live video, HLS and permanent RTSP streams are not provided.
 See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-limits).
