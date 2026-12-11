@@ -1307,25 +1307,34 @@ test('a recording the browser refuses to start with sound plays muted with Enabl
  expect(await page.locator('.player-actions button:not([hidden])').evaluateAll(list=>list.map(b=>b.className))).toEqual(['sound','download','close']);
  expect(await page.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth)).toBe(true);
  await expect(status).toHaveText('Playing without sound.');
- await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});await expect(page.getByRole('button',{name:'Geluid aan',exact:true})).toBeVisible();await page.evaluate(()=>{card.hass={...card.ha,language:'en'};});
- // A tap turns the sound on and keeps playing. The focus moves to the video, and the status clears.
+ // In Dutch the button and the status follow, and a tap clears the status in either language.
+ await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});const geluid=page.getByRole('button',{name:'Geluid aan',exact:true});await expect(geluid).toBeVisible();await expect(status).toHaveText('Speelt af zonder geluid.');
+ await geluid.click();await expect(geluid).toBeHidden();expect(await state()).toEqual({muted:false,paused:false});await expect(status).toHaveText('');
+ await page.evaluate(()=>{card.hass={...card.ha,language:'en'};});
+ // A keyboard tap turns the sound on and keeps playing. The focus moves to the video, and the status clears.
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect.poll(()=>playbacks(page)).toHaveLength(2);await expect(sound).toBeVisible();await expect(status).toHaveText('Playing without sound.');
  await sound.focus();await page.keyboard.press('Enter');await expect(sound).toBeHidden();expect(await state()).toEqual({muted:false,paused:false});await expect(status).toHaveText('');
  expect(await page.evaluate(()=>card.shadowRoot.activeElement?.tagName)).toBe('VIDEO');
  // The next recording tries sound first, and plays with it when the browser allows it.
  await page.evaluate(()=>{refuse='';});await page.getByRole('button',{name:'Next recording',exact:true}).click();
- await expect.poll(()=>playbacks(page)).toHaveLength(2);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:false,paused:false});await expect(sound).toBeHidden();
+ await expect.poll(()=>playbacks(page)).toHaveLength(3);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:false,paused:false});await expect(sound).toBeHidden();
  await page.evaluate(()=>{refuse='sound';});await page.getByRole('button',{name:'Previous recording',exact:true}).click();
- await expect.poll(()=>playbacks(page)).toHaveLength(3);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:true,paused:false});await expect(sound).toBeVisible();await expect(status).toHaveText('Playing without sound.');
+ await expect.poll(()=>playbacks(page)).toHaveLength(4);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:true,paused:false});await expect(sound).toBeVisible();await expect(status).toHaveText('Playing without sound.');
  // Sound turned on with the video's own controls hides the button, and a mute there afterwards is the user's: it stays for the next recording without the button.
  await video.evaluate(v=>{v.muted=false;});await expect(sound).toBeHidden();await expect(status).toHaveText('');await video.evaluate(v=>{v.muted=true;});await page.waitForTimeout(100);await expect(sound).toBeHidden();
  await page.getByRole('button',{name:'Next recording',exact:true}).click();
- await expect.poll(()=>playbacks(page)).toHaveLength(4);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:true,paused:false});await expect(sound).toBeHidden();
+ await expect.poll(()=>playbacks(page)).toHaveLength(5);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:true,paused:false});await expect(sound).toBeHidden();
  // A browser that refuses a muted start too gets the sound back, so the video's own play button plays with sound.
  await video.evaluate(v=>{v.muted=false;});await page.evaluate(()=>{refuse='all';});await page.getByRole('button',{name:'Next recording',exact:true}).click();
- await expect.poll(()=>playbacks(page)).toHaveLength(5);await expect(page.locator('.player-status')).toHaveText('');await expect(video).toBeVisible();
+ await expect.poll(()=>playbacks(page)).toHaveLength(6);await expect(page.locator('.player-status')).toHaveText('');await expect(video).toBeVisible();
  expect(await state()).toEqual({muted:false,paused:true});await expect(sound).toBeHidden();
- // Closing the player hides the button with the video.
+ // A failure that hides the focused button hands its focus to the status, which names the failure.
  await page.evaluate(()=>{refuse='sound';});await page.getByRole('button',{name:'Previous recording',exact:true}).click();await expect(sound).toBeVisible();
+ await sound.focus();await video.evaluate(v=>v.dispatchEvent(new Event('error')));
+ await expect(status).toHaveText('Recordings unavailable. Load the date again.');await expect(sound).toBeHidden();
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ // Closing the player hides the button with the video.
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(sound).toBeVisible();
  await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();await expect(sound).toBeHidden();expect(await state()).toEqual({muted:false,paused:true});
 });
 test('a camera that leaves while a recording link waits or plays shows Stopped and offers Show recordings',async({page})=>{

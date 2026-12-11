@@ -292,6 +292,8 @@ export class EufyEventsCard extends HTMLElement {
     // After the status text, so an arrow that hands its focus to the status hands it the current text.
     this.dayButtons();this.offer(this.retry);
     this.types();
+    // The muted status follows the language (#432).
+    this.soundButton();
   }
   /** A camera or type filter change shows the loaded day with it. While a day loads, the load applies it. */
   private filterChanged() { this.page=0; if (this.pendingLoad && !this.pendingLoad.signal.aborted) return; this.run(signal=>this.renderEvents(signal)); }
@@ -312,8 +314,15 @@ export class EufyEventsCard extends HTMLElement {
     this.load();
   }
   private clearVideo() {const v=this.q<HTMLVideoElement>('video');v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.soundButton();this.controls.update(undefined,false);this.saveable(false);}
-  /** #432: Enable sound, while the shown recording plays muted because the browser refused to start it with sound. The player status says so, also to a screen reader, unless it has other news. */
-  private soundButton() {const muted=!this.q<HTMLVideoElement>('video').hidden&&this.playback.autoMuted,status=this.q('.player-status');this.q('.sound').hidden=!muted;if(muted&&!status.textContent)status.textContent=this.text.muted;else if(!muted&&status.textContent===this.text.muted)status.textContent='';}
+  /** #432: Enable sound, while the shown recording plays muted because the browser refused to start it with sound. The player status says so, also to a screen reader, unless it has other news. A focused button that hides hands its focus to the status, as Show recordings does. */
+  private soundButton() {
+    const muted=!this.q<HTMLVideoElement>('video').hidden&&this.playback.autoMuted,status=this.q('.player-status'),button=this.q('.sound');
+    // The muted text of either language, so a language change while muted neither keeps nor doubles it.
+    const shown=Object.values(EVENTS_TEXT).some(text=>text.muted===status.textContent);
+    if(!muted&&!button.hidden&&this.shadowRoot!.activeElement===button){button.hidden=true;status.focus({preventScroll:true});}
+    button.hidden=!muted;
+    if(muted&&(!status.textContent||shown))status.textContent=this.text.muted;else if(!muted&&shown)status.textContent='';
+  }
   /** #387: Download works only while a prepared recording plays. */
   private saveable(on:boolean) {const focused=this.shadowRoot!.activeElement;this.q<HTMLButtonElement>('.download').disabled=!(on&&this.playback.downloadable);this.keepPlayerFocus(focused);}
   /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
