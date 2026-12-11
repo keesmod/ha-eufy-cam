@@ -18,11 +18,21 @@ import sys
 import urllib.request
 
 PYPI = "https://pypi.org/pypi/homeassistant/json"
-# Each exception maps ("name", "version") to a frozenset of advisory IDs, for example
-# ("pillow", "12.3.0"): frozenset({"GHSA-..."}). None is needed now. The Pillow 12.3.0
+# Each exception maps ("name", "version") to a frozenset of advisory IDs. The Pillow 12.3.0
 # exception ended on 2026-11-06, when the test pin moved to homeassistant 2026.11.0,
-# which requires Pillow==13.0.0.
-EXCEPTIONS = {}
+# which requires Pillow==13.0.0. The orjson 3.13.0 exception was accepted by the
+# maintainer on 2026-12-11: homeassistant 2026.11.0 to 2026.12.2 require
+# orjson==3.13.0, and no orjson release fixes these advisories yet.
+EXCEPTIONS = {
+    ("orjson", "3.13.0"): frozenset(
+        {
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406",
+        }
+    ),
+}
 
 
 def normalize(name):
