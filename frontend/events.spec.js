@@ -1193,6 +1193,9 @@ test('a recording link without a valid time names the problem and leaves the car
  await openLink(page,'?eufy_play=camera.front&eufy_at=2026-13-05T10:00:30Z');
  await expect(page.locator('.status')).toHaveText('This recording link has no valid time.');await expect(page.locator('dialog')).toBeHidden();
  expect(await lists(page)).toEqual([today]);await expect(page.locator('.camera .choice-value')).toHaveText('All cameras');
+ // A link without eufy_at says the same and leaves the address.
+ await page.evaluate(()=>{card.shadowRoot.querySelector('.status').textContent='';});await openLink(page,'?view=2&eufy_play=camera.front');
+ await expect(page.locator('.status')).toHaveText('This recording link has no valid time.');expect(await page.evaluate(()=>location.search)).toBe('?view=2');expect(await lists(page)).toEqual([today]);
 });
 test('a recording link waits for the recording of its moment instead of playing the one before, which it takes only after the wait',async({page})=>{
  // The camera recorded 12:00:00 to 12:01:00, and records again from 12:01:05. The alert says 12:01:10.

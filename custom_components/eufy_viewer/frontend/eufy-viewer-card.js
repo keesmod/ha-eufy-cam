@@ -2429,18 +2429,18 @@ export class EufyEventsCard extends HTMLElement {
     }
     /** #432: an address of the view with `eufy_play`, a camera's serial or entity, and `eufy_at`, a moment with Z or an offset, opens the recording of that moment, for example from a phone alert.
      * The first rendered card that shows the camera takes the link and removes it from the address, so a reload or a second card does not open it again. The card inside the camera card leaves it.
-     * A link without a valid moment changes nothing else, and the status names the problem. */
+     * A link without a valid moment, or without `eufy_at`, changes nothing else, and the status names the problem. */
     followLink = () => {
         if (!location.search.includes('eufy_play') || !this.isConnected || !this.getClientRects().length || !this.ha || this.hasAttribute('embedded') || document.visibilityState !== 'visible')
             return;
         const url = new URL(location.href), camera = url.searchParams.get('eufy_play'), at = url.searchParams.get('eufy_at');
-        const entity = camera && at !== null ? this.cameras().find(id => id === camera || this.ha.states[id].attributes.serial === camera) : undefined;
-        if (!entity || at === null)
+        const entity = camera ? this.cameras().find(id => id === camera || this.ha.states[id].attributes.serial === camera) : undefined;
+        if (!entity)
             return;
         url.searchParams.delete('eufy_play');
         url.searchParams.delete('eufy_at');
         history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
-        const moment = linkMoment(at);
+        const moment = linkMoment(at ?? '');
         if (Number.isFinite(moment))
             this.openLink(entity, moment);
         else

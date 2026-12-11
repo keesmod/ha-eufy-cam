@@ -171,8 +171,8 @@ moment under it. Closing the player stops the wait. The link loads the day like
 The card removes both parameters from the address when it opens the player, so
 a reload does not open the recording again. The first Events card on the view
 that shows the camera takes the link. The Recordings dialog of the camera card
-ignores it. A link whose time is not valid opens nothing, and the card shows
-"This recording link has no valid time." until it loads a day.
+ignores it. A link whose time is missing or not valid opens nothing, and the
+card shows "This recording link has no valid time." until it loads a day.
 
 ## All alerts in HA, selected notifications on the phone
 
