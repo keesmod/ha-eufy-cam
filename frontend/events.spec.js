@@ -1268,6 +1268,35 @@ test('a recording link whose later check fails keeps no earlier list, so a camer
  await page.evaluate(()=>{card.hass=withSide;});await page.clock.runFor(1_000);
  await expect(page.locator('.status')).toHaveText('The complete day could not be confirmed. Try again.');await expect(page.locator('.event')).toHaveCount(0);await expect(page.locator('.show')).toBeVisible();
 });
+test('a page that hides after a link found nothing for its camera keeps the status, and its camera that leaves then shows Stopped',async({page})=>{
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:rows.filter(r=>r.entity_id==='camera.garden'),complete:true}}));
+ await autoCard(page);await expect(page.locator('.status')).toContainText('52 recordings');
+ await linkHass(page);await page.evaluate(()=>{window.fullHass=card.ha;});await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');await expect(page.locator('.status')).toHaveText('No recordings for this camera and day.');
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('No recordings for this camera and day.');await expect(page.locator('.show')).toBeHidden();
+ // The garden recordings were never shown under the link, so the front camera leaving offers them.
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');await expect(page.locator('dialog')).toBeVisible();await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');
+ await page.evaluate(()=>{const states={...fullHass.states};delete states['camera.front'];card.hass={...fullHass,states};});
+ await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.show')).toBeVisible();
+});
+test('the camera of a linked recording that leaves while it plays shows Stopped and offers Show recordings',async({page})=>{
+ await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');
+ await linkHass(page);await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ await page.evaluate(()=>{const states={...card.ha.states};delete states['camera.front'];card.hass={...card.ha,states};});
+ await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.show')).toBeVisible();
+});
+test('closing a waiting recording link drops the list of its earlier check, so a camera that returns shows nothing new',async({page})=>{
+ await page.clock.install({time:new Date('2026-09-05T10:00:40Z')});
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:rows.filter(r=>r.entity_id==='camera.garden'),complete:true}}));
+ await linkHass(page);await page.evaluate(()=>{window.withSide={...card.ha,states:{...card.ha.states,'camera.side':{state:'idle',attributes:{viewer_card:true,friendly_name:'Side'}}}};});
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect(page.locator('.player-status')).toHaveText('Waiting for the recording to finish…');
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');
+ await page.evaluate(()=>{card.hass=withSide;});await page.clock.runFor(1_000);
+ await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.event')).toHaveCount(0);
+});
 test('a recording link whose day fails to load offers an administrator the diagnostics of its camera',async({page})=>{
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({status:503,json:{error:'history_incomplete'}}));
  await linkHass(page);await page.evaluate(()=>{window.ws=[];card.hass={...card.ha,user:{is_admin:true},callWS:async message=>{ws.push(message);return {config_entry_id:'entry1'};}};});

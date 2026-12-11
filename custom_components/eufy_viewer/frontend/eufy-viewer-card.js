@@ -2057,7 +2057,8 @@ export class EufyEventsCard extends HTMLElement {
     /** The detection types of a recording. A recognized person shows the names, such as Person: Peter (#372). */
     kinds(record) { return (record.detections ?? []).map(type => type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type)).join(' · '); }
     /** A recording of a ticked camera that has one of the ticked types, such as Person or Vehicle (#463). */
-    filtered() { const cameras = this.cameraList.chosen, types = this.typeList.chosen; return this.records.filter(r => this.cameras().includes(r.entity_id) && (!cameras.length || cameras.includes(r.entity_id)) && (!types.length || types.some(type => r.detections?.includes(type) === true))); }
+    /** A ticked camera that is no longer available counts as unticked, as labels() makes it, also before labels() runs (#432). */
+    filtered() { const available = this.cameras(), cameras = this.cameraList.chosen.filter(id => available.includes(id)), types = this.typeList.chosen; return this.records.filter(r => available.includes(r.entity_id) && (!cameras.length || cameras.includes(r.entity_id)) && (!types.length || types.some(type => r.detections?.includes(type) === true))); }
     static getStubConfig() { return {}; }
     getCardSize() { return 8; }
     getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
@@ -2271,17 +2272,19 @@ export class EufyEventsCard extends HTMLElement {
     /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
     keepPlayerFocus(focused) { if (focused instanceof HTMLButtonElement && focused.disabled)
         this.q('.player-status').focus({ preventScroll: true }); }
-    /** Closing the player while a recording link waits for its recording stops that load (#432). */
+    /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
     closePlayer() { const waiting = this.waiting; this.waiting = false; this.controller?.abort(); this.clearVideo(); const dialog = this.q('dialog'); if (dialog.open)
         dialog.close(); if (waiting) {
+        this.records = [];
+        this.types();
         this.q('.status').textContent = this.text.stopped;
         this.offer(true);
     } }
     /** Close or Escape in the player. After a recording link, the previews it skipped load (#432). */
-    closed() { const linked = this.linked; this.linked = false; this.closePlayer(); if (linked && this.records.length)
+    closed() { const linked = this.linked && this.filtered().length > 0; this.linked = false; this.closePlayer(); if (linked)
         this.run(signal => this.renderEvents(signal)); }
     /** #432: a recording link still waits, or its day's previews wait for the player to close. */
-    linkPending() { return this.waiting || this.linked && this.records.length > 0; }
+    linkPending() { return this.waiting || this.linked && this.filtered().length > 0; }
     /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
     stop(all = true) { const interrupted = this.active || this.linkPending(); this.linked = false; this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
         if (all || !this.records.some(r => r.id === id && cameras.includes(r.entity_id))) {
