@@ -2,7 +2,7 @@
 
 ## 0.8.59 - Unreleased
 
-- Updated the bridge dependencies `date-and-time`, `object-inspect`, and `ws` to 8.23.2 for advisories [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) and [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr) ([#424](https://github.com/keesmod/ha-eufy-cam/pull/424), [#426](https://github.com/keesmod/ha-eufy-cam/pull/426), [#427](https://github.com/keesmod/ha-eufy-cam/pull/427)).
+- Updated the bridge dependency `ws` to 8.23.2 for advisories [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) and [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr), along with `date-and-time` 4.9.0 and `object-inspect` 1.14.0 ([#471](https://github.com/keesmod/ha-eufy-cam/pull/471)).
 
 Upgrade: no changes needed. Rollback: bridge 0.8.58.
 
