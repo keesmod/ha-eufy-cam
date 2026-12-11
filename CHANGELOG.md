@@ -3,7 +3,7 @@
 ## 0.8.68 - Unreleased
 
 - New card option `hangup_action` runs a Home Assistant action after **Hang up** in `layout: answer`, for example going back to the door view ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), not yet confirmed by the reporter.
-- In `layout: answer` **Talk** stays next to **Hang up** and shows as pressed while you talk, and a second tap stops talking ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), not yet confirmed by the reporter.
+- In `layout: answer` **Talk** stays next to **Hang up** and shows as pressed while you talk, and a second tap stops talking ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the `T8213`.
 
 Upgrade: update the integration. The bridge stays at 0.8.58. Rollback: 0.8.67 with bridge 0.8.58.
 
