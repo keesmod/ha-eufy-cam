@@ -213,6 +213,12 @@ test('#431 answer layout and top lens validate config, start with live sound on,
   }, config);
   expect(await rejected({ entity: 'camera.front', layout: 'compact' })).toBe('layout must be "default" or "answer"');
   expect(await rejected({ entity: 'camera.front', lens: 'bottom' })).toBe('lens must be "full" or "top"');
+  for (const hangup_action of ['/lovelace/door', null, [], { navigation_path: '/lovelace/door' }]) {
+    expect(await rejected({ entity: 'camera.front', layout: 'answer', hangup_action })).toBe('hangup_action must be an action with an action key, such as action: navigate');
+  }
+  expect(await rejected({ entity: 'camera.front', hangup_action: { action: 'navigate', navigation_path: '/lovelace/door' } })).toBe('hangup_action requires layout "answer"');
+  expect(await rejected({ entity: 'camera.front', layout: 'answer', hangup_action: { action: 'navigate', navigation_path: '/lovelace/door' } })).toBe(null);
+  await page.evaluate(() => card.setConfig({ entity: 'camera.front' }));
 
   await withTalk(page);
   await page.evaluate(() => {
@@ -290,15 +296,23 @@ test('#431 answer layout and top lens validate config, start with live sound on,
   await expect(page.locator('.ptz')).toBeHidden();
   expect(await page.evaluate(() => card._video.muted)).toBe(false);
 
-  // Talk keeps live audio unmuted during and after talk for a two-way conversation.
+  // Talk keeps live audio unmuted during and after talk for a two-way conversation. While talking it keeps its label
+  // next to Hang up and shows itself pressed, without a Stop talking button, and a second tap stops talking.
+  await expect(talk).toHaveAttribute('aria-pressed', 'false');
   await talk.click();
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
   expect(await page.evaluate(() => ({ muted: card._video.muted, playCalls: window.playCalls }))).toEqual({ muted: false, playCalls: 0 });
+  await expect(talk).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 12 }));
-  await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toBeVisible();
+  await expect(talk).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => [...card._stage.querySelectorAll('.bar button')].filter(button => !button.hidden).map(button => button.textContent))).toEqual(['Talk', 'Hang up']);
+  expect(await page.evaluate(() => getComputedStyle(card._talkButton).backgroundColor)).not.toBe(await page.evaluate(() => getComputedStyle(card._stopButton).backgroundColor));
   expect(await page.evaluate(() => card._video.muted)).toBe(false);
-  await page.getByRole('button', { name: 'Stop talking', exact: true }).click();
+  await talk.click();
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
+  await expect(talk).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.stage')).toBeVisible();
   expect(await page.evaluate(() => card._video.muted)).toBe(false);
 
   // Start talking again, then Hang up ends talk, closes live view and blocks autostart on visibility wake.
@@ -439,7 +453,7 @@ test('#431 answer layout falls back to muted WebRTC and shows Enable sound when 
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 32 }));
-  await expect(page.getByRole('button', { name: 'Stop talking', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => {
     window.blockUnmuted = true;
     window.playAttempts = [];
@@ -461,7 +475,7 @@ test('#431 answer layout falls back to muted WebRTC and shows Enable sound when 
   await enableSound.click();
   expect(await page.evaluate(() => card._video.muted)).toBe(false);
   await expect(page.locator('.sound')).toBeHidden();
-  await page.getByRole('button', { name: 'Stop talking', exact: true }).click();
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect.poll(() => page.evaluate(() => talkUnsubscribed)).toBe(1);
   expect(await page.evaluate(() => card._video.muted)).toBe(false);
   await page.getByRole('button', { name: 'Hang up', exact: true }).click();
@@ -487,7 +501,9 @@ test('#431 answer layout handles JPEG fallback, denied mic and dialog mode clean
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
   expect(await page.evaluate(() => ({ muted: card._video.muted, playCalls: window.playCalls }))).toEqual({ muted: true, playCalls: 0 });
-  await page.getByRole('button', { name: 'Stop talking', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toHaveAttribute('aria-pressed', 'false');
   expect(await page.evaluate(() => card._video.muted)).toBe(true);
   await page.getByRole('button', { name: 'Hang up', exact: true }).click();
 
@@ -556,4 +572,87 @@ test('#431 card editor stores layout and lens only when non-default and preserve
     { entity: 'camera.front', live_mode: 'inline', live_autostart: true, lens: 'top' },
     { entity: 'camera.front', live_mode: 'inline', live_autostart: true },
   ]);
+});
+
+test('#431 hangup_action runs after Hang up through Home Assistant, ends talk and live view first, and runs for nothing else', async ({ page }) => {
+  await withTalk(page);
+  await page.evaluate(() => {
+    window.actions = [];
+    document.addEventListener('hass-action', event => {
+      actions.push({ detail: event.detail, composed: event.composed, stage: !card._stage.hidden, open: card._open, talking: card._talk !== undefined, unsubscribed: talkUnsubscribed });
+    });
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline', layout: 'answer', hangup_action: { action: 'navigate', navigation_path: '/eufy-security/front-door' } });
+  });
+  await watchLive(page);
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  await page.evaluate(() => talkReceive({ type: 'ready', subscription: 41 }));
+  await page.getByRole('button', { name: 'Hang up', exact: true }).click();
+  // One action, the way Home Assistant runs a card's tap action, after talk and live view ended.
+  expect(await page.evaluate(() => actions)).toEqual([{
+    detail: { config: { entity: 'camera.front', tap_action: { action: 'navigate', navigation_path: '/eufy-security/front-door' } }, action: 'tap' },
+    composed: true, stage: false, open: false, talking: false, unsubscribed: 1,
+  }]);
+  // Escape in the inline answer view is the keyboard Hang up and runs it as well.
+  await watchLive(page);
+  await page.evaluate(() => { card._stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await expect.poll(() => page.evaluate(() => actions.length)).toBe(2);
+  // The end of a live view that the user did not hang up runs nothing.
+  await watchLive(page);
+  await page.evaluate(() => receive({ type: 'ended', reason: 'max_duration' }));
+  await expect(page.locator('.stage')).toBeHidden();
+  // action: none and an answer layout without hangup_action run nothing, and neither does Close in the default layout.
+  for (const config of [{ layout: 'answer', hangup_action: { action: 'none' } }, { layout: 'answer' }, {}]) {
+    await page.evaluate(config => card.setConfig({ entity: 'camera.front', live_mode: 'inline', ...config }), config);
+    await watchLive(page);
+    await page.locator('.stage .stop').click();
+    await expect(page.locator('.stage')).toBeHidden();
+  }
+  expect(await page.evaluate(() => actions.length)).toBe(2);
+});
+
+test('#431 the card editor offers the action after Hang up only in answer layout and stores no action as an absent key', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('eufy-viewer-card-editor');
+    const editor = document.createElement('eufy-viewer-card-editor');
+    const events = [];
+    editor.addEventListener('config-changed', event => events.push(event.detail.config));
+    document.body.append(editor);
+    editor.setConfig({ entity: 'camera.front', live_mode: 'inline' });
+    editor.hass = card._hass;
+    const form = editor.querySelector('ha-form');
+    const names = () => form.schema.map(field => field.name);
+    const change = value => form.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
+    const before = names();
+    change({ layout: 'answer' });
+    const answer = { names: names(), field: form.schema.find(field => field.name === 'hangup_action'), label: form.computeLabel({ name: 'hangup_action' }), helper: form.computeHelper({ name: 'hangup_action' }) };
+    const navigate = { action: 'navigate', navigation_path: '/eufy-security/front-door' };
+    change({ hangup_action: navigate });
+    const data = form.data;
+    change({ lens: 'top' });
+    change({ hangup_action: { action: 'none' } });
+    change({ hangup_action: navigate });
+    change({ layout: 'default' });
+    const after = names();
+    editor.hass = { ...card._hass, language: 'nl' };
+    return { before, answer, data, events, after, dutch: [form.computeLabel({ name: 'hangup_action' }), form.computeHelper({ name: 'hangup_action' })] };
+  });
+  expect(result.before).toEqual(['live_mode', 'live_autostart', 'layout', 'lens']);
+  expect(result.answer).toEqual({
+    names: ['live_mode', 'live_autostart', 'layout', 'hangup_action', 'lens'],
+    field: { name: 'hangup_action', selector: { ui_action: { default_action: 'none' } } },
+    label: 'Action after Hang up', helper: 'For example, go back to the door view.',
+  });
+  expect(result.data).toEqual({ live_mode: 'inline', live_autostart: false, layout: 'answer', hangup_action: { action: 'navigate', navigation_path: '/eufy-security/front-door' }, lens: 'full' });
+  const navigate = { action: 'navigate', navigation_path: '/eufy-security/front-door' };
+  expect(result.events).toEqual([
+    { entity: 'camera.front', live_mode: 'inline', layout: 'answer' },
+    { entity: 'camera.front', live_mode: 'inline', layout: 'answer', hangup_action: navigate },
+    { entity: 'camera.front', live_mode: 'inline', layout: 'answer', lens: 'top', hangup_action: navigate },
+    { entity: 'camera.front', live_mode: 'inline', layout: 'answer', lens: 'top' },
+    { entity: 'camera.front', live_mode: 'inline', layout: 'answer', lens: 'top', hangup_action: navigate },
+    { entity: 'camera.front', live_mode: 'inline', lens: 'top' },
+  ]);
+  expect(result.after).toEqual(['live_mode', 'live_autostart', 'layout', 'lens']);
+  expect(result.dutch).toEqual(['Actie na Ophangen', 'Bijvoorbeeld terug naar de weergave van de deur.']);
 });
