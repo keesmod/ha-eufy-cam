@@ -351,7 +351,10 @@ Only a camera whose `light` capability is available can switch, see
 [camera capabilities](CAMERA_CAPABILITIES.md). With client 0.31.9 that is only
 the Floodlight Cam E340 `T8425` on a HomeBase 3. This is experimental.
 Switching on and off was reported working on one HomeBase 3 on 2026-12-04, see
-[floodlight](USAGE.md#floodlight). The client sends the command of the vendored
+[floodlight](USAGE.md#floodlight). From client 0.31.14 it is also the eufyCam
+E330 Professional `T8600` there, for its spotlight
+([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), not yet confirmed
+on hardware. The client sends the command of the vendored
 `Station.switchLight`, see its
 [floodlight light](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#floodlight-light-0319).
 The bridge hands a command to the client once. It never retries or queues a

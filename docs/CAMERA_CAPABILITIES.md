@@ -88,7 +88,11 @@ an earlier failure. An older client omits the field. A missing field means
 unavailable. Integration 0.8.63 shows the floodlight only for an available
 capability on a bridge that advertises `light_switch: 1`. The bridge refuses a
 command for any other camera with `capability_unavailable` before the client is
-called, see [floodlight](PROTOCOL.md#floodlight-0854).
+called, see [floodlight](PROTOCOL.md#floodlight-0854). From bridge 0.8.59 with
+client 0.31.14 the client also reports it available for the eufyCam E330
+Professional `T8600` on a HomeBase 3
+([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), not yet confirmed
+on hardware. Integration 0.8.68 names that light **Spotlight**.
 
 Bridge 0.8.56 with client 0.31.11 adds an optional `enable` capability with the
 same fields ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)). The

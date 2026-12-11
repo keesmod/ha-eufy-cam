@@ -1,10 +1,11 @@
-"""The floodlight of a camera, switched on or off only on request (#360).
+"""The light of a camera, switched on or off only on request (#360).
 
-Only a Floodlight Cam E340 `T8425` on a HomeBase 3 gets it, while the bridge
-reports its light capability available. This is experimental. The state is the
-bridge's: from bridge 0.8.55 the last light report of the HomeBase or the last
-command it accepted (#388), not yet confirmed on hardware. It is unknown until
-then and after a command the HomeBase did not confirm.
+A Floodlight Cam E340 `T8425` on a HomeBase 3 gets it as its floodlight, and
+from client 0.31.14 a eufyCam E330 Professional `T8600` there as its spotlight
+(#475), while the bridge reports its light capability available. This is
+experimental. The state is the bridge's: from bridge 0.8.55 the last light
+report of the HomeBase or the last command it accepted (#388). It is unknown
+until then and after a command the HomeBase did not confirm.
 """
 
 from __future__ import annotations
@@ -27,11 +28,16 @@ from .const import DOMAIN
 from .coordinator import EufyConfigEntry, EufyCoordinator
 from .entity import EufyEntity
 
-# One command at a time. Home Assistant holds the next floodlight command of
-# this config entry, on any HomeBase, until the running one ends, then sends
-# it. The bridge refuses a command while another source keeps the HomeBase
-# busy with station_busy and never queues it.
+# One command at a time. Home Assistant holds the next light command of this
+# config entry, on any HomeBase, until the running one ends, then sends it.
+# The bridge refuses a command while another source keeps the HomeBase busy
+# with station_busy and never queues it.
 PARALLEL_UPDATES = 1
+
+# Cameras whose light is a spotlight, by exact model (#475). Every other
+# camera's light is named floodlight. The name only, the unique ID stays
+# `<serial>_floodlight` for every model.
+SPOTLIGHT_MODELS = frozenset({"T8600"})
 
 
 def switchable(state: BridgeState, info: CameraInfo | None) -> bool:
@@ -47,14 +53,14 @@ def switchable(state: BridgeState, info: CameraInfo | None) -> bool:
 
 
 def light_error_key(code: str) -> str:
-    """Translation key of an allowlisted floodlight error code."""
+    """Translation key of an allowlisted light error code."""
     return code if code.startswith("light_") else f"light_{code}"
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: EufyConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Add a floodlight once the bridge and the camera's capability allow it."""
+    """Add a light once the bridge and the camera's capability allow it."""
     known: set[str] = set()
 
     @callback
@@ -74,7 +80,7 @@ async def async_setup_entry(
 
 
 class EufyFloodlight(EufyEntity, LightEntity):
-    """Switch the floodlight on or off with one command per request.
+    """Switch the floodlight or spotlight on or off with one command per request.
 
     A request ends when the HomeBase accepts the command, which is not proof
     that the light switched. Nothing is sent at setup or on an inventory update.
@@ -88,6 +94,8 @@ class EufyFloodlight(EufyEntity, LightEntity):
     def __init__(self, coordinator: EufyCoordinator, info: CameraInfo) -> None:
         super().__init__(coordinator, info)
         self._attr_unique_id = f"{info.serial}_floodlight"
+        if info.model in SPOTLIGHT_MODELS:
+            self._attr_translation_key = "spotlight"
 
     @property
     def available(self) -> bool:
@@ -101,11 +109,11 @@ class EufyFloodlight(EufyEntity, LightEntity):
         return None if info is None else info.light
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Send one command to switch the floodlight on."""
+        """Send one command to switch the light on."""
         await self._switch(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Send one command to switch the floodlight off."""
+        """Send one command to switch the light off."""
         await self._switch(False)
 
     async def _switch(self, on: bool) -> None:
