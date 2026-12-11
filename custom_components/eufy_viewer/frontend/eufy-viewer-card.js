@@ -2280,7 +2280,8 @@ export class EufyEventsCard extends HTMLElement {
     closed() { const linked = this.linked; this.linked = false; this.closePlayer(); if (linked && this.records.length)
         this.run(signal => this.renderEvents(signal)); }
     /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
-    stop(all = true) { const interrupted = this.active; this.linked = false; this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
+    /** A recording link whose previews still wait for the player to close counts as interrupted work, so the card offers Show recordings (#432). */
+    stop(all = true) { const interrupted = this.active || this.linked; this.linked = false; this.closePlayer(); const cameras = this.cameras(); for (const [id, url] of this.urls)
         if (all || !this.records.some(r => r.id === id && cameras.includes(r.entity_id))) {
             URL.revokeObjectURL(url);
             this.urls.delete(id);
