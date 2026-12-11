@@ -1241,12 +1241,29 @@ test('a camera that leaves while a recording link waits or plays shows Stopped a
  await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
  await leave();
  await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.show')).toBeVisible();
+ // The day lists the other camera's recordings while the front camera still records.
  await page.clock.install({time:new Date('2026-09-05T10:00:40Z')});
- await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:[],complete:true}}));
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:rows.filter(r=>r.entity_id==='camera.garden'),complete:true}}));
  await page.evaluate(()=>{card.hass=fullHass;});await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
  await expect(page.locator('.player-status')).toHaveText('Waiting for the recording to finish…');
  await leave();
  await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.show')).toBeVisible();
+});
+test('a page that hides after a recording link found nothing on an empty day keeps the status, with nothing to show again',async({page})=>{
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:[],complete:true}}));
+ await autoCard(page);await expect(page.locator('.status')).toHaveText('No recordings for this camera and day.');
+ await linkHass(page);await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('No recordings for this camera and day.');await expect(page.locator('.show')).toBeHidden();
+});
+test('a recording link whose day fails to load offers an administrator the diagnostics of its camera',async({page})=>{
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({status:503,json:{error:'history_incomplete'}}));
+ await linkHass(page);await page.evaluate(()=>{window.ws=[];card.hass={...card.ha,user:{is_admin:true},callWS:async message=>{ws.push(message);return {config_entry_id:'entry1'};}};});
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect(page.locator('.player-status')).toHaveText('The complete day could not be confirmed. Try again.');
+ await page.locator('dialog .diagnostic-download').click();
+ await expect.poll(()=>page.evaluate(()=>ws)).toEqual([{type:'config/entity_registry/get',entity_id:'camera.front'}]);
 });
 test('a page that hides while a linked recording plays stops it and offers Show recordings for the skipped previews',async({page})=>{
  await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');
