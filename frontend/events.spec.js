@@ -1091,3 +1091,110 @@ test('auto_load that follows today into a new month closes the open calendar of 
  await page.evaluate(()=>{window.now=new Date(2026,9,1,8,0).valueOf();});await pageVisible(page,false);await pageVisible(page,true);
  await expect.poll(()=>lastList(page)).toBe('2026-10-01');await expect(page.locator('.month')).toHaveValue('2026-10');await expect(page.locator('details')).not.toHaveAttribute('open');
 });
+
+// #432: a recording link, as from a phone alert. The front camera has serial FRONT1, and Home Assistant runs in Amsterdam, two hours ahead of UTC on 5 September.
+const linkHass=page=>page.evaluate(()=>{const states=card.ha.states,front=states['camera.front'];card.hass={...card.ha,config:{time_zone:'Europe/Amsterdam'},states:{...states,'camera.front':{...front,attributes:{...front.attributes,serial:'FRONT1'}}}};});
+// Home Assistant opens the view at this address and announces it, as it does for a link it navigates to.
+const openLink=(page,search)=>page.evaluate(search=>{history.pushState(null,'',`/cameras${search}`);window.dispatchEvent(new CustomEvent('location-changed'));},search);
+const thumbnails=page=>page.evaluate(()=>urls.filter(u=>u.endsWith('/thumbnail')).length);
+const playbacks=page=>page.evaluate(()=>urls.filter(u=>u.includes('/playback?')).map(u=>u.split('?')[0]));
+// The front recording that started at 12:00:32 is the newest one that started at most 2 s after 12:00:30.
+const linkedPlayback='/api/eufy_viewer/recordings/camera.front/00000000000000000000000000000021/playback';
+test('a recording link plays the recording of its moment with only its camera ticked, and leaves the address',async({page})=>{
+ await linkHass(page);
+ // An unencoded + arrives as a space.
+ await openLink(page,'?tab=1&eufy_play=FRONT1&eufy_at=2026-09-05T12:00:30+02:00');
+ await expect(page.locator('dialog')).toBeVisible();
+ await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:32 · Motion');
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ expect(await playbacks(page)).toEqual([linkedPlayback]);
+ expect(await page.evaluate(()=>location.pathname+location.search)).toBe('/cameras?tab=1');
+ expect(await lists(page)).toEqual(['2026-09-05']);await expect(page.locator('.date')).toHaveValue('2026-09-05');
+ await expect(page.locator('.camera .choice-value')).toHaveText('Front');await expect(page.locator('.type .choice-value')).toHaveText('All types');
+ await expect(page.locator('.status')).toHaveText('53 recordings · 2026-09-05 · HomeBase time');
+ // The previews wait until the player closes, so the recording starts first.
+ expect(await thumbnails(page)).toBe(0);await expect(page.getByRole('button',{name:'Next recording',exact:true})).toBeEnabled();
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ await expect(page.locator('.preview img')).toHaveCount(12);expect(await thumbnails(page)).toBe(12);
+ // A tile then plays as before, and closing it loads nothing more.
+ await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ await page.getByRole('button',{name:'Close',exact:true}).click();await page.waitForTimeout(900);expect(await thumbnails(page)).toBe(12);
+});
+test('a recording link waits while its recording is not on the HomeBase yet, and plays it once it is there',async({page})=>{
+ await page.clock.install({time:new Date('2026-09-05T10:00:40Z')});
+ let count=0;await page.route('**/api/eufy_viewer/events?**',route=>{count++;return route.fulfill({json:{recordings:count===1?rows.filter(r=>r.entity_id==='camera.garden'):rows,complete:true}});});
+ await linkHass(page);await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10%3A00%3A30.000Z');
+ await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:30');
+ await expect(page.locator('.player-status')).toHaveText('Waiting for the recording to finish…');
+ await expect(page.locator('video')).toBeHidden();await expect(page.locator('.download')).toBeDisabled();
+ await page.clock.runFor(13_000);expect(count).toBe(1);
+ await page.clock.runFor(3_000);await expect.poll(()=>count).toBe(2);
+ // The playback waits the 750 ms settle after the list request.
+ await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:32 · Motion');expect(await playbacks(page)).toEqual([]);
+ await page.clock.runFor(1_000);await expect.poll(()=>playbacks(page)).toEqual([linkedPlayback]);
+});
+test('a recording link stops looking five minutes after its moment and shows the day under the player',async({page})=>{
+ await page.clock.install({time:new Date('2026-09-05T10:00:40Z')});
+ let count=0;await page.route('**/api/eufy_viewer/events?**',route=>{count++;return route.fulfill({json:{recordings:rows.filter(r=>r.entity_id==='camera.garden'),complete:true}});});
+ await linkHass(page);await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect(page.locator('.player-status')).toHaveText('Waiting for the recording to finish…');
+ // Each check waits 15 s after the list before it, until 10:05:30.
+ for(let i=0;i<40&&await page.locator('.player-status').textContent()!=='No recording of this camera at that moment.';i++){const before=count;await page.clock.runFor(15_000);await expect.poll(()=>count).toBe(before+1);await expect.poll(()=>page.locator('.player-status').textContent()).not.toBe('Loading recordings…');}
+ const total=count;expect(total).toBeGreaterThanOrEqual(20);expect(total).toBeLessThanOrEqual(21);
+ await expect(page.locator('.status')).toHaveText('No recordings for this camera and day.');
+ await page.clock.runFor(60_000);expect(count).toBe(total);
+});
+test('an old recording link that finds no recording shows the day under the player without waiting',async({page})=>{
+ await linkHass(page);await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T13:00:00%2B02:00');
+ await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');
+ await expect(page.locator('.status')).toHaveText('53 recordings · 2026-09-05 · HomeBase time');await expect(page.locator('.preview img')).toHaveCount(12);
+ expect(await lists(page)).toEqual(['2026-09-05']);expect(await playbacks(page)).toEqual([]);
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();await expect(page.locator('.status')).toHaveText('53 recordings · 2026-09-05 · HomeBase time');
+});
+test('closing the player while a recording link waits stops the load and offers Show recordings',async({page})=>{
+ await page.clock.install({time:new Date('2026-09-05T10:00:40Z')});
+ let count=0;await page.route('**/api/eufy_viewer/events?**',route=>{count++;return route.fulfill({json:{recordings:rows.filter(r=>r.entity_id==='camera.garden'),complete:true}});});
+ await autoCard(page);await expect.poll(()=>count).toBe(1);await expect(page.locator('.show')).toBeHidden();
+ await linkHass(page);await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect(page.locator('.player-status')).toHaveText('Waiting for the recording to finish…');expect(count).toBe(2);
+ await page.keyboard.press('Escape');await expect(page.locator('dialog')).toBeHidden();
+ await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');await expect(page.locator('.show')).toBeVisible();
+ await page.clock.runFor(60_000);expect(count).toBe(2);
+});
+test('a recording link stays in the address for a card without its camera or inside the camera card, and the first card with its camera takes it',async({page})=>{
+ const search='?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z';
+ await linkHass(page);await page.evaluate(()=>{const ha=card.ha;card.setConfig({entities:['camera.garden']});card.hass=ha;});
+ await openLink(page,search);
+ await page.evaluate(()=>{window.inner=document.createElement('eufy-events-card');inner.setAttribute('embedded','');inner.setConfig({});inner.hass=card.ha;document.body.append(inner);});
+ await page.waitForTimeout(300);
+ expect(await page.evaluate(()=>[card,inner].map(c=>c.shadowRoot.querySelector('dialog').open))).toEqual([false,false]);
+ expect(await page.evaluate(()=>location.search)).toBe(search);expect(await lists(page)).toEqual([]);
+ await page.evaluate(()=>{for(const name of ['first','second']){const c=window[name]=document.createElement('eufy-events-card');c.setConfig({});c.hass=card.ha;}document.body.append(first,second);});
+ await expect.poll(()=>page.evaluate(()=>[first,second].map(c=>c.shadowRoot.querySelector('dialog').open))).toEqual([true,false]);
+ expect(await page.evaluate(()=>location.search)).toBe('');await expect.poll(()=>lists(page)).toEqual(['2026-09-05']);
+});
+test('a recording link names the camera by its entity too, waits for the camera, and says when its time is not valid',async({page})=>{
+ await page.evaluate(()=>{const states={...card.ha.states};delete states['camera.front'];window.fullHass=card.ha;card.hass={...card.ha,states};});
+ await openLink(page,'?eufy_play=camera.front&eufy_at=yesterday');
+ await page.waitForTimeout(300);await expect(page.locator('dialog')).toBeHidden();
+ await page.evaluate(()=>{card.hass=fullHass;});
+ await expect(page.locator('dialog')).toBeVisible();await expect(page.locator('.player-title')).toHaveText('Front');
+ await expect(page.locator('.player-status')).toHaveText('This recording link has no valid time.');
+ expect(await page.evaluate(()=>location.search)).toBe('');expect(await lists(page)).toEqual([]);
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('.status')).toHaveText('Choose a day to view existing HomeBase recordings.');
+});
+test.describe('in a browser in another time zone than Home Assistant',()=>{
+ test.use({timezoneId:'Pacific/Auckland'});
+ test('a recording link reads its moment in the Home Assistant zone, or in the browser zone without a valid one, and accepts an offset without a colon',async({page})=>{
+  // 02:00 UTC on 6 September is 22:00 on 5 September in New York and 14:00 on 6 September in Auckland.
+  await page.evaluate(()=>{const front=card.ha.states['camera.front'];window.zoned={...card.ha,config:{time_zone:'America/New_York'},states:{...card.ha.states,'camera.front':{...front,attributes:{...front.attributes,serial:'FRONT1'}}}};card.hass=zoned;});
+  await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-06T02:00:00Z');
+  await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 22:00:00');
+  for(const config of [{},{time_zone:'Not/A_Zone'}]){
+   await page.getByRole('button',{name:'Close',exact:true}).click();await page.evaluate(config=>{card.hass={...zoned,config};},config);
+   await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-06T02:00:00%2B0000');
+   await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-06 14:00:00');
+  }
+  expect(await lists(page)).toEqual(['2026-09-05','2026-09-06','2026-09-06']);
+ });
+});

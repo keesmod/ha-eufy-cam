@@ -107,6 +107,67 @@ on at any event of the camera. A new event within the 30 seconds starts them
 again. Restart Home Assistant or reload **Template entities** in **Developer
 tools** > **YAML** after the change.
 
+## Open the recording from a phone alert
+
+From integration 0.8.68 the [Eufy Events card](USAGE.md#events-timeline)
+opens the recording of one moment from a link and plays it
+([issue #432](https://github.com/keesmod/ha-eufy-cam/issues/432)). Put the card
+on a dashboard view and add two parameters to the address of that view:
+
+| Parameter | Value |
+| --- | --- |
+| `eufy_play` | The `serial` of the event, or the camera entity, such as `camera.driveway` |
+| `eufy_at` | The moment, such as the `occurred_at` of the event, as an ISO 8601 time with `Z` or an offset |
+
+This automation sends a phone alert with a **View recording** button when a
+camera detects a person. Replace the view address, the serial and the phone's
+notify action:
+
+```yaml
+alias: Person on the driveway
+triggers:
+  - trigger: event
+    event_type: eufy_viewer_event
+    event_data:
+      event_type: person
+      serial: REPLACE_WITH_CAMERA_SERIAL
+actions:
+  - variables:
+      at: "{{ trigger.event.data.occurred_at or trigger.event.data.received_at }}"
+  - action: notify.mobile_app_REPLACE_WITH_PHONE
+    data:
+      title: Person on the driveway
+      message: "{{ trigger.event.data.device_name }} detected a person."
+      data:
+        actions:
+          - action: URI
+            title: View recording
+            uri: "/dashboard-cameras/events?eufy_play={{ trigger.event.data.serial }}&eufy_at={{ at | urlencode }}"
+mode: queued
+```
+
+The button opens the view. The card ticks that camera, shows the day of the
+moment with all types, and plays the newest recording of the camera that
+started at most 2 seconds after the moment. This is the same rule that gives a
+recording its [detection type](USAGE.md#detection-types). **Previous** and
+**Next** then step through the recordings of that camera on that day. The card
+reads the moment in Home Assistant's time zone, which must match the
+HomeBase's. Each camera entity also has the `serial` attribute from integration
+0.8.68.
+
+A recording that the camera is still making is not on the HomeBase yet. The
+player then shows "Waiting for the recording to finish…", and the card asks the
+HomeBase again every 15 seconds, until 5 minutes after the moment. Closing the
+player stops this. Without a recording after that, the player shows "No
+recording of this camera at that moment." with the day of the moment under it.
+The link loads the day like **Show recordings**, so it needs the HomeBase free
+of live view.
+
+The card removes both parameters from the address when it opens the player, so
+a reload does not open the recording again. The first Events card on the view
+that shows the camera takes the link. The Recordings dialog of the camera card
+ignores it.
+
 ## All alerts in HA, selected notifications on the phone
 
 Keep Eufy push enabled for the desired cameras in every relevant security mode.

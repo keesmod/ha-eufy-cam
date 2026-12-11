@@ -58,6 +58,8 @@ class EufyCamera(EufyEntity, Camera):
             "viewer_late_audio": self.coordinator.data.webrtc,
             # The card offers Talk only with the bridge's talkback route (#434).
             "viewer_talkback": self.coordinator.data.talkback,
+            # A recording link names the camera by the serial of its events (#432).
+            "serial": self.serial,
         }
         # The card shows the pushed level next to the camera name. A camera
         # without a battery value gets no key, as it gets no battery sensor.
