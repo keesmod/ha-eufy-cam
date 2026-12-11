@@ -123,7 +123,10 @@ pytest-homeassistant, which Home Assistant publishes for each release. The
 exception for orjson 3.13.0 was accepted by the maintainer on 2026-12-11. It
 covers PYSEC-2026-4403, PYSEC-2026-4404, PYSEC-2026-4405 and PYSEC-2026-4406,
 published on 2026-12-08 and 2026-12-10. homeassistant 2026.11.0 to 2026.12.2
-pin orjson 3.13.0, and no orjson release fixes them yet. CI runs the audit with
+pin orjson 3.13.0, and no orjson release fixes them yet. Their GHSA aliases
+GHSA-8w9h-qcf8-jg86, GHSA-gxwc-9pfr-x84p, GHSA-xx49-6mph-j9xm and
+GHSA-x24x-6cph-g679 are not yet records of their own, so the audit does not
+report them. Once it does, they need the same approval. CI runs the audit with
 uv 0.13.4.
 
 ## Local verification and limits

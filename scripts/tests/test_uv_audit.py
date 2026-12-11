@@ -17,7 +17,7 @@ import check_uv_audit as audit
 # a GHSA record and as a PYSEC record whose aliases name that GHSA.
 FIXTURE = Path(__file__).with_name("uv-audit-2026-10-30.json")
 # The Pillow 12.3.0 exception that held while the fixture was recorded. The
-# recorded-report tests run main() with it, because the script lists none now.
+# recorded-report tests run main() with it, because the script no longer lists it.
 RECORDED_EXCEPTIONS = {
     ("pillow", "12.3.0"): frozenset(v["id"] for v in json.loads(FIXTURE.read_text())["vulnerabilities"])
 }
@@ -134,7 +134,8 @@ class UvAuditTests(unittest.TestCase):
         ids = ["PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"]
         self.assertEqual(audit.EXCEPTIONS, {("orjson", "3.13.0"): frozenset(ids)})
         data = json.dumps(report(*(finding("orjson", "3.13.0", identifier) for identifier in ids)))
-        output = self.run_main(data, ["orjson==3.13.0", "Pillow==13.0.0"], exceptions=audit.EXCEPTIONS, release="2026.12.2")
+        pins = ["orjson==3.13.0", "Pillow==13.0.0"]
+        output = self.run_main(data, pins, exceptions=audit.EXCEPTIONS, release="2026.12.2")
         self.assertEqual(output, "4 advisories accepted while homeassistant 2026.12.2 pins them: orjson 3.13.0\n")
         with self.assertRaises(SystemExit) as raised:
             self.run_main(data, ["orjson==3.13.1"], exceptions=audit.EXCEPTIONS, release="2026.12.3")
