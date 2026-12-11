@@ -589,6 +589,8 @@ test('#431 hangup_action runs after Hang up through Home Assistant, ends talk an
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
   await page.evaluate(() => talkReceive({ type: 'ready', subscription: 41 }));
+  // A text colour unlike the browser's HighlightText, so the forced-colours check sees which colour the ring takes.
+  await page.evaluate(() => card.style.setProperty('--text-primary-color', 'rgb(1, 2, 3)'));
   const ring = () => page.evaluate(() => { const style = getComputedStyle(card._talkButton); return { focus: card._talkButton.matches(':focus-visible'), pressed: card._talkButton.getAttribute('aria-pressed'), outline: style.outlineStyle, ringMatchesText: style.outlineColor === style.color, ringOnFill: style.outlineColor === style.backgroundColor }; });
   expect(await ring()).toEqual({ focus: true, pressed: 'true', outline: 'solid', ringMatchesText: true, ringOnFill: false });
   await page.emulateMedia({ forcedColors: 'active' });
