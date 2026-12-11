@@ -1945,6 +1945,74 @@ test('#430 no arrows without the capability, the registry, the buttons or for an
   expect(await page.evaluate(() => presses.length)).toBe(0);
 });
 
+/** #431: preset buttons 1 to 4 on the camera's device, each with its app preset number, and the presets capability. */
+async function withPresets(page, { panTilt = { available: true }, presets = { available: true }, numbered = true } = {}) {
+  await page.evaluate(({ panTilt, presets, numbered }) => {
+    const entities = { ...card._hass.entities };
+    const states = { ...card._hass.states };
+    for (const n of [1, 2, 3, 4]) {
+      const id = `button.front_move_to_preset_${n}`;
+      entities[id] = { entity_id: id, device_id: 'dev1', platform: 'eufy_viewer', translation_key: 'preset' };
+      states[id] = { state: 'unknown', attributes: numbered ? { preset: n } : {} };
+    }
+    // Preset 1 of another camera never counts.
+    entities['button.back_move_to_preset_1'] = { entity_id: 'button.back_move_to_preset_1', device_id: 'dev2', platform: 'eufy_viewer', translation_key: 'preset' };
+    states['button.back_move_to_preset_1'] = { state: 'unknown', attributes: { preset: 1 } };
+    const capabilities = { ...(panTilt ? { panTilt } : {}), ...(presets ? { presets } : {}) };
+    states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, capabilities } };
+    card.hass = { ...card._hass, entities, states };
+  }, { panTilt, presets, numbered });
+}
+
+test('#431 Home next to the arrows moves the camera to preset 1, one press at a time', async ({ page }) => {
+  await withSteps(page);
+  await withPresets(page);
+  await page.evaluate(() => { window.pressAnswer = true; });
+  await watchLive(page);
+  const home = page.getByRole('button', { name: 'Home (preset 1)', exact: true });
+  await expect(home).toBeEnabled();
+  expect(await page.evaluate(() => [...card._ptz.querySelectorAll('.step')].filter(step => !step.hidden).map(step => step.getAttribute('aria-label')))).toEqual([...ARROWS, 'Home (preset 1)']);
+  await home.click();
+  expect(await page.evaluate(() => presses.map(press => press.slice(0, 4)))).toEqual([['button', 'press', {}, { entity_id: 'button.front_move_to_preset_1' }]]);
+  // The arrows and Home wait for the pending move.
+  for (const name of [...ARROWS, 'Home (preset 1)']) await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  await page.evaluate(() => answerPress.reject(new Error()));
+  await expect(page.locator('.live-status')).toHaveText('The camera did not turn. Try again.');
+  await expect(home).toBeEnabled();
+  // The phone width of 360 pixels fits the arrows and Home on one row, and a narrower row wraps instead of overflowing.
+  await page.setViewportSize({ width: 360, height: 740 });
+  const rows = () => page.locator('.ptz .step:not([hidden])').evaluateAll(steps => new Set(steps.map(step => step.getBoundingClientRect().top)).size);
+  expect(await rows()).toBe(1);
+  await page.evaluate(() => { card._ptz.style.width = '200px'; });
+  expect(await rows()).toBe(2);
+  expect(await page.evaluate(() => card._ptz.scrollWidth <= card._ptz.clientWidth)).toBe(true);
+  // An unavailable preset 1 button loses its preset attribute in Home Assistant, so Home hides.
+  await page.evaluate(() => { card.hass = { ...card._hass, states: { ...card._hass.states, 'button.front_move_to_preset_1': { state: 'unavailable', attributes: {} } } }; });
+  await expect(home).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Pan and tilt' })).toBeVisible();
+});
+
+test('#431 Home needs the presets capability and a numbered preset 1 button, and works without arrows', async ({ page }) => {
+  for (const options of [{ presets: null }, { presets: { available: false } }, { numbered: false }]) {
+    await withSteps(page);
+    await withPresets(page, options);
+    await watchLive(page);
+    await expect(page.getByRole('button', { name: 'Pan left', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Home (preset 1)', exact: true })).toBeHidden();
+    await page.getByRole('button', { name: 'Close live view' }).click();
+  }
+  // A camera with presets but without steps shows only Home, in Dutch too.
+  await page.evaluate(() => { card.hass = { ...card._hass, language: 'nl' }; });
+  await withSteps(page);
+  await withPresets(page, { panTilt: null });
+  await watchLive(page, 'Live bekijken');
+  await expect(page.getByRole('group', { name: 'Voorinstellingen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Draai links', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Thuis (voorinstelling 1)', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => presses.length)).toBe(1);
+  expect(await page.evaluate(() => presses[0][3])).toEqual({ entity_id: 'button.front_move_to_preset_1' });
+});
+
 test('#430 inline live view shows the arrows below the video and in Dutch', async ({ page }) => {
   await page.evaluate(() => { card.setConfig({ entity: 'camera.front', live_mode: 'inline' }); card.hass = { ...card._hass, language: 'nl' }; });
   await withSteps(page);

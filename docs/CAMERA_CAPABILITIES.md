@@ -36,9 +36,12 @@ The bridge refuses a refresh for such a camera with `capability_unavailable`.
 Bridge 0.8.41 with client 0.30.3 adds an optional `presets` capability with the
 same `available`, `status` and `reason` fields
 ([#229](https://github.com/keesmod/ha-eufy-cam/issues/229)). The client reports
-it available only for the SoloCam S340 `T8170` on a HomeBase 3. This is
-experimental. A user reported moves working on that camera, see
-[preset positions](USAGE.md#preset-positions). Every other camera reports
+it available only for the SoloCam S340 `T8170` on a HomeBase 3, and from bridge
+0.8.59 with client 0.31.14 also for the Floodlight Cam E340 `T8425` there
+([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)). This is
+experimental. A user reported moves working on the `T8170`, see
+[preset positions](USAGE.md#preset-positions). The `T8425` has no hardware
+result yet. Every other camera reports
 it unsupported, with reason `operation_outside_hardware_scope` or an earlier
 failure. An older client omits the field. A missing field means unavailable, so
 HA must not treat it as permitted. Integration 0.8.50 shows the preset buttons
@@ -69,7 +72,8 @@ eufyCam 3 `T8160`, and since
 Dual `T8213`, Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and
 Indoor Cam C220 `T8W11C`, on a HomeBase 3.
 This is experimental. Talk was confirmed on hardware for the `T8160` and `T8213`
-and reported working on the `T8170` and `T8214`, see [talkback](USAGE.md#talkback). A missing
+and reported working on the `T8170`, `T8214`, `T8425` and `T8W11C`, see
+[talkback](USAGE.md#talkback). A missing
 field means unavailable. Integration 0.8.67 shows the
 card's Talk button only for an available capability on a bridge that
 advertises `talkback: 1`, see [talkback](PROTOCOL.md#talkback-0858).

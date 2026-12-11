@@ -1,8 +1,9 @@
 """Explicit camera actions that each send one request only when pressed.
 
 Refresh snapshot is the only request that wakes a camera for a picture. The
-preset buttons each send one move to a position saved in the Eufy app. The pan
-and tilt buttons each send one step in their direction (#430).
+preset buttons each send one move to a position saved in the Eufy app, and
+report the app's preset number for the companion card's Home button (#431). The
+pan and tilt buttons each send one step in their direction (#430).
 """
 
 from __future__ import annotations
@@ -182,6 +183,11 @@ class EufyPresetButton(EufyEntity, ButtonEntity):
     def available(self) -> bool:
         """A bridge downgrade or a withdrawn capability disables the button."""
         return super().available and presettable(self.coordinator.data, self.info)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int]:
+        """The app's preset number. The card's Home button uses preset 1 (#431)."""
+        return {"preset": self.number}
 
     async def async_press(self) -> None:
         """Show only allowlisted bridge codes, never bridge text."""

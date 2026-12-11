@@ -311,6 +311,13 @@ async def test_buttons_created_at_setup_and_their_availability(hass, bridge):
     with patch(START):
         entry = await setup_bridge(hass, bridge, preset_state())
         assert [hass.states.get(button).state for button in BUTTONS] == ["unknown"] * 4
+        # #431: each button names the app's preset, the card's Home button uses 1.
+        assert [hass.states.get(button).attributes["preset"] for button in BUTTONS] == [
+            1,
+            2,
+            3,
+            4,
+        ]
         for data in (
             STATE,
             preset_state(flag=None),
