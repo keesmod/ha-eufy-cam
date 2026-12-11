@@ -366,7 +366,8 @@ export class EufyEventsCard extends HTMLElement {
           await new Promise(resolve=>{const timer=setTimeout(resolve,LINK_RETRY);signal.addEventListener('abort',()=>{clearTimeout(timer);resolve(undefined);},{once:true});});
           signal.throwIfAborted();
         }
-      }catch(error){if(!signal.aborted){this.waiting=false;this.offer(true);}throw error;}finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
+      // A failed load leaves no recordings, also after an earlier list of a recording link (#432).
+      }catch(error){if(!signal.aborted){this.waiting=false;this.records=[];this.types();this.offer(true);}throw error;}finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
       await this.renderEvents(signal);
     },wait);
     this.pendingLoad=this.controller;
