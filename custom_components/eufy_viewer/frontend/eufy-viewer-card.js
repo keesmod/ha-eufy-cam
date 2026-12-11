@@ -498,7 +498,7 @@ export class EufyViewerCard extends HTMLElement {
         .snapshot,.live{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#10161e}
         .lens-top .snapshot,.lens-top .live,.lens-top .empty{aspect-ratio:4/3}.lens-top .snapshot,.lens-top .live{object-fit:cover;object-position:top}
         .stage.answer.inline .bar{gap:8px}.stage.answer.inline .close{flex:1 1 0;padding:12px 14px;font-weight:500}
-        .stage.answer .talk[aria-pressed=true]{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);font-weight:600}@media (forced-colors:active){.stage.answer .talk[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+        .stage.answer .talk[aria-pressed=true]{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);font-weight:600}.stage.answer .talk[aria-pressed=true]:focus-visible{outline-color:var(--text-primary-color,#fff)}@media (forced-colors:active){.stage.answer .talk[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}}
         .snapshot[hidden],.empty[hidden],.live[hidden],.sound[hidden],.talk[hidden],.pause[hidden],.halt[hidden],.record-open[hidden]{display:none}.empty{display:grid;place-items:center;aspect-ratio:16/9;padding:24px;color:var(--secondary-text-color);font-size:13px;background:var(--secondary-background-color,#18212b)}
         .play{position:absolute;right:16px;bottom:16px;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#0008;font-size:20px;color:white;pointer-events:none}.preview:disabled{cursor:default}.preview:disabled .play{display:none}
         .preview[hidden],.stage[hidden],.paused[hidden]{display:none}.stage.inline{background:#10161e}.stage.inline:not([hidden]){display:flex;flex-direction:column}.stage.inline img.live:not([src]){visibility:hidden}.stage.inline .bar{order:1}
@@ -575,13 +575,14 @@ export class EufyViewerCard extends HTMLElement {
         this._liveDiagnostics = new EufyDiagnosticControl(this.shadowRoot.querySelector(".meta"), () => ({ ha: this._hass, entity: this._config?.entity }));
         this._preview.addEventListener("click", () => { void this._start(true); });
         this._stopButton.addEventListener("click", () => this._hangUp());
-        this._dialog.addEventListener("cancel", event => { event.preventDefault(); this._stop(); });
+        // Escape or a tap outside closes the popup. In answer layout that hangs up (#431).
+        this._dialog.addEventListener("cancel", event => { event.preventDefault(); this._hangUp(); });
         this._dialog.addEventListener("close", () => { if (this._open)
             this._stop(); });
         this._dialog.addEventListener("click", event => { if (event.target === this._dialog) {
             const r = this._dialog.getBoundingClientRect();
             if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)
-                this._stop();
+                this._hangUp();
         } });
         this._snapshot.addEventListener("error", () => { this._snapshot.hidden = true; this.shadowRoot.querySelector(".empty").hidden = false; });
         this._snapshot.addEventListener("load", () => { this._snapshot.hidden = false; this.shadowRoot.querySelector(".empty").hidden = true; });
@@ -1707,7 +1708,8 @@ export class EufyViewerCard extends HTMLElement {
     }
     /**
      * #431: Close in standard layout, or Hang up in answer layout (also prevents autostart on wake until the view opens again).
-     * After Hang up, Home Assistant runs the card's `hangup_action` the way it runs a tap action, for example a navigation.
+     * Escape and a tap outside the popup hang up as well. After Hang up, Home Assistant runs the card's `hangup_action` the
+     * way it runs a tap action, for example a navigation.
      */
     _hangUp() {
         this._stop();
@@ -1812,7 +1814,7 @@ class EufyViewerCardEditor extends HTMLElement {
             { name: "live_mode", selector: { select: { mode: "dropdown", options: [{ value: "dialog", label: text.liveModeDialog }, { value: "inline", label: text.liveModeInline }] } } },
             ...(inline ? [{ name: "live_autostart", selector: { boolean: {} } }] : []),
             { name: "layout", selector: { select: { mode: "dropdown", options: [{ value: "default", label: text.layoutDefault }, { value: "answer", label: text.layoutAnswer }] } } },
-            ...(answer ? [{ name: "hangup_action", selector: { ui_action: { default_action: "none" } } }] : []),
+            ...(answer ? [{ name: "hangup_action", selector: { ui_action: { actions: ["navigate", "url", "perform-action", "none"], default_action: "none" } } }] : []),
             { name: "lens", selector: { select: { mode: "dropdown", options: [{ value: "full", label: text.lensFull }, { value: "top", label: text.lensTop }] } } },
         ];
         this._form.data = {

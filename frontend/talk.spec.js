@@ -597,6 +597,18 @@ test('#431 hangup_action runs after Hang up through Home Assistant, ends talk an
   await watchLive(page);
   await page.evaluate(() => { card._stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
   await expect.poll(() => page.evaluate(() => actions.length)).toBe(2);
+  // In the popup, Hang up, Escape and a tap outside the popup hang up and run it.
+  await page.evaluate(() => card.setConfig({ entity: 'camera.front', layout: 'answer', hangup_action: { action: 'navigate', navigation_path: '/eufy-security/front-door' } }));
+  await watchLive(page);
+  await page.getByRole('button', { name: 'Hang up', exact: true }).click();
+  await expect(page.locator('dialog:not(.record-dialog)')).toBeHidden();
+  await watchLive(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog:not(.record-dialog)')).toBeHidden();
+  await watchLive(page);
+  await page.mouse.click(2, 2);
+  await expect(page.locator('dialog:not(.record-dialog)')).toBeHidden();
+  expect(await page.evaluate(() => actions.map(action => [action.open, action.detail.config.tap_action.action]))).toEqual([[false, 'navigate'], [false, 'navigate'], [false, 'navigate'], [false, 'navigate'], [false, 'navigate']]);
   // The end of a live view that the user did not hang up runs nothing.
   await watchLive(page);
   await page.evaluate(() => receive({ type: 'ended', reason: 'max_duration' }));
@@ -608,7 +620,7 @@ test('#431 hangup_action runs after Hang up through Home Assistant, ends talk an
     await page.locator('.stage .stop').click();
     await expect(page.locator('.stage')).toBeHidden();
   }
-  expect(await page.evaluate(() => actions.length)).toBe(2);
+  expect(await page.evaluate(() => actions.length)).toBe(5);
 });
 
 test('#431 the card editor offers the action after Hang up only in answer layout and stores no action as an absent key', async ({ page }) => {
@@ -640,7 +652,7 @@ test('#431 the card editor offers the action after Hang up only in answer layout
   expect(result.before).toEqual(['live_mode', 'live_autostart', 'layout', 'lens']);
   expect(result.answer).toEqual({
     names: ['live_mode', 'live_autostart', 'layout', 'hangup_action', 'lens'],
-    field: { name: 'hangup_action', selector: { ui_action: { default_action: 'none' } } },
+    field: { name: 'hangup_action', selector: { ui_action: { actions: ['navigate', 'url', 'perform-action', 'none'], default_action: 'none' } } },
     label: 'Action after Hang up', helper: 'For example, go back to the door view.',
   });
   expect(result.data).toEqual({ live_mode: 'inline', live_autostart: false, layout: 'answer', hangup_action: { action: 'navigate', navigation_path: '/eufy-security/front-door' }, lens: 'full' });
