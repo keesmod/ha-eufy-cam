@@ -1332,20 +1332,28 @@ test('a recording the browser refuses to start with sound plays muted with Enabl
  await video.evaluate(v=>{v.muted=false;});await page.evaluate(()=>{refuse='all';});await page.getByRole('button',{name:'Next recording',exact:true}).click();
  await expect.poll(()=>playbacks(page)).toHaveLength(6);await expect(page.locator('.player-status')).toHaveText('');await expect(video).toBeVisible();
  expect(await state()).toEqual({muted:false,paused:true});await expect(sound).toBeHidden();
- // A failure that hides the focused button hands its focus to the status, which names the failure.
+ // A failure that hides the focused button hands its focus to the status once it names the failure. Home Assistant updates the card while the release of the failed recording is still on its way, which changes nothing until then.
+ const failWhileUpdating=async()=>{
+  let open;const held=new Promise(resolve=>{open=resolve;});const deletes=url=>url.pathname.startsWith('/api/eufy_viewer/playback/')&&!url.search;
+  await page.route(deletes,async route=>{if(route.request().method()!=='DELETE')return route.fallback();await held;await route.fulfill({status:204}).catch(()=>{});});
+  const count=await page.evaluate(()=>released.length);
+  await sound.focus();await video.evaluate(v=>v.dispatchEvent(new Event('error')));
+  await expect.poll(()=>page.evaluate(()=>released.length)).toBe(count+1);
+  await page.evaluate(()=>{for(let i=0;i<3;i++)card.hass={...card.ha};});
+  expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('sound');
+  open();await page.unroute(deletes);
+  await expect(status).toHaveText('Recordings unavailable. Load the date again.');await expect(sound).toBeHidden();
+  expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ };
  await page.evaluate(()=>{refuse='sound';});await page.getByRole('button',{name:'Previous recording',exact:true}).click();await expect(sound).toBeVisible();
- await sound.focus();await video.evaluate(v=>v.dispatchEvent(new Event('error')));
- await expect(status).toHaveText('Recordings unavailable. Load the date again.');await expect(sound).toBeHidden();
- expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ await failWhileUpdating();
  // The status took the focus only once it named the failure.
  expect(await page.evaluate(()=>focusTexts)).toEqual(['Recordings unavailable. Load the date again.']);
  // A failure before the first frame, while Enable sound already shows during the preparation, does the same. The recording's video stays on its way until then.
  let release;const gate=new Promise(resolve=>{release=resolve;});const media=url=>url.pathname.startsWith('/api/eufy_viewer/playback/')&&url.searchParams.get('authSig')==='test';
  await page.route(media,async route=>{await gate;await route.abort().catch(()=>{});});
  await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(sound).toBeVisible();await expect(status).toHaveText('Preparing recording…');
- await sound.focus();await video.evaluate(v=>v.dispatchEvent(new Event('error')));
- await expect(status).toHaveText('Recordings unavailable. Load the date again.');await expect(sound).toBeHidden();
- expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ await failWhileUpdating();
  expect(await page.evaluate(()=>focusTexts)).toEqual(['Recordings unavailable. Load the date again.','Recordings unavailable. Load the date again.']);
  release();await page.unroute(media);
  // Closing the player hides the button with the video.
