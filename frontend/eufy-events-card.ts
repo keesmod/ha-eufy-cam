@@ -1,5 +1,7 @@
-interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean }>; viewer_card?: boolean; friendly_name?: string } }
-interface EventsHA { user?: { is_admin?: boolean }; callWS(message: Record<string, unknown>): Promise<unknown>; language: string; states: Record<string, EventCamera>; connection: EventTarget; fetchWithAuth(path: string, init?: RequestInit): Promise<Response> }
+interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean }>; viewer_card?: boolean; friendly_name?: string; serial?: string } }
+interface EventsHA { user?: { is_admin?: boolean }; config?: { time_zone?: string }; callWS(message: Record<string, unknown>): Promise<unknown>; language: string; states: Record<string, EventCamera>; connection: EventTarget; fetchWithAuth(path: string, init?: RequestInit): Promise<Response> }
+/** #432: the recording a link asks for. `wall` is its moment on the HomeBase clock, as milliseconds of that local time read as UTC. `before` is the day before, for a moment just after midnight. */
+interface RecordingLink { entity: string; wall: number; until: number; before?: string }
 interface EventsConfig { entities?: string[]; title?: string; auto_load?: boolean; detection?: string | string[] }
 interface StoredEvent { entity_id: string; id: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[] }
 /** #353: detection types from the Eufy notifications Home Assistant recorded for a recording, most specific first. */
@@ -22,11 +24,30 @@ const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
   en: { person:'Person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
 };
 const EVENTS_TEXT = {
-  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.' },
-  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.' }
+  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.' },
+  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.' }
 };
 /** #358: a day arrow waits this long for another click before it loads, so a run of clicks sends one HomeBase query. A cancelled query still gets the 750 ms settle. */
 const DAY_STEP_WAIT = 500;
+/** #432: a link finds its recording by the rule that gives a recording the type of a notification (recording_types.py): the newest recording of the camera that started at most LINK_EARLY after the moment, if the moment came at most LINK_LATE after it ended. While the card waits, the moment must come at most LINK_EARLY after the end. */
+const LINK_EARLY = 2_000, LINK_LATE = 30_000;
+/** #432: a recording that is not on the HomeBase yet, because the camera still records it, is looked for again after LINK_RETRY, until LINK_WAIT after its moment. A moment less than LINK_WAIT after midnight also looks at the day before. */
+const LINK_RETRY = 15_000, LINK_WAIT = 5 * 60_000;
+/** #432: the moment of a link, an ISO 8601 time with Z or an offset, such as the occurred_at of an event. A + that the address turned into a space counts as +, and an offset may lack its colon. */
+function linkMoment(value: string) {
+  const text = value.trim().replace(/^(\d{4}-\d\d-\d\d) /, '$1T').replace(/ (\d\d:?\d\d)$/, '+$1').replace(/(\.\d{3})\d+/, '$1').replace(/([+-]\d\d)(\d\d)$/, '$1:$2');
+  return /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?(Z|[+-]\d\d:\d\d)$/.test(text) ? Date.parse(text) : NaN;
+}
+/** #432: a moment as the local time in this zone, such as 2026-12-11T16:37:09. An unknown zone uses the browser's. */
+function wallClock(moment: number, zone?: string) {
+  const options: Intl.DateTimeFormatOptions = { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' };
+  let format: Intl.DateTimeFormat;
+  try { format = new Intl.DateTimeFormat('en-US', { ...options, timeZone: zone }); } catch { format = new Intl.DateTimeFormat('en-US', options); }
+  const part = Object.fromEntries(format.formatToParts(moment).map(p => [p.type, p.value]));
+  return `${part.year.padStart(4, '0')}-${part.month}-${part.day}T${part.hour}:${part.minute}:${part.second}`;
+}
+/** #432: a recording time, HomeBase local time without an offset, as milliseconds of that local time read as UTC. */
+const wall = (time: string) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(time) ? Date.parse(`${time.slice(0, 19)}Z`) : NaN;
 
 /** #463: a filter button that opens a list of choices to tick, such as cameras or detection types. The card shows the recordings of any ticked choice, and none ticked means all. The button names the ticked choices.
  * While the list is open, the button keeps its width, so ticking never moves the list under the pointer. Escape anywhere closes the list first, also when Safari left the focus outside it, or inside a dialog that Escape would close. A press outside the list or focus that leaves it closes it too. */
@@ -92,7 +113,7 @@ class EufyChoiceList {
   }
 }
 
-/** Finite HomeBase browsing. No live sessions or polling. A load starts on a user action, or with auto_load once per trigger. */
+/** Finite HomeBase browsing. No live sessions or polling. A load starts on a user action, with auto_load once per trigger, or with a recording link, which looks for its recording again for a few minutes at most (#432). */
 export class EufyEventsCard extends HTMLElement {
   private config: EventsConfig = {};
   private ha?: EventsHA;
@@ -138,7 +159,11 @@ export class EufyEventsCard extends HTMLElement {
   private retry = false;
   /** The month the calendar finished loading, with its recording days or its error. */
   private marked = '';
-  private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.autoLoad(); } };
+  /** #432: a recording link waits in the player for its recording. Closing the player then stops the load. */
+  private waiting = false;
+  /** #432: a recording link opened the player before the previews loaded. Closing the player loads them. */
+  private linked = false;
+  private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.followLink(); this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
   private get text() { return EVENTS_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en']; }
@@ -150,7 +175,8 @@ export class EufyEventsCard extends HTMLElement {
   /** The detection types of a recording. A recognized person shows the names, such as Person: Peter (#372). */
   private kinds(record: StoredEvent) { return (record.detections ?? []).map(type => type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type)).join(' · '); }
   /** A recording of a ticked camera that has one of the ticked types, such as Person or Vehicle (#463). */
-  private filtered() { const cameras = this.cameraList.chosen, types = this.typeList.chosen; return this.records.filter(r => this.cameras().includes(r.entity_id) && (!cameras.length || cameras.includes(r.entity_id)) && (!types.length || types.some(type => r.detections?.includes(type) === true))); }
+  /** A ticked camera that is no longer available counts as unticked, as labels() makes it, also before labels() runs (#432). */
+  private filtered() { const available = this.cameras(), cameras = this.cameraList.chosen.filter(id => available.includes(id)), types = this.typeList.chosen; return this.records.filter(r => available.includes(r.entity_id) && (!cameras.length || cameras.includes(r.entity_id)) && (!types.length || types.some(type => r.detections?.includes(type) === true))); }
   static getStubConfig() { return {}; }
   getCardSize() { return 8; }
   getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
@@ -169,7 +195,8 @@ export class EufyEventsCard extends HTMLElement {
     // The diagnostics below ask for the ticked camera at once, so the filters come first.
     this.cameraList = new EufyChoiceList(this.q('.camera-filter'), this.q('ha-card'), () => this.filterChanged(), () => this.typeList.show(false));
     this.typeList = new EufyChoiceList(this.q('.type-filter'), this.q('ha-card'), () => this.filterChanged(), () => this.cameraList.show(false));
-    this.diagnostics = new EufyDiagnosticControl(this.q('dialog'), () => ({ ha: this.ha, entity: this.filtered()[this.selected]?.entity_id }));
+    // A recording link that has not played a recording reports its camera, the only ticked one (#432).
+    this.diagnostics = new EufyDiagnosticControl(this.q('dialog'), () => ({ ha: this.ha, entity: this.selected < 0 ? this.cameraList.chosen[0] : this.filtered()[this.selected]?.entity_id }));
     this.listDiagnostics = new EufyDiagnosticControl(this.q('.list-diagnostics'), () => ({ ha: this.ha, entity: this.cameraList.chosen[0] || this.cameras()[0] }));
     this.controls = new EufyRecordingControls(this.q('dialog'), () => this.ha?.language, () => {
       if (this.q<HTMLDialogElement>('dialog').open) { const v = this.q<HTMLVideoElement>('video'); this.play(this.selected, { time: v.currentTime, paused: !v.hidden && v.paused }); }
@@ -189,11 +216,11 @@ export class EufyEventsCard extends HTMLElement {
     this.q('.page-next').onclick = () => { this.page++; this.run(signal=>this.renderEvents(signal)); };
     this.q('.previous').onclick = () => this.play(this.selected-1);
     this.q('.next').onclick = () => this.play(this.selected+1);
-    this.q('.player-bar .close').onclick = () => this.closePlayer();
+    this.q('.player-bar .close').onclick = () => this.closed();
     this.q('.download').onclick = () => {
       if (!this.playback.download()) this.q('.player-status').textContent = this.text.downloadExpired;
     };
-    this.q('dialog').addEventListener('cancel', e=>{e.preventDefault();this.closePlayer();});
+    this.q('dialog').addEventListener('cancel', e=>{e.preventDefault();this.closed();});
     this.labels(); this.q('.status').textContent=this.text.hint;
   }
   setConfig(config: EventsConfig) {
@@ -213,18 +240,21 @@ export class EufyEventsCard extends HTMLElement {
     if (this.ha?.connection !== value.connection) { this.stop(); this.ha?.connection.removeEventListener('disconnected',this.leave); if(this.isConnected)value.connection.addEventListener('disconnected',this.leave); }
     const previous = this.cameras();
     this.ha=value;
-    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && this.active && !this.controller?.signal.aborted && !this.q<HTMLDialogElement>('dialog').open;
+    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && (this.active && !this.controller?.signal.aborted && !this.q<HTMLDialogElement>('dialog').open || this.linkPending());
     if (removed) this.stop(false);
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
     if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
     this.labels();
     // Loaded tiles follow a camera that leaves or returns without a request, and an open recording closes, so a tap plays the tapped recording.
     // A camera that leaves has stopped the running work, and closing the player stops its playback. A camera that returns leaves a preview or calendar load running. A running preview loop renders the list again when it ends.
-    if (previous.join() !== current.join() && this.records.length) {
+    // A recording link that still waits keeps waiting for a camera that returns, and one that played loads its skipped previews as the player closes (#432).
+    if (previous.join() !== current.join() && this.records.length && !this.waiting) {
       const playing = this.q<HTMLDialogElement>('dialog').open;
-      if (playing) this.closePlayer();
+      if (playing) this.closed();
       if (removed || playing || !this.previewing) { this.renderList(); if (interrupted) this.q('.status').textContent=this.text.stopped; }
     }
+    // A link waits for its camera, for example while the bridge restarts as the app opens.
+    this.followLink();
     this.autoLoad();
   }
   connectedCallback() {
@@ -235,9 +265,12 @@ export class EufyEventsCard extends HTMLElement {
     // Out of view, the card stops its work, except an open player: the modal stays on screen while the page scrolls under it.
     this.observer=new IntersectionObserver(entries=>{this.inView=entries[entries.length-1]?.isIntersecting===true;if(this.inView)this.autoLoad();else if(!this.q<HTMLDialogElement>('dialog').open)this.stop();});this.observer.observe(this);
     // A card that is no longer rendered also closes its filter lists. A rendered card places an open list after the resize, outside the observer callback.
-    this.rendered=new ResizeObserver(()=>{if(!this.getClientRects().length){this.closeLists();this.stop();}else requestAnimationFrame(()=>{this.cameraList.place();this.typeList.place();});});this.rendered.observe(this);
+    // A card that becomes rendered can take a recording link (#432).
+    this.rendered=new ResizeObserver(()=>{if(!this.getClientRects().length){this.closeLists();this.stop();}else requestAnimationFrame(()=>{this.cameraList.place();this.typeList.place();this.followLink();});});this.rendered.observe(this);
+    // #432: a recording link opens the view, or Home Assistant navigates to it while the view is open.
+    window.addEventListener('location-changed',this.addressChanged);window.addEventListener('popstate',this.addressChanged);this.followLink();
   }
-  disconnectedCallback() {this.closeLists();this.autoPending=false;this.inView=false;this.controls.disconnect();this.stop();this.observer?.disconnect();this.rendered?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);this.ha?.connection.removeEventListener('disconnected',this.leave);}
+  disconnectedCallback() {this.closeLists();this.autoPending=false;this.inView=false;this.controls.disconnect();this.stop();this.observer?.disconnect();this.rendered?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);window.removeEventListener('location-changed',this.addressChanged);window.removeEventListener('popstate',this.addressChanged);this.ha?.connection.removeEventListener('disconnected',this.leave);}
   private labels() {
     this.controls.update();
     for(const element of Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('[data-text]')))element.textContent=this.text[element.dataset.text as keyof typeof this.text];
@@ -278,9 +311,14 @@ export class EufyEventsCard extends HTMLElement {
   private saveable(on:boolean) {const focused=this.shadowRoot!.activeElement;this.q<HTMLButtonElement>('.download').disabled=!(on&&this.playback.downloadable);this.keepPlayerFocus(focused);}
   /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
   private keepPlayerFocus(focused:Element|null) {if(focused instanceof HTMLButtonElement&&focused.disabled)this.q('.player-status').focus({preventScroll:true});}
-  private closePlayer() {this.controller?.abort();this.clearVideo();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();}
-  /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. */
-  private stop(all=true) {const interrupted=this.active;this.closePlayer();const cameras=this.cameras();for(const [id,url] of this.urls)if(all||!this.records.some(r=>r.id===id&&cameras.includes(r.entity_id))){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
+  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.controller?.abort();this.clearVideo();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();if(waiting){this.records=[];this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  /** Close or Escape in the player. After a recording link, the previews it skipped load (#432). */
+  private closed() {const linked=this.linked&&this.filtered().length>0;this.linked=false;this.closePlayer();if(linked)this.run(signal=>this.renderEvents(signal));}
+  /** #432: a recording link still waits, or its day's previews wait for the player to close. */
+  private linkPending() {return this.waiting||this.linked&&this.filtered().length>0;}
+  /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
+  private stop(all=true) {const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const cameras=this.cameras();for(const [id,url] of this.urls)if(all||!this.records.some(r=>r.id===id&&cameras.includes(r.entity_id))){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
     const settling=this.active;this.controller?.abort();this.clearVideo();
     const controller=this.controller=new AbortController();this.active=true;
@@ -302,10 +340,10 @@ export class EufyEventsCard extends HTMLElement {
   private failure(error: unknown) {this.diagnostics.update();if(!this.q<HTMLDialogElement>('dialog').open)this.listDiagnostics.update();if(error instanceof RecordingCodecError && recordingMode() === "native")return this.controls.codecError();const code=error instanceof Error?error.message:'';const text=code==='recording_storage_unavailable'?this.text.storage:code==='live_busy'?this.text.live:code==='live_stopping'?this.text.stopping:code==='recording_busy'?this.text.busy:code==='recording_expired'?this.text.expired:code==='history_incomplete'?this.text.incomplete:this.text.error;if(text===this.text.expired||text===this.text.error)this.offer(true);return text;}
   private async fetch(path: string, signal:AbortSignal) {signal.throwIfAborted();const response=await this.ha!.fetchWithAuth(path,{signal});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error);}return response;}
   private query() {return `/api/eufy_viewer/events?entities=${encodeURIComponent(this.cameras().join(','))}`;}
-  /** Loads the chosen day. A wait, for a day arrow, sends the request after it. */
-  private load(wait=0) {
+  /** Loads the chosen day. A wait, for a day arrow, sends the request after it. A recording link plays its recording in the open player, and loads the day again while that recording is not there yet (#432). */
+  private load(wait=0, link?: RecordingLink) {
     if (!this.cameras().length) { this.dayButtons(); return; }
-    this.closePlayer();this.records=[];this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);
+    this.linked=false;this.closePlayer();this.records=[];this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);
     for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();
     this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;
     // An arrow, or an auto_load card whose Show recordings may hide, shows the loading status at once, before a control hands its focus to it.
@@ -314,14 +352,75 @@ export class EufyEventsCard extends HTMLElement {
     this.run(async signal=>{
       try{
         this.q('.status').textContent=this.text.loading;
-        const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
-        if(data.complete!==true || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!this.cameras().includes(r.entity_id)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
-        // #412: a recording without a known notification type shows and filters as Motion, the generic type, so every tile has a type line.
-        this.records=data.recordings.map((r:StoredEvent)=>{const known=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=known.length?known:['motion'];return {...r,detections,persons:detections.includes('person')&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[]};});this.types();
-      }catch(error){if(!signal.aborted)this.offer(true);throw error;}finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
+        for(;;){
+          this.records=await this.dayList(date,signal);this.types();
+          if(!link)break;
+          // #432: the recording plays at once. The day's previews load when the player closes, also after no recording was found.
+          const final=Date.now()>=link.until;let index=this.linkIndex(link,final);
+          // A moment just after midnight can belong to a recording that started the day before, when the camera has none on this day that started before the moment.
+          if(index<0&&link.before&&this.linkCandidate(link)<0){
+            const records=this.records;this.records=await this.dayList(link.before,signal);index=this.linkIndex(link,final);
+            if(index>=0){this.q<HTMLInputElement>('.date').value=this.loadedDate=link.before;this.syncCalendar(link.before);this.dayButtons();this.types();}else this.records=records;
+          }
+          if(index>=0||final){this.waiting=false;this.linked=true;this.renderList();if(index>=0)this.play(index);else this.q('.player-status').textContent=this.text.notFound;return;}
+          this.q('.player-status').textContent=this.text.waiting;
+          await new Promise(resolve=>{const timer=setTimeout(resolve,LINK_RETRY);signal.addEventListener('abort',()=>{clearTimeout(timer);resolve(undefined);},{once:true});});
+          signal.throwIfAborted();
+        }
+      // A failed load leaves no recordings, also after an earlier list of a recording link (#432).
+      }catch(error){if(!signal.aborted){this.waiting=false;this.records=[];this.types();this.offer(true);}throw error;}finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
       await this.renderEvents(signal);
     },wait);
     this.pendingLoad=this.controller;
+  }
+  /** The recordings of one day, or history_incomplete when the bridge could not confirm the whole day. */
+  private async dayList(date: string, signal: AbortSignal): Promise<StoredEvent[]> {
+    const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
+    if(data.complete!==true || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!this.cameras().includes(r.entity_id)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
+    // #412: a recording without a known notification type shows and filters as Motion, the generic type, so every tile has a type line.
+    return data.recordings.map((r:StoredEvent)=>{const known=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=known.length?known:['motion'];return {...r,detections,persons:detections.includes('person')&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[]};});
+  }
+  /** #432: an address of the view with `eufy_play`, a camera's serial or entity, and `eufy_at`, a moment with Z or an offset, opens the recording of that moment, for example from a phone alert.
+   * The first rendered card that shows the camera takes the link and removes it from the address, so a reload or a second card does not open it again. The card inside the camera card leaves it.
+   * A link without a valid moment, or without `eufy_at`, changes nothing else, and the status names the problem. */
+  private followLink = () => {
+    if (!location.search.includes('eufy_play') || !this.isConnected || !this.getClientRects().length || !this.ha || this.hasAttribute('embedded') || document.visibilityState !== 'visible') return;
+    const url = new URL(location.href), camera = url.searchParams.get('eufy_play'), at = url.searchParams.get('eufy_at');
+    const entity = camera ? this.cameras().find(id => id === camera || this.ha!.states[id].attributes.serial === camera) : undefined;
+    if (!entity) return;
+    url.searchParams.delete('eufy_play'); url.searchParams.delete('eufy_at');
+    history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    const moment = linkMoment(at ?? '');
+    if (Number.isFinite(moment)) this.openLink(entity, moment); else this.q('.status').textContent = this.text.linkTime;
+  };
+  /** Home Assistant announces a new address before it shows the new view, while the cards of the view it leaves are still rendered. The link waits a frame, by which time those cards are gone. */
+  private addressChanged = () => { requestAnimationFrame(this.followLink); };
+  /** Opens the player for the recording of a link, and shows its day with only its camera ticked and all types. A recording that is not there yet is looked for again until LINK_WAIT after its moment, or after now for a moment still to come. */
+  private openLink(entity: string, moment: number) {
+    // No earlier recording stays selected, so the playback mode select replays nothing while the link waits.
+    this.closeLists();this.autoPending=false;this.selected=-1;this.cameraList.chosen=[entity];this.typeList.chosen=[];this.labels();
+    const local=wallClock(moment,this.ha?.config?.time_zone), day=local.slice(0,10), [year,month,date]=day.split('-').map(Number), before=new Date(2000,0,1,12);before.setFullYear(year,month-1,date-1);
+    this.q<HTMLInputElement>('.date').value=day;this.syncCalendar(day);
+    this.load(0,{entity,wall:wall(local),until:Math.min(moment,Date.now())+LINK_WAIT,before:wall(local)-wall(`${day}T00:00:00`)<LINK_WAIT?this.dayOf(before):undefined});
+    // After the load, which closes an open player first. The player names the camera and the moment until the recording plays.
+    this.diagnostics.update(false);
+    const dialog=this.q<HTMLDialogElement>('dialog');if(!dialog.open)dialog.showModal();
+    this.q('.player-title').textContent=`${this.name(entity)} · ${local.replace('T',' ')}`;
+    this.q('.player-status').textContent=this.text.loading;
+    this.q<HTMLButtonElement>('.previous').disabled=this.q<HTMLButtonElement>('.next').disabled=true;
+    this.waiting=true;
+  }
+  /** #432: the newest shown recording of the link's camera that started at most LINK_EARLY after its moment, or -1. */
+  private linkCandidate(link: RecordingLink) {
+    const records=this.filtered();let found=-1;
+    records.forEach((record,index)=>{const start=wall(record.start);if(record.entity_id===link.entity&&start<=link.wall+LINK_EARLY&&(found<0||start>wall(records[found].start)))found=index;});
+    return found;
+  }
+  /** #432: the index among the shown recordings of the link's recording, or -1. While the camera may still record the moment, the candidate must last until it, because one that ended before it is the recording before. After the wait, LINK_LATE applies, as for the detection types. */
+  private linkIndex(link: RecordingLink, final: boolean) {
+    const found=this.linkCandidate(link);if(found<0)return -1;
+    const record=this.filtered()[found];
+    return link.wall<=Math.max(wall(record.start),wall(record.end))+(final?LINK_LATE:LINK_EARLY)?found:-1;
   }
   /** #358: steps one local calendar day from the chosen day, never past the browser's today. Noon keeps the step clear of a daylight saving change, and setFullYear keeps years below 100. */
   private step(delta: number) {
