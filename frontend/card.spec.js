@@ -1979,10 +1979,17 @@ test('#431 Home next to the arrows moves the camera to preset 1, one press at a 
   await page.evaluate(() => answerPress.reject(new Error()));
   await expect(page.locator('.live-status')).toHaveText('The camera did not turn. Try again.');
   await expect(home).toBeEnabled();
-  // The phone width of 360 pixels fits the arrows and Home on one row.
+  // The phone width of 360 pixels fits the arrows and Home on one row, and a narrower row wraps instead of overflowing.
   await page.setViewportSize({ width: 360, height: 740 });
-  const boxes = await page.locator('.ptz .step:not([hidden])').evaluateAll(steps => steps.map(step => step.getBoundingClientRect().top));
-  expect(new Set(boxes).size).toBe(1);
+  const rows = () => page.locator('.ptz .step:not([hidden])').evaluateAll(steps => new Set(steps.map(step => step.getBoundingClientRect().top)).size);
+  expect(await rows()).toBe(1);
+  await page.evaluate(() => { card._ptz.style.width = '200px'; });
+  expect(await rows()).toBe(2);
+  expect(await page.evaluate(() => card._ptz.scrollWidth <= card._ptz.clientWidth)).toBe(true);
+  // An unavailable preset 1 button loses its preset attribute in Home Assistant, so Home hides.
+  await page.evaluate(() => { card.hass = { ...card._hass, states: { ...card._hass.states, 'button.front_move_to_preset_1': { state: 'unavailable', attributes: {} } } }; });
+  await expect(home).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Pan and tilt' })).toBeVisible();
 });
 
 test('#431 Home needs the presets capability and a numbered preset 1 button, and works without arrows', async ({ page }) => {
@@ -1999,7 +2006,7 @@ test('#431 Home needs the presets capability and a numbered preset 1 button, and
   await withSteps(page);
   await withPresets(page, { panTilt: null });
   await watchLive(page, 'Live bekijken');
-  await expect(page.getByRole('group', { name: 'Draaien en kantelen' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Voorinstellingen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Draai links', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Thuis (voorinstelling 1)', exact: true }).click();
   await expect.poll(() => page.evaluate(() => presses.length)).toBe(1);
