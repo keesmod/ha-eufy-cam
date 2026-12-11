@@ -161,12 +161,34 @@ A recording that the camera is still making is not on the HomeBase yet. The
 player then shows "Waiting for the recording to finish…", and the card asks the
 HomeBase again every 15 seconds, until 5 minutes after the moment, or after now
 for a moment still to come. A recording that ended earlier counts as the one
-before, so the card keeps waiting. After those 5 minutes, and for an older
-link, the moment may come up to 30 seconds after the recording ended, the same
-rule that gives a recording its [detection type](USAGE.md#detection-types). Without a recording then, the
-player shows "No recording of this camera at that moment." with the day of the
-moment under it. Closing the player stops the wait. The link loads the day like
-**Show recordings**, so it needs the HomeBase free of live view.
+before, so the card keeps waiting. The wait ends early once the camera has a
+later recording on the HomeBase, because a camera records one clip at a time.
+After the wait, and for an older link, the moment may come up to 30 seconds
+after the recording ended, the same rule that gives a recording its
+[detection type](USAGE.md#detection-types). Otherwise the card plays the
+nearest recording of the camera that starts at most 60 seconds after the
+moment or ended at most 60 seconds before it. That helps when the moment comes
+from another sensor, a few seconds before the camera starts recording. Without
+such a recording, the player shows "No recording of this camera at that
+moment." with the day of the moment under it. Closing the player stops the
+wait. The link loads the day like **Show recordings**, so it needs the HomeBase
+free of live view.
+
+A phone app that opens the link from an alert may refuse to start a recording
+with sound before a tap. The player then starts it muted and shows **Enable
+sound** over the video. A tap turns the sound on. The next recording tries
+sound first again.
+
+On 2026-12-11 the owner of a Floodlight Cam E340 `T8425`, a Video Doorbell
+E340 `T8214` and an Indoor Cam C220 `T8W11C` on a HomeBase 3
+[reported](https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7636803358)
+that **View recording** opened and played the right recording on all three in
+the Home Assistant Android app, with integration 0.8.68-beta.2 and bridge
+0.8.59-beta.1. On the `T8425` the card waited about 19 seconds for a recording
+the camera was still making. On the `T8W11C`, whose event entity never fired,
+only a time inside the recording played it, which led to the nearest recording
+above. The app needed a tap to play with sound. Reported, not independently reproduced. The nearest recording
+and the muted start are not yet confirmed on hardware.
 
 The card removes both parameters from the address when it opens the player, so
 a reload does not open the recording again. The first Events card on the view

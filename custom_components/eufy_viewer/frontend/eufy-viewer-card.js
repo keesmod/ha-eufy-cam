@@ -55,9 +55,13 @@ class EufyRecordingControls {
         this.status.className = 'recording-media';
         this.status.setAttribute('role', 'status');
         this.status.setAttribute('aria-live', 'polite');
+        // Before the video, or before the part of the host that holds it.
+        let video = host.querySelector('video');
+        while (video && video.parentNode !== host)
+            video = video.parentNode;
         label.append(this.label, this.select);
         root.append(label, this.status);
-        host.insertBefore(root, host.querySelector('video'));
+        host.insertBefore(root, video);
         this.select.onchange = () => {
             recordingMemoryMode = this.select.value;
             try {
@@ -101,8 +105,20 @@ class EufyRecordingPlayback {
     cancel;
     cleanup = Promise.resolve();
     saved;
+    /** #432: the video this player muted itself, because the browser refused to start it with sound, as after a phone alert. */
+    mutedVideo;
     media;
     releaseMedia() { const release = this.release; this.release = this.saved = undefined; this.cleanup = this.cleanup.then(() => release?.()); return this.cleanup; }
+    /** Whether the recording plays without sound because this player muted it. A mute from the video's own controls does not count. */
+    get autoMuted() { return Boolean(this.mutedVideo?.muted); }
+    /** Turns the sound on again in a video this player muted. Inside a tap the browser then keeps playing it with sound. */
+    unmute() { const video = this.mutedVideo; this.mutedVideo = undefined; if (!video)
+        return; video.removeEventListener('volumechange', this.followMute); video.muted = false; }
+    /** Sound turned on with the video's own controls ends the player's mute, so a later mute there is the user's. */
+    followMute = () => { const video = this.mutedVideo; if (video && !video.muted) {
+        video.removeEventListener('volumechange', this.followMute);
+        this.mutedVideo = undefined;
+    } };
     /** Whether the prepared recording has a download link, also an expired one. */
     get downloadable() { return Boolean(this.saved); }
     /** #387: saves the file the player plays, without a new HomeBase transfer. False when its link expired, then nothing is requested. */
@@ -122,7 +138,8 @@ class EufyRecordingPlayback {
         link.remove();
         return true;
     }
-    clear() { this.media = undefined; this.cancel?.(); this.cancel = undefined; return this.releaseMedia(); }
+    /** Each recording starts with sound again, so a tap on another recording tries sound first (#432). */
+    clear() { this.media = undefined; this.cancel?.(); this.cancel = undefined; this.unmute(); return this.releaseMedia(); }
     async play(ha, entity, id, video, externalSignal, changed = () => { }, restore, start = '') {
         await this.clear();
         externalSignal.throwIfAborted();
@@ -261,12 +278,25 @@ class EufyRecordingPlayback {
                 video.load();
                 return;
             }
-            void video.play().catch(error => {
-                // Native controls remain usable when automatic playback is denied.
-                if (error.name !== 'NotAllowedError')
+            const start = () => void video.play().catch(error => {
+                if (error.name !== 'NotAllowedError') {
                     finish(error.name === 'NotSupportedError'
                         ? new RecordingCodecError('Recording codec unsupported') : error);
+                    return;
+                }
+                if (signal.aborted || video.getAttribute('src') !== url)
+                    return;
+                // #432: a browser that refuses sound without a tap, as after a phone alert, may start the recording muted. A refusal of that too unmutes it again, so a tap on the video's own play button plays with sound.
+                if (!video.muted) {
+                    video.muted = true;
+                    this.mutedVideo = video;
+                    video.addEventListener('volumechange', this.followMute);
+                    start();
+                }
+                else
+                    this.unmute();
             });
+            start();
         });
     }
 }
@@ -1863,8 +1893,8 @@ const DETECTION_TEXT = {
     en: { person: 'Person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion' }
 };
 const EVENTS_TEXT = {
-    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', today: 'Vandaag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting: 'Wachten tot de opname klaar is…', notFound: 'Geen opname van deze camera op dat moment.', linkTime: 'Deze opnamelink heeft geen geldige tijd.' },
-    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noneType: 'No recordings of this type for this camera and day.', noneTypes: 'No recordings of these types for this camera and day.', dayPrev: 'Previous day', dayNext: 'Next day', today: 'Today', download: 'Download', downloadTitle: 'Save this recording as an MP4 file', downloadExpired: 'The download link expired. Open the recording again to download it.', waiting: 'Waiting for the recording to finish…', notFound: 'No recording of this camera at that moment.', linkTime: 'This recording link has no valid time.' }
+    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', today: 'Vandaag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting: 'Wachten tot de opname klaar is…', notFound: 'Geen opname van deze camera op dat moment.', linkTime: 'Deze opnamelink heeft geen geldige tijd.', sound: 'Geluid aan' },
+    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noneType: 'No recordings of this type for this camera and day.', noneTypes: 'No recordings of these types for this camera and day.', dayPrev: 'Previous day', dayNext: 'Next day', today: 'Today', download: 'Download', downloadTitle: 'Save this recording as an MP4 file', downloadExpired: 'The download link expired. Open the recording again to download it.', waiting: 'Waiting for the recording to finish…', notFound: 'No recording of this camera at that moment.', linkTime: 'This recording link has no valid time.', sound: 'Enable sound' }
 };
 /** #358: a day arrow waits this long for another click before it loads, so a run of clicks sends one HomeBase query. A cancelled query still gets the 750 ms settle. */
 const DAY_STEP_WAIT = 500;
@@ -1872,6 +1902,8 @@ const DAY_STEP_WAIT = 500;
 const LINK_EARLY = 2_000, LINK_LATE = 30_000;
 /** #432: a recording that is not on the HomeBase yet, because the camera still records it, is looked for again after LINK_RETRY, until LINK_WAIT after its moment. A moment less than LINK_WAIT after midnight also looks at the day before. */
 const LINK_RETRY = 15_000, LINK_WAIT = 5 * 60_000;
+/** #432: a moment that no recording covers, once none can still appear, plays the nearest recording of its camera that started at most LINK_NEAR after it or ended at most LINK_NEAR before it. Another sensor, for example, can fire a few seconds before the camera starts recording. */
+const LINK_NEAR = 60_000;
 /** #432: the moment of a link, an ISO 8601 time with Z or an offset, such as the occurred_at of an event. A + that the address turned into a space counts as +, and an offset may lack its colon. */
 function linkMoment(value) {
     const text = value.trim().replace(/^(\d{4}-\d\d-\d\d) /, '$1T').replace(/ (\d\d:?\d\d)$/, '+$1').replace(/(\.\d{3})\d+/, '$1').replace(/([+-]\d\d)(\d\d)$/, '$1:$2');
@@ -2072,11 +2104,11 @@ export class EufyEventsCard extends HTMLElement {
       :host{display:block}*{box-sizing:border-box}[hidden]{display:none!important}ha-card{display:block;padding:20px;border-radius:16px;color:var(--primary-text-color,#152028);background:var(--card-background-color,#fff)}
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.status:focus-visible,.player-status:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
       .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.choice-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its filter within the card instead of covering the type filter. */.choice-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters .date,.filters .choice,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370, #463: the camera and type filters draw their own arrow and match the date field, also in WebKit. */.filters .choice{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters .choice:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters .choice{padding-right:8px;background-image:none}.filters .choice:dir(rtl){padding-left:8px}.choice:after{content:'▾'}}/* #463: each filter is a button that opens a list to tick. The list lies over the card below the button, within the card. */.choice{display:flex;align-items:center;gap:6px;text-align:start}/* A long choice ends in an ellipsis, the list shows it in full. */.filters .choice{max-width:min(100%,16em)}.choice-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.choice-filter{position:relative}.choices{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2)}.filters .choices label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}.choices label:hover{background:var(--secondary-background-color,#f2f5f6)}.choices input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}.day-nav>.day-today{width:auto;padding:8px 13px;font-size:inherit;line-height:normal}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
-      dialog{width:min(1000px,95vw);max-width:95vw;overscroll-behavior:contain;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-actions{display:flex;gap:10px;margin-inline-start:auto}.player-status{padding:4px 16px 12px}.player-status:focus-visible{outline-offset:-3px}video{display:block;width:100%;max-height:65vh;background:#10161e}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
+      dialog{width:min(1000px,95vw);max-width:95vw;overscroll-behavior:contain;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-actions{display:flex;gap:10px;margin-inline-start:auto}.player-status{padding:4px 16px 12px}.player-status:focus-visible{outline-offset:-3px}video{display:block;width:100%;max-height:65vh;background:#10161e}/* #432: Enable sound lies over the top corner of a recording that the player had to start muted. */.stage{position:relative}.sound{position:absolute;top:10px;inset-inline-start:10px;z-index:1;display:flex;align-items:center;gap:6px;border:0;border-radius:21px;background:rgba(16,22,30,.8);color:#fff;font-weight:600}.sound svg{width:20px;height:20px;fill:currentColor}@media(forced-colors:active){.sound{border:1px solid ButtonText}}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
       @media(max-width:450px){.ring-badge{top:6px;inset-inline-start:6px;width:24px;height:24px}.ring-badge svg{width:15px;height:15px}.rung .preview{padding-inline:32px}ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>.camera-filter{flex:1;min-width:130px}.filters>.camera-filter .choice{max-width:100%}.event-time,.event-type{font-size:11px}}
       /* #371: inside the camera card's Recordings dialog, which names the camera, the card has no heading, frame or camera filter. */
       :host([embedded]) ha-card{padding:0 16px 16px;border:0;border-radius:0;box-shadow:none;background:none}:host([embedded]) h2,:host([embedded]) .camera-filter{display:none}
-    </style><ha-card><h2></h2><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
+    </style><ha-card><h2></h2><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><div class="stage"><video playsinline controls hidden></video><button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9zm14 1.6 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4z"/></svg><span data-text="sound"></span></button></div><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
         // The diagnostics below ask for the ticked camera at once, so the filters come first.
         this.cameraList = new EufyChoiceList(this.q('.camera-filter'), this.q('ha-card'), () => this.filterChanged(), () => this.typeList.show(false));
         this.typeList = new EufyChoiceList(this.q('.type-filter'), this.q('ha-card'), () => this.filterChanged(), () => this.cameraList.show(false));
@@ -2113,6 +2145,10 @@ export class EufyEventsCard extends HTMLElement {
                 this.q('.player-status').textContent = this.text.downloadExpired;
         };
         this.q('dialog').addEventListener('cancel', e => { e.preventDefault(); this.closed(); });
+        // #432: Enable sound shows while the player had to start a recording muted. A tap turns the sound on. The button then hides, so its focus moves to the video.
+        this.q('video').addEventListener('volumechange', () => this.soundButton());
+        this.q('.sound').onclick = () => { const focused = this.shadowRoot.activeElement === this.q('.sound'); this.playback.unmute(); this.soundButton(); if (focused)
+            this.q('video').focus({ preventScroll: true }); };
         this.labels();
         this.q('.status').textContent = this.text.hint;
     }
@@ -2268,7 +2304,9 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.load();
     }
-    clearVideo() { const v = this.q('video'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; this.playback.clear(); this.controls.update(undefined, false); this.saveable(false); }
+    clearVideo() { const v = this.q('video'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; this.playback.clear(); this.soundButton(); this.controls.update(undefined, false); this.saveable(false); }
+    /** #432: Enable sound, while the shown recording plays muted because the browser refused to start it with sound. */
+    soundButton() { this.q('.sound').hidden = this.q('video').hidden || !this.playback.autoMuted; }
     /** #387: Download works only while a prepared recording plays. */
     saveable(on) { const focused = this.shadowRoot.activeElement; this.q('.download').disabled = !(on && this.playback.downloadable); this.keepPlayerFocus(focused); }
     /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
@@ -2371,23 +2409,34 @@ export class EufyEventsCard extends HTMLElement {
                     if (!link)
                         break;
                     // #432: the recording plays at once. The day's previews load when the player closes, also after no recording was found.
-                    const final = Date.now() >= link.until;
-                    let index = this.linkIndex(link, final);
+                    // After the wait, or once the camera has a later recording, no recording of the moment can still appear. Without one, the nearest recording plays.
+                    const settled = Date.now() >= link.until || this.linkLater(link);
+                    let index = this.linkIndex(link, settled);
                     // A moment just after midnight can belong to a recording that started the day before, when the camera has none on this day that started before the moment.
                     if (index < 0 && link.before && this.linkCandidate(link) < 0) {
-                        const records = this.records;
+                        const records = this.records, [near, gap] = settled ? this.linkNearest(link) : [-1, Infinity];
                         this.records = await this.dayList(link.before, signal);
-                        index = this.linkIndex(link, final);
+                        index = this.linkIndex(link, settled);
+                        // The day before wins only with a nearer recording. A tie goes to the later one, on this day.
+                        if (index < 0 && settled) {
+                            const [earlier, distance] = this.linkNearest(link);
+                            if (distance < gap)
+                                index = earlier;
+                        }
                         if (index >= 0) {
                             this.q('.date').value = this.loadedDate = link.before;
                             this.syncCalendar(link.before);
                             this.dayButtons();
                             this.types();
                         }
-                        else
+                        else {
                             this.records = records;
+                            index = near;
+                        }
                     }
-                    if (index >= 0 || final) {
+                    else if (index < 0 && settled)
+                        index = this.linkNearest(link)[0];
+                    if (index >= 0 || settled) {
                         this.waiting = false;
                         this.linked = true;
                         this.renderList();
@@ -2482,13 +2531,26 @@ export class EufyEventsCard extends HTMLElement {
             found = index; });
         return found;
     }
-    /** #432: the index among the shown recordings of the link's recording, or -1. While the camera may still record the moment, the candidate must last until it, because one that ended before it is the recording before. After the wait, LINK_LATE applies, as for the detection types. */
-    linkIndex(link, final) {
+    /** #432: the index among the shown recordings of the link's recording, or -1. While the camera may still record the moment, the candidate must last until it, because one that ended before it is the recording before. Once settled, LINK_LATE applies, as for the detection types. */
+    linkIndex(link, settled) {
         const found = this.linkCandidate(link);
         if (found < 0)
             return -1;
         const record = this.filtered()[found];
-        return link.wall <= Math.max(wall(record.start), wall(record.end)) + (final ? LINK_LATE : LINK_EARLY) ? found : -1;
+        return link.wall <= Math.max(wall(record.start), wall(record.end)) + (settled ? LINK_LATE : LINK_EARLY) ? found : -1;
+    }
+    /** #432: the camera has a shown recording that started more than LINK_EARLY after the link's moment. A camera records one clip at a time, so a recording of the moment would be on the HomeBase as well. */
+    linkLater(link) { return this.filtered().some(record => record.entity_id === link.entity && wall(record.start) > link.wall + LINK_EARLY); }
+    /** #432: the shown recording of the link's camera nearest to its moment, at most LINK_NEAR away, with that distance, or -1. A tie goes to the later recording. */
+    linkNearest(link) {
+        const records = this.filtered();
+        let found = -1, gap = Infinity;
+        records.forEach((record, index) => { if (record.entity_id !== link.entity)
+            return; const start = wall(record.start), distance = Math.max(start - link.wall, link.wall - Math.max(start, wall(record.end)), 0); if (distance <= LINK_NEAR && (distance < gap || distance === gap && start > wall(records[found].start))) {
+            found = index;
+            gap = distance;
+        } });
+        return [found, gap];
     }
     /** #358: steps one local calendar day from the chosen day, never past the browser's today. Noon keeps the step clear of a daylight saving change, and setFullYear keeps years below 100. */
     step(delta) {

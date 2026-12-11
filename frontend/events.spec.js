@@ -1236,6 +1236,96 @@ test('a recording link just after midnight finds the recording that started the 
  await expect(page.locator('dialog')).toBeVisible();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-06 00:04:00');
  await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');expect((await lists(page)).slice(4)).toEqual(['2026-09-06']);
 });
+test('a recording link before a recording that is already on the HomeBase plays the nearest recording at once, up to 60 s away',async({page})=>{
+ // As reported for a C220 without events: it recorded 22:11:36 to 22:11:58, and the links said 22:11:30 or 22:11:10.
+ const clip={id:'e'.repeat(32),entity_id:'camera.front',start:'2026-09-05T22:11:36',end:'2026-09-05T22:11:58',thumbnail:true};
+ await page.clock.install({time:new Date('2026-09-05T20:13:00Z')});
+ let count=0;await page.route('**/api/eufy_viewer/events?**',route=>{count++;return route.fulfill({json:{recordings:[clip],complete:true}});});
+ await linkHass(page);
+ for(const [i,at] of ['20:11:30','20:11:10'].entries()){
+  // Both links play the same recording, so the second waits for its own list first.
+  await openLink(page,`?eufy_play=FRONT1&eufy_at=2026-09-05T${at}Z`);await page.clock.runFor(1_000);await expect.poll(()=>count).toBe(i+1);
+  await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 22:11:36 · Motion');
+  await page.clock.runFor(1_000);await expect.poll(()=>playbacks(page)).toHaveLength(i+1);
+  await expect(page.locator('.player-status')).not.toHaveText('Waiting for the recording to finish…');
+  await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();
+ }
+ expect(new Set(await playbacks(page))).toEqual(new Set([`/api/eufy_viewer/recordings/camera.front/${'e'.repeat(32)}/playback`]));
+ // 66 s before the recording nothing is near enough. The later recording means none of the moment can still appear, so the card does not wait.
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T20:10:30Z');
+ await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');
+ await expect(page.locator('.status')).toHaveText('1 recordings · 2026-09-05 · HomeBase time');
+ await page.clock.runFor(60_000);expect(count).toBe(3);expect(await playbacks(page)).toHaveLength(2);
+});
+test('between two recordings a link plays the one the detection types give it, else the nearer one once the later is there, and after the wait one up to 60 s before',async({page})=>{
+ const earlier={id:'a'.repeat(32),entity_id:'camera.front',start:'2026-09-05T22:00:00',end:'2026-09-05T22:01:00',thumbnail:true,detections:['person']};
+ const later={id:'b'.repeat(32),entity_id:'camera.front',start:'2026-09-05T22:01:50',end:'2026-09-05T22:02:50',thumbnail:true,detections:['vehicle']};
+ await page.clock.install({time:new Date('2026-09-05T20:04:00Z')});
+ let listed=[earlier,later];await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:listed,complete:true}}));
+ await linkHass(page);
+ const opens=async(at,title)=>{await openLink(page,`?eufy_play=FRONT1&eufy_at=2026-09-05T${at}Z`);await expect(page.locator('.player-title')).toHaveText(title);await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();};
+ // 35 s after the earlier recording and 15 s before the later one.
+ await opens('20:01:35','Front · 2026-09-05 22:01:50 · Vehicle');
+ // Up to 30 s after a recording ended, the detection types give the moment to that recording, also with a nearer later one.
+ listed=[earlier,{...later,start:'2026-09-05T22:01:30'}];await opens('20:01:25','Front · 2026-09-05 22:00:00 · Person');
+ // Without a later recording the card waits while the camera may still record the moment. After the wait, a recording that ended up to 60 s before plays.
+ listed=[earlier];await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T20:01:45Z');
+ await expect(page.locator('.player-status')).toHaveText('Waiting for the recording to finish…');
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();
+ await page.clock.runFor(10*60_000);
+ await opens('20:01:45','Front · 2026-09-05 22:00:00 · Person');
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T20:02:01Z');await expect(page.locator('.player-status')).toHaveText('No recording of this camera at that moment.');
+});
+test('a link just after midnight plays the nearer of the recordings on both days when neither covers its moment',async({page})=>{
+ const old={id:'c'.repeat(32),entity_id:'camera.front',start:'2026-09-05T23:59:00',end:'2026-09-05T23:59:45',thumbnail:true,detections:['person']};
+ let next={id:'f'.repeat(32),entity_id:'camera.front',start:'2026-09-06T00:00:58',end:'2026-09-06T00:01:30',thumbnail:true,detections:['pet']};
+ await page.route('**/api/eufy_viewer/events?**',route=>{const date=new URL(route.request().url()).searchParams.get('date');return route.fulfill({json:{recordings:date==='2026-09-05'?[old]:[next],complete:true}});});
+ await linkHass(page);
+ // 00:00:20 is 35 s after the recording before midnight and 38 s before the one after it.
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T22:00:20Z');
+ await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 23:59:00 · Person');
+ expect(await lists(page)).toEqual(['2026-09-06','2026-09-05']);await expect(page.locator('.date')).toHaveValue('2026-09-05');
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();
+ // 35 s after the one before and 35 s before the one after: a tie goes to the later recording, and the day stays.
+ next={...next,start:'2026-09-06T00:00:55'};
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T22:00:20Z');
+ await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-06 00:00:55 · Pet');
+ expect((await lists(page)).slice(2)).toEqual(['2026-09-06','2026-09-05']);await expect(page.locator('.date')).toHaveValue('2026-09-06');
+ await expect(page.locator('.status')).toHaveText('1 recordings · 2026-09-06 · HomeBase time');
+});
+test('a recording the browser refuses to start with sound plays muted with Enable sound, and the next recording tries sound first',async({page})=>{
+ // As the Home Assistant Android app after a phone alert: sound needs a tap, a muted start does not.
+ // The autoplay attribute would start the video past this refusal, so the card's own play() calls decide.
+ await page.evaluate(()=>{window.refuse='sound';const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){return refuse==='all'||refuse==='sound'&&!this.muted?Promise.reject(new DOMException('Refused','NotAllowedError')):play.call(this);};Object.defineProperty(HTMLMediaElement.prototype,'autoplay',{configurable:true,get:()=>false,set:()=>{}});});
+ const video=page.locator('video'),sound=page.getByRole('button',{name:'Enable sound',exact:true});
+ const state=()=>video.evaluate(v=>({muted:v.muted,paused:v.paused}));
+ await linkHass(page);await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:true,paused:false});
+ await expect(sound).toBeVisible();
+ // The button lies over the top corner of the video, clear of its controls.
+ const [box,frame]=await Promise.all([sound.boundingBox(),video.boundingBox()]);
+ expect(box.x-frame.x).toBeGreaterThanOrEqual(0);expect(box.x-frame.x).toBeLessThan(20);expect(box.y-frame.y).toBeGreaterThanOrEqual(0);expect(box.y-frame.y).toBeLessThan(20);expect(box.y+box.height).toBeLessThan(frame.y+frame.height/2);
+ await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});await expect(page.getByRole('button',{name:'Geluid aan',exact:true})).toBeVisible();await page.evaluate(()=>{card.hass={...card.ha,language:'en'};});
+ // A tap turns the sound on and keeps playing. The focus moves to the video.
+ await sound.focus();await page.keyboard.press('Enter');await expect(sound).toBeHidden();expect(await state()).toEqual({muted:false,paused:false});
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.tagName)).toBe('VIDEO');
+ // The next recording tries sound first, and plays with it when the browser allows it.
+ await page.evaluate(()=>{refuse='';});await page.getByRole('button',{name:'Next recording',exact:true}).click();
+ await expect.poll(()=>playbacks(page)).toHaveLength(2);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:false,paused:false});await expect(sound).toBeHidden();
+ await page.evaluate(()=>{refuse='sound';});await page.getByRole('button',{name:'Previous recording',exact:true}).click();
+ await expect.poll(()=>playbacks(page)).toHaveLength(3);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:true,paused:false});await expect(sound).toBeVisible();
+ // Sound turned on with the video's own controls hides the button, and a mute there afterwards is the user's: it stays for the next recording without the button.
+ await video.evaluate(v=>{v.muted=false;});await expect(sound).toBeHidden();await video.evaluate(v=>{v.muted=true;});await page.waitForTimeout(100);await expect(sound).toBeHidden();
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();
+ await expect.poll(()=>playbacks(page)).toHaveLength(4);await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);expect(await state()).toEqual({muted:true,paused:false});await expect(sound).toBeHidden();
+ // A browser that refuses a muted start too gets the sound back, so the video's own play button plays with sound.
+ await video.evaluate(v=>{v.muted=false;});await page.evaluate(()=>{refuse='all';});await page.getByRole('button',{name:'Next recording',exact:true}).click();
+ await expect.poll(()=>playbacks(page)).toHaveLength(5);await expect(page.locator('.player-status')).toHaveText('');await expect(video).toBeVisible();
+ expect(await state()).toEqual({muted:false,paused:true});await expect(sound).toBeHidden();
+ // Closing the player hides the button with the video.
+ await page.evaluate(()=>{refuse='sound';});await page.getByRole('button',{name:'Previous recording',exact:true}).click();await expect(sound).toBeVisible();
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();await expect(sound).toBeHidden();expect(await state()).toEqual({muted:false,paused:true});
+});
 test('a camera that leaves while a recording link waits or plays shows Stopped and offers Show recordings',async({page})=>{
  await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');
  await linkHass(page);await page.evaluate(()=>{window.fullHass=card.ha;});
