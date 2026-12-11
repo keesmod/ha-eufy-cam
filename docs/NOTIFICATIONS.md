@@ -150,7 +150,8 @@ The button opens the view. The card ticks that camera, shows the day of the
 moment with all types, and plays the newest recording of the camera that
 started at most 2 seconds after the moment and did not end more than 2 seconds
 before it. A moment in the first 5 minutes of a day also finds a recording that
-started the day before.
+started the day before. A moment in the last minute of a day does not find a
+recording that started after midnight.
 **Previous** and **Next** then step through the recordings of that camera on
 that day, and the previews of the day load when the player closes. The card
 reads the moment in Home Assistant's time zone, which must match the
@@ -165,19 +166,20 @@ before, so the card keeps waiting. The wait ends early once the camera has a
 later recording on the HomeBase, because a camera records one clip at a time.
 After the wait, and for an older link, the moment may come up to 30 seconds
 after the recording ended, the same rule that gives a recording its
-[detection type](USAGE.md#detection-types). Otherwise the card plays the
-nearest recording of the camera that starts at most 60 seconds after the
-moment or ended at most 60 seconds before it. That helps when the moment comes
-from another sensor, a few seconds before the camera starts recording. Without
-such a recording, the player shows "No recording of this camera at that
-moment." with the day of the moment under it. Closing the player stops the
-wait. The link loads the day like **Show recordings**, so it needs the HomeBase
-free of live view.
+[detection type](USAGE.md#detection-types). That way the link plays the
+recording that the card labels with the alert. Without such a recording, the
+card plays the nearest recording of the camera that starts at most 60 seconds
+after the moment or ended at most 60 seconds before it. That helps when the
+moment comes from another sensor, a few seconds before the camera starts
+recording. Without a recording that near, the player shows "No recording of
+this camera at that moment." with the day of the moment under it. Closing the
+player stops the wait. The link loads the day like **Show recordings**, so it
+needs the HomeBase free of live view.
 
 A phone app that opens the link from an alert may refuse to start a recording
-with sound before a tap. The player then starts it muted and shows **Enable
-sound** over the video. A tap turns the sound on. The next recording tries
-sound first again.
+with sound before a tap. The player then starts it muted, says "Playing without
+sound." and shows **Enable sound** in its top bar. A tap turns the sound on. The
+next recording tries sound first again.
 
 On 2026-12-11 the owner of a Floodlight Cam E340 `T8425`, a Video Doorbell
 E340 `T8214` and an Indoor Cam C220 `T8W11C` on a HomeBase 3
@@ -187,8 +189,9 @@ the Home Assistant Android app, with integration 0.8.68-beta.2 and bridge
 0.8.59-beta.1. On the `T8425` the card waited about 19 seconds for a recording
 the camera was still making. On the `T8W11C`, whose event entity never fired,
 only a time inside the recording played it, which led to the nearest recording
-above. The app needed a tap to play with sound. Reported, not independently reproduced. The nearest recording
-and the muted start are not yet confirmed on hardware.
+above. The app needed a tap to play with sound. Reported, not independently
+reproduced. The nearest recording and the muted start are not yet confirmed on
+hardware.
 
 The card removes both parameters from the address when it opens the player, so
 a reload does not open the recording again. The first Events card on the view

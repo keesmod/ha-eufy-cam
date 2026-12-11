@@ -40,9 +40,7 @@ class EufyRecordingControls {
     this.select.className = 'recording-mode'; this.select.style.cssText = 'font:inherit;color:inherit;min-height:42px;padding:8px;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#ccc);border-radius:8px';
     for (const [value, text] of [['auto','Auto'],['native','Native'],['h264','H.264']]) { const option = document.createElement('option'); option.value = value; option.textContent = text; this.select.append(option); }
     this.status.className = 'recording-media'; this.status.setAttribute('role', 'status'); this.status.setAttribute('aria-live', 'polite');
-    // Before the video, or before the part of the host that holds it.
-    let video: Node | null = host.querySelector('video'); while (video && video.parentNode !== host) video = video.parentNode;
-    label.append(this.label, this.select); root.append(label, this.status); host.insertBefore(root, video);
+    label.append(this.label, this.select); root.append(label, this.status); host.insertBefore(root, host.querySelector('video'));
     this.select.onchange = () => {
       recordingMemoryMode = this.select.value as RecordingMode;
       try { localStorage.setItem(recordingModeKey, recordingMemoryMode); } catch { recordingStorageWritable = false; }
