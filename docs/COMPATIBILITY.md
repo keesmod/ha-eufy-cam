@@ -818,9 +818,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   on is not known. The
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
   light, except the `T8600` below. See [floodlight](USAGE.md#floodlight).
-  From integration 0.8.67 with
-  bridge 0.8.58 and client 0.31.13 the `T8425` also gets the card's
-  experimental **Talk** button
+  From integration 0.8.67 with bridge 0.8.58 and client 0.31.13 the `T8425`
+  also gets the card's experimental **Talk** button
   ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)), see
   [talkback](USAGE.md#talkback), not yet confirmed on hardware. With the same
   versions it gets the experimental **Pan left**, **Pan right**, **Tilt up**
@@ -844,9 +843,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   0.31.14 ([issue #475](https://github.com/keesmod/ha-eufy-cam/issues/475)). It
   switches the spotlight on or off. On 2026-12-11 its owner
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/475#issuecomment-7638200613)
-  switching on and off working on beta 0.8.68-beta.3 with bridge
-  0.8.59-beta.2, which still named the light **Floodlight**. Firmware was not
-  given. Reported, not independently reproduced. See
+  switching on and off working on integration 0.8.68-beta.3, which still named
+  the light **Floodlight**, with bridge 0.8.59-beta.2. Firmware was not given. Reported, not independently reproduced. See
   [floodlight](USAGE.md#floodlight).
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
   the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell Dual `T8213`,
