@@ -2,7 +2,7 @@
 
 ## 0.8.69 - Unreleased
 
-- Home Assistant no longer stays at "Eufy Viewer bridge is connecting" after an update when the Eufy cloud refused the saved login: the bridge signs in again, or Home Assistant asks you to reauthenticate, through client 0.31.15 ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), reported, not yet confirmed on hardware.
+- Home Assistant no longer stays at "Eufy Viewer bridge is connecting" when the Eufy cloud refused the saved login: the bridge signs in again, or Home Assistant asks you to reauthenticate ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
 - When the Eufy cloud rejects the saved password while the bridge runs, Home Assistant asks you to reauthenticate instead of the bridge retrying every minute ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
 
 Upgrade: update the bridge app to 0.8.60. Rollback: 0.8.68 with bridge 0.8.59.
