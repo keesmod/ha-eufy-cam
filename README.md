@@ -31,7 +31,8 @@ it to a preset saved in the Eufy app, see [preset positions](docs/USAGE.md#prese
 and buttons and live view arrows that turn it one step, see
 [pan and tilt steps](docs/USAGE.md#pan-and-tilt-steps). A Floodlight Cam E340
 (`T8425`) on a HomeBase 3 and a standalone Indoor Cam 2K Pan & Tilt (`T8410`)
-get the same step buttons and arrows. The S340, the
+get the same step buttons and arrows, and the `T8425` also gets the preset buttons.
+The S340, the
 eufyCam 3 (`T8160`), Video Doorbell Dual (`T8213`), Video Doorbell E340
 (`T8214`), Floodlight Cam E340 (`T8425`) and Indoor Cam C220 (`T8W11C`) on a
 HomeBase 3 get an experimental **Talk** button in the companion card's live
@@ -137,7 +138,7 @@ See [card options](docs/USAGE.md#card-options) for YAML and automatic live start
 <details>
 <summary>Cards missing or resources managed in YAML?</summary>
 
-The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.67`.
+The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.68`.
 See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 </details>
@@ -146,9 +147,9 @@ See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 <!-- Keep this section to the current release pair. Version history belongs in CHANGELOG.md and the GitHub release notes. -->
 
-The current release is integration **0.8.67** with bridge **0.8.58**, which
+The current release is integration **0.8.68** with bridge **0.8.59**, which
 bundles the [Eufy Mega client](https://github.com/keesmod/eufy-mega-client)
-library **0.31.13**. Update both parts. The
+library **0.31.14**. Update both parts. The
 [release notes](https://github.com/keesmod/ha-eufy-cam/releases/latest) list
 the changes and any version-specific steps. Earlier versions are described in
 the [GitHub releases](https://github.com/keesmod/ha-eufy-cam/releases) and the
