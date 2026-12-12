@@ -2306,7 +2306,7 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.load();
     }
-    /** A focused video that hides hands its focus to the player status, for example after Enable sound and a failure (#432). A closing player restores the focus itself. */
+    /** A focused video that hides hands its focus to the player status, for example after Enable sound and a failure (#432). A closing player closes its dialog first, which returns the focus to where it came from. */
     clearVideo() { const v = this.q('video'), focused = this.shadowRoot.activeElement === v; v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; this.playback.clear(); this.soundButton(); if (focused && this.q('dialog').open)
         this.q('.player-status').focus({ preventScroll: true }); this.controls.update(undefined, false); this.saveable(false); }
     /** #432: Enable sound, while the shown recording plays muted because the browser refused to start it with sound. The player status says so, also to a screen reader, unless it has other news. A focused button that hides hands its focus to the status, as Show recordings does. */
@@ -2334,8 +2334,8 @@ export class EufyEventsCard extends HTMLElement {
     keepPlayerFocus(focused) { if (focused instanceof HTMLButtonElement && focused.disabled)
         this.q('.player-status').focus({ preventScroll: true }); }
     /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
-    closePlayer() { const waiting = this.waiting; this.waiting = false; this.controller?.abort(); this.clearVideo(); const dialog = this.q('dialog'); if (dialog.open)
-        dialog.close(); if (waiting) {
+    closePlayer() { const waiting = this.waiting; this.waiting = false; this.controller?.abort(); const dialog = this.q('dialog'); if (dialog.open)
+        dialog.close(); this.clearVideo(); if (waiting) {
         this.records = [];
         this.types();
         this.q('.status').textContent = this.text.stopped;

@@ -1363,9 +1363,10 @@ test('a recording the browser refuses to start with sound plays muted with Enabl
  await video.evaluate(v=>v.dispatchEvent(new Event('error')));await expect(status).toHaveText('Recordings unavailable. Load the date again.');
  expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
  expect(await page.evaluate(()=>focusTexts)).toEqual(Array(3).fill('Recordings unavailable. Load the date again.'));
- // Closing the player hides the button with the video.
+ // Closing the player hides the button with the video. Escape from the focused video returns the focus without a stop at the status.
  await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(sound).toBeVisible();
- await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();await expect(sound).toBeHidden();expect(await state()).toEqual({muted:false,paused:true});
+ await video.focus();await page.keyboard.press('Escape');await expect(page.locator('dialog')).toBeHidden();await expect(sound).toBeHidden();expect(await state()).toEqual({muted:false,paused:true});
+ expect(await page.evaluate(()=>focusTexts)).toHaveLength(3);
 });
 test('a camera that leaves while a recording link waits or plays shows Stopped and offers Show recordings',async({page})=>{
  await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');

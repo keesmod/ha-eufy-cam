@@ -314,7 +314,7 @@ export class EufyEventsCard extends HTMLElement {
     if(input.value===this.autoDate && date!==this.autoDate){input.value=this.autoDate=date;this.syncCalendar(date);}
     this.load();
   }
-  /** A focused video that hides hands its focus to the player status, for example after Enable sound and a failure (#432). A closing player restores the focus itself. */
+  /** A focused video that hides hands its focus to the player status, for example after Enable sound and a failure (#432). A closing player closes its dialog first, which returns the focus to where it came from. */
   private clearVideo() {const v=this.q<HTMLVideoElement>('video'),focused=this.shadowRoot!.activeElement===v;v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.soundButton();if(focused&&this.q<HTMLDialogElement>('dialog').open)this.q('.player-status').focus({preventScroll:true});this.controls.update(undefined,false);this.saveable(false);}
   /** #432: Enable sound, while the shown recording plays muted because the browser refused to start it with sound. The player status says so, also to a screen reader, unless it has other news. A focused button that hides hands its focus to the status, as Show recordings does. */
   private soundButton() {
@@ -333,7 +333,7 @@ export class EufyEventsCard extends HTMLElement {
   /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
   private keepPlayerFocus(focused:Element|null) {if(focused instanceof HTMLButtonElement&&focused.disabled)this.q('.player-status').focus({preventScroll:true});}
   /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
-  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.controller?.abort();this.clearVideo();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();if(waiting){this.records=[];this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   /** Close or Escape in the player. After a recording link, the previews it skipped load (#432). */
   private closed() {const linked=this.linked&&this.filtered().length>0;this.linked=false;this.closePlayer();if(linked)this.run(signal=>this.renderEvents(signal));}
   /** #432: a recording link still waits, or its day's previews wait for the player to close. */
