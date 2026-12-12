@@ -79,16 +79,22 @@ card's Talk button only for an available capability on a bridge that
 advertises `talkback: 1`, see [talkback](PROTOCOL.md#talkback-0858).
 
 Bridge 0.8.54 with client 0.31.9 adds an optional `light` capability with the
-same fields ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)). The
-client reports it available only for the Floodlight Cam E340 `T8425` on a
-HomeBase 3. This is experimental. Switching on and off was reported working on
-one HomeBase 3 on 2026-12-04, see [floodlight](USAGE.md#floodlight). Every other
-camera reports it unsupported, with reason `operation_outside_hardware_scope` or
-an earlier failure. An older client omits the field. A missing field means
-unavailable. Integration 0.8.63 shows the floodlight only for an available
-capability on a bridge that advertises `light_switch: 1`. The bridge refuses a
+same fields ([#360](https://github.com/keesmod/ha-eufy-cam/issues/360)). With
+client 0.31.9 the client reports it available only for the Floodlight Cam E340
+`T8425` on a HomeBase 3. This is experimental. Switching on and off was
+reported working on one HomeBase 3 on 2026-12-04, see
+[floodlight](USAGE.md#floodlight). Every other camera reports it unsupported,
+with reason `operation_outside_hardware_scope` or an earlier failure. An older
+client omits the field. A missing field means unavailable. Integration 0.8.63
+shows the floodlight only for an available capability on a bridge that
+advertises `light_switch: 1`. The bridge refuses a
 command for any other camera with `capability_unavailable` before the client is
-called, see [floodlight](PROTOCOL.md#floodlight-0854).
+called, see [floodlight](PROTOCOL.md#floodlight-0854). From bridge 0.8.59 with
+client 0.31.14 the client also reports it available for the eufyCam E330
+Professional `T8600` on a HomeBase 3
+([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), reported working
+on hardware, see [floodlight](USAGE.md#floodlight). Integration 0.8.68 names
+that light **Spotlight**.
 
 Bridge 0.8.56 with client 0.31.11 adds an optional `enable` capability with the
 same fields ([#396](https://github.com/keesmod/ha-eufy-cam/issues/396)). The

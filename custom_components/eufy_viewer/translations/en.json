@@ -114,6 +114,9 @@
     "light": {
       "floodlight": {
         "name": "Floodlight"
+      },
+      "spotlight": {
+        "name": "Spotlight"
       }
     },
     "switch": {
@@ -229,7 +232,7 @@
       "message": "Could not change the security mode. Check the bridge connection."
     },
     "light_capability_unavailable": {
-      "message": "This camera cannot switch its floodlight on its current connection."
+      "message": "This camera cannot switch its light on its current connection."
     },
     "light_not_connected": {
       "message": "The bridge is not connected to Eufy. Nothing was sent."
@@ -244,7 +247,7 @@
       "message": "The HomeBase refused the command."
     },
     "light_unconfirmed": {
-      "message": "The HomeBase did not confirm the command. The floodlight may still have switched, so its state is now unknown."
+      "message": "The HomeBase did not confirm the command. The light may still have switched, so its state is now unknown."
     },
     "light_not_found": {
       "message": "The bridge does not know this camera."
@@ -253,7 +256,7 @@
       "message": "Home Assistant could not reach the bridge, or the bridge did not answer in time. Check the bridge app."
     },
     "light_failed": {
-      "message": "Could not switch the floodlight. Check the bridge connection."
+      "message": "Could not switch the light. Check the bridge connection."
     },
     "enable_capability_unavailable": {
       "message": "This camera cannot be switched on or off on its current connection."

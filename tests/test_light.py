@@ -47,12 +47,12 @@ UNSUPPORTED = {
 }
 
 
-def light_state(available=True, flag=1, light=None, **data):
+def light_state(available=True, flag=1, light=None, model="T8425", **data):
     """A bridge that advertises the route, with the camera's light capability."""
     state = copy.deepcopy(STATE)
     state["light_switch"] = flag
     camera = state["cameras"][0]
-    camera["model"] = "T8425"
+    camera["model"] = model
     camera["capabilities"] = {"light": AVAILABLE if available else UNSUPPORTED}
     if light is not ABSENT:
         camera["light"] = light
@@ -338,6 +338,50 @@ async def test_the_light_appears_only_with_the_route_and_the_capability(hass, br
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_a_t8600_light_is_named_spotlight_with_the_same_unique_id(hass, bridge):
+    """#475: the eufyCam E330 Professional's light is its spotlight."""
+    with patch(START), patch(SET, AsyncMock(return_value=None)) as switch:
+        entry = await setup_bridge(hass, bridge, light_state(model="T8600"))
+        spotlight = "light.front_door_spotlight"
+        assert hass.states.get(LIGHT) is None
+        assert hass.states.get(spotlight).state == "unknown"
+        assert hass.states.get(spotlight).name == "Front door Spotlight"
+        registry = er.async_get(hass)
+        assert registry.async_get_entity_id("light", DOMAIN, "CAM123_floodlight") == (
+            spotlight
+        )
+        assert registry.async_get(spotlight).translation_key == "spotlight"
+        await update(hass, entry, light_state(model="T8600", light=True))
+        assert hass.states.get(spotlight).state == "on"
+        await hass.services.async_call(
+            "light", "turn_off", {"entity_id": spotlight}, blocking=True
+        )
+        switch.assert_awaited_once_with("CAM123", False)
+        assert hass.states.async_entity_ids("light") == [spotlight]
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_t8600_light_from_an_older_integration_keeps_its_entity_id(
+    hass, bridge
+):
+    """#475: a light created as Floodlight is renamed but keeps its entity ID."""
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "light",
+        DOMAIN,
+        "CAM123_floodlight",
+        suggested_object_id="front_door_floodlight",
+        translation_key="floodlight",
+        original_name="Floodlight",
+    )
+    with patch(START):
+        entry = await setup_bridge(hass, bridge, light_state(model="T8600"))
+        assert hass.states.async_entity_ids("light") == [LIGHT]
+        assert hass.states.get(LIGHT).name == "Front door Spotlight"
+        assert registry.async_get(LIGHT).translation_key == "spotlight"
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_the_light_created_at_setup_and_its_availability(hass, bridge):
     with patch(START):
         entry = await setup_bridge(hass, bridge, light_state(light=True))
@@ -504,8 +548,10 @@ def test_every_light_key_is_translated():
         )
         assert keys <= set(translated["exceptions"]), name
         assert translated["entity"]["light"]["floodlight"]["name"]
+        assert translated["entity"]["light"]["spotlight"]["name"]
     assert keys <= set(strings["exceptions"])
     assert strings["entity"]["light"]["floodlight"]["name"] == "Floodlight"
+    assert strings["entity"]["light"]["spotlight"]["name"] == "Spotlight"
 
 
 async def test_a_removed_camera_returns_with_its_light(hass, bridge):
