@@ -1,18 +1,17 @@
 # Changelog
 
-## 0.8.68 - Unreleased
+## 0.8.68 - 2026-12-12
 
 - New card option `hangup_action` runs a Home Assistant action after **Hang up** in `layout: answer`, for example going back to the door view ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the bench, reported working on the `T8214`.
-- In `layout: answer` **Talk** stays next to **Hang up** and shows as pressed while you talk, and a second tap stops talking ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the `T8213`, reported working on the `T8214`.
+- In `layout: answer` **Talk** shows as pressed while you talk, and a second tap stops talking ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the `T8213`, reported working on the `T8214`.
 - **Talk** also turns the live sound on in the standard layout, so talking is two-way, and **Mute sound** works while you talk ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), reported working on the `T8W11C` and `T8425`.
 - A **Home** button next to the card's pan and tilt arrows moves the camera to preset 1 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), not yet confirmed on hardware.
 - The Floodlight Cam E340 `T8425` gets the **Move to preset 1** to **4** buttons ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
-- A eufyCam E330 Professional `T8600` on a HomeBase 3 gets a **Spotlight** light entity that switches its spotlight on or off ([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, reported working on hardware.
-- A link opens the Eufy Events card at one recording and plays it, for example from a phone alert ([#432](https://github.com/keesmod/ha-eufy-cam/issues/432), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/NOTIFICATIONS.md#open-the-recording-from-a-phone-alert)), reported working on hardware.
-- A link whose moment no recording covers plays the nearest recording within 60 seconds ([#432](https://github.com/keesmod/ha-eufy-cam/issues/432)), reported working on hardware.
-- The Eufy Events player starts a recording muted with an **Enable sound** button when the browser refuses sound without a tap, as after a phone alert ([#432](https://github.com/keesmod/ha-eufy-cam/issues/432)), reported working on hardware.
-- Updated the bridge dependency `ws` to 8.23.2 for advisories [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) and [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr), along with `date-and-time` 4.9.0 and `object-inspect` 1.14.0 ([#471](https://github.com/keesmod/ha-eufy-cam/pull/471)).
-- Updated the client to 0.31.14 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431), [#475](https://github.com/keesmod/ha-eufy-cam/issues/475)).
+- A eufyCam E330 Professional `T8600` on a HomeBase 3 gets a **Spotlight** light that switches its spotlight on or off ([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, reported working on hardware.
+- A link opens the Eufy Events card at one recording, or the nearest within 60 seconds, and plays it, for example from a phone alert ([#432](https://github.com/keesmod/ha-eufy-cam/issues/432), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/NOTIFICATIONS.md#open-the-recording-from-a-phone-alert)), reported working on hardware.
+- The Eufy Events player starts a recording muted with **Enable sound** when the browser refuses sound without a tap ([#432](https://github.com/keesmod/ha-eufy-cam/issues/432)), reported working on hardware.
+- Known problem: live view of a `T8425` can switch to video without sound after 10 to 30 seconds ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), under investigation.
+- Updated the client to 0.31.14 and the bridge dependency `ws` to 8.23.2 for advisories [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) and [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr), with `date-and-time` 4.9.0 and `object-inspect` 1.14.0 ([#471](https://github.com/keesmod/ha-eufy-cam/pull/471)).
 
 Upgrade: update the bridge app to 0.8.59 first, then the integration. Rollback: 0.8.67 with bridge 0.8.58.
 

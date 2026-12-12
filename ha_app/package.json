@@ -1,6 +1,6 @@
 {
   "name": "eufy-viewer-bridge",
-  "version": "0.8.58",
+  "version": "0.8.59",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,11 +12,11 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@keesmod/eufy-mega-client": "https://github.com/keesmod/eufy-mega-client/releases/download/v0.31.13/keesmod-eufy-mega-client-0.31.13.tgz",
-    "ws": "8.23.0"
+    "@keesmod/eufy-mega-client": "https://github.com/keesmod/eufy-mega-client/releases/download/v0.31.14/keesmod-eufy-mega-client-0.31.14.tgz",
+    "ws": "8.23.2"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
