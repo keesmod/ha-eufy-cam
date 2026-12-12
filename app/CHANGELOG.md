@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.60 - Unreleased
+
+- When the Eufy cloud refuses the saved session, the bridge signs in once with the saved account instead of retrying it every minute, and reports a login error if that fails too ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
+- When the Eufy cloud rejects the saved password while the bridge runs, Home Assistant asks you to reauthenticate instead of the bridge retrying every minute ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
+
+Upgrade: no changes needed. Rollback: bridge 0.8.59.
+
 ## 0.8.59 - 2026-12-12
 
 - The light route also switches the spotlight of a eufyCam E330 Professional `T8600` on a HomeBase 3, for the **Spotlight** light of integration 0.8.68 ([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, reported working on hardware.

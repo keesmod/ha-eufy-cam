@@ -15,6 +15,7 @@ import {
   type AccessoryState,
   type LiveStream,
   type LiveStartProgress,
+  type AuthAnswer,
   type AuthState as MegaAuth,
 } from '@keesmod/eufy-mega-client';
 import { Storage } from './storage.js';
@@ -208,6 +209,9 @@ function discoveryDetail(issue: DiscoveryIssue): string | undefined {
       : 'unavailable';
   return `device_model=${model} device_type=${type}`;
 }
+/** The cloud refused the session token, and the client ended that session (#417). */
+const sessionRefused = (error: unknown): boolean =>
+  error instanceof EufyError && error.code === 'authentication_required';
 const authState = (state: MegaAuth): AuthState => {
   switch (state.state) {
     case 'connected':
@@ -723,6 +727,8 @@ export class MegaBackend extends EventEmitter implements Backend {
   );
   private timer?: NodeJS.Timeout;
   private refreshing = false;
+  /** The cloud refused the session of a new sign-in, so the refresh stops signing in (#417). */
+  private refused = false;
   auth: AuthState = { state: 'unconfigured' };
   readonly pictures = new Map<string, Picture>();
   readonly recordings: MegaRecordings;
@@ -966,34 +972,44 @@ export class MegaBackend extends EventEmitter implements Backend {
             answer: options.captcha.captchaCode,
           }
         : undefined;
-    let authenticated: AuthState;
-    try {
-      authenticated = authState(await client.connect(answer));
-      this.discoveryDiagnostics.connection(
-        'authentication',
-        authenticated.state,
-        client.eventStatus?.connected === true,
-      );
-    } catch (error) {
-      this.discoveryDiagnostics.connection(
-        'authentication',
-        error instanceof EufyError ? error.code : 'unclassified_error',
-        false,
-      );
-      if (
-        error instanceof EufyError &&
-        ['authentication_rejected', 'invalid_authentication'].includes(error.code)
-      ) {
-        this.auth = { state: 'error' };
+    let authenticated = await this.authenticate(client, answer);
+    // The cloud may refuse the saved session, at discovery or at the push
+    // registration, and the client then ends it (#417). Sign in once with the
+    // password. If the cloud refuses that new session too, Home Assistant asks
+    // for the account instead of a retry loop.
+    for (let attempt = 0; ; attempt++) {
+      if (authenticated.state !== 'connected') {
+        this.auth = authenticated;
         return this.auth;
       }
-      throw error;
+      const live = client.connected;
+      try {
+        await this.discover();
+        await this.openEvents(client);
+        break;
+      } catch (error) {
+        // Only a session that was usable before this attempt counts as refused.
+        // A session that is already over, for example by a clock far ahead, is not.
+        if (this.closed || !live || !(sessionRefused(error) || !client.connected)) throw error;
+        if (attempt > 0) return this.refuseSession();
+        authenticated = await this.authenticate(client);
+      }
     }
-    if (authenticated.state !== 'connected') {
-      this.auth = authenticated;
-      return this.auth;
+    if (this.closed) {
+      await client.shutdown();
+      throw new Error('Bridge closed');
     }
-    await this.discover();
+    if (!this.timer) {
+      this.timer = setInterval(() => void this.refresh(), 60000);
+      this.timer.unref();
+    }
+    this.ready = true;
+    this.refused = false;
+    this.auth = { state: 'connected' };
+    this.emit('change');
+    return this.auth;
+  }
+  private async openEvents(client: EufyMegaClient): Promise<void> {
     try {
       await client.startEvents();
       this.discoveryDiagnostics.connection('events', 'connected', client.eventStatus?.connected === true);
@@ -1005,18 +1021,38 @@ export class MegaBackend extends EventEmitter implements Backend {
       );
       throw error;
     }
-    if (this.closed) {
-      await client.shutdown();
-      throw new Error('Bridge closed');
-    }
-    if (!this.timer) {
-      this.timer = setInterval(() => void this.refresh(), 60000);
-      this.timer.unref();
-    }
-    this.ready = true;
-    this.auth = { state: 'connected' };
+  }
+  /** The cloud refused the session of a new sign-in too (#417). Stop signing in and let Home Assistant ask. */
+  private refuseSession(): AuthState {
+    this.refused = true;
+    this.discoveryDiagnostics.connection('authentication', 'session_refused', false);
+    this.auth = { state: 'error' };
     this.emit('change');
     return this.auth;
+  }
+  /** One connect of the client with its connection record. A refused login is an error state. */
+  private async authenticate(client: EufyMegaClient, answer?: AuthAnswer): Promise<AuthState> {
+    try {
+      const authenticated = authState(await client.connect(answer));
+      this.discoveryDiagnostics.connection(
+        'authentication',
+        authenticated.state,
+        client.eventStatus?.connected === true,
+      );
+      return authenticated;
+    } catch (error) {
+      this.discoveryDiagnostics.connection(
+        'authentication',
+        error instanceof EufyError ? error.code : 'unclassified_error',
+        false,
+      );
+      if (
+        error instanceof EufyError &&
+        ['authentication_rejected', 'invalid_authentication'].includes(error.code)
+      )
+        return { state: 'error' };
+      throw error;
+    }
   }
   private async discover(): Promise<void> {
     const client = this.client!;
@@ -1232,13 +1268,19 @@ export class MegaBackend extends EventEmitter implements Backend {
     }
   }
   private async refresh(): Promise<void> {
-    if (this.closed || this.refreshing || !this.client) return;
+    if (this.closed || this.refreshing || this.refused || !this.client) return;
     this.refreshing = true;
+    // Whether this refresh signed in and got a session.
+    let signedIn = false;
     try {
       if (!this.client.connected) {
-        this.auth = authState(await this.client.connect());
+        this.auth = await this.authenticate(this.client);
+        // A rejected password, for example after a password change, or a lock
+        // stops the signing in every minute too (#417).
+        if (this.auth.state === 'error') this.refused = true;
         this.emit('change');
         if (this.auth.state !== 'connected') return;
+        signedIn = this.client.connected;
         if (!this.streams.size && !this.recordings.busy) await this.discover();
       }
       if (!this.streams.size && !this.recordings.busy && !this.liveBusy()) {
@@ -1268,6 +1310,10 @@ export class MegaBackend extends EventEmitter implements Backend {
       if (this.closed) return;
       if (this.client.eventStatus?.connected !== true) await this.client.startEvents();
     } catch (error) {
+      // The client ended the session of this new sign-in at once, because the
+      // cloud refused it, for example at discovery or at the push registration
+      // (#417). Stop signing in every minute and let Home Assistant ask for the account.
+      if (signedIn && !this.client.connected && !this.closed) this.refuseSession();
       this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');
     } finally {
       this.refreshing = false;
