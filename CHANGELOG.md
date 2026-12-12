@@ -2,8 +2,9 @@
 
 ## 0.8.68 - 2026-12-12
 
-- New card option `hangup_action` runs a Home Assistant action after **Hang up** in `layout: answer`, where **Talk** now shows as pressed while you talk ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the `T8213`, reported working on the `T8214`.
-- **Talk** also turns the live sound on in the standard layout, so talking is two-way ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), reported working on the `T8W11C` and `T8425`.
+- New card option `hangup_action` runs a Home Assistant action after **Hang up** in `layout: answer`, for example going back to the door view ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the bench, reported working on the `T8214`.
+- In `layout: answer` **Talk** shows as pressed while you talk, and a second tap stops talking ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the `T8213`, reported working on the `T8214`.
+- **Talk** also turns the live sound on in the standard layout, so talking is two-way, and **Mute sound** works while you talk ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), reported working on the `T8W11C` and `T8425`.
 - A **Home** button next to the card's pan and tilt arrows moves the camera to preset 1 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), not yet confirmed on hardware.
 - The Floodlight Cam E340 `T8425` gets the **Move to preset 1** to **4** buttons ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - A eufyCam E330 Professional `T8600` on a HomeBase 3 gets a **Spotlight** light that switches its spotlight on or off ([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, reported working on hardware.
