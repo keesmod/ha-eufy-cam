@@ -1022,6 +1022,15 @@ what the Eufy app and Home Assistant showed. The result goes into the
 
 ### Camera events that never arrive
 
+Check the Eufy app first. Camera events come from Eufy push, and each security
+mode of the HomeBase, such as Home, Away or Schedule, has its own notification
+setting per camera. A camera set to record only, without notification, in the
+current mode makes Eufy send no push for it at all. Then no bridge or other
+integration receives its detections, and no `unrouted_push` line appears. Turn
+notification on for that camera in that mode. Two Indoor Cam C220 `T8W11C` sent
+events once their owner did that
+([issue #432](https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7659805171)).
+
 From bridge 0.8.47 with client 0.31.3, a push that produced no camera event
 leaves an `unrouted_push` line in the `Eufy discovery:` log
 ([issue #283](https://github.com/keesmod/ha-eufy-cam/issues/283)). It holds a

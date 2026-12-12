@@ -573,8 +573,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   no Camera switch or pan and tilt. Behind a HomeBase 3 it gets the card's
   experimental **Talk** button from integration 0.8.67 with bridge 0.8.58 and
   client 0.31.13 ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)),
-  not on the standalone route, see [talkback](USAGE.md#talkback), not yet
-  confirmed on hardware. The issue #403 owner runs two on a
+  not on the standalone route, see [talkback](USAGE.md#talkback), reported
+  working on hardware, see the talkback entry below. The issue #403 owner runs two on a
   HomeBase 3, with camera firmware 2.2.1.7 according to
   [issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380). On
   2026-12-06, with integration 0.8.65, bridge 0.8.56 and HomeBase firmware
@@ -619,7 +619,14 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   Reported, not independently reproduced. On 2026-12-11 the owner of two C220
   on a HomeBase 3 [reported](https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7636803358)
   that the C220 event entity never fires, and that another integration gets no
-  C220 event either. Why is not known yet, see
+  C220 event either. On 2026-12-12, with integration 0.8.68-beta.4 and bridge
+  0.8.59-beta.2, the owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7659805171)
+  the cause: in the HomeBase's Home mode both C220 were set to record only,
+  without notification, so Eufy sent no push. With notification on for one of
+  them, its next detection arrived as a `person` event from push within a
+  second of its time, with Eufy event type 3102, at the same moment as the
+  Eufy app's notification. Reported, not independently reproduced. See
   [camera events that never arrive](DISCOVERY_DIAGNOSTICS.md#camera-events-that-never-arrive).
   The standalone route is not tested on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
@@ -825,7 +832,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   From integration 0.8.67 with bridge 0.8.58 and client 0.31.13 the `T8425`
   also gets the card's experimental **Talk** button
   ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)), see
-  [talkback](USAGE.md#talkback), not yet confirmed on hardware. With the same
+  [talkback](USAGE.md#talkback), reported working on hardware, see the
+  talkback entry below. With the same
   versions it gets the experimental **Pan left**, **Pan right**, **Tilt up**
   and **Tilt down** buttons and the card's arrows
   ([issue #430](https://github.com/keesmod/ha-eufy-cam/issues/430)), see
@@ -899,7 +907,16 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   does. Firmware was not given. Reported, not independently reproduced. The
   same evening, with integration 0.8.68-beta.3 and bridge 0.8.59-beta.2, they
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7637047054) two-way talk on the `T8W11C`, hearing the room while talking
-  with a little lag. Reported, not independently reproduced. See
+  with a little lag. Reported, not independently reproduced. On 2026-12-12,
+  with integration 0.8.68-beta.4 and bridge 0.8.59-beta.2, they
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7659742503)
+  talk on both of their `T8425`, with their voice playing about 1.5 seconds
+  after they spoke, and a feedback whistle on one of them while talking, so
+  that camera's sound reached the phone at the same time. Each of those `T8425`
+  live sessions switched to the JPEG fallback (`fallback_playback_timeout`)
+  after 10 to 28 seconds, while the picture looked like it kept moving, and
+  ended early, once after the bridge's JPEG encoder exited
+  (`jpeg_encoder_exit`). Why is not known yet. Reported, not independently reproduced. See
   [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
