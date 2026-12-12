@@ -616,8 +616,12 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   recording that plays writes no `recording_query` record, so which of the two
   changes applied is not known, see the client's
   [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#reported-c220-playback-with-client-03112-beta4-2026-12-07).
-  Reported, not independently reproduced. No C220 event has been reported yet,
-  and the standalone route is not tested on hardware yet.
+  Reported, not independently reproduced. On 2026-12-11 the owner of two C220
+  on a HomeBase 3 [reported](https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7636803358)
+  that the C220 event entity never fires, and that another integration gets no
+  C220 event either. Why is not known yet, see
+  [camera events that never arrive](DISCOVERY_DIAGNOSTICS.md#camera-events-that-never-arrive).
+  The standalone route is not tested on hardware yet.
 - **Entry Sensor `T8900`, type 2, and Keypad `T8960`, type 11**, recognized as
   HomeBase 3 accessories from bridge 0.8.44 with client 0.31.0, after
   [issue #275](https://github.com/keesmod/ha-eufy-cam/issues/275). The sensor

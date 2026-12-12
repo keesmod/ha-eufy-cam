@@ -76,9 +76,19 @@ class EufyRecordingPlayback {
   private cancel?: () => void;
   private cleanup: Promise<void> = Promise.resolve();
   private saved?: RecordingDownload;
+  /** #432: the video this player muted itself, because the browser refused to start it with sound, as after a phone alert. */
+  private mutedVideo?: HTMLVideoElement;
   media?: RecordingMedia;
 
   private releaseMedia(): Promise<void> { const release = this.release; this.release = this.saved = undefined; this.cleanup = this.cleanup.then(() => release?.()); return this.cleanup; }
+  /** Whether a recording is being prepared or plays. A clear ends it before it turns the sound on again (#432). */
+  get current(): boolean { return Boolean(this.cancel); }
+  /** Whether the recording plays without sound because this player muted it. A mute from the video's own controls does not count. */
+  get autoMuted(): boolean { return Boolean(this.mutedVideo?.muted); }
+  /** Turns the sound on again in a video this player muted. Inside a tap the browser then keeps playing it with sound. */
+  unmute(): void { const video = this.mutedVideo; this.mutedVideo = undefined; if (!video) return; video.removeEventListener('volumechange', this.followMute); video.muted = false; }
+  /** Sound turned on with the video's own controls ends the player's mute, so a later mute there is the user's. */
+  private followMute = () => { const video = this.mutedVideo; if (video && !video.muted) { video.removeEventListener('volumechange', this.followMute); this.mutedVideo = undefined; } };
   /** Whether the prepared recording has a download link, also an expired one. */
   get downloadable(): boolean { return Boolean(this.saved); }
   /** #387: saves the file the player plays, without a new HomeBase transfer. False when its link expired, then nothing is requested. */
@@ -91,7 +101,8 @@ class EufyRecordingPlayback {
     document.body.append(link); link.click(); link.remove();
     return true;
   }
-  clear(): Promise<void> { this.media = undefined; this.cancel?.(); this.cancel = undefined; return this.releaseMedia(); }
+  /** Each recording starts with sound again, so a tap on another recording tries sound first (#432). */
+  clear(): Promise<void> { this.media = undefined; this.cancel?.(); this.cancel = undefined; this.unmute(); return this.releaseMedia(); }
 
   async play(ha: RecordingHA, entity: string, id: string, video: HTMLVideoElement, externalSignal: AbortSignal,
     changed: (state: 'preparing' | 'playing' | 'failed', error?: unknown) => void = () => {},
@@ -185,11 +196,15 @@ class EufyRecordingPlayback {
       signal.addEventListener('abort', aborted, { once: true });
       video.autoplay = autoplay; video.src = url; video.hidden = false;
       if (!autoplay) { video.load(); return; }
-      void video.play().catch(error => {
-        // Native controls remain usable when automatic playback is denied.
-        if (error.name !== 'NotAllowedError') finish(error.name === 'NotSupportedError'
-          ? new RecordingCodecError('Recording codec unsupported') : error);
+      const start = () => void video.play().catch(error => {
+        if (error.name !== 'NotAllowedError') { finish(error.name === 'NotSupportedError'
+          ? new RecordingCodecError('Recording codec unsupported') : error); return; }
+        if (signal.aborted || video.getAttribute('src') !== url) return;
+        // #432: a browser that refuses sound without a tap, as after a phone alert, may start the recording muted. A refusal of that too unmutes it again, so a tap on the video's own play button plays with sound.
+        if (!video.muted) { video.muted = true; this.mutedVideo = video; video.addEventListener('volumechange', this.followMute); start(); }
+        else this.unmute();
       });
+      start();
     });
   }
 }
