@@ -85,9 +85,9 @@ client 0.31.9 the client reports it available only for the Floodlight Cam E340
 reported working on one HomeBase 3 on 2026-12-04, see
 [floodlight](USAGE.md#floodlight). Every other camera reports it unsupported,
 with reason `operation_outside_hardware_scope` or an earlier failure. An older
-client omits the field. A missing field means
-unavailable. Integration 0.8.63 shows the floodlight only for an available
-capability on a bridge that advertises `light_switch: 1`. The bridge refuses a
+client omits the field. A missing field means unavailable. Integration 0.8.63
+shows the floodlight only for an available capability on a bridge that
+advertises `light_switch: 1`. The bridge refuses a
 command for any other camera with `capability_unavailable` before the client is
 called, see [floodlight](PROTOCOL.md#floodlight-0854). From bridge 0.8.59 with
 client 0.31.14 the client also reports it available for the eufyCam E330

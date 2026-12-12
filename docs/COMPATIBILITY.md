@@ -844,8 +844,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   switches the spotlight on or off. On 2026-12-11 its owner
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/475#issuecomment-7638200613)
   switching on and off working on integration 0.8.68-beta.3, which still named
-  the light **Floodlight**, with bridge 0.8.59-beta.2. Firmware was not given. Reported, not independently reproduced. See
-  [floodlight](USAGE.md#floodlight).
+  the light **Floodlight**, with bridge 0.8.59-beta.2. Firmware was not given.
+  Reported, not independently reproduced. See [floodlight](USAGE.md#floodlight).
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
   the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell Dual `T8213`,
   Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220
