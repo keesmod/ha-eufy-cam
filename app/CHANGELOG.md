@@ -2,7 +2,7 @@
 
 ## 0.8.59 - Unreleased
 
-- The light route also switches the spotlight of a eufyCam E330 Professional `T8600` on a HomeBase 3, for the **Spotlight** entity of integration 0.8.68 ([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, not yet confirmed on hardware.
+- The light route also switches the spotlight of a eufyCam E330 Professional `T8600` on a HomeBase 3, for the **Spotlight** entity of integration 0.8.68 ([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, reported working on hardware.
 - Updated the bridge dependency `ws` to 8.23.2 for advisories [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) and [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr), along with `date-and-time` 4.9.0 and `object-inspect` 1.14.0 ([#471](https://github.com/keesmod/ha-eufy-cam/pull/471)).
 - Preset moves also work for the Floodlight Cam E340 `T8425` on a HomeBase 3, through client 0.31.14 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 
