@@ -187,11 +187,18 @@ E340 `T8214` and an Indoor Cam C220 `T8W11C` on a HomeBase 3
 that **View recording** opened and played the right recording on all three in
 the Home Assistant Android app, with integration 0.8.68-beta.2 and bridge
 0.8.59-beta.1. On the `T8425` the card waited about 19 seconds for a recording
-the camera was still making. On the `T8W11C`, whose event entity never fired,
+the camera was still making. On the `T8W11C`, whose event entity did not fire then,
 only a time inside the recording played it, which led to the nearest recording
 above. The app needed a tap to play with sound. Reported, not independently
-reproduced. The nearest recording and the muted start are not yet confirmed on
-hardware.
+reproduced. On 2026-12-12, with integration 0.8.68-beta.4 and bridge
+0.8.59-beta.2, the same owner
+[reported](https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7659805171)
+that a `T8W11C` link 10 seconds before a recording played that recording
+after about 5 seconds of loading, without a wait, and that a link about 4
+minutes after a recording, with no later recording yet, showed "Waiting for the
+recording to finish…". In the Home Assistant Android app the recording started
+muted with "Playing without sound." and **Enable sound**, and one tap gave
+sound. Reported, not independently reproduced.
 
 The card removes both parameters from the address when it opens the player, so
 a reload does not open the recording again. The first Events card on the view
@@ -202,6 +209,9 @@ card shows "This recording link has no valid time." until it loads a day.
 ## All alerts in HA, selected notifications on the phone
 
 Keep Eufy push enabled for the desired cameras in every relevant security mode.
+A camera set to record only, without notification, in the HomeBase's current
+mode sends no push, so no event reaches HA, see
+[camera events that never arrive](DISCOVERY_DIAGNOSTICS.md#camera-events-that-never-arrive).
 The dedicated HA account needs shared access. Camera notification settings and
 snooze can affect HA's source messages too. Independent Eufy filters per account
 have not been established.
