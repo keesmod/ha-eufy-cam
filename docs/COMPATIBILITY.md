@@ -817,14 +817,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   not given. Reported, not independently reproduced. Whether the light stays
   on is not known. The
   Floodlight Cam E30 `T8426` and other floodlight and spotlight models get no
-  light, except the eufyCam E330 Professional `T8600` on a HomeBase 3 from
-  integration 0.8.68 with bridge 0.8.59 and client 0.31.14
-  ([issue #475](https://github.com/keesmod/ha-eufy-cam/issues/475)). On
-  2026-12-11 an owner with a `T8600` on a HomeBase 3
-  [reported](https://github.com/keesmod/ha-eufy-cam/issues/475#issuecomment-7638200613)
-  switching its spotlight on and off working on beta 0.8.68-beta.3 with bridge
-  0.8.59-beta.2. Firmware was not given. Reported, not independently
-  reproduced. See [floodlight](USAGE.md#floodlight). From integration 0.8.67 with
+  light, except the `T8600` below. See [floodlight](USAGE.md#floodlight).
+  From integration 0.8.67 with
   bridge 0.8.58 and client 0.31.13 the `T8425` also gets the card's
   experimental **Talk** button
   ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)), see
@@ -845,6 +839,15 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   reported. A preset move with index 0 through another integration, labelled
   HOME there, moved their `T8425` back each time. Reported, not independently
   reproduced.
+- **eufyCam E330 Professional `T8600`, type 24**, behind a HomeBase 3 gets a
+  **Spotlight** light from integration 0.8.68 with bridge 0.8.59 and client
+  0.31.14 ([issue #475](https://github.com/keesmod/ha-eufy-cam/issues/475)). It
+  switches the spotlight on or off. On 2026-12-11 its owner
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/475#issuecomment-7638200613)
+  switching on and off working on beta 0.8.68-beta.3 with bridge
+  0.8.59-beta.2, which still named the light **Floodlight**. Firmware was not
+  given. Reported, not independently reproduced. See
+  [floodlight](USAGE.md#floodlight).
 - **Talkback**: from integration 0.8.67 with bridge 0.8.58 and client 0.31.13
   the SoloCam S340 `T8170`, eufyCam 3 `T8160`, Video Doorbell Dual `T8213`,
   Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220

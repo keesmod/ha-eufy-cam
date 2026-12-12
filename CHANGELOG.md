@@ -10,7 +10,7 @@
 - A eufyCam E330 Professional `T8600` on a HomeBase 3 gets a **Spotlight** light entity that switches its spotlight on or off ([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, reported working on hardware.
 - A link can open the Eufy Events card at one recording and play it, for example from a phone alert, and waits while the camera still records it ([#432](https://github.com/keesmod/ha-eufy-cam/issues/432), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/NOTIFICATIONS.md#open-the-recording-from-a-phone-alert)), not yet confirmed on hardware.
 - Updated the bridge dependency `ws` to 8.23.2 for advisories [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) and [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr), along with `date-and-time` 4.9.0 and `object-inspect` 1.14.0 ([#471](https://github.com/keesmod/ha-eufy-cam/pull/471)).
-- Updated the client to 0.31.14 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)).
+- Updated the client to 0.31.14 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431), [#475](https://github.com/keesmod/ha-eufy-cam/issues/475)).
 
 Upgrade: update the bridge app to 0.8.59 first, then the integration. Rollback: 0.8.67 with bridge 0.8.58.
 
