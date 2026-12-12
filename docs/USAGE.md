@@ -412,6 +412,7 @@ From integration 0.8.67 with bridge 0.8.58 the companion card shows a **Talk** b
 - One talk at a time per bridge. With the default `live_max_streams_per_station` of 1 the HomeBase refuses talking while a recording or another command holds it, and the card then says that the camera is busy.
 - When the camera does not confirm the start or the stop of a talk, its live view stops, because the camera may still be in talk mode.
 - Talkback needs control of the camera entity. A user who may only view the camera cannot talk.
+- Known problem: on a Floodlight Cam E340 `T8425` the live view can switch to live video without sound during a talk. The talk itself goes on. See [issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431).
 - A battery camera, such as the doorbell, ends its live view after two minutes by default, and the talk ends with it. [Own live limit per camera](#own-live-limit-per-camera) can give it more time.
 
 #### Answer the doorbell
