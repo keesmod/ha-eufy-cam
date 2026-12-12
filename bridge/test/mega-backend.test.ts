@@ -820,12 +820,21 @@ test('Mega authentication failure does not load or fall back to the legacy SDK',
   assert.equal(backendName('mega'), 'mega');
 });
 
-/** A fixture whose discoveries answer in turn: true for the inventory, or a library error. */
-function refusingFixture(answers: (true | EufyError)[], connects: ('connected' | 'verify')[] = []) {
+/**
+ * A fixture whose discoveries and push registrations answer in turn: true, or a
+ * library error. Like the client, a refused session ends it. Each sign-in
+ * answers with the next of `connects`, connected by default.
+ */
+function refusingFixture(
+  answers: (true | EufyError)[],
+  connects: ('connected' | 'verify' | 'rejected')[] = [],
+  registrations: (true | 'refused')[] = [],
+) {
   const f = fixture();
   const counts = { connects: 0, discoveries: 0, events: 0 };
   f.client.connect = async () => {
     const state = connects[counts.connects++] ?? 'connected';
+    if (state === 'rejected') throw new EufyError('authentication_rejected', 26006);
     f.client.connected = state === 'connected';
     return state === 'verify' ? { state: 'verification_required' as const } : { state: 'connected' as const };
   };
@@ -833,7 +842,6 @@ function refusingFixture(answers: (true | EufyError)[], connects: ('connected' |
   f.client.discoverDevices = async () => {
     const answer = answers[counts.discoveries++] ?? true;
     if (answer !== true) {
-      // Like the client, a refused session ends it.
       if (answer.code === 'authentication_required') f.client.connected = false;
       throw answer;
     }
@@ -841,15 +849,20 @@ function refusingFixture(answers: (true | EufyError)[], connects: ('connected' |
   };
   const startEvents = f.client.startEvents;
   f.client.startEvents = async () => {
-    counts.events++;
+    if (registrations[counts.events++] === 'refused') {
+      f.client.connected = false;
+      throw new EufyError('event_registration_failed');
+    }
     return startEvents();
   };
   const outcomes: string[] = [];
+  const connections: string[] = [];
   f.backend.on('discovery_diagnostic', (line: string) => {
-    const row = JSON.parse(line) as { event: string; outcome?: string };
+    const row = JSON.parse(line) as { event: string; outcome?: string; phase?: string };
     if (row.event === 'summary') outcomes.push(row.outcome!);
+    if (row.event === 'connection') connections.push(`${row.phase}:${row.outcome}`);
   });
-  return { ...f, counts, outcomes };
+  return { ...f, counts, outcomes, connections };
 }
 const account = { username: 'fixture', password: 'fixture', country: 'NL' };
 const refusedSession = () => new EufyError('authentication_required', 401);
@@ -874,6 +887,43 @@ test('a new session that the cloud refuses too ends the login in the error state
     assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 0 });
     assert.equal(f.backend.connected, false);
     assert.deepEqual(f.backend.auth, { state: 'error' });
+    assert.equal(f.connections.at(-1), 'authentication:session_refused');
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a session that the push registration finds refused at login is replaced by one sign-in too (#417)', async () => {
+  const f = refusingFixture([], [], ['refused']);
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 2 });
+    assert.equal(f.backend.connected, true);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a new session that the push registration finds refused too ends the login in the error state (#417)', async () => {
+  const f = refusingFixture([], [], ['refused', 'refused']);
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'error' });
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 2 });
+    assert.equal(f.backend.connected, false);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a push registration failure with the session alive still fails the login without a second sign-in (#417)', async () => {
+  const f = refusingFixture([]);
+  f.client.startEvents = async () => {
+    f.counts.events++;
+    throw new EufyError('event_registration_failed');
+  };
+  try {
+    await assert.rejects(f.backend.login(account), { code: 'event_registration_failed' });
+    assert.deepEqual(f.counts, { connects: 1, discoveries: 1, events: 1 });
   } finally {
     await f.backend.close();
   }
@@ -968,6 +1018,62 @@ test('a refresh whose new session the push registration finds refused stops sign
     assert.equal(f.counts.connects, 2);
   } finally {
     await f.backend.close();
+  }
+});
+
+test('a refresh whose sign-in the cloud rejects, for example after a password change, stops signing in (#417)', async () => {
+  const f = refusingFixture([], ['connected', 'rejected']);
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    f.client.connected = false;
+    await refresh();
+    assert.deepEqual(f.backend.auth, { state: 'error' });
+    assert.equal(f.connections.at(-1), 'authentication:authentication_rejected');
+    await refresh();
+    assert.equal(f.counts.connects, 2);
+    // A new login, for example the reauthentication in Home Assistant, lets the refresh sign in again.
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    f.client.connected = false;
+    await refresh();
+    assert.equal(f.counts.connects, 4);
+    assert.deepEqual(f.backend.auth, { state: 'connected' });
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a saved login whose session the cloud refuses twice ends the restore in the error state, without a retry (#417)', { timeout: 15000 }, async () => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = refusingFixture([refusedSession(), refusedSession()]);
+  f.storage.read = async (name) => (name === 'mega-credentials.json' ? JSON.stringify(account) : undefined);
+  const bridge = new Eufy(f.storage, 'mega', false, () => f.backend);
+  let retries = 0;
+  bridge.on('restore_retry', () => retries++);
+  try {
+    await bridge.restore();
+    assert.equal(bridge.auth.state, 'error');
+    assert.equal(retries, 0);
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 0 });
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('a saved login whose session the cloud refuses once restores connected, without a retry (#417)', { timeout: 15000 }, async () => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = refusingFixture([refusedSession()]);
+  f.storage.read = async (name) => (name === 'mega-credentials.json' ? JSON.stringify(account) : undefined);
+  const bridge = new Eufy(f.storage, 'mega', false, () => f.backend);
+  let retries = 0;
+  bridge.on('restore_retry', () => retries++);
+  try {
+    await bridge.restore();
+    assert.equal(bridge.auth.state, 'connected');
+    assert.equal(retries, 0);
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 1 });
+  } finally {
+    await bridge.close();
   }
 });
 
