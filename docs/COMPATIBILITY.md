@@ -920,8 +920,19 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   evening, once per fallback. The picture then kept moving as JPEG stills
   without sound, so the other camera's sound was not heard during the talk. The
   sessions ended early, once after the bridge's JPEG encoder exited
-  (`jpeg_encoder_exit`). Why the fallback happens is not known yet. Reported,
-  not independently reproduced. See [talkback](USAGE.md#talkback).
+  (`jpeg_encoder_exit`). Later that evening the same tester
+  [reported](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7660884172)
+  that only sessions with Talk dropped to JPEG, after 10, 20, 28 and 33
+  seconds, on a mini PC with Home Assistant OS 18.4 and the bridge's software
+  encoder. A `T8425` session without Talk played 2 min 55 s without a drop,
+  and its diagnostics show 2592 encoded frames with none dropped and 1373 of
+  1374 pictures confirmed by the card. On the maintainer bench HomeBase 3 the
+  Video Doorbell Dual `T8213`, which starts talkback with the same
+  `CMD_START_TALKBACK` as the `T8425`, kept WebRTC live video through a 40 s
+  talk on 2026-12-12 with bridge 0.8.59-beta.2, so the bridge's talk path
+  alone does not stop the video. Whether the `T8425`'s reaction to talkback or
+  the phone with its microphone open stops it is not known yet. Reported, not
+  independently reproduced. See [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
   `T8214` and Floodlight Cam E340 `T8425` behind a HomeBase 3, and the standalone
