@@ -225,7 +225,8 @@ export class EufyEventsCard extends HTMLElement {
     this.q('dialog').addEventListener('cancel', e=>{e.preventDefault();this.closed();});
     // #432: Enable sound shows while the player had to start a recording muted. A tap turns the sound on. The button then hides, so its focus moves to the video.
     this.q('video').addEventListener('volumechange',()=>this.soundButton());
-    this.q('.sound').onclick=()=>{const focused=this.shadowRoot!.activeElement===this.q('.sound');this.playback.unmute();if(focused)this.q('video').focus({preventScroll:true});this.soundButton();};
+    // While a failed playback releases, the sound is already on and the failure follows, so a tap waits for it with the focus on the button.
+    this.q('.sound').onclick=()=>{if(!this.playback.current)return;const focused=this.shadowRoot!.activeElement===this.q('.sound');this.playback.unmute();if(focused)this.q('video').focus({preventScroll:true});this.soundButton();};
     this.labels(); this.q('.status').textContent=this.text.hint;
   }
   setConfig(config: EventsConfig) {
@@ -313,7 +314,8 @@ export class EufyEventsCard extends HTMLElement {
     if(input.value===this.autoDate && date!==this.autoDate){input.value=this.autoDate=date;this.syncCalendar(date);}
     this.load();
   }
-  private clearVideo() {const v=this.q<HTMLVideoElement>('video');v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.soundButton();this.controls.update(undefined,false);this.saveable(false);}
+  /** A focused video that hides hands its focus to the player status, for example after Enable sound and a failure (#432). A closing player restores the focus itself. */
+  private clearVideo() {const v=this.q<HTMLVideoElement>('video'),focused=this.shadowRoot!.activeElement===v;v.pause();v.removeAttribute('src');v.load();v.hidden=true;this.playback.clear();this.soundButton();if(focused&&this.q<HTMLDialogElement>('dialog').open)this.q('.player-status').focus({preventScroll:true});this.controls.update(undefined,false);this.saveable(false);}
   /** #432: Enable sound, while the shown recording plays muted because the browser refused to start it with sound. The player status says so, also to a screen reader, unless it has other news. A focused button that hides hands its focus to the status, as Show recordings does. */
   private soundButton() {
     // A shown video without a current playback is a failure on its way: the playback cleared itself, and the card's clearVideo() follows once the status names the failure. Until then nothing changes, also at a hass update.

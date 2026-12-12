@@ -1341,6 +1341,7 @@ test('a recording the browser refuses to start with sound plays muted with Enabl
   await expect.poll(()=>page.evaluate(()=>released.length)).toBe(count+1);
   await page.evaluate(()=>{for(let i=0;i<3;i++)card.hass={...card.ha};});
   expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('sound');
+  await page.keyboard.press('Enter');expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('sound');await expect(sound).toBeVisible();
   open();await page.unroute(deletes);
   await expect(status).toHaveText('Recordings unavailable. Load the date again.');await expect(sound).toBeHidden();
   expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
@@ -1356,6 +1357,12 @@ test('a recording the browser refuses to start with sound plays muted with Enabl
  await failWhileUpdating();
  expect(await page.evaluate(()=>focusTexts)).toEqual(['Recordings unavailable. Load the date again.','Recordings unavailable. Load the date again.']);
  release();await page.unroute(media);
+ // A failure after Enable sound, which handed the focus to the video, hands it to the status once it names the failure.
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(sound).toBeVisible();await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await sound.focus();await page.keyboard.press('Enter');await expect(sound).toBeHidden();expect(await page.evaluate(()=>card.shadowRoot.activeElement?.tagName)).toBe('VIDEO');
+ await video.evaluate(v=>v.dispatchEvent(new Event('error')));await expect(status).toHaveText('Recordings unavailable. Load the date again.');
+ expect(await page.evaluate(()=>card.shadowRoot.activeElement?.className)).toBe('player-status');
+ expect(await page.evaluate(()=>focusTexts)).toEqual(Array(3).fill('Recordings unavailable. Load the date again.'));
  // Closing the player hides the button with the video.
  await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(sound).toBeVisible();
  await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('dialog')).toBeHidden();await expect(sound).toBeHidden();expect(await state()).toEqual({muted:false,paused:true});
