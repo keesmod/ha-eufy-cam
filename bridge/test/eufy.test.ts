@@ -236,6 +236,22 @@ test('restore distinguishes no account, corrupt storage and a genuine verificati
   } finally { await bridge.close(); }
 });
 
+test('a saved login whose session the cloud keeps refusing ends the restore in the error state, without a retry (#417)', async t => {
+  const storage = new Storage('/unused');
+  t.mock.method(storage, 'read', async (name: string) => name === 'mega-credentials.json' ? JSON.stringify({ username: 'fixture', password: 'fixture', country: 'NL' }) : undefined);
+  t.mock.method(storage, 'write', async () => {});
+  const initialize = t.mock.method(provider, 'login', async () => ({ state: 'error' } as AuthState));
+  const bridge = makeBridge(storage);
+  let retries = 0;
+  bridge.on('restore_retry', () => retries++);
+  try {
+    await bridge.restore();
+    assert.equal(bridge.auth.state, 'error');
+    assert.equal(initialize.mock.callCount(), 1);
+    assert.equal(retries, 0);
+  } finally { await bridge.close(); }
+});
+
 test('shutdown cancels pending automatic restore retry', async t => {
   const storage = new Storage('/unused');
   t.mock.method(storage, 'read', async (name: string) => name === 'mega-credentials.json' ? '{}' : undefined);

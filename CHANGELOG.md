@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.69 - Unreleased
+
+- Home Assistant no longer stays at "Eufy Viewer bridge is connecting" after an update when the Eufy cloud refused the saved login: the bridge signs in again, or Home Assistant asks you to reauthenticate, through client 0.31.15 ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), reported, not yet confirmed on hardware.
+
+Upgrade: update the bridge app to 0.8.60. Rollback: 0.8.68 with bridge 0.8.59.
+
 ## 0.8.68 - 2026-12-12
 
 - New card option `hangup_action` runs a Home Assistant action after **Hang up** in `layout: answer`, for example going back to the door view ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), confirmed on the bench, reported working on the `T8214`.

@@ -820,6 +820,175 @@ test('Mega authentication failure does not load or fall back to the legacy SDK',
   assert.equal(backendName('mega'), 'mega');
 });
 
+/** A fixture whose discoveries answer in turn: true for the inventory, or a library error. */
+function refusingFixture(answers: (true | EufyError)[], connects: ('connected' | 'verify')[] = []) {
+  const f = fixture();
+  const counts = { connects: 0, discoveries: 0, events: 0 };
+  f.client.connect = async () => {
+    const state = connects[counts.connects++] ?? 'connected';
+    f.client.connected = state === 'connected';
+    return state === 'verify' ? { state: 'verification_required' as const } : { state: 'connected' as const };
+  };
+  const discover = f.client.discoverDevices;
+  f.client.discoverDevices = async () => {
+    const answer = answers[counts.discoveries++] ?? true;
+    if (answer !== true) {
+      // Like the client, a refused session ends it.
+      if (answer.code === 'authentication_required') f.client.connected = false;
+      throw answer;
+    }
+    return discover();
+  };
+  const startEvents = f.client.startEvents;
+  f.client.startEvents = async () => {
+    counts.events++;
+    return startEvents();
+  };
+  const outcomes: string[] = [];
+  f.backend.on('discovery_diagnostic', (line: string) => {
+    const row = JSON.parse(line) as { event: string; outcome?: string };
+    if (row.event === 'summary') outcomes.push(row.outcome!);
+  });
+  return { ...f, counts, outcomes };
+}
+const account = { username: 'fixture', password: 'fixture', country: 'NL' };
+const refusedSession = () => new EufyError('authentication_required', 401);
+
+test('a saved session that the cloud refuses is replaced by one sign-in with the password (#417)', async () => {
+  const f = refusingFixture([refusedSession()]);
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 1 });
+    assert.deepEqual(f.outcomes, ['authentication_required', 'accepted']);
+    assert.equal(f.backend.connected, true);
+    assert.deepEqual(f.backend.inventory().map((camera) => camera.serial), ['CAM']);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a new session that the cloud refuses too ends the login in the error state, without events (#417)', async () => {
+  const f = refusingFixture([refusedSession(), refusedSession()]);
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'error' });
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 0 });
+    assert.equal(f.backend.connected, false);
+    assert.deepEqual(f.backend.auth, { state: 'error' });
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a sign-in after a refused session that needs a code asks for it (#417)', async () => {
+  const f = refusingFixture([refusedSession()], ['connected', 'verify']);
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'verify' });
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 1, events: 0 });
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('other discovery failures still fail the login without a second sign-in (#417)', async () => {
+  const f = refusingFixture([new EufyError('http_error', 500)]);
+  try {
+    await assert.rejects(f.backend.login(account), { code: 'http_error', remoteCode: 500 });
+    assert.deepEqual(f.counts, { connects: 1, discoveries: 1, events: 0 });
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a refresh whose new sign-in the cloud refuses stops signing in and reports the error state (#417)', async () => {
+  const f = refusingFixture([true, refusedSession()]);
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  const faults: unknown[] = [];
+  f.backend.on('backend_fault', (code) => faults.push(code));
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    // A call met the refused session and the client ended it, so the refresh signs in again.
+    f.client.connected = false;
+    await refresh();
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 1 });
+    assert.deepEqual(f.backend.auth, { state: 'error' });
+    assert.deepEqual(faults, ['authentication_required']);
+    await refresh();
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 1 });
+    // Credentials from Home Assistant start over.
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    assert.equal(f.backend.connected, true);
+    assert.deepEqual(f.counts, { connects: 3, discoveries: 3, events: 2 });
+  } finally {
+    await f.backend.close();
+  }
+});
+
+/** The client's push registration meets a refused session: it ends the session and reports event_registration_failed. */
+function refuseRegistration(f: ReturnType<typeof refusingFixture>): void {
+  f.client.eventStatus.connected = false;
+  f.client.startEvents = async () => {
+    f.client.connected = false;
+    throw new EufyError('event_registration_failed');
+  };
+}
+
+test('a refused session without a new sign-in leaves the next refresh to sign in (#417)', async () => {
+  const f = refusingFixture([]);
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    refuseRegistration(f);
+    await refresh();
+    assert.deepEqual(f.backend.auth, { state: 'connected' });
+    assert.equal(f.counts.connects, 1);
+    f.client.startEvents = async () => {
+      f.client.eventStatus.connected = true;
+    };
+    await refresh();
+    assert.equal(f.counts.connects, 2);
+    assert.equal(f.counts.discoveries, 2);
+    assert.deepEqual(f.backend.auth, { state: 'connected' });
+    assert.equal(f.backend.connected, true);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a refresh whose new session the push registration finds refused stops signing in too (#417)', async () => {
+  const f = refusingFixture([]);
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    f.client.connected = false;
+    refuseRegistration(f);
+    await refresh();
+    assert.deepEqual(f.counts, { connects: 2, discoveries: 2, events: 1 });
+    assert.deepEqual(f.backend.auth, { state: 'error' });
+    await refresh();
+    assert.equal(f.counts.connects, 2);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a refresh that signs in and fails for another reason keeps signing in at the next refresh (#417)', async () => {
+  const f = refusingFixture([true, new EufyError('http_error', 503)]);
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    f.client.connected = false;
+    await refresh();
+    assert.deepEqual(f.backend.auth, { state: 'connected' });
+    assert.equal(f.counts.connects, 2);
+    f.client.connected = false;
+    await refresh();
+    assert.equal(f.counts.connects, 3);
+    assert.equal(f.counts.discoveries, 3);
+  } finally {
+    await f.backend.close();
+  }
+});
+
 test('an idle disconnected HomeBase reconnects without starting a camera or interrupting a viewer', async () => {
   const f = fixture();
   try {
@@ -1190,7 +1359,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.14');
+      assert.equal(summary.software.library,'0.31.15-beta.1');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
