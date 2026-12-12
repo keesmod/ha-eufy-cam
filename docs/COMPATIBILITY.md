@@ -914,10 +914,14 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   after they spoke, and a feedback whistle on one of them while talking, so
   that camera's sound reached the phone at the same time. Each of those `T8425`
   live sessions switched to the JPEG fallback (`fallback_playback_timeout`)
-  after 10 to 28 seconds, while the picture looked like it kept moving, and
-  ended early, once after the bridge's JPEG encoder exited
-  (`jpeg_encoder_exit`). Why is not known yet. Reported, not independently reproduced. See
-  [talkback](USAGE.md#talkback).
+  after 10 to 28 seconds. Home Assistant
+  [logged](https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7660005303)
+  "Live video switched to JPEG without audio: playback_timeout" four times that
+  evening, once per fallback. The picture then kept moving as JPEG stills
+  without sound, so the other camera's sound was not heard during the talk. The
+  sessions ended early, once after the bridge's JPEG encoder exited
+  (`jpeg_encoder_exit`). Why the fallback happens is not known yet. Reported,
+  not independently reproduced. See [talkback](USAGE.md#talkback).
 - **Camera switch**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 the eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340
   `T8214` and Floodlight Cam E340 `T8425` behind a HomeBase 3, and the standalone
