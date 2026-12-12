@@ -1043,6 +1043,43 @@ test('a refresh whose sign-in the cloud rejects, for example after a password ch
   }
 });
 
+test('a login that fails for another reason keeps the stop after a rejected password (#417)', async () => {
+  const f = refusingFixture([true, new EufyError('http_error', 503)], ['connected', 'rejected']);
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  try {
+    assert.deepEqual(await f.backend.login(account), { state: 'connected' });
+    f.client.connected = false;
+    await refresh();
+    assert.deepEqual(f.backend.auth, { state: 'error' });
+    await assert.rejects(f.backend.login(account), { code: 'http_error' });
+    f.client.connected = false;
+    await refresh();
+    assert.equal(f.counts.connects, 3);
+  } finally {
+    await f.backend.close();
+  }
+});
+
+test('a session that is over before discovery is not reported as refused by the cloud (#417)', async () => {
+  const f = refusingFixture([]);
+  f.client.connect = async () => {
+    f.counts.connects++;
+    f.client.connected = false;
+    return { state: 'connected' as const };
+  };
+  f.client.discoverDevices = async () => {
+    f.counts.discoveries++;
+    throw new EufyError('authentication_required');
+  };
+  try {
+    await assert.rejects(f.backend.login(account), { code: 'authentication_required' });
+    assert.deepEqual(f.counts, { connects: 1, discoveries: 1, events: 0 });
+    assert.ok(!f.connections.includes('authentication:session_refused'));
+  } finally {
+    await f.backend.close();
+  }
+});
+
 test('a saved login whose session the cloud refuses twice ends the restore in the error state, without a retry (#417)', { timeout: 15000 }, async () => {
   const { Eufy } = await import('../src/eufy.js');
   const f = refusingFixture([refusedSession(), refusedSession()]);

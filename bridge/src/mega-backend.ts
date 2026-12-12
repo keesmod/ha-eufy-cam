@@ -988,7 +988,9 @@ export class MegaBackend extends EventEmitter implements Backend {
         await this.openEvents(client);
         break;
       } catch (error) {
-        if (this.closed || !(sessionRefused(error) || (live && !client.connected))) throw error;
+        // Only a session that was usable before this attempt counts as refused.
+        // A session that is already over, for example by a clock far ahead, is not.
+        if (this.closed || !live || !(sessionRefused(error) || !client.connected)) throw error;
         if (attempt > 0) return this.refuseSession();
         authenticated = await this.authenticate(client);
       }
