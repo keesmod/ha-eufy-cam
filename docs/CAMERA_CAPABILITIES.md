@@ -57,10 +57,11 @@ on the experimental standalone route. This is experimental. Users reported
 steps working on all three cameras, see
 [pan and tilt steps](USAGE.md#pan-and-tilt-steps). From bridge 0.8.60 with
 client 0.31.15 the client also reports it available for the `T8410` on a
-HomeBase 3 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), not yet confirmed on hardware. Every other camera
-reports it unsupported, with reason `operation_outside_hardware_scope` or an
-earlier failure. An older client omits the field. A missing field means
-unavailable. Integration 0.8.67 shows the pan and tilt buttons, and the
+HomeBase 3 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), not yet
+confirmed on hardware. Every other camera reports it unsupported, with reason
+`operation_outside_hardware_scope` or an earlier failure. An older client omits
+the field. A missing field means unavailable. Integration 0.8.67 shows the pan
+and tilt buttons, and the
 companion card its arrows, only for an available capability on a bridge that
 advertises `pan_tilt: 1`. The bridge refuses a step for any other camera with
 `capability_unavailable` before the client is called, see
@@ -105,10 +106,11 @@ client reports it available only for the `T8114-Z`, `T8160`, `T8214` and
 standalone route. This is experimental. From bridge 0.8.60 with client 0.31.15
 the client also reports it available for the `T8400` and `T8410` on a
 HomeBase 3 with camera firmware 2.3.1.0 or later
-([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), not yet confirmed on hardware. Every other camera reports it
-unsupported, with reason `operation_outside_hardware_scope` or an earlier
-failure. An older client omits the field. A missing field means unavailable.
-Integration 0.8.65 shows the **Camera** switch only for an available capability
+([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), not yet confirmed
+on hardware. Every other camera reports it unsupported, with reason
+`operation_outside_hardware_scope` or an earlier failure. An older client omits
+the field. A missing field means unavailable. Integration 0.8.65 shows the
+**Camera** switch only for an available capability
 on a bridge that advertises `camera_switch: 1`. The bridge refuses a command for
 any other camera with `capability_unavailable` before the client is called, see
 [camera switch](PROTOCOL.md#camera-switch-0856).
