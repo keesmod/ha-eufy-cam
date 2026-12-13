@@ -2,10 +2,12 @@
 
 Only a camera whose capability the bridge reports available gets it: a
 `T8114-Z`, `T8160`, `T8214` or `T8425` on a HomeBase 3, and a `T8400` or
-`T8410` on the experimental standalone route. This is experimental. The state
-is the bridge's: the camera's enabled parameter that its HomeBase or the camera
-itself last reported, or the last command it accepted, and before either the
-Eufy cloud's value. It is unknown after a command that was not confirmed.
+`T8410` on the experimental standalone route or, from client 0.31.15 (#488)
+and camera firmware 2.3.1.0 or later, on a HomeBase 3. This is experimental.
+The state is the bridge's: the camera's enabled parameter that its HomeBase or
+the camera itself last reported, or the last command it accepted, and before
+either the Eufy cloud's value. It is unknown after a command that was not
+confirmed.
 """
 
 from __future__ import annotations
