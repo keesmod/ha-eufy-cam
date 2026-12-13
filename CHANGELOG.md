@@ -4,6 +4,8 @@
 
 - Home Assistant no longer stays at "Eufy Viewer bridge is connecting" when the Eufy cloud refused the saved login: the bridge signs in again, or Home Assistant asks you to reauthenticate ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
 - When the Eufy cloud rejects the saved password while the bridge runs, Home Assistant asks you to reauthenticate instead of the bridge retrying every minute ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
+- The **Camera** switch of an Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt `T8410`, and the `T8410` pan and tilt buttons, also work on a HomeBase 3 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), experimental, not yet confirmed on hardware.
+- On a HomeBase 3 the `T8400` and `T8410` **Camera** switch needs camera firmware 2.3.1.0 or later ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)).
 
 Upgrade: update the bridge app to 0.8.60. Rollback: 0.8.68 with bridge 0.8.59.
 
