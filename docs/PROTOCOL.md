@@ -253,7 +253,8 @@ Only a camera whose `panTilt` capability is available can turn, see
 the SoloCam S340 `T8170` and Floodlight Cam E340 `T8425` on a HomeBase 3 and the
 Indoor Cam 2K Pan & Tilt `T8410` on the experimental standalone route. Users
 reported steps working on all three cameras, see
-[pan and tilt steps](USAGE.md#pan-and-tilt-steps). The bridge hands a step to
+[pan and tilt steps](USAGE.md#pan-and-tilt-steps). Client 0.31.15 adds the
+`T8410` on a HomeBase 3, not yet confirmed on hardware. The bridge hands a step to
 the client once. It never retries or queues a step.
 Success is HTTP 200 with `{"accepted": true}`. It means that the HomeBase, or
 the standalone camera, accepted the step, not that the camera finished turning.
@@ -429,7 +430,9 @@ refusal by the bridge itself is not counted. The support download has
 Only a camera whose `enable` capability is available can switch, see
 [camera capabilities](CAMERA_CAPABILITIES.md). With client 0.31.11 that is the
 `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and
-`T8410` on the experimental standalone route. This is experimental. The client
+`T8410` on the experimental standalone route. This is experimental. Client
+0.31.15 adds the `T8400` and `T8410` on a HomeBase 3 with camera firmware
+2.3.1.0 or later, not yet confirmed on hardware. The client
 sends the command of the vendored `Station.enableDevice`, see its
 [camera switch](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#camera-switch-03111).
 A HomeBase 3 accepted it for a `T8160` on the maintainer bench on 2026-12-06,

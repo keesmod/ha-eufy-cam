@@ -771,7 +771,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   [pan and tilt steps](USAGE.md#pan-and-tilt-steps),
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7524276096)
   working on hardware on 2026-12-08, with versions and firmware not given.
-  Reported, not independently reproduced. See
+  Reported, not independently reproduced. From integration 0.8.69 with bridge
+  0.8.60 and client 0.31.15 a `T8410` on a HomeBase 3 gets the same buttons and
+  arrows ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), not yet
+  confirmed on hardware. See
   [experimental standalone cameras](USAGE.md#experimental-standalone-cameras)
   and [standalone T84A1 events](USAGE.md#standalone-t84a1-events).
 - **Standalone Floodlight Cam 2K `T8424`, type 39**, is recognized as a
@@ -955,7 +958,11 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   that the switch works in both directions, so it also follows a change made
   in the Eufy app, again without naming models, a version or a delay. Reported,
   not independently reproduced. The other models have no hardware result of
-  their own. See [camera switch](USAGE.md#camera-switch).
+  their own. From integration 0.8.69 with bridge 0.8.60 and client 0.31.15 the
+  `T8400` and `T8410` behind a HomeBase 3 get the switch too, from camera
+  firmware 2.3.1.0, with another command
+  ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), not yet
+  confirmed on hardware. See [camera switch](USAGE.md#camera-switch).
 - **Doorbell pressed**: from integration 0.8.65 with bridge 0.8.56 and client
   0.31.11 a recording that the HomeBase marked as a doorbell press shows
   **Doorbell pressed** and a bell, and the **Type** filter offers it
