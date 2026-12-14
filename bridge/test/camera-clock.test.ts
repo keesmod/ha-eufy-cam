@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
-import { LIVE_MAX_BEHIND_MS, LIVE_PLAYOUT_DELAY_MS, LivePacing, TrackPacer, liveSmoothing } from '../src/camera-clock.js';
+import { LIVE_AUDIO_ELD_LEAD_MS, LIVE_AUDIO_LEAD_MS, LIVE_AUDIO_MIN_DELAY_MS, LIVE_MAX_BEHIND_MS, LIVE_PLAYOUT_DELAY_MS, LivePacing, TrackPacer, liveSmoothing } from '../src/camera-clock.js';
 
 /** A track on a mocked clock. `releases` holds each output chunk with the clock time it left at. */
 function track(t: { mock: { timers: { enable(o: { apis: string[] }): void; tick(ms: number): void } } }, delay = LIVE_PLAYOUT_DELAY_MS) {
@@ -355,6 +355,164 @@ test('EUFY_LIVE_SMOOTHING defaults to on and accepts only true or false', () => 
   assert.equal(liveSmoothing('true'), true);
   assert.equal(liveSmoothing('false'), false);
   for (const bad of ['0', 'off', 'FALSE', ' false', 'yes']) assert.throws(() => liveSmoothing(bad), /EUFY_LIVE_SMOOTHING/, bad);
+});
+
+test('LivePacing aligns audio to the video clock with pipeline lead and jitter floor', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 0;
+  let lead = LIVE_AUDIO_LEAD_MS;
+  const pacing = new LivePacing(LIVE_PLAYOUT_DELAY_MS, () => clock, LIVE_MAX_BEHIND_MS, () => lead);
+  const video = new PassThrough(), audio = new PassThrough();
+  const paced = pacing.attach(video, audio);
+  const videoOut: number[] = [], audioOut: number[] = [];
+  paced.video.on('data', () => videoOut.push(clock));
+  paced.audio.on('data', () => audioOut.push(clock));
+  const advanceTo = (target: number) => {
+    while (clock < target) { clock++; t.mock.timers.tick(1); }
+  };
+
+  // Case 1: audio with the same camera timestamp (10_000) arrives 300 ms after video.
+  // Video leaves at 700 ms; audio targets 700 - 150 = 550 ms (>= floor 300 + 150 = 450 ms).
+  pacing.timing({ kind: 'video', offset: 0, bytes: 2, timestampMs: 10_000, keyFrame: true });
+  video.write('vv');
+  advanceTo(300);
+  pacing.timing({ kind: 'audio', offset: 0, bytes: 2, timestampMs: 10_000, keyFrame: false });
+  audio.write('aa');
+  advanceTo(LIVE_PLAYOUT_DELAY_MS + 10);
+  assert.deepEqual(videoOut, [LIVE_PLAYOUT_DELAY_MS]);
+  assert.deepEqual(audioOut, [LIVE_PLAYOUT_DELAY_MS - LIVE_AUDIO_LEAD_MS]);
+
+  // Case 2: larger P2P audio skew (800 ms behind video) uses the 150 ms jitter floor instead of 700 ms.
+  // Advance past the 10 s anchor window so the new 800 ms skew becomes the fresh anchor.
+  videoOut.length = 0; audioOut.length = 0;
+  advanceTo(15_000);
+  pacing.timing({ kind: 'video', offset: 2, bytes: 2, timestampMs: 25_000, keyFrame: true });
+  video.write('vv');
+  advanceTo(15_800);
+  pacing.timing({ kind: 'audio', offset: 2, bytes: 2, timestampMs: 25_000, keyFrame: false });
+  audio.write('aa');
+  advanceTo(16_100);
+  assert.deepEqual(videoOut, [15_700]);
+  assert.deepEqual(audioOut, [15_800 + LIVE_AUDIO_MIN_DELAY_MS]);
+
+  // Case 3: AAC-ELD extra lead shifts the aligned audio slot earlier when above the jitter floor.
+  videoOut.length = 0; audioOut.length = 0;
+  lead = LIVE_AUDIO_ELD_LEAD_MS;
+  advanceTo(30_000);
+  pacing.timing({ kind: 'video', offset: 4, bytes: 2, timestampMs: 40_000, keyFrame: true });
+  video.write('vv');
+  advanceTo(30_100);
+  pacing.timing({ kind: 'audio', offset: 4, bytes: 2, timestampMs: 40_000, keyFrame: false });
+  audio.write('aa');
+  advanceTo(31_000);
+  assert.deepEqual(videoOut, [30_700]);
+  assert.deepEqual(audioOut, [30_000 + LIVE_PLAYOUT_DELAY_MS - LIVE_AUDIO_ELD_LEAD_MS]);
+
+  // Case 4: audio slightly ahead of video (-200 ms skew) waits for the aligned slot instead of playing early.
+  videoOut.length = 0; audioOut.length = 0;
+  lead = LIVE_AUDIO_LEAD_MS;
+  advanceTo(45_000);
+  pacing.timing({ kind: 'video', offset: 6, bytes: 2, timestampMs: 55_000, keyFrame: true });
+  video.write('vv');
+  advanceTo(45_000);
+  pacing.timing({ kind: 'audio', offset: 6, bytes: 2, timestampMs: 55_200, keyFrame: false });
+  audio.write('aa');
+  advanceTo(46_000);
+  assert.deepEqual(videoOut, [45_700]);
+  assert.deepEqual(audioOut, [45_000 + 200 + LIVE_PLAYOUT_DELAY_MS - LIVE_AUDIO_LEAD_MS]);
+});
+
+test('LivePacing falls back to independent audio pacing on unrelated clocks, expired video or throwing lead', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 0;
+  const pacing = new LivePacing(LIVE_PLAYOUT_DELAY_MS, () => clock, LIVE_MAX_BEHIND_MS, () => { throw new Error('unreadable'); });
+  const video = new PassThrough(), audio = new PassThrough();
+  const paced = pacing.attach(video, audio);
+  const audioOut: number[] = [];
+  paced.audio.on('data', () => audioOut.push(clock));
+  const advanceTo = (target: number) => {
+    while (clock < target) { clock++; t.mock.timers.tick(1); }
+  };
+
+  // Before any video frame: audio uses its own full delay.
+  pacing.timing({ kind: 'audio', offset: 0, bytes: 2, timestampMs: 1_000, keyFrame: false });
+  audio.write('aa');
+  advanceTo(LIVE_PLAYOUT_DELAY_MS + 10);
+  assert.deepEqual(audioOut, [LIVE_PLAYOUT_DELAY_MS]);
+
+  // Unrelated camera clock epoch (> 2.5 s skew): audio falls back to its own delay.
+  audioOut.length = 0;
+  advanceTo(15_000);
+  pacing.timing({ kind: 'video', offset: 0, bytes: 2, timestampMs: 900_000, keyFrame: true });
+  video.write('vv');
+  pacing.timing({ kind: 'audio', offset: 2, bytes: 2, timestampMs: 16_000, keyFrame: false });
+  audio.write('aa');
+  advanceTo(15_800);
+  assert.deepEqual(audioOut, [15_000 + LIVE_PLAYOUT_DELAY_MS]);
+
+  // Shared clock with throwing lead callback falls back cleanly to LIVE_AUDIO_LEAD_MS.
+  audioOut.length = 0;
+  advanceTo(30_000);
+  pacing.timing({ kind: 'video', offset: 2, bytes: 2, timestampMs: 50_000, keyFrame: true });
+  video.write('vv');
+  advanceTo(30_200);
+  pacing.timing({ kind: 'audio', offset: 4, bytes: 2, timestampMs: 50_000, keyFrame: false });
+  audio.write('aa');
+  advanceTo(30_800);
+  assert.deepEqual(audioOut, [30_000 + LIVE_PLAYOUT_DELAY_MS - LIVE_AUDIO_LEAD_MS]);
+
+  // Stale video anchor (> 10 s without video): audio falls back to its own delay.
+  audioOut.length = 0;
+  advanceTo(45_000);
+  pacing.timing({ kind: 'audio', offset: 6, bytes: 2, timestampMs: 65_000, keyFrame: false });
+  audio.write('aa');
+  advanceTo(45_800);
+  assert.deepEqual(audioOut, [45_000 + LIVE_PLAYOUT_DELAY_MS]);
+});
+
+test('aligned audio absorbs 120 ms P2P jitter bursts smoothly while staying synced to video', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 0;
+  const pacing = new LivePacing(LIVE_PLAYOUT_DELAY_MS, () => clock);
+  const video = new PassThrough(), audio = new PassThrough();
+  const paced = pacing.attach(video, audio);
+  const videoOut: number[] = [], audioOut: number[] = [];
+  paced.video.on('data', () => videoOut.push(clock));
+  paced.audio.on('data', () => audioOut.push(clock));
+  const advanceTo = (target: number) => {
+    while (clock < target) { clock++; t.mock.timers.tick(1); }
+  };
+
+  // Video at 15 fps (~67 ms), audio at 64 ms frames arriving 600 ms after video
+  // with a 120 ms FIFO burst delay every 10th audio frame (modeled after T8213 max 126 ms gap).
+  const events: { at: number; kind: 'video' | 'audio'; ts: number; index: number }[] = [];
+  for (let i = 0; i < 40; i++) events.push({ at: i * 67, kind: 'video', ts: 100_000 + i * 67, index: i });
+  let held = 0;
+  for (let i = 0; i < 40; i++) {
+    const late = i > 0 && i % 10 === 0 ? 120 : 0;
+    held = late || Math.max(0, held - 64);
+    events.push({ at: 600 + i * 64 + held, kind: 'audio', ts: 100_000 + i * 64, index: i });
+  }
+  events.sort((a, b) => a.at - b.at || a.index - b.index);
+  let vOff = 0, aOff = 0;
+  for (const ev of events) {
+    advanceTo(ev.at);
+    if (ev.kind === 'video') {
+      pacing.timing({ kind: 'video', offset: vOff, bytes: 2, timestampMs: ev.ts, keyFrame: vOff === 0 });
+      vOff += 2;
+      video.write('vv');
+    } else {
+      pacing.timing({ kind: 'audio', offset: aOff, bytes: 2, timestampMs: ev.ts, keyFrame: false });
+      aOff += 2;
+      audio.write('aa');
+    }
+  }
+  advanceTo(4500);
+  assert.equal(audioOut.length, 40);
+  const gaps = audioOut.slice(1).map((at, i) => at - audioOut[i]!);
+  assert.ok(Math.max(...gaps) <= 65, `aligned audio max gap ${Math.max(...gaps)} ms should stay at 64 ms cadence`);
+  // Audio leaves at 600 + 150 = 750 ms (550 ms earlier than the old 600 + 700 = 1300 ms).
+  assert.equal(audioOut[0], 600 + LIVE_AUDIO_MIN_DELAY_MS);
 });
 
 test('TrackPacer preserves byte-exact frames across chunk queues and head compaction', async (t) => {

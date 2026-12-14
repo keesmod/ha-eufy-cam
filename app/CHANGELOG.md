@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.61 - Unreleased
+
+- Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock with a downstream transcoding lead and a bounded audio jitter floor instead of adding a second 700 ms buffer, software-verified.
+
+Upgrade: no changes needed. Rollback: bridge 0.8.60.
+
 ## 0.8.60 - 2026-12-14
 
 - When the Eufy cloud refuses the saved session, the bridge signs in once with the saved account instead of retrying it every minute, and reports a login error if that fails too ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
