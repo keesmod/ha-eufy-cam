@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.60-beta.3
+## 0.8.60-beta.4
 Unreleased
 
 - When the Eufy cloud refuses the saved session, the bridge signs in once with the saved account instead of retrying it every minute, and reports a login error if that fails too ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
@@ -9,6 +9,7 @@ Unreleased
 - Known limit: on a HomeBase 3 the `T8400` and `T8410` camera switch needs camera firmware 2.3.1.0 or later ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), expected from the design.
 - Updated the client to 0.31.15 ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417), [#488](https://github.com/keesmod/ha-eufy-cam/issues/488)).
 - Reduced bridge CPU and memory overhead during live streaming, audio decoding, talkback and event broadcasts ([#493](https://github.com/keesmod/ha-eufy-cam/pull/493)), software-verified.
+- WebRTC live view now starts the MJPEG encoder only on demand (for JPEG viewers, fallback or snapshot refresh) instead of decoding every live stream twice ([#496](https://github.com/keesmod/ha-eufy-cam/pull/496)), software-verified.
 
 Upgrade: no changes needed. Rollback: bridge 0.8.59.
 
