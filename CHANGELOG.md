@@ -2,7 +2,7 @@
 
 ## 0.8.70 - Unreleased
 
-- Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock with a downstream transcoding lead and a bounded audio jitter floor instead of adding a second 700 ms buffer, software-verified.
+- Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock with a downstream transcoding lead and a bounded audio jitter floor instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), software-verified.
 
 Upgrade: update the bridge app to 0.8.61. Rollback: 0.8.69 with bridge 0.8.60.
 
