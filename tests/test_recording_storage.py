@@ -329,7 +329,11 @@ async def test_aclose_releases_file_off_loop_and_coalesces_small_chunks(
 async def test_stream_read_error_is_not_classified_as_storage_unavailable(
     aiohttp_server, socket_enabled, tmp_path
 ):
+    from aiohttp import ClientTimeout
+
     from custom_components.eufy_viewer.api import BridgeRecordingError
+
+    release = asyncio.Event()
 
     async def source(request):
         response = web.StreamResponse(
@@ -337,17 +341,21 @@ async def test_stream_read_error_is_not_classified_as_storage_unavailable(
         )
         await response.prepare(request)
         await response.write(b"partial")
-        request.transport.close()
+        await release.wait()
         return response
 
     app = web.Application()
     app.router.add_get("/v1/recordings/CAM/abc/video", source)
     server = await aiohttp_server(app)
     store = PlaybackView(str(tmp_path))
-    async with ClientSession() as session:
-        client = BridgeClient(session, str(server.make_url("")), "test")
-        with pytest.raises(BridgeError) as exc:
-            async with store.reserve() as file:
-                await client.recording_media("CAM", "abc", target=file)
-        assert not isinstance(exc.value, BridgeRecordingError)
+    try:
+        async with ClientSession(timeout=ClientTimeout(sock_read=0.05)) as session:
+            client = BridgeClient(session, str(server.make_url("")), "test")
+            with pytest.raises(BridgeError) as exc:
+                async with store.reserve() as file:
+                    await client.recording_media("CAM", "abc", target=file)
+            assert not isinstance(exc.value, BridgeRecordingError)
+            assert isinstance(exc.value.__cause__, OSError)
+    finally:
+        release.set()
     assert store.budget.used == 0
