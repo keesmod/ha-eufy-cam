@@ -30,7 +30,8 @@ export class MediaRelay {
   private bridgeDestroyed = new WeakSet<ServerResponse>();
   private startup = new Map<string, { chunks: Buffer[]; bytes: number; timer?: ReturnType<typeof setTimeout> }>();
   constructor(private readonly failed: (serial: string) => void, private readonly diagnostics = new StreamDiagnostics(),
-    private readonly audioAvailable: (serial: string) => void = () => {}) {}
+    private readonly audioAvailable: (serial: string) => void = () => {},
+    private readonly videoOutput: (serial: string) => void = () => {}) {}
   grant(serial: string): string {
     const key = randomBytes(32).toString('hex'); this.grants.set(key, serial); return key;
   }
@@ -107,6 +108,7 @@ export class MediaRelay {
       if (this.encoders.get(serial) !== encoder) return;
       this.diagnostics.mark(serial, 'media_output');
       observer?.output(chunk.length);
+      this.videoOutput(serial);
       if (this.startup.get(serial) === startup) {
         if (!startup.timer) {
           startup.timer = setTimeout(() => this.clearStartup(serial), 2000);

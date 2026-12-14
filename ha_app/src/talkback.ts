@@ -52,24 +52,29 @@ export class AdtsFramer {
   frames = 0;
   constructor(private readonly frame: (frame: Buffer) => void) {}
   push(chunk: Buffer): void {
-    this.pending = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk;
-    while (this.pending.length >= 7) {
-      const header = adtsHeader(this.pending);
+    const buf = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk;
+    let offset = 0;
+    while (buf.length - offset >= 7) {
+      const header = adtsHeader(buf, offset);
       if (!header || header.frame_bytes > 2048) {
-        this.pending = this.pending.subarray(1);
+        offset++;
         this.skipped++;
         continue;
       }
-      if (this.pending.length < header.frame_bytes) break;
-      const frame = Buffer.from(this.pending.subarray(0, header.frame_bytes));
-      this.pending = this.pending.subarray(header.frame_bytes);
+      if (buf.length - offset < header.frame_bytes) break;
+      const frameEnd = offset + header.frame_bytes;
       if (header.sample_rate_hz !== TALKBACK_PCM.rate || header.channel_config !== TALKBACK_PCM.channels || header.raw_data_blocks !== 1) {
-        this.skipped += frame.length;
+        this.skipped += header.frame_bytes;
+        offset = frameEnd;
         continue;
       }
+      const frame = Buffer.allocUnsafe(header.frame_bytes);
+      buf.copy(frame, 0, offset, frameEnd);
+      offset = frameEnd;
       this.frames++;
       this.frame(frame);
     }
+    this.pending = offset < buf.length ? Buffer.from(buf.subarray(offset)) : Buffer.alloc(0);
   }
 }
 

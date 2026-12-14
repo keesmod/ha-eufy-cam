@@ -1,5 +1,5 @@
 /** Observe the live video path without starting or changing media flow. */
-import { diagnosticEvents, type DiagnosticEvent } from './diagnostics.js';
+import { diagnosticEventSet, type DiagnosticEvent } from './diagnostics.js';
 import { diagnosticModel } from './discovery-diagnostics.js';
 import type { LiveCatchUpReport } from './camera-clock.js';
 import type { LiveEncoderProgress } from './live-transcoder.js';
@@ -11,6 +11,7 @@ const bounded = (value: number) => Math.min(2147483647, Math.max(0, value));
 export type LiveVideoReaderKind = 'video' | 'audio';
 export type LiveVideoReaderEvent = 'attached' | 'backpressure' | 'closed' | 'revoked';
 const readerEvents: readonly LiveVideoReaderEvent[] = ['attached', 'backpressure', 'closed', 'revoked'];
+const readerEventSet: ReadonlySet<string> = new Set(readerEvents);
 /** What the media relay tells the row of one live session. Every call is bounded and never throws. */
 export interface LiveVideoObserver {
   encoder(mode: 'software' | 'nvidia'): void;
@@ -98,21 +99,39 @@ export interface LiveVideoReport {
 class Stage {
   readonly report: LiveVideoStageReport = { chunks: 0, bytes: 0 };
   private lastAt?: number;
+  private ageBase?: number;
+  private frozenAge?: number;
+  private paused = false;
   constructor(private readonly started: number, private readonly now: () => number) {}
   observe(bytes: number): void {
     const now = this.now();
+    this.frozenAge = undefined;
     if (!this.report.chunks) this.report.first_data_ms = elapsed(now - this.started);
-    if (this.lastAt !== undefined) this.report.max_gap_ms = Math.max(this.report.max_gap_ms ?? 0, elapsed(now - this.lastAt));
+    if (this.lastAt !== undefined && !this.paused) this.report.max_gap_ms = Math.max(this.report.max_gap_ms ?? 0, elapsed(now - this.lastAt));
+    this.paused = false;
     this.lastAt = now;
+    this.ageBase = now;
     this.report.last_data_ms = elapsed(now - this.started);
     this.report.chunks = bounded(this.report.chunks + 1);
     this.report.bytes = bounded(this.report.bytes + bounded(bytes));
   }
+  /** Freeze age when an on-demand stage is intentionally stopped while the session continues. */
+  freeze(): void {
+    this.paused = true;
+    if (this.ageBase !== undefined && this.frozenAge === undefined) this.frozenAge = elapsed(this.now() - this.ageBase);
+  }
+  unfreeze(): void {
+    if (this.frozenAge !== undefined) {
+      this.ageBase = this.now() - this.frozenAge;
+      this.frozenAge = undefined;
+    }
+  }
   snapshot(closed: boolean): LiveVideoStageReport {
-    return { ...this.report, ...(this.lastAt !== undefined && !closed ? { last_data_age_ms: elapsed(this.now() - this.lastAt) } : {}) };
+    const age = this.frozenAge ?? (this.ageBase !== undefined && !closed ? elapsed(this.now() - this.ageBase) : undefined);
+    return { ...this.report, ...(age !== undefined ? { last_data_age_ms: age } : {}) };
   }
   /** The age at the session's end says how long before the end this point stopped. */
-  finish(): void { if (this.lastAt !== undefined) this.report.last_data_age_ms = elapsed(this.now() - this.lastAt); }
+  finish(): void { if (this.ageBase !== undefined) this.report.last_data_age_ms = this.frozenAge ?? elapsed(this.now() - this.ageBase); }
 }
 class Readers {
   readonly report: LiveVideoReaderReport = { attached: 0, backpressure: 0, closed: 0, revoked: 0 };
@@ -133,6 +152,7 @@ export class LiveVideoObservation implements LiveVideoObserver {
   /** When the latest progress block arrived, and the counts the next block of the same process is compared with. */
   private progressAt?: number;
   private progressSeen = { frames: 0, dropped: 0 };
+  private readonly seenPipeline = new Set<DiagnosticEvent>();
   constructor(model: string, private readonly now: () => number) {
     this.started = now();
     this.stages = { input: new Stage(this.started, now), output: new Stage(this.started, now), jpeg: new Stage(this.started, now) };
@@ -214,31 +234,37 @@ export class LiveVideoObservation implements LiveVideoObserver {
     this.progressSeen = { frames: 0, dropped: 0 };
   }
   jpeg(bytes: number): void { if (!this.closed && typeof bytes === 'number' && bytes > 0) this.stages.jpeg.observe(bytes); }
+  jpegIdle(): void { if (!this.closed) this.stages.jpeg.freeze(); }
+  jpegActive(): void { if (!this.closed) this.stages.jpeg.unfreeze(); }
   reader(kind: LiveVideoReaderKind, event: LiveVideoReaderEvent): void {
-    if (this.closed || !readerEvents.includes(event)) return;
+    if (this.closed || !readerEventSet.has(event)) return;
     const counts = kind === 'video' ? this.readerCounts.video : kind === 'audio' ? this.readerCounts.audio : undefined;
     counts?.observe(event);
   }
   mark(event: DiagnosticEvent): void {
-    if (this.closed || !diagnosticEvents.includes(event)) return;
+    if (this.closed || !diagnosticEventSet.has(event)) return;
     if (event === 'media_encoder_exit') this.report.encoder.exits = bounded(this.report.encoder.exits + 1);
-    if (event === 'media_encoder_stderr') this.report.encoder.stderr_chunks = bounded(this.report.encoder.stderr_chunks + 1);
-    if (event === 'media_active_nvidia') this.report.encoder.mode = 'nvidia';
-    if (event === 'media_active_software') this.report.encoder.mode = 'software';
-    if (event === 'media_software_fallback') {
+    else if (event === 'media_encoder_stderr') this.report.encoder.stderr_chunks = bounded(this.report.encoder.stderr_chunks + 1);
+    else if (event === 'media_active_nvidia') this.report.encoder.mode = 'nvidia';
+    else if (event === 'media_active_software') this.report.encoder.mode = 'software';
+    else if (event === 'media_software_fallback') {
       this.report.encoder.mode = 'software';
       this.report.encoder.software_fallback_ms ??= elapsed(this.now() - this.started);
       this.resetProgress();
     }
     const rows = this.report.pipeline ??= [];
-    if (rows.length < 48 && !rows.some(row => row.event === event)) rows.push({ event, elapsed_ms: elapsed(this.now() - this.started) });
+    if (rows.length < 48 && !this.seenPipeline.has(event)) {
+      this.seenPipeline.add(event);
+      rows.push({ event, elapsed_ms: elapsed(this.now() - this.started) });
+    }
   }
   snapshot(): LiveVideoReport {
+    const now = this.now();
     const catchUp = this.catchUpSnapshot();
     return {
       ...this.report,
-      age_ms: Math.max(0, Math.round(this.now() - this.started)),
-      encoder: { ...this.report.encoder, ...(this.progressAt !== undefined && !this.closed ? { last_progress_age_ms: elapsed(this.now() - this.progressAt) } : {}) },
+      age_ms: Math.max(0, Math.round(now - this.started)),
+      encoder: { ...this.report.encoder, ...(this.progressAt !== undefined && !this.closed ? { last_progress_age_ms: elapsed(now - this.progressAt) } : {}) },
       input: this.stages.input.snapshot(this.closed),
       output: this.stages.output.snapshot(this.closed),
       jpeg: this.stages.jpeg.snapshot(this.closed),
@@ -246,7 +272,7 @@ export class LiveVideoObservation implements LiveVideoObserver {
       audio_readers: { ...this.report.audio_readers },
       start: { ...this.report.start },
       ...(catchUp ? { catch_up: catchUp } : {}),
-      duration_ms: this.closed ? this.report.duration_ms : elapsed(this.now() - this.started),
+      duration_ms: this.closed ? this.report.duration_ms : elapsed(now - this.started),
       ...(this.report.pipeline ? { pipeline: this.report.pipeline.map(row => ({ ...row })) } : {}),
     };
   }

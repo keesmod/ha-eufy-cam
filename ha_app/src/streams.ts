@@ -16,9 +16,15 @@ export class StartNotIssued extends Error {
     this.name = "StartNotIssued";
   }
 }
+const EMPTY_TICK = Buffer.alloc(0);
+
 /** Viewer ownership is independent of HA and of the media encoder. */
 export interface Peer {
   send(frame: Buffer): void;
+  /** Lease readiness tick for a WebRTC viewer when no JPEG encoder is active. */
+  sendTick?(): void;
+  /** False for a WebRTC viewer that does not consume JPEG frames. Default true. */
+  readonly needsJpeg?: boolean;
   close(code: number, reason: string): void;
   readonly bufferedAmount: number;
 }
@@ -33,6 +39,10 @@ export interface Control {
   idle?(): boolean;
   stop(serial: string): Promise<void>;
   disposeMedia(serial: string): void;
+  /** Called when an active camera gains JPEG demand (late JPEG viewer, snapshot refresh, or WebRTC fallback). */
+  onJpegDemand?(serial: string): void;
+  /** Called when an active camera still has WebRTC viewers but no longer has any JPEG viewer. */
+  onJpegIdle?(serial: string): void;
 }
 interface Viewer { peer: Peer; deadline: number; outstanding: boolean }
 interface CameraSession {
@@ -78,8 +88,30 @@ export class StreamHub {
       }).finally(() => { owned.startPending = false; });
     } else {
       camera.viewers.set(peer, { peer, deadline: this.now() + 10_000, outstanding: false });
+      if (peer.needsJpeg !== false) this.control.onJpegDemand?.(serial);
     }
     return true;
+  }
+
+  /** True when an active camera has at least one viewer that consumes JPEG frames. */
+  needsJpeg(serial: string): boolean {
+    const camera = this.cameras.get(serial);
+    if (!camera || camera.phase === "stopping") return false;
+    for (const viewer of camera.viewers.values()) if (viewer.peer.needsJpeg !== false) return true;
+    return false;
+  }
+
+  /**
+   * Transition an existing WebRTC viewer to JPEG fallback on the same owner.
+   * When the outstanding tick carried no JPEG payload, allow the next decoded
+   * JPEG frame to be delivered without extending the viewer's lease deadline.
+   */
+  requestJpeg(serial: string, peer: Peer, hasPendingFrame: boolean): void {
+    const camera = this.cameras.get(serial);
+    const viewer = camera?.viewers.get(peer);
+    if (!camera || !viewer || camera.phase === "stopping") return;
+    if (viewer.outstanding && !hasPendingFrame) viewer.outstanding = false;
+    this.control.onJpegDemand?.(serial);
   }
 
   private cap(serial: string): number {
@@ -107,13 +139,42 @@ export class StreamHub {
   frame(serial: string, frame: Buffer): void {
     const camera = this.cameras.get(serial);
     if (!camera || camera.phase === "stopping") return;
+    const now = this.now();
     camera.phase = "playing";
-    camera.lastFrame = this.now();
+    camera.lastFrame = now;
     for (const viewer of camera.viewers.values()) {
-      if (viewer.deadline <= this.now()) { this.control.diagnostic?.(serial, "viewer_timeout"); this.detach(serial, viewer.peer); continue; }
+      if (viewer.deadline <= now) { this.control.diagnostic?.(serial, "viewer_timeout"); this.detach(serial, viewer.peer); continue; }
       if (!viewer.outstanding && viewer.peer.bufferedAmount < 256_000) {
         viewer.outstanding = true;
         try { viewer.peer.send(frame); } catch { this.detach(serial, viewer.peer); }
+      }
+    }
+  }
+
+  /**
+   * Drive WebRTC viewer ticks from live video encoder output when no JPEG
+   * encoder is running. Never advances liveness for a JPEG-only camera.
+   */
+  mediaTick(serial: string): void {
+    const camera = this.cameras.get(serial);
+    if (!camera || camera.phase === "stopping") return;
+    let hasWebrtc = false;
+    for (const viewer of camera.viewers.values()) {
+      if (viewer.peer.needsJpeg === false) { hasWebrtc = true; break; }
+    }
+    if (!hasWebrtc) return;
+    const now = this.now();
+    camera.phase = "playing";
+    camera.lastFrame = now;
+    for (const viewer of camera.viewers.values()) {
+      if (viewer.peer.needsJpeg !== false) continue;
+      if (viewer.deadline <= now) { this.control.diagnostic?.(serial, "viewer_timeout"); this.detach(serial, viewer.peer); continue; }
+      if (!viewer.outstanding && viewer.peer.bufferedAmount < 256_000) {
+        viewer.outstanding = true;
+        try {
+          if (viewer.peer.sendTick) viewer.peer.sendTick();
+          else viewer.peer.send(EMPTY_TICK);
+        } catch { this.detach(serial, viewer.peer); }
       }
     }
   }
@@ -134,6 +195,7 @@ export class StreamHub {
     if (!camera?.viewers.delete(peer)) return;
     peer.close(1000, "Viewer closed");
     if (!camera.viewers.size) this.end(serial, "No viewers");
+    else if (!this.needsJpeg(serial)) this.control.onJpegIdle?.(serial);
   }
 
   end(serial: string, reason: string): void {
@@ -207,10 +269,24 @@ export class StreamHub {
   phase(serial: string): CameraSession["phase"] | undefined { return this.cameras.get(serial)?.phase; }
   get recoveringStation(): boolean { return this.recovering; }
   /** A recovery could start now and waits only for HomeBase commands in flight. */
-  get recoveryDue(): boolean { const time = this.now(); return [...this.cameras.values()].some(c => this.recoveryReady(c, time)); }
-  private recoveryReady(camera: CameraSession, time: number): boolean {
-    return camera.phase === "stopping" && camera.retries >= 3 && time >= camera.nextStop && !camera.recoveryAttempted && !this.recovering && this.active === 0 && ![...this.cameras.values()].some(c => c.startPending) && this.control.recover !== undefined;
+  get recoveryDue(): boolean {
+    const time = this.now();
+    for (const c of this.cameras.values()) if (this.recoveryReady(c, time)) return true;
+    return false;
   }
-  get active(): number { return [...this.cameras.values()].filter(c => c.phase !== "stopping").length; }
-  get quarantined(): number { return Math.max(Number(this.recovering), [...this.cameras.values()].filter(c => c.phase === "stopping").length); }
+  private recoveryReady(camera: CameraSession, time: number): boolean {
+    if (camera.phase !== "stopping" || camera.retries < 3 || time < camera.nextStop || camera.recoveryAttempted || this.recovering || this.control.recover === undefined) return false;
+    for (const c of this.cameras.values()) if (c.phase !== "stopping" || c.startPending) return false;
+    return true;
+  }
+  get active(): number {
+    let count = 0;
+    for (const c of this.cameras.values()) if (c.phase !== "stopping") count++;
+    return count;
+  }
+  get quarantined(): number {
+    let count = 0;
+    for (const c of this.cameras.values()) if (c.phase === "stopping") count++;
+    return Math.max(Number(this.recovering), count);
+  }
 }
