@@ -93,15 +93,21 @@ interface Scheduled { data: Buffer; at: number; key?: boolean }
 /** One track: pairs the byte stream with the timings by offset and releases each frame at its slot. */
 export class TrackPacer {
   readonly output: PassThrough;
-  private readonly timings: { offset: number; bytes: number; timestampMs: number; keyFrame: boolean }[] = [];
-  private pending: Buffer = Buffer.alloc(0);
+  private timings: { offset: number; bytes: number; timestampMs: number; keyFrame: boolean }[] = [];
+  private timingHead = 0;
+  private pendingChunks: Buffer[] = [];
+  private pendingHead = 0;
+  private pendingOffset = 0;
+  private pendingBytes = 0;
   private pendingStart = 0;
-  private readonly queue: Scheduled[] = [];
+  private queue: Scheduled[] = [];
+  private queueHead = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private lastRelease = -Infinity;
   private lastTimestamp?: number;
   // Arrival minus camera time, increasing, so the first entry is the window's minimum.
   private window: { at: number; lag: number }[] = [];
+  private windowHead = 0;
   private finished = false;
   private draining = false;
   private readonly skips: LiveCatchUpReport = { skips: 0, frames: 0, max_behind_ms: 0 };
@@ -118,10 +124,13 @@ export class TrackPacer {
   /** A timing from the library. It arrives before the bytes it describes. */
   timing(offset: unknown, bytes: unknown, timestampMs: unknown, keyFrame?: unknown): void {
     if (this.finished || !whole(offset, Number.MAX_SAFE_INTEGER) || !whole(bytes, 64 * 1024 * 1024) || bytes === 0 || !whole(timestampMs, Number.MAX_SAFE_INTEGER)) return;
-    const last = this.timings.at(-1);
+    const last = this.timingHead < this.timings.length ? this.timings[this.timings.length - 1] : undefined;
     if (last && offset < last.offset + last.bytes) return;
     this.timings.push({ offset, bytes, timestampMs, keyFrame: keyFrame === true });
-    if (this.timings.length > MAX_TIMINGS) this.timings.shift();
+    if (this.timings.length - this.timingHead > MAX_TIMINGS) {
+      this.timingHead++;
+      this.compactTimings();
+    }
   }
 
   /** The skips so far, a copy. */
@@ -133,7 +142,8 @@ export class TrackPacer {
   /** Bytes from the library's stream, in order. */
   data(chunk: Buffer): void {
     if (this.finished || chunk.length === 0) return;
-    this.pending = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk;
+    this.pendingChunks.push(chunk);
+    this.pendingBytes += chunk.length;
     this.assign();
   }
 
@@ -151,21 +161,88 @@ export class TrackPacer {
     this.finished = true;
     this.clearTimer();
     this.queue.length = 0;
+    this.queueHead = 0;
+    this.pendingChunks.length = 0;
+    this.pendingHead = 0;
+    this.pendingOffset = 0;
+    this.pendingBytes = 0;
+    this.timings.length = 0;
+    this.timingHead = 0;
+    this.window.length = 0;
+    this.windowHead = 0;
     this.output.destroy(error);
+  }
+
+  private compactTimings(): void {
+    if (this.timingHead >= this.timings.length) {
+      this.timings.length = 0;
+      this.timingHead = 0;
+    } else if (this.timingHead >= 64 && this.timingHead * 2 >= this.timings.length) {
+      this.timings = this.timings.slice(this.timingHead);
+      this.timingHead = 0;
+    }
+  }
+
+  private compactQueue(): void {
+    if (this.queueHead >= this.queue.length) {
+      this.queue.length = 0;
+      this.queueHead = 0;
+    } else if (this.queueHead >= 64 && this.queueHead * 2 >= this.queue.length) {
+      this.queue = this.queue.slice(this.queueHead);
+      this.queueHead = 0;
+    }
+  }
+
+  private consumePending(bytes: number): Buffer {
+    const first = this.pendingChunks[this.pendingHead]!;
+    const avail = first.length - this.pendingOffset;
+    let data: Buffer;
+    if (bytes <= avail) {
+      data = first.subarray(this.pendingOffset, this.pendingOffset + bytes);
+      this.pendingOffset += bytes;
+      if (this.pendingOffset === first.length) {
+        this.pendingOffset = 0;
+        this.pendingHead++;
+      }
+    } else {
+      data = Buffer.allocUnsafe(bytes);
+      let written = 0;
+      while (written < bytes) {
+        const chunk = this.pendingChunks[this.pendingHead]!;
+        const take = Math.min(bytes - written, chunk.length - this.pendingOffset);
+        chunk.copy(data, written, this.pendingOffset, this.pendingOffset + take);
+        written += take;
+        this.pendingOffset += take;
+        if (this.pendingOffset === chunk.length) {
+          this.pendingOffset = 0;
+          this.pendingHead++;
+        }
+      }
+    }
+    this.pendingBytes -= bytes;
+    if (this.pendingHead >= this.pendingChunks.length) {
+      this.pendingChunks.length = 0;
+      this.pendingHead = 0;
+    } else if (this.pendingHead >= 64 && this.pendingHead * 2 >= this.pendingChunks.length) {
+      this.pendingChunks = this.pendingChunks.slice(this.pendingHead);
+      this.pendingHead = 0;
+    }
+    return data;
   }
 
   private assign(): void {
     const arrival = this.now();
-    while (this.pending.length) {
-      const end = this.pendingStart + this.pending.length;
-      while ((this.timings[0]?.offset ?? Infinity) < this.pendingStart) this.timings.shift();
-      const timing = this.timings[0];
-      if (!timing) { this.take(this.pending.length, arrival); return; }
+    while (this.pendingBytes) {
+      const end = this.pendingStart + this.pendingBytes;
+      while (this.timingHead < this.timings.length && this.timings[this.timingHead]!.offset < this.pendingStart) this.timingHead++;
+      const timing = this.timings[this.timingHead];
+      if (!timing) { this.compactTimings(); this.take(this.pendingBytes, arrival); return; }
       if (timing.offset > this.pendingStart) { this.take(Math.min(timing.offset, end) - this.pendingStart, arrival); continue; }
-      if (end < timing.offset + timing.bytes) return;
-      this.timings.shift();
+      if (end < timing.offset + timing.bytes) { this.compactTimings(); return; }
+      this.timingHead++;
       this.take(timing.bytes, this.slot(timing.timestampMs, arrival), timing);
     }
+    this.compactTimings();
   }
 
   /**
@@ -176,8 +253,7 @@ export class TrackPacer {
    * without timing have no `key`.
    */
   private take(bytes: number, at: number, timing?: { keyFrame: boolean }): void {
-    const data = this.pending.subarray(0, bytes);
-    this.pending = this.pending.subarray(bytes);
+    const data = this.consumePending(bytes);
     this.pendingStart += bytes;
     const release = Math.max(at, this.lastRelease);
     this.lastRelease = release;
@@ -187,19 +263,26 @@ export class TrackPacer {
   }
 
   private slot(timestampMs: number, arrival: number): number {
-    if (this.lastTimestamp !== undefined && Math.abs(timestampMs - this.lastTimestamp) > JUMP_MS) this.window = [];
+    if (this.lastTimestamp !== undefined && Math.abs(timestampMs - this.lastTimestamp) > JUMP_MS) {
+      this.window.length = 0;
+      this.windowHead = 0;
+    }
     this.lastTimestamp = timestampMs;
     const lag = arrival - timestampMs;
-    while ((this.window.at(-1)?.lag ?? -Infinity) >= lag) this.window.pop();
+    while (this.window.length > this.windowHead && this.window[this.window.length - 1]!.lag >= lag) this.window.pop();
     this.window.push({ at: arrival, lag });
-    while ((this.window[0]?.at ?? Infinity) < arrival - WINDOW_MS) this.window.shift();
+    while (this.windowHead < this.window.length && this.window[this.windowHead]!.at < arrival - WINDOW_MS) this.windowHead++;
+    if (this.windowHead >= 64 && this.windowHead * 2 >= this.window.length) {
+      this.window = this.window.slice(this.windowHead);
+      this.windowHead = 0;
+    }
     // The window holds this frame, so its minimum lag is at most this frame's
     // lag and the frame waits at most the playout delay.
-    return (this.window[0]?.lag ?? lag) + timestampMs + this.delayMs;
+    return (this.window[this.windowHead]?.lag ?? lag) + timestampMs + this.delayMs;
   }
 
   private schedule(): void {
-    const head = this.queue[0];
+    const head = this.queue[this.queueHead];
     if (this.timer || !head) return;
     const wait = head.at - this.now();
     if (wait <= 0) { this.release(); return; }
@@ -209,14 +292,15 @@ export class TrackPacer {
   private release(): void {
     const now = this.now();
     this.catchUp(now);
-    for (let head = this.queue[0]; head && head.at <= now; head = this.queue[0]) {
+    for (let head = this.queue[this.queueHead]; head && head.at <= now; head = this.queue[this.queueHead]) {
       // With the catch-up on, a frame waits here until the consumers took the
       // bytes already written, so a slow consumer never collects a backlog in
       // the paced stream. Each arriving frame checks the backlog again.
-      if (this.stalled()) { this.awaitDrain(); return; }
-      this.queue.shift();
+      if (this.stalled()) { this.compactQueue(); this.awaitDrain(); return; }
+      this.queueHead++;
       this.write(head.data);
     }
+    this.compactQueue();
     this.schedule();
   }
 
@@ -242,17 +326,26 @@ export class TrackPacer {
    * frame starts in them.
    */
   private catchUp(now: number): void {
-    const head = this.queue[0];
+    const head = this.queue[this.queueHead];
     if (!head || !this.stalled()) return;
     const behind = now - head.at;
     if (behind > 0) this.skips.max_behind_ms = Math.max(this.skips.max_behind_ms, Math.min(3_600_000, Math.round(behind)));
     if (behind <= this.maxBehindMs!) return;
-    const key = this.queue.findLastIndex((item, index) => index > 0 && item.key === true);
-    if (key <= 0) return;
-    const kept = this.queue.slice(0, key).filter(item => item.key === undefined);
-    const frames = key - kept.length;
+    let key = -1;
+    for (let i = this.queue.length - 1; i > this.queueHead; i--) {
+      if (this.queue[i]!.key === true) { key = i; break; }
+    }
+    if (key <= this.queueHead) return;
+    const kept: Scheduled[] = [];
+    for (let i = this.queueHead; i < key; i++) {
+      const item = this.queue[i]!;
+      if (item.key === undefined) kept.push(item);
+    }
+    const frames = key - this.queueHead - kept.length;
     if (!frames) return;
-    this.queue.splice(0, key, ...kept);
+    if (kept.length === 0) this.queueHead = key;
+    else this.queue.splice(this.queueHead, key - this.queueHead, ...kept);
+    this.compactQueue();
     this.skips.skips = count(this.skips.skips + 1);
     this.skips.frames = count(this.skips.frames + frames);
     for (const listener of this.skipListeners) { try { listener(); } catch { /* Observation cannot affect the stream. */ } }
@@ -260,9 +353,12 @@ export class TrackPacer {
 
   private flush(): void {
     this.clearTimer();
-    if (this.pending.length) this.take(this.pending.length, -Infinity);
+    if (this.pendingBytes) this.take(this.pendingBytes, -Infinity);
     this.clearTimer();
-    for (const item of this.queue.splice(0)) this.write(item.data);
+    const items = this.queue.slice(this.queueHead);
+    this.queue.length = 0;
+    this.queueHead = 0;
+    for (const item of items) this.write(item.data);
   }
 
   private write(data: Buffer): void {
