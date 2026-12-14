@@ -1020,3 +1020,45 @@ test('silent /v1/events sockets are terminated on missed pong while responding s
     assert.equal(fake.listenerCount('notification'), 0);
   } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
 });
+
+test('/v1/events serializes state once per change across multiple clients and uses O(1) cameraCapabilities when present', async () => {
+  let inventoryCalls = 0;
+  let capCalls = 0;
+  const fake = Object.assign(new EventEmitter(), {
+    auth: { state: 'connected' },
+    inventory: () => { inventoryCalls++; return []; },
+    cameraCapabilities: (serial: string) => {
+      capCalls++;
+      return serial === 'CAM1' ? { snapshot: { available: false, status: 'unsupported', reason: 'test' }, live: { available: true, status: 'experimental', reason: null }, recordings: { available: false, status: 'unsupported', reason: 'test' } } : undefined;
+    },
+    accessories: () => [],
+    hasCamera: (serial: string) => serial === 'CAM1',
+    pictures: new Map(),
+    hub: new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} }),
+  });
+  const server = createBridge(fake as unknown as Eufy, token, 'bridge-test');
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const headers = { Authorization: `Bearer ${token}` };
+  try {
+    const a = new WebSocket(`ws://127.0.0.1:${address.port}/v1/events`, { headers });
+    const b = new WebSocket(`ws://127.0.0.1:${address.port}/v1/events`, { headers });
+    await Promise.all([once(a, 'message'), once(b, 'message')]);
+    assert.equal(fake.listenerCount('change'), 1);
+    inventoryCalls = 0;
+    const next = Promise.all([once(a, 'message'), once(b, 'message')]);
+    fake.emit('change');
+    await next;
+    assert.equal(inventoryCalls, 1, 'state is serialized once per change for all /v1/events clients');
+    // Snapshot route uses cameraCapabilities without scanning inventory().
+    const snap = await fetch(`http://127.0.0.1:${address.port}/v1/snapshot/CAM1`, { headers });
+    assert.equal(snap.status, 503);
+    assert.equal(capCalls, 1);
+    assert.equal(inventoryCalls, 1);
+    a.close(); b.close();
+    await Promise.all([once(a, 'close'), once(b, 'close')]);
+    for (let i = 0; i < 20 && fake.listenerCount('change') > 0; i++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(fake.listenerCount('change'), 0);
+  } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
+});

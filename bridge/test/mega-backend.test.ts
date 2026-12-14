@@ -5598,3 +5598,35 @@ test('recording thumbnail and video report recording_unavailable instead of thro
     await f.backend.close();
   }
 });
+
+test('unchanged capability refresh suppresses duplicate change events and O(1) camera lookups match inventory', async () => {
+  const f = fixture();
+  const baseCap = f.client.getCameraCapabilities;
+  let liveAvailable = true;
+  f.client.getCameraCapabilities = async (id: string) => {
+    const caps = await baseCap(id);
+    return { ...caps, live: { ...caps.live, available: liveAvailable } };
+  };
+  try {
+    await f.backend.login(presetLogin);
+    assert.equal(f.backend.cameraModel('CAM'), f.backend.inventory()[0]?.model);
+    assert.equal(f.backend.cameraModel('BASE'), undefined);
+    assert.equal(f.backend.cameraModel('UNKNOWN'), undefined);
+    assert.equal(f.backend.cameraCapabilities('CAM')?.live.available, true);
+    assert.equal(f.backend.cameraCapabilities('BASE'), undefined);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    // Unchanged capabilities after a device event emit only the device's own change, not a duplicate.
+    f.client.emit('device', devices[1]);
+    await settle();
+    assert.equal(changes, 1);
+    // Changed capabilities emit both the device change and the capability change.
+    liveAvailable = false;
+    f.client.emit('device', devices[1]);
+    await settle();
+    assert.equal(changes, 3);
+    assert.equal(f.backend.cameraCapabilities('CAM')?.live.available, false);
+  } finally {
+    await f.backend.close();
+  }
+});

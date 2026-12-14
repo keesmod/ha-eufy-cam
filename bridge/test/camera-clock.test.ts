@@ -356,3 +356,32 @@ test('EUFY_LIVE_SMOOTHING defaults to on and accepts only true or false', () => 
   assert.equal(liveSmoothing('false'), false);
   for (const bad of ['0', 'off', 'FALSE', ' false', 'yes']) assert.throws(() => liveSmoothing(bad), /EUFY_LIVE_SMOOTHING/, bad);
 });
+
+test('TrackPacer preserves byte-exact frames across chunk queues and head compaction', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 0;
+  const pacer = new TrackPacer(LIVE_PLAYOUT_DELAY_MS, () => clock);
+  const received: Buffer[] = [];
+  pacer.output.on('data', (chunk: Buffer) => received.push(chunk));
+  let offset = 0;
+  const expected: Buffer[] = [];
+  // 150 frames exceed the 64-entry compaction threshold for timings, window, pendingChunks and queue.
+  for (let i = 0; i < 150; i++) {
+    const size = i % 10 === 0 ? 500 : 80;
+    const frame = Buffer.alloc(size, i & 0xff);
+    frame.writeUInt16BE(i, 0);
+    expected.push(frame);
+    pacer.timing(offset, size, 1000 + i * 67, i % 10 === 0);
+    offset += size;
+    // Split larger frames across many small chunks to exercise multi-chunk assembly.
+    if (size === 500) {
+      for (let p = 0; p < size; p += 50) pacer.data(frame.subarray(p, p + 50));
+    } else {
+      pacer.data(frame);
+    }
+    clock += 67;
+    t.mock.timers.tick(67);
+  }
+  pacer.end();
+  assert.deepEqual(Buffer.concat(received), Buffer.concat(expected));
+});

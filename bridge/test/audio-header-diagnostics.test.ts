@@ -35,6 +35,15 @@ test('invalid prefixes, incomplete frames and scan limits remain explicit', () =
   const frames = new AudioHeaderDiagnostics(64, 2); frames.write(Buffer.concat(Array(1000).fill(frame())));
   assert.equal(frames.snapshot().adts_frames, 2); assert.equal(frames.snapshot().inspected_bytes, 20);
   assert.equal(frames.snapshot().inspection_limited, true);
+  // Subsequent writes after inspection_limited are no-ops.
+  frames.write(Buffer.concat(Array(10).fill(frame(8, 1, 2, true))));
+  assert.equal(frames.snapshot().adts_frames, 2); assert.equal(frames.snapshot().inspected_bytes, 20);
+  // adtsHeader supports non-zero offsets and rejects negative or truncated offsets.
+  const padded = Buffer.concat([Buffer.from([0, 1, 2]), frame(8, 1, 1, false)]);
+  assert.equal(adtsHeader(padded, 0), undefined);
+  assert.equal(adtsHeader(padded, 3)?.sample_rate_hz, 16000);
+  assert.equal(adtsHeader(padded, -1), undefined);
+  assert.equal(adtsHeader(padded, padded.length - 6), undefined);
 });
 for (const [prefix, hint] of [
   [Buffer.from('ADIFxxx'), 'adif'], [Buffer.from('RIFFxxx'), 'riff'],

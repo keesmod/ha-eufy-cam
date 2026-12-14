@@ -117,6 +117,25 @@ test("JPEG parser handles split markers, concatenated frames and oversized data"
   const jpeg = Buffer.from([255, 216, 1, 2, 255, 217]);
   for (const byte of Buffer.concat([jpeg, jpeg])) parser.push(Buffer.from([byte]));
   assert.equal(frames.length, 2); assert.deepEqual(frames[0], jpeg);
+  // Single-chunk frame carved out of a larger unpooled buffer does not retain the slab.
+  const slab = Buffer.concat([Buffer.alloc(16384, 0xaa), jpeg, Buffer.alloc(16384, 0xbb)]);
+  parser.push(slab);
+  assert.equal(frames.length, 3);
+  assert.deepEqual(frames[2], jpeg);
+  assert.notEqual(frames[2]!.buffer, slab.buffer);
+  // Split SOI and split EOI across chunk boundaries with trailing bytes.
+  parser.push(Buffer.from([0x11, 0xff]));
+  parser.push(Buffer.from([0xd8, 0x22, 0x33, 0xff]));
+  parser.push(Buffer.from([0xd9, 0xff, 0xd8, 0x44, 0xff, 0xd9]));
+  assert.equal(frames.length, 5);
+  assert.deepEqual(frames[3], Buffer.from([0xff, 0xd8, 0x22, 0x33, 0xff, 0xd9]));
+  assert.deepEqual(frames[4], Buffer.from([0xff, 0xd8, 0x44, 0xff, 0xd9]));
+  // Oversized JPEG throws transport limit across both single- and multi-chunk paths.
+  const oversized = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(256_000, 1), Buffer.from([0xff, 0xd9])]);
+  assert.throws(() => new JpegFramer(() => {}).push(oversized), /JPEG exceeds transport limit/);
+  const multi = new JpegFramer(() => {});
+  multi.push(oversized.subarray(0, 100_000));
+  assert.throws(() => multi.push(oversized.subarray(100_000)), /JPEG exceeds transport limit/);
   assert.throws(() => parser.push(Buffer.alloc(1_048_577)));
 });
 
