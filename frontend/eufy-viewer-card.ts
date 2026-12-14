@@ -84,6 +84,32 @@ export class EufyViewerCard extends HTMLElement {
   private _loader: HTMLElement;
   private _sound: HTMLButtonElement;
   private _recordDialog: HTMLDialogElement;
+  private _card: HTMLElement;
+  private _recordOpen: HTMLButtonElement;
+  private _recordClose: HTMLButtonElement;
+  private _halts: HTMLButtonElement[];
+  private _steps: HTMLButtonElement[];
+  private _nameEl: HTMLElement;
+  private _liveTitleEl: HTMLElement;
+  private _recordTitleEl: HTMLElement;
+  private _emptyEl: HTMLElement;
+  private _capabilityEl: HTMLElement;
+  private _batteryEl: HTMLElement;
+  private _batteryFillEl: Element;
+  private _batteryLevelEl: HTMLElement;
+  private _statusEl: HTMLElement;
+  private _liveStatusEl: HTMLElement;
+  private _loaderTextEl: HTMLElement;
+  private _pendingSnapshotSrc?: string;
+  private _renderedState?: CameraState;
+  private _renderedLang = "";
+  private _renderedAdmin?: boolean;
+  private _renderedEntities?: Record<string, EntityEntry>;
+  private _renderedCallService?: boolean;
+  private _renderedButtonStates?: Map<string, CameraState | undefined>;
+  private _labelLang = "";
+  private _batteryKey = "";
+  private _deviceButtons?: { entities?: Record<string, EntityEntry>; entity?: string; steps: Record<string, string>; presets: string[] };
   /** #371: while Recordings is open, an Events card for this camera. Each opening makes a new one, so it starts at today and closing ends all its work. */
   private _events?: EmbeddedEvents;
   private _liveDiagnostics: EufyDiagnosticControl;
@@ -142,7 +168,7 @@ export class EufyViewerCard extends HTMLElement {
     this._unsubscribe = null;
     this._frameUrl = null;
     this._snapshotKey = null;
-    this._visibility = () => { if (document.visibilityState !== "visible") { this._stop(); this._closeRecordings(); } else { this._autostartPending = true; this._autostart(); } };
+    this._visibility = () => { if (document.visibilityState !== "visible") { this._stop(); this._closeRecordings(); } else { this._applySnapshot(); this._autostartPending = true; this._autostart(); } };
     this._pagehide = () => { this._stop(); this._closeRecordings(); };
     this._disconnected = () => { this._stop("ended"); this._closeRecordings(); };
     // Static markup only. Entity names and all remote strings use textContent.
@@ -180,15 +206,18 @@ export class EufyViewerCard extends HTMLElement {
         .ptz{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px 16px}.ptz[hidden],.ptz .step[hidden]{display:none}.ptz .step{min-width:48px;min-height:44px;font-size:18px;line-height:1}.ptz .home svg{width:20px;height:20px;fill:currentColor;vertical-align:middle}.ptz .step:disabled,.ptz .step[aria-disabled=true]{cursor:default;opacity:.5}.talk[aria-disabled=true]{cursor:default;opacity:.5}.stage.inline .ptz{order:2;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
       </style>
       <ha-card>
-        <button class="preview" type="button"><img class="snapshot" alt="" hidden><span class="empty"></span><span class="play" aria-hidden="true">▶</span></button>
+        <button class="preview" type="button"><img class="snapshot" alt="" decoding="async" hidden><span class="empty"></span><span class="play" aria-hidden="true">▶</span></button>
         <div class="bar paused" hidden><button class="close resume" type="button"></button><button class="close halt" type="button"></button></div>
         <div class="capability" role="note"></div><div class="meta"><div class="head"><div class="name"></div><span class="battery" role="img" hidden><svg viewBox="0 0 28 14" aria-hidden="true" focusable="false"><rect class="battery-body" x="1" y="1" width="23" height="12" rx="2.5"/><rect class="battery-cap" x="25" y="4.5" width="2.5" height="5" rx="1"/><rect class="battery-fill" x="3" y="3" width="0" height="8" rx="1"/></svg><span class="battery-level"></span></span></div><div class="status" role="status" aria-live="polite"></div><button class="close record-open" type="button"></button></div>
       </ha-card>
       <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="close talk" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><div class="frame"><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video><div class="loader" aria-hidden="true" hidden><div class="loader-body"><span class="spinner"></span><span class="loader-text"></span></div></div></div><div class="ptz" role="group" hidden><button class="close step" type="button" data-step="pan_left">◀</button><button class="close step" type="button" data-step="tilt_up">▲</button><button class="close step" type="button" data-step="tilt_down">▼</button><button class="close step" type="button" data-step="pan_right">▶</button><button class="close step home" type="button" data-step="home"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></button></div></div></dialog>
       <dialog class="record-dialog" aria-labelledby="record-title"><div class="bar"><span id="record-title"></span><button class="close record-close" type="button"></button></div></dialog>`;
+    this._card = this.shadowRoot!.querySelector<HTMLElement>("ha-card")!;
     this._recordDialog = this.shadowRoot!.querySelector<HTMLDialogElement>(".record-dialog")!;
-    this.shadowRoot!.querySelector(".record-open")!.addEventListener("click", () => this._openRecordings());
-    this.shadowRoot!.querySelector(".record-close")!.addEventListener("click", () => this._closeRecordings());
+    this._recordOpen = this.shadowRoot!.querySelector<HTMLButtonElement>(".record-open")!;
+    this._recordClose = this.shadowRoot!.querySelector<HTMLButtonElement>(".record-close")!;
+    this._recordOpen.addEventListener("click", () => this._openRecordings());
+    this._recordClose.addEventListener("click", () => this._closeRecordings());
     this._recordDialog.addEventListener("cancel", e => { e.preventDefault(); this._closeRecordings(); });
     this._recordDialog.addEventListener("close", () => this._closeRecordings());
     this._preview = this.shadowRoot!.querySelector<HTMLButtonElement>(".preview")!;
@@ -197,6 +226,17 @@ export class EufyViewerCard extends HTMLElement {
     this._video = this.shadowRoot!.querySelector<HTMLVideoElement>(".video")!;
     this._loader = this.shadowRoot!.querySelector<HTMLElement>(".loader")!;
     this._sound = this.shadowRoot!.querySelector<HTMLButtonElement>(".sound")!;
+    this._nameEl = this.shadowRoot!.querySelector<HTMLElement>(".name")!;
+    this._liveTitleEl = this.shadowRoot!.querySelector<HTMLElement>("#live-title")!;
+    this._recordTitleEl = this.shadowRoot!.querySelector<HTMLElement>("#record-title")!;
+    this._emptyEl = this.shadowRoot!.querySelector<HTMLElement>(".empty")!;
+    this._capabilityEl = this.shadowRoot!.querySelector<HTMLElement>(".capability")!;
+    this._batteryEl = this.shadowRoot!.querySelector<HTMLElement>(".battery")!;
+    this._batteryFillEl = this._batteryEl.querySelector(".battery-fill")!;
+    this._batteryLevelEl = this._batteryEl.querySelector<HTMLElement>(".battery-level")!;
+    this._statusEl = this.shadowRoot!.querySelector<HTMLElement>(".status")!;
+    this._liveStatusEl = this.shadowRoot!.querySelector<HTMLElement>(".live-status")!;
+    this._loaderTextEl = this.shadowRoot!.querySelector<HTMLElement>(".loader-text")!;
     this._sound.addEventListener("click", () => {
       this._video.muted = !this._video.muted;
       this._scheduleSoundReport();
@@ -213,10 +253,12 @@ export class EufyViewerCard extends HTMLElement {
     this._ptz = this.shadowRoot!.querySelector<HTMLElement>(".ptz")!;
     this._talkButton = this.shadowRoot!.querySelector<HTMLButtonElement>(".talk")!;
     this._talkButton.addEventListener("click", () => { if (this._talk) this._stopTalk(); else void this._startTalk(); });
-    for (const step of this._ptz.querySelectorAll<HTMLButtonElement>(".step")) step.addEventListener("click", () => { void this._step(step.dataset.step!); });
+    this._steps = Array.from(this._ptz.querySelectorAll<HTMLButtonElement>(".step"));
+    for (const step of this._steps) step.addEventListener("click", () => { void this._step(step.dataset.step!); });
     this._pauseButton.addEventListener("click", () => this._pause());
     this._resumeButton.addEventListener("click", () => { void this._start(true); });
-    for (const halt of this.shadowRoot!.querySelectorAll<HTMLButtonElement>(".halt")) halt.addEventListener("click", () => this._halt());
+    this._halts = Array.from(this.shadowRoot!.querySelectorAll<HTMLButtonElement>(".halt"));
+    for (const halt of this._halts) halt.addEventListener("click", () => this._halt());
     // Escape closes the modal dialog through its cancel event. An inline live view closes on Escape while it has focus.
     this._stage.addEventListener("keydown", event => { if (event.key === "Escape" && this._inline && this._open) { event.preventDefault(); this._hangUp(); } });
     this._liveDiagnostics = new EufyDiagnosticControl(this.shadowRoot!.querySelector(".meta")!, () => ({ ha: this._hass, entity: this._config?.entity }));
@@ -226,8 +268,8 @@ export class EufyViewerCard extends HTMLElement {
     this._dialog.addEventListener("cancel", event => { event.preventDefault(); this._hangUp(); });
     this._dialog.addEventListener("close", () => { if (this._open) this._stop(); });
     this._dialog.addEventListener("click", event => { if (event.target === this._dialog) { const r = this._dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) this._hangUp(); } });
-    this._snapshot.addEventListener("error", () => { this._snapshot.hidden = true; this.shadowRoot!.querySelector<HTMLElement>(".empty")!.hidden = false; });
-    this._snapshot.addEventListener("load", () => { this._snapshot.hidden = false; this.shadowRoot!.querySelector<HTMLElement>(".empty")!.hidden = true; });
+    this._snapshot.addEventListener("error", () => { this._snapshot.hidden = true; this._emptyEl.hidden = false; });
+    this._snapshot.addEventListener("load", () => { this._snapshot.hidden = false; this._emptyEl.hidden = true; });
   }
   setConfig(config: CardConfig) {
     if (!config.entity?.startsWith("camera.")) throw new Error("Select a Eufy Viewer camera entity");
@@ -256,6 +298,7 @@ export class EufyViewerCard extends HTMLElement {
     this._render();
   }
   set hass(hass: HA) {
+    const sameHass = this._hass === hass;
     if (this._hass?.connection !== hass.connection) {
       this._stop();
       this._hass?.connection?.removeEventListener("disconnected", this._disconnected);
@@ -263,7 +306,31 @@ export class EufyViewerCard extends HTMLElement {
     }
     this._hass = hass;
     if (this._events) this._events.hass = hass;
+    if (!sameHass && this._config && !this._autostartPending && this._hassUnchanged(hass)) return;
     this._render();
+  }
+  private _hassUnchanged(hass: HA): boolean {
+    if (
+      hass.states[this._config!.entity] !== this._renderedState
+      || (hass.language ?? "") !== this._renderedLang
+      || hass.user?.is_admin !== this._renderedAdmin
+    ) return false;
+    if (this._open && !this._answerLayout()) {
+      if (
+        !this._renderedButtonStates
+        || hass.entities !== this._renderedEntities
+        || (typeof hass.callService === "function") !== this._renderedCallService
+      ) return false;
+      for (const [id, prev] of this._renderedButtonStates) {
+        if (hass.states[id] !== prev) return false;
+      }
+    }
+    return true;
+  }
+  private _applySnapshot() {
+    if (this._pendingSnapshotSrc === undefined || document.visibilityState !== "visible" || (this._inline && this._open)) return;
+    this._snapshot.src = this._pendingSnapshotSrc;
+    this._pendingSnapshotSrc = undefined;
   }
   getCardSize() { return 4; }
   getGridOptions() { return { columns: 12, rows: "auto", min_columns: 6 }; }
@@ -297,41 +364,48 @@ export class EufyViewerCard extends HTMLElement {
   _render() {
     if (!this._config || !this._hass) return;
     const state = this._hass.states[this._config.entity];
-    const text = this._text();
+    const lang = this._hass.language?.startsWith("nl") ? "nl" : "en";
+    const text = TEXT[lang];
+    const langChanged = lang !== this._labelLang;
+    this._renderedState = state;
+    this._renderedLang = this._hass.language ?? "";
+    this._renderedAdmin = this._hass.user?.is_admin;
     const available = state && !["unavailable", "unknown"].includes(state.state) && state.attributes.viewer_card;
     const capabilities = state?.attributes.capabilities;
     this._preview.disabled = !available || capabilities?.live?.available === false;
     const answer = this._answerLayout();
     const topLens = this._config.lens === "top";
-    this.shadowRoot!.querySelector("ha-card")!.classList.toggle("lens-top", topLens);
+    this._card.classList.toggle("lens-top", topLens);
     this._stage.classList.toggle("lens-top", topLens);
     this._stage.classList.toggle("answer", answer);
     // A camera whose recordings the bridge reports unavailable, such as a standalone camera, gets no Recordings button.
     // An unavailable camera keeps a disabled button, and a bridge that reports no recordings capability keeps it as before.
-    const recordOpen = this.shadowRoot!.querySelector<HTMLButtonElement>(".record-open")!;
-    recordOpen.hidden = answer || capabilities?.recordings?.available === false;
-    recordOpen.disabled = !available || recordOpen.hidden;
-    for (const [selector, value] of [[".record-open",text.recordings],[".record-close",text.closeRecordings]]) this.shadowRoot!.querySelector<HTMLElement>(selector!)!.textContent = value!;
-    this._preview.setAttribute("aria-label", text.live);
-    this.shadowRoot!.querySelector<HTMLElement>(".stop")!.textContent = answer ? text.hangUp : text.close;
-    this._pauseButton.textContent = text.pause; this._resumeButton.textContent = text.resume;
-    for (const halt of this.shadowRoot!.querySelectorAll<HTMLElement>(".halt")) halt.textContent = text.stopLive;
-    this._ptz.setAttribute("aria-label", text.ptz);
-    for (const step of this._ptz.querySelectorAll<HTMLButtonElement>(".step")) { const label = text[step.dataset.step as "pan_left"]; step.setAttribute("aria-label", label); step.title = label; }
+    this._recordOpen.hidden = answer || capabilities?.recordings?.available === false;
+    this._recordOpen.disabled = !available || this._recordOpen.hidden;
+    this._stopButton.textContent = answer ? text.hangUp : text.close;
+    if (langChanged) {
+      this._labelLang = lang;
+      this._recordOpen.textContent = text.recordings;
+      this._recordClose.textContent = text.closeRecordings;
+      this._preview.setAttribute("aria-label", text.live);
+      this._pauseButton.textContent = text.pause;
+      this._resumeButton.textContent = text.resume;
+      for (const halt of this._halts) halt.textContent = text.stopLive;
+      this._ptz.setAttribute("aria-label", text.ptz);
+      for (const step of this._steps) { const label = text[step.dataset.step as "pan_left"]; step.setAttribute("aria-label", label); step.title = label; }
+      this._emptyEl.textContent = text.noSnapshot;
+    }
     const title = this._config.name || state?.attributes.friendly_name || text.title;
-    this.shadowRoot!.querySelector<HTMLElement>(".name")!.textContent = title;
-    this.shadowRoot!.querySelector<HTMLElement>("#live-title")!.textContent = title;
-    this.shadowRoot!.querySelector<HTMLElement>("#record-title")!.textContent = `${title} · ${text.recordings}`;
+    this._nameEl.textContent = title;
+    this._liveTitleEl.textContent = title;
+    this._recordTitleEl.textContent = `${title} · ${text.recordings}`;
     this._live.alt = title;
     this._battery(available ? state?.attributes.battery : undefined, text.battery);
-    this.shadowRoot!.querySelector<HTMLElement>(".empty")!.textContent = text.noSnapshot;
     // Recordings get no note: their button is hidden instead.
-    const notes = Object.entries(capabilities ?? {}).filter(([feature]) => ["snapshot", "live"].includes(feature)).map(([feature, capability]) => {
-      const label = feature === "live" ? text.live : "Snapshot";
-      if (capability.available === false) return `${label}: ${this._capabilityReason(capability.reason)}`;
-      return "";
-    }).filter(Boolean);
-    this.shadowRoot!.querySelector<HTMLElement>(".capability")!.textContent = notes.join(". ");
+    const notes: string[] = [];
+    if (capabilities?.snapshot?.available === false) notes.push(`Snapshot: ${this._capabilityReason(capabilities.snapshot.reason)}`);
+    if (capabilities?.live?.available === false) notes.push(`${text.live}: ${this._capabilityReason(capabilities.live.reason)}`);
+    this._capabilityEl.textContent = notes.join(". ");
     const received = capabilities?.snapshot?.available === false ? undefined : state?.attributes.snapshot_received_at;
     if (capabilities?.live?.available === false && this._open) this._stop();
     if (capabilities?.recordings?.available === false && this._recordDialog.open) this._closeRecordings();
@@ -340,11 +414,22 @@ export class EufyViewerCard extends HTMLElement {
     const key = `${url}|${received}`;
     if (key !== this._snapshotKey) {
       this._snapshotKey = key;
-      if (url && received && url.startsWith("/api/camera_proxy/")) this._snapshot.src = `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(received)}`;
-      else { this._snapshot.removeAttribute("src"); this._snapshot.hidden = true; this.shadowRoot!.querySelector<HTMLElement>(".empty")!.hidden = false; }
+      if (url && received && url.startsWith("/api/camera_proxy/")) {
+        const src = `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(received)}`;
+        if (document.visibilityState !== "visible" || (this._inline && this._open)) this._pendingSnapshotSrc = src;
+        else { this._pendingSnapshotSrc = undefined; this._snapshot.src = src; }
+      } else {
+        this._pendingSnapshotSrc = undefined;
+        this._snapshot.removeAttribute("src");
+        this._snapshot.hidden = true;
+        this._emptyEl.hidden = false;
+      }
     }
-    if (!available) { this._closeRecordings(); this._stop(); this._status(text.unavailable); }
-    else if (this._unavailable) this._status("");
+    if (!available) {
+      if (this._events || this._recordDialog.open) this._closeRecordings();
+      if (this._open || this._unsubscribe || this._rtc) this._stop();
+      if (!this._unavailable || langChanged) this._status(text.unavailable);
+    } else if (this._unavailable) this._status("");
     this._unavailable = !available;
     this._controls();
     this._autostart();
@@ -372,29 +457,33 @@ export class EufyViewerCard extends HTMLElement {
   _closeRecordings() { const events = this._events; this._events = undefined; events?.remove(); if (this._recordDialog?.open) { this._recordDialog.close(); this._autostart(); } }
   /** The battery level from the camera attributes: an icon whose fill width and colour follow the level, and the percentage as text. A camera without a valid value, or an unavailable camera, shows nothing. */
   _battery(level: unknown, label: string) {
-    const battery = this.shadowRoot!.querySelector<HTMLElement>(".battery")!;
     const valid = typeof level === "number" && Number.isFinite(level) && level >= 0 && level <= 100;
+    const percent = valid ? Math.round(level) : -1;
+    const key = valid ? `${percent}|${label}` : "invalid";
+    if (key === this._batteryKey) return;
+    this._batteryKey = key;
+    const battery = this._batteryEl;
     battery.hidden = !valid;
     if (!valid) return;
-    const percent = Math.round(level);
     battery.classList.remove("high", "medium", "low");
     battery.classList.add(percent >= 50 ? "high" : percent >= 20 ? "medium" : "low");
-    battery.querySelector(".battery-fill")!.setAttribute("width", String(Math.round(19 * percent / 100)));
-    battery.querySelector<HTMLElement>(".battery-level")!.textContent = `${percent}%`;
+    this._batteryFillEl.setAttribute("width", String(Math.round(19 * percent / 100)));
+    this._batteryLevelEl.textContent = `${percent}%`;
     battery.setAttribute("aria-label", `${label} ${percent}%`);
     battery.title = `${label} ${percent}%`;
   }
   _status(message: string) {
-    this.shadowRoot!.querySelector<HTMLElement>(".status")!.textContent = message;
-    this.shadowRoot!.querySelector<HTMLElement>(".live-status")!.textContent = message;
-    this.shadowRoot!.querySelector<HTMLElement>(".loader-text")!.textContent = message;
+    this._statusEl.textContent = message;
+    this._liveStatusEl.textContent = message;
+    this._loaderTextEl.textContent = message;
   }
   /** The indicator repeats the status over the video. The status lines stay the accessible announcement and keep their space, so only their text turns transparent while it shows. */
   _loading(on: boolean) {
-    if (on) this._loaderMessage = this.shadowRoot!.querySelector<HTMLElement>(".loader-text")!.textContent ?? "";
+    if (on) this._loaderMessage = this._loaderTextEl.textContent ?? "";
     const changed = this._loader.hidden === on;
     this._loader.hidden = !on;
-    for (const status of this.shadowRoot!.querySelectorAll<HTMLElement>(".status,.live-status")) status.classList.toggle("covered", on);
+    this._statusEl.classList.toggle("covered", on);
+    this._liveStatusEl.classList.toggle("covered", on);
     // The arrows wait for the video: the HomeBase refuses a step while this camera's live view is still starting.
     // Every frame calls this, so the controls follow only a change.
     if (changed) this._controls();
@@ -466,12 +555,14 @@ export class EufyViewerCard extends HTMLElement {
     let url;
     try {
       if (typeof event.jpeg !== "string" || event.jpeg.length > 342_000) throw new Error("Invalid frame");
-      const bytes = Uint8Array.from(atob(event.jpeg), char => char.charCodeAt(0));
+      const binary = atob(event.jpeg);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
       const image = new Image(); image.src = url;
       await image.decode();
       if (!this._watching(generation)) { URL.revokeObjectURL(url); return; }
-      clearTimeout(this._startup);
+      if (this._startup !== undefined) { clearTimeout(this._startup); this._startup = undefined; }
       const old = this._frameUrl;
       this._frameUrl = url; this._live.src = url;
       if (old) URL.revokeObjectURL(old);
@@ -671,12 +762,12 @@ export class EufyViewerCard extends HTMLElement {
     }
   }
   _painted(generation: number) {
-    this._videoCallback = this._video.requestVideoFrameCallback(() => {
+    const onFrame = () => {
       if (!this._watching(generation) || !this._rtc || this._fallbackPending || this._jpegFallback) return;
       const playback = this._playback!;
       playback.painted++; playback.lastFrame = performance.now();
-      this._scheduleSoundReport();
-      clearTimeout(this._startup);
+      if (!this._video.muted && playback.enabled && !playback.reports.has("unmuted") && this._soundDiagnosticTimer === undefined) this._scheduleSoundReport();
+      if (this._startup !== undefined) { clearTimeout(this._startup); this._startup = undefined; }
       if (!this._loader.hidden) { this._status(""); this._loading(false); }
       const tick = this._tick; this._tick = undefined;
       if (tick) playback.sent++;
@@ -686,11 +777,12 @@ export class EufyViewerCard extends HTMLElement {
         }
         if (!result.accepted && this._watching(generation) && !this._jpegFallback && !this._fallbackPending) this._stop("ended");
       }).catch(() => { if (this._watching(generation) && !this._jpegFallback && !this._fallbackPending) this._stop("error"); });
-      this._painted(generation);
-    });
+      this._videoCallback = this._video.requestVideoFrameCallback(onFrame);
+    };
+    this._videoCallback = this._video.requestVideoFrameCallback(onFrame);
   }
   private _scheduleSoundReport() {
-    if (this._video.muted) { clearTimeout(this._soundDiagnosticTimer); this._soundDiagnosticTimer = undefined; return; }
+    if (this._video.muted) { if (this._soundDiagnosticTimer !== undefined) { clearTimeout(this._soundDiagnosticTimer); this._soundDiagnosticTimer = undefined; } return; }
     if (!this._rtc || !this._playback?.enabled || this._playback.reports.has("unmuted") || this._soundDiagnosticTimer !== undefined) return;
     this._soundDiagnosticTimer = window.setTimeout(() => { this._soundDiagnosticTimer = undefined; void this._reportLive("unmuted"); }, 1000);
   }
@@ -806,9 +898,20 @@ export class EufyViewerCard extends HTMLElement {
     // view is open and the bridge admits steps or presets. They wait for the video and for the previous step or move.
     // A waiting button keeps its focus, so it is only aria-disabled.
     const steps = !answer && this._open ? this._stepEntities() : {};
+    if (!answer && this._open && this._hass) {
+      this._renderedEntities = this._hass.entities;
+      this._renderedCallService = typeof this._hass.callService === "function";
+      const tracked = new Map<string, CameraState | undefined>();
+      const cached = this._buttonEntries();
+      for (const id of Object.values(cached.steps)) tracked.set(id, this._hass.states[id]);
+      for (const id of cached.presets) tracked.set(id, this._hass.states[id]);
+      this._renderedButtonStates = tracked;
+    } else {
+      this._renderedButtonStates = undefined;
+    }
     const waiting = this._ptzPending || !this._loader.hidden;
     let shown = 0;
-    for (const step of this._ptz.querySelectorAll<HTMLButtonElement>(".step")) {
+    for (const step of this._steps) {
       const entity = steps[step.dataset.step!];
       step.hidden = !entity;
       step.disabled = !entity || this._hass?.states[entity]?.state === "unavailable";
@@ -956,7 +1059,7 @@ export class EufyViewerCard extends HTMLElement {
    * without it: the loader's own message while it waits, after a switch to JPEG that the video has no sound.
    */
   _clearNotice() {
-    if (this._notice && this.shadowRoot!.querySelector<HTMLElement>(".status")!.textContent === this._notice)
+    if (this._notice && this._statusEl.textContent === this._notice)
       this._status(!this._open ? "" : !this._loader.hidden ? this._loaderMessage : this._jpegFallback ? this._text().videoOnly : "");
     this._notice = "";
   }
@@ -983,17 +1086,32 @@ export class EufyViewerCard extends HTMLElement {
    * the bridge admits steps. #431: Home is its button for the app's preset 1, while the bridge admits presets. Home
    * Assistant drops the button's preset attribute while it is unavailable, so Home then hides instead of greying out.
    */
+  private _buttonEntries() {
+    const entities = this._hass?.entities, entity = this._config?.entity;
+    if (this._deviceButtons && this._deviceButtons.entities === entities && this._deviceButtons.entity === entity) return this._deviceButtons;
+    const steps: Record<string, string> = {}, presets: string[] = [];
+    const device = entities?.[entity ?? ""]?.device_id;
+    if (entities && device) {
+      for (const entry of Object.values(entities)) {
+        const key = entry.translation_key ?? "";
+        if (entry.device_id !== device || entry.platform !== "eufy_viewer" || !entry.entity_id.startsWith("button.")) continue;
+        if (key === "pan_left" || key === "pan_right" || key === "tilt_up" || key === "tilt_down") steps[key] = entry.entity_id;
+        else if (key === "preset") presets.push(entry.entity_id);
+      }
+    }
+    this._deviceButtons = { entities, entity, steps, presets };
+    return this._deviceButtons;
+  }
   _stepEntities(): Record<string, string> {
-    const entities = this._hass?.entities;
-    const device = entities?.[this._config?.entity ?? ""]?.device_id;
-    if (!entities || !device || typeof this._hass?.callService !== "function") return {};
-    const steps = this._permitsExplicitly("panTilt"), presets = this._permitsExplicitly("presets");
-    const found: Record<string, string> = {};
-    for (const entry of Object.values(entities)) {
-      const key = entry.translation_key ?? "";
-      if (entry.device_id !== device || entry.platform !== "eufy_viewer" || !entry.entity_id.startsWith("button.")) continue;
-      if (steps && ["pan_left", "pan_right", "tilt_up", "tilt_down"].includes(key)) found[key] = entry.entity_id;
-      else if (presets && key === "preset" && this._hass?.states[entry.entity_id]?.attributes.preset === 1) found.home = entry.entity_id;
+    if (!this._hass?.entities || typeof this._hass.callService !== "function") return {};
+    const allowSteps = this._permitsExplicitly("panTilt"), allowPresets = this._permitsExplicitly("presets");
+    if (!allowSteps && !allowPresets) return {};
+    const cached = this._buttonEntries();
+    const found: Record<string, string> = allowSteps ? { ...cached.steps } : {};
+    if (allowPresets) {
+      for (const id of cached.presets) {
+        if (this._hass.states[id]?.attributes.preset === 1) found.home = id;
+      }
     }
     return found;
   }
@@ -1053,7 +1171,7 @@ export class EufyViewerCard extends HTMLElement {
   _stop(reason?: "ended" | "error" | "station_limit") {
     this._liveDiagnostics.update(reason !== undefined);
     this._generation++; this._open = false;
-    clearTimeout(this._startup);
+    if (this._startup !== undefined) { clearTimeout(this._startup); this._startup = undefined; }
     this._closeRTC();
     const unsubscribe = this._unsubscribe; this._unsubscribe = null;
     if (unsubscribe) Promise.resolve().then(unsubscribe).catch(() => {});
@@ -1062,6 +1180,7 @@ export class EufyViewerCard extends HTMLElement {
     if (this._inline) {
       const focused = this.shadowRoot!.activeElement !== null && this._stage.contains(this.shadowRoot!.activeElement);
       this._stage.hidden = true; this._preview.hidden = false;
+      this._applySnapshot();
       // A session can end while the card is out of view, at the cap for example. Returning focus must not scroll the page to it.
       if (focused) this._preview.focus({ preventScroll: true });
     }
@@ -1079,6 +1198,8 @@ class EufyViewerCardEditor extends HTMLElement {
   private _hass?: HA;
   private _picker?: EntityPicker;
   private _form?: CardForm;
+  private _renderedSchemaKey = "";
+  private _renderedConfig?: CardConfig;
   setConfig(config: CardConfig) { this._config = config; this._render(); }
   set hass(hass: HA) { this._hass = hass; this._render(); }
   _text() { return TEXT[this._hass?.language?.startsWith("nl") ? "nl" : "en"]; }
@@ -1093,6 +1214,7 @@ class EufyViewerCardEditor extends HTMLElement {
       this._picker = document.createElement("ha-entity-picker") as EntityPicker;
       this._picker.label = "Camera";
       this._picker.includeDomains = ["camera"];
+      this._picker.entityFilter = entity => Boolean(entity.attributes.viewer_card);
       this._picker.addEventListener("value-changed", event => {
         const value = (event as CustomEvent<{ value: string }>).detail.value;
         if (!this._config || value === this._config.entity) return;
@@ -1118,26 +1240,34 @@ class EufyViewerCardEditor extends HTMLElement {
       });
       this.append(this._picker, this._form);
     }
-    this._picker.hass = this._hass; this._picker.value = this._config.entity;
-    this._picker.entityFilter = entity => Boolean(entity.attributes.viewer_card);
-    const text = this._text();
+    this._picker.hass = this._hass;
     this._form.hass = this._hass;
     const inline = this._config.live_mode === "inline";
     const answer = this._config.layout === "answer";
-    this._form.schema = [
-      { name: "live_mode", selector: { select: { mode: "dropdown", options: [{ value: "dialog", label: text.liveModeDialog }, { value: "inline", label: text.liveModeInline }] } } },
-      ...(inline ? [{ name: "live_autostart", selector: { boolean: {} } }] : []),
-      { name: "layout", selector: { select: { mode: "dropdown", options: [{ value: "default", label: text.layoutDefault }, { value: "answer", label: text.layoutAnswer }] } } },
-      ...(answer ? [{ name: "hangup_action", selector: { ui_action: { actions: ["navigate", "url", "perform-action", "none"], default_action: "none" } } }] : []),
-      { name: "lens", selector: { select: { mode: "dropdown", options: [{ value: "full", label: text.lensFull }, { value: "top", label: text.lensTop }] } } },
-    ];
-    this._form.data = {
-      live_mode: inline ? "inline" : "dialog",
-      ...(inline ? { live_autostart: this._config.live_autostart === true } : {}),
-      layout: answer ? "answer" : "default",
-      ...(answer && this._config.hangup_action ? { hangup_action: this._config.hangup_action } : {}),
-      lens: this._config.lens === "top" ? "top" : "full",
-    };
+    const lang = this._hass.language?.startsWith("nl") ? "nl" : "en";
+    const schemaKey = `${inline}|${answer}|${lang}`;
+    if (schemaKey !== this._renderedSchemaKey) {
+      this._renderedSchemaKey = schemaKey;
+      const text = TEXT[lang];
+      this._form.schema = [
+        { name: "live_mode", selector: { select: { mode: "dropdown", options: [{ value: "dialog", label: text.liveModeDialog }, { value: "inline", label: text.liveModeInline }] } } },
+        ...(inline ? [{ name: "live_autostart", selector: { boolean: {} } }] : []),
+        { name: "layout", selector: { select: { mode: "dropdown", options: [{ value: "default", label: text.layoutDefault }, { value: "answer", label: text.layoutAnswer }] } } },
+        ...(answer ? [{ name: "hangup_action", selector: { ui_action: { actions: ["navigate", "url", "perform-action", "none"], default_action: "none" } } }] : []),
+        { name: "lens", selector: { select: { mode: "dropdown", options: [{ value: "full", label: text.lensFull }, { value: "top", label: text.lensTop }] } } },
+      ];
+    }
+    if (this._config !== this._renderedConfig) {
+      this._renderedConfig = this._config;
+      this._picker.value = this._config.entity;
+      this._form.data = {
+        live_mode: inline ? "inline" : "dialog",
+        ...(inline ? { live_autostart: this._config.live_autostart === true } : {}),
+        layout: answer ? "answer" : "default",
+        ...(answer && this._config.hangup_action ? { hangup_action: this._config.hangup_action } : {}),
+        lens: this._config.lens === "top" ? "top" : "full",
+      };
+    }
   }
 }
 if (!customElements.get("eufy-viewer-card")) customElements.define("eufy-viewer-card", EufyViewerCard);

@@ -2060,3 +2060,105 @@ test('#434 a passing message cleared while the loader waits brings back the load
   await expect(page.locator('.loader')).toHaveText('Switching to live video without sound…');
   await expect(page.locator('dialog .live-status')).toHaveText('Switching to live video without sound…');
 });
+
+test('unrelated hass updates skip redundant viewer card renders, editor schema rebuilds and hidden snapshot fetches', async ({ page }) => {
+  await page.evaluate(() => {
+    let renders = 0;
+    const original = card._render.bind(card);
+    card._render = () => { renders++; return original(); };
+    window.renderCount = () => renders;
+    const base = card._hass;
+    card.hass = { ...base, states: { ...base.states, 'sensor.unrelated': { state: '1', attributes: {} } } };
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.unrelated': { state: '2', attributes: {} } } };
+  });
+  expect(await page.evaluate(() => renderCount())).toBe(0);
+
+  // Camera state change still triggers a render, and a hidden page defers the snapshot fetch until visible.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    card.hass = {
+      ...card._hass,
+      states: {
+        ...card._hass.states,
+        'camera.front': {
+          state: 'idle',
+          attributes: { viewer_card: true, friendly_name: 'Front door', entity_picture: '/api/camera_proxy/camera.front?token=fixture', snapshot_received_at: '2026-09-05T10:00:00Z' },
+        },
+      },
+    };
+  });
+  expect(await page.evaluate(() => renderCount())).toBe(1);
+  expect(await page.locator('img.snapshot').getAttribute('src')).toBeNull();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(await page.locator('img.snapshot').getAttribute('src')).toContain('v=2026-09-05T10%3A00%3A00Z');
+
+  // Editor preserves schema, data and entityFilter references across unrelated hass updates.
+  const editorResult = await page.evaluate(() => {
+    const editor = document.createElement('eufy-viewer-card-editor');
+    editor.setConfig({ entity: 'camera.front', live_mode: 'inline', layout: 'answer' });
+    editor.hass = card._hass;
+    const picker = editor.querySelector('ha-entity-picker');
+    const form = editor.querySelector('ha-form');
+    const firstSchema = form.schema, firstData = form.data, firstFilter = picker.entityFilter;
+    editor.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.unrelated': { state: '3', attributes: {} } } };
+    const sameAfterTick = form.schema === firstSchema && form.data === firstData && picker.entityFilter === firstFilter;
+    editor.hass = { ...card._hass, language: 'nl' };
+    const changedAfterLang = form.schema !== firstSchema && form.data === firstData && picker.entityFilter === firstFilter;
+    return { sameAfterTick, changedAfterLang };
+  });
+  expect(editorResult).toEqual({ sameAfterTick: true, changedAfterLang: true });
+});
+
+test('events card skips labels and localStorage reads on unrelated hass ticks and uses LRU thumbnail retention', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const events = document.createElement('eufy-events-card');
+    events.setConfig({ entities: ['camera.front'] });
+    document.body.append(events);
+    const states = {
+      'camera.front': { state: 'idle', attributes: { viewer_card: true, friendly_name: 'Front' } },
+      'sensor.tick': { state: '1', attributes: {} },
+    };
+    const connection = new EventTarget();
+    events.hass = { language: 'en', connection, states, fetchWithAuth: async () => new Response('{}') };
+
+    let storageReads = 0;
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (...args) { storageReads++; return getItem.apply(this, args); };
+    let labelRuns = 0;
+    const origLabels = events.labels.bind(events);
+    events.labels = (...args) => { labelRuns++; return origLabels(...args); };
+
+    try {
+      for (let i = 0; i < 10; i++) {
+        events.hass = { language: 'en', connection, states: { ...states, 'sensor.tick': { state: String(i + 2), attributes: {} } }, fetchWithAuth: async () => new Response('{}') };
+      }
+      const afterUnrelated = { storageReads, labelRuns };
+
+      // Friendly name update still refreshes labels without touching localStorage.
+      events.hass = { language: 'en', connection, states: { ...states, 'camera.front': { state: 'idle', attributes: { viewer_card: true, friendly_name: 'Front Porch' } } }, fetchWithAuth: async () => new Response('{}') };
+      const afterRename = { storageReads, labelRuns };
+
+      // LRU promotion in renderList moves hit keys to the end of the url map.
+      const recs = [
+        { entity_id: 'camera.front', id: '0'.repeat(31) + '1', start: '2026-09-05T12:00:00', end: '2026-09-05T12:00:10', thumbnail: true, detections: ['motion'] },
+        { entity_id: 'camera.front', id: '0'.repeat(31) + '2', start: '2026-09-05T12:01:00', end: '2026-09-05T12:01:10', thumbnail: true, detections: ['motion'] },
+      ];
+      events.urls.set(recs[0].id, 'blob:first');
+      events.urls.set('other', 'blob:other');
+      events.urls.set(recs[1].id, 'blob:second');
+      events.records = recs;
+      events.renderList();
+      const order = [...events.urls.keys()];
+      events.remove();
+      return { afterUnrelated, afterRename, order };
+    } finally {
+      Storage.prototype.getItem = getItem;
+    }
+  });
+  expect(result.afterUnrelated).toEqual({ storageReads: 0, labelRuns: 0 });
+  expect(result.afterRename).toEqual({ storageReads: 0, labelRuns: 1 });
+  expect(result.order[0]).toBe('other');
+});

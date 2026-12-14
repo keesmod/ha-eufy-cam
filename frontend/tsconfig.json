@@ -11,6 +11,7 @@
     "strict": true,
     "outDir": "../custom_components/eufy_viewer/frontend",
     "rootDir": ".",
+    "removeComments": true,
     "noEmitOnError": true
   },
   "include": [
