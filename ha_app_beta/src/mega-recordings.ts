@@ -1,6 +1,6 @@
 import { RecordingDiagnostics } from './recording-diagnostics.js';
 import { createWriteStream } from 'node:fs';
-import { rm, stat } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { recordingWorkspace } from './recording-workspace.js';
@@ -212,31 +212,32 @@ export class MegaRecordings implements BackendRecordings {
         camera,
       });
   }
+  private deviceMap(): Map<string, Device> {
+    const map = new Map<string, Device>();
+    for (const device of this.devices()) map.set(device.id, device);
+    return map;
+  }
   /** The owners of the given cameras, for a request refused before its operations. */
   private owners(serials: string[]): string[] {
-    const devices = this.devices();
-    return [
-      ...new Set(
-        serials.flatMap((serial) => {
-          const device = devices.find((d) => d.id === serial && d.kind === 'camera');
-          return device ? [device.stationId] : [];
-        }),
-      ),
-    ];
+    const byId = this.deviceMap();
+    const result = new Set<string>();
+    for (const serial of serials) {
+      const device = byId.get(serial);
+      if (device?.kind === 'camera') result.add(device.stationId);
+    }
+    return [...result];
   }
   private stations(serials: string[]): string[] {
     if (!serials.length || serials.length > 100)
       throw new RecordingError('recording_unavailable', 400);
-    const devices = this.devices();
-    return [
-      ...new Set(
-        serials.map((serial) => {
-          const device = devices.find((d) => d.id === serial && d.kind === 'camera');
-          if (!device) throw new RecordingError('recording_unavailable', 400);
-          return device.stationId;
-        }),
-      ),
-    ];
+    const byId = this.deviceMap();
+    const result = new Set<string>();
+    for (const serial of serials) {
+      const device = byId.get(serial);
+      if (!device || device.kind !== 'camera') throw new RecordingError('recording_unavailable', 400);
+      result.add(device.stationId);
+    }
+    return [...result];
   }
   async list(serial: string, date: string, signal: AbortSignal) {
     return this.timeline([serial], date, signal);
@@ -248,26 +249,33 @@ export class MegaRecordings implements BackendRecordings {
   ): Promise<{ recordings: Recording[]; returned: number; complete: true }> {
     return this.run(signal, 'list', this.owners(serials), async (client, _abort, options) => {
       for (const serial of serials) await this.checkCapability(serial);
+      if (!serials.length || serials.length > 100)
+        throw new RecordingError('recording_unavailable', 400);
+      const byId = this.deviceMap();
+      const byStation = new Map<string, string[]>();
+      for (const serial of serials) {
+        const device = byId.get(serial);
+        if (!device || device.kind !== 'camera') throw new RecordingError('recording_unavailable', 400);
+        let list = byStation.get(device.stationId);
+        if (!list) { list = []; byStation.set(device.stationId, list); }
+        list.push(serial);
+      }
       const rows: MegaRecording[] = [];
       let returned = 0;
-      const devices = this.devices();
-      for (const id of this.stations(serials)) {
+      for (const [id, stationSerials] of byStation) {
         this.metrics.queries++;
-        const result = await client.listRecordings(
-          id,
-          date,
-          serials.filter((serial) => devices.find((d) => d.id === serial)?.stationId === id),
-          options(id),
-        );
+        const result = await client.listRecordings(id, date, stationSerials, options(id));
         if (result.complete !== true) throw new RecordingError('history_incomplete', 503);
         rows.push(...result.recordings);
         returned += result.returned;
       }
+      const now = Date.now();
       for (const [id, ref] of this.references)
-        if (ref.expires <= Date.now()) this.references.delete(id);
+        if (ref.expires <= now) this.references.delete(id);
+      const expires = now + 15 * 60000;
       const recordings = rows.map((record) => {
         const id = randomBytes(16).toString('hex');
-        this.references.set(id, { record, expires: Date.now() + 15 * 60000 });
+        this.references.set(id, { record, expires });
         return {
           id,
           serial: record.deviceId,
@@ -335,9 +343,11 @@ export class MegaRecordings implements BackendRecordings {
         const frames = new AudioFrameLog();
         try {
           transfer = await client.downloadRecording(record.id, { ...options(record.stationId), onFrameTiming: frames.add });
+          const videoWriter = createWriteStream(video, { mode: 0o600 });
+          const audioWriter = createWriteStream(audio, { mode: 0o600 });
           const downloads = [
-            pipeline(transfer.video, createWriteStream(video, { mode: 0o600 }), { signal: abort }),
-            pipeline(transfer.audio, createWriteStream(audio, { mode: 0o600 }), { signal: abort }),
+            pipeline(transfer.video, videoWriter, { signal: abort }),
+            pipeline(transfer.audio, audioWriter, { signal: abort }),
             transfer.completed,
           ] as const;
           // On any write/transfer error cancel the source and wait for both writers.
@@ -353,8 +363,8 @@ export class MegaRecordings implements BackendRecordings {
           const metadata = transfer.metadata;
           const codec =
             metadata.videoCodec === 'h264' ? 'h264' : metadata.videoCodec === 'h265' ? 'hevc' : null;
-          const audioBytes = (await stat(audio)).size;
-          try { observation.data.source_bytes = (await stat(video)).size + audioBytes; } catch { /* Optional size observation cannot fail playback. */ }
+          const audioBytes = audioWriter.bytesWritten;
+          observation.data.source_bytes = videoWriter.bytesWritten + audioBytes;
           observation.stage('conversion');
           const output = await this.media.muxResult(
             { videoCodec: codec, fps: metadata.fps, audioCodec: metadata.audioCodec },

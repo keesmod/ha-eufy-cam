@@ -20,6 +20,7 @@ import type {
   Credentials,
   LoginOptions,
   AuthState,
+  CameraCapabilities,
   CameraInfo,
   LiveMedia,
   Picture,
@@ -136,7 +137,7 @@ export class Eufy extends EventEmitter {
       if (this.recordings.busy) throw new StartNotIssued(new Error('Recording operation in progress'));
       if (!this.backend?.connected) throw new StartNotIssued(new Error('Disconnected'));
       // The row exists before the session's first mark, so it carries start.
-      const row = this.liveVideo.begin(this.backend.inventory().find(camera => camera.serial === serial)?.model ?? '');
+      const row = this.liveVideo.begin(this.cameraModel(serial));
       this.liveVideoRows.get(serial)?.finish('closed');
       this.liveVideoRows.set(serial, row);
       this.diagnostics.begin(serial);
@@ -479,7 +480,7 @@ export class Eufy extends EventEmitter {
   async refreshSnapshot(serial: string, signal?: AbortSignal): Promise<Picture> {
     this.metrics.snapshot_refresh_requests++;
     try {
-      const capabilities = this.backend?.inventory().find(camera => camera.serial === serial)?.capabilities;
+      const capabilities = this.cameraCapabilities(serial);
       if (capabilities?.snapshot.available === false || capabilities?.live.available === false) throw new SnapshotError('capability_unavailable');
       if (this.auth.state !== 'connected' || !this.backend?.connected) throw new SnapshotError('not_connected');
       if (this.recordings.busy) throw new SnapshotError('recording_busy');
@@ -648,6 +649,20 @@ export class Eufy extends EventEmitter {
           ...d,
           snapshot_received_at: this.pictures.get(d.serial)?.received ?? d.snapshot_received_at,
         })) ?? []
+    );
+  }
+  cameraCapabilities(serial: string): CameraCapabilities | undefined {
+    if (!this.backend) return undefined;
+    return this.backend.cameraCapabilities
+      ? this.backend.cameraCapabilities(serial)
+      : this.backend.inventory().find((camera) => camera.serial === serial)?.capabilities;
+  }
+  private cameraModel(serial: string): string {
+    if (!this.backend) return '';
+    return (
+      (this.backend.cameraModel
+        ? this.backend.cameraModel(serial)
+        : this.backend.inventory().find((camera) => camera.serial === serial)?.model) ?? ''
     );
   }
   hasCamera(serial: string): boolean {

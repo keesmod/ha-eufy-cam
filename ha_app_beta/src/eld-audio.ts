@@ -90,7 +90,7 @@ export function eldDecoder(launch: Launch = launchHelper, timeoutMs = DECODE_MS,
     try {
       const data = await readFile(audio);
       if (data.length !== frames.bytes) return { outcome: 'frames_mismatch' };
-      const out = Buffer.alloc(data.length + 2 * frames.lengths.length);
+      const out = Buffer.allocUnsafe(data.length + 2 * frames.lengths.length);
       let from = 0, to = 0;
       for (const length of frames.lengths) {
         out.writeUInt16BE(length, to);

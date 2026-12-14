@@ -2,6 +2,7 @@
 import type { ChildProcess } from 'node:child_process';
 export const diagnosticEvents = ['media_active_nvidia', 'media_active_software', 'media_hardware_failed', 'media_hardware_timeout', 'media_hardware_buffer_limit', 'media_software_fallback', 'fallback_startup_timeout', 'fallback_playback_timeout', 'fallback_connection_failed', 'fallback_signaling_error', 'fallback_playback_error', 'start', 'video_input', 'audio_input', 'jpeg_frame', 'media_output', 'media_reader', 'frame_ack', 'viewer_timeout', 'camera_timeout', 'session_end', 'stream_failure', 'no_viewers', 'h264', 'hevc', 'audio_supported', 'audio_absent', 'audio_late', 'jpeg_encoder_exit', 'media_encoder_exit', 'jpeg_encoder_error', 'media_encoder_error', 'jpeg_invalid_data', 'media_invalid_data', 'jpeg_decode_error', 'media_decode_error', 'jpeg_encoder_stderr', 'media_encoder_stderr', 'media_audio_error', 'audio_transport_error', 'snapshot_refresh', 'video_catch_up'] as const;
 export type DiagnosticEvent = typeof diagnosticEvents[number];
+export const diagnosticEventSet: ReadonlySet<string> = new Set(diagnosticEvents);
 export class StreamDiagnostics {
   enabled = false;
   private sequence = 0;
@@ -14,8 +15,9 @@ export class StreamDiagnostics {
   }
   mark(serial: string, event: DiagnosticEvent): void {
     const session = this.sessions.get(serial);
-    if (session && diagnosticEvents.includes(event)) { try { this.observe?.(serial, event); } catch { /* Observation cannot affect playback. */ } }
-    if (!this.enabled || !session || !diagnosticEvents.includes(event) || session.seen.has(event)) return;
+    if (!session || !diagnosticEventSet.has(event)) return;
+    try { this.observe?.(serial, event); } catch { /* Observation cannot affect playback. */ }
+    if (!this.enabled || session.seen.has(event)) return;
     session.seen.add(event);
     try { this.output(JSON.stringify({ diagnostic: 'live', attempt: session.id, elapsed_ms: Math.round(this.now() - session.start), event })); } catch { /* Diagnostics must not affect camera ownership. */ }
   }

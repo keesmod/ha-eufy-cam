@@ -68,6 +68,19 @@ import type {
   StationInfo,
 } from './backend.js';
 
+function capabilitiesEqual(a: CameraCapabilities | undefined, b: CameraCapabilities): boolean {
+  if (!a) return false;
+  const aKeys = Object.keys(a) as (keyof CameraCapabilities)[];
+  const bKeys = Object.keys(b) as (keyof CameraCapabilities)[];
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of aKeys) {
+    const x = a[key], y = b[key];
+    if (x === y) continue;
+    if (!x || !y || x.available !== y.available || x.status !== y.status || x.reason !== y.reason) return false;
+  }
+  return true;
+}
+
 /**
  * Parse EUFY_LIVE_MAX_STREAMS_PER_STATION, an integer from 1 to 4. Unset keeps
  * one live camera per HomeBase, the behaviour verified before client 0.13.0.
@@ -1334,8 +1347,9 @@ export class MegaBackend extends EventEmitter implements Backend {
     try {
       const capabilities = await client.getCameraCapabilities(id);
       if (!this.closed && this.client === client && this.devices.has(id)) {
+        const previous = this.capabilities.get(id);
         this.capabilities.set(id, capabilities);
-        this.emit('change');
+        if (!capabilitiesEqual(previous, capabilities)) this.emit('change');
       }
     } catch {
       // Preserve the last software admission. Operations recheck the client guard.
@@ -1559,6 +1573,13 @@ export class MegaBackend extends EventEmitter implements Backend {
         // The camera state only where HA may show the camera switch (#396).
         ...(this.enableAvailable(d.id) ? { enabled: d.enabled ?? null } : {}),
       }));
+  }
+  cameraCapabilities(serial: string): CameraCapabilities | undefined {
+    return this.devices.get(serial)?.kind === 'camera' ? this.capabilities.get(serial) : undefined;
+  }
+  cameraModel(serial: string): string | undefined {
+    const device = this.devices.get(serial);
+    return device?.kind === 'camera' ? device.model : undefined;
   }
   hasCamera(serial: string): boolean {
     return this.devices.get(serial)?.kind === 'camera';
