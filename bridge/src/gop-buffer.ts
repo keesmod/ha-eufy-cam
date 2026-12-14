@@ -100,6 +100,10 @@ export class GopBuffer {
         this.params.push(chunk);
         this.paramBytes += chunk.length;
       } else {
+        if (this.collectingParams) {
+          this.params = [];
+          this.paramBytes = 0;
+        }
         this.collectingParams = false;
         if (containsFrameNal(this.codec, chunk)) this.hasFrame = true;
       }

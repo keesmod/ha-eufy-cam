@@ -48,9 +48,20 @@ test('GopBuffer classifies small bundled keyframes as frames rather than standal
   const bundled1 = Buffer.concat([nal([0, 0, 0, 1], 0x67, 16), nal([0, 0, 0, 1], 0x68, 8), nal([0, 0, 0, 1], 0x65, 64)]);
   const bareIdr = nal([0, 0, 0, 1], 0x65, 80);
   h264.push(bundled1);
-  // A small bundled SPS+PPS+IDR must not be stored in params (otherwise bareIdr would replay bundled1 before it).
+  assert.deepEqual(h264.drain(), [bundled1]);
+  // A small bundled SPS+PPS+IDR must not be stored in params, so a later bare IDR cannot replay it.
   h264.push(bareIdr);
-  assert.deepEqual(h264.drain(), [bundled1, bareIdr]);
+  assert.deepEqual(h264.drain(), []);
+
+  // Standalone SPS followed by bundled PPS+IDR must clear incomplete params rather than replaying SPS alone.
+  const splitBundled = new GopBuffer('h264');
+  const sps = nal([0, 0, 0, 1], 0x67, 16);
+  const ppsAndIdr = Buffer.concat([nal([0, 0, 0, 1], 0x68, 8), nal([0, 0, 0, 1], 0x65, 64)]);
+  splitBundled.push(sps);
+  splitBundled.push(ppsAndIdr);
+  assert.deepEqual(splitBundled.drain(), [sps, ppsAndIdr]);
+  splitBundled.push(bareIdr);
+  assert.deepEqual(splitBundled.drain(), []);
 
   // HEVC small bundled VPS+SPS+PPS+IDR sets hasFrame=true so a following SPS-led keyframe resets the GOP.
   const hevc = new GopBuffer('hevc');

@@ -874,6 +874,9 @@ test('WebRTC-only live view skips continuous MJPEG, starts JPEG on demand with G
     assert.equal(bridge.hub.phase('CAM1'), 'playing');
     assert.equal(bridge.hub.ack('CAM1', webrtcPeer), true);
 
+    let changes = 0;
+    bridge.on('change', () => { changes++; });
+
     // A snapshot refresh joins the WebRTC session -> MJPEG spawns lazily with GOP replay.
     const refresh = bridge.refreshSnapshot('CAM1');
     assert.equal(spawned.length, 1, 'refreshSnapshot triggers on-demand MJPEG encoder');
@@ -887,18 +890,29 @@ test('WebRTC-only live view skips continuous MJPEG, starts JPEG on demand with G
     assert.deepEqual(snapshot.data, refreshedFrame);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(mjpeg.killed, true, 'MJPEG stops cleanly once refreshSnapshot leaves WebRTC session');
+    assert.equal(changes, 1, 'stopJpegEncoder does not emit a duplicate change after refreshSnapshot');
     assert.equal(diagnosticEvents.includes('jpeg_encoder_exit'), false, 'intentional idle stop marks no encoder exit');
     assert.equal(bridge.hub.active, 1, 'WebRTC viewer stays active');
+
+    // A regular JPEG viewer joining and leaving a WebRTC session promotes its live frame on stopJpegEncoder.
+    const jpegPeer = { bufferedAmount: 0, send: () => {}, close: () => {} };
+    assert.equal(bridge.hub.attach('CAM1', jpegPeer), true);
+    assert.equal(spawned.length, 2, 'joining JPEG viewer restarts on-demand MJPEG');
+    const viewerFrame = jpeg(8);
+    spawned[1]!.stdout.write(viewerFrame);
+    await new Promise(resolve => setImmediate(resolve));
+    bridge.hub.detach('CAM1', jpegPeer);
+    assert.equal(spawned[1]!.killed, true);
+    assert.deepEqual(bridge.pictures.get('CAM1')?.data, viewerFrame, 'stopJpegEncoder promotes latest JPEG viewer frame');
+    assert.equal(changes, 2);
 
     // Feed a newer keyframe while back in WebRTC-only mode, then end the session.
     const kf2 = Buffer.concat([Buffer.from([0, 0, 0, 1, 0x67]), Buffer.alloc(64, 3)]);
     video.write(kf2);
     await new Promise(resolve => setImmediate(resolve));
-    let changes = 0;
-    bridge.on('change', () => { changes++; });
     bridge.hub.detach('CAM1', webrtcPeer);
-    assert.equal(spawned.length, 2, 'ending WebRTC session runs one-shot end-snapshot grab');
-    const grab = spawned[1]!;
+    assert.equal(spawned.length, 3, 'ending WebRTC session runs one-shot end-snapshot grab');
+    const grab = spawned[2]!;
     assert.ok(grab.args.includes('-frames:v') && grab.args.includes('1'));
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(Buffer.concat(grab.stdinChunks).includes(kf2), true, 'end grab receives latest buffered keyframe');
@@ -909,7 +923,7 @@ test('WebRTC-only live view skips continuous MJPEG, starts JPEG on demand with G
     grab.emit('close', 0, null);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(bridge.pictures.get('CAM1')?.data, endFrame);
-    assert.equal(changes, 1);
+    assert.equal(changes, 3);
     bridge.hub.stopped('CAM1');
   } finally {
     await bridge.close();
