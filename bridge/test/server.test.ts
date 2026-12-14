@@ -1062,3 +1062,54 @@ test('/v1/events serializes state once per change across multiple clients and us
     assert.equal(fake.listenerCount('change'), 0);
   } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
 });
+
+test('WebRTC fallback without pending JPEG starts on-demand JPEG and preserves deadline on same owner', { timeout: 5000 }, async t => {
+  const { MediaRelay } = await import('../src/media.js');
+  const events: string[] = [];
+  let now = 0, acknowledgements = 0;
+  const media = new MediaRelay(() => {});
+  t.mock.method(media, 'active', () => true);
+  const hub = new StreamHub({
+    start: async () => { events.push('start'); },
+    stop: async () => { events.push('stop'); hub.stopped('CAM123'); },
+    disposeMedia: s => media.stop(s),
+    onJpegDemand: s => events.push(`demand:${s}`),
+  }, () => now);
+  const originalAck = hub.ack.bind(hub);
+  t.mock.method(hub, 'ack', (s, peer) => { const ok = originalAck(s, peer); if (ok) acknowledgements++; return ok; });
+  const fake = Object.assign(new EventEmitter(), { auth: { state: 'connected' }, inventory: () => [], accessories: () => [], hasCamera: (s: string) => s === 'CAM123', pictures: new Map(), hub, media, metrics: {} });
+  const server = createBridge(fake as unknown as Eufy, token, 'test');
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}`;
+  const ws = new WebSocket(`${base}/v1/live/CAM123?transport=webrtc`, { headers: { Authorization: `Bearer ${token}` } });
+  const messages: { data: Buffer; binary: boolean }[] = [];
+  ws.on('message', (data, binary) => messages.push({ data: data as Buffer, binary }));
+  const until = async (count: number) => { while (messages.length < count) await once(ws, 'message'); };
+  try {
+    await once(ws, 'open');
+    await until(1); // ready
+    now = 14_000;
+    hub.mediaTick('CAM123'); // Tick with no JPEG encoder running.
+    await until(2);
+    assert.deepEqual(JSON.parse(messages[1]!.data.toString()), { type: 'tick' });
+    ws.send('fallback:playback_error');
+    await until(3);
+    assert.deepEqual(JSON.parse(messages[2]!.data.toString()), { type: 'fallback', reason: 'playback_error' });
+    assert.deepEqual(events, ['start', 'demand:CAM123']);
+    // Premature ack and ack:jpeg before any real JPEG frame must not extend the lease.
+    ws.send('ack');
+    ws.send('ack:jpeg');
+    const pong = once(ws, 'pong'); ws.ping(); await pong;
+    assert.equal(acknowledgements, 0);
+    // Lazily started MJPEG emits its first frame; viewer receives it and acks.
+    hub.frame('CAM123', Buffer.from('lazy-jpeg'));
+    await until(4);
+    assert.equal(messages[3]!.binary, true);
+    assert.equal(messages[3]!.data.toString(), 'lazy-jpeg');
+    ws.send('ack:jpeg');
+    while (acknowledgements < 1) await new Promise(r => setTimeout(r, 1));
+    assert.equal(acknowledgements, 1);
+    assert.deepEqual(events, ['start', 'demand:CAM123']);
+  } finally { ws.terminate(); server.emit('shutdown'); server.close(); await once(server, 'close'); }
+});

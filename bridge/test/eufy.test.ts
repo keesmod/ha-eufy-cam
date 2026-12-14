@@ -798,3 +798,185 @@ test('the support report defaults the accessory evidence of a missing client to 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('WebRTC-only live view skips continuous MJPEG, starts JPEG on demand with GOP replay, and captures end snapshot', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'eufy-viewer-test-'));
+  const backend = fixtureBackend();
+  const diagnosticEvents: string[] = [];
+  backend.recordAudioEvent = (_serial, event) => { diagnosticEvents.push(event); };
+  backend.inventory = () => [camera()];
+  interface FakeChild extends EventEmitter {
+    args: string[];
+    stdin: PassThrough;
+    stdout: PassThrough;
+    stderr: PassThrough;
+    stdinChunks: Buffer[];
+    killed: boolean;
+    kill: (signal?: string) => boolean;
+  }
+  const spawned: FakeChild[] = [];
+  const fakeSpawn = (_cmd: string, args: readonly string[]) => {
+    const child = Object.assign(new EventEmitter(), {
+      args: [...args],
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      stdinChunks: [] as Buffer[],
+      killed: false,
+      kill() {
+        if (!child.killed) {
+          child.killed = true;
+          queueMicrotask(() => child.emit('exit', null, 'SIGKILL'));
+        }
+        return true;
+      },
+    }) as FakeChild;
+    child.stdin.on('data', (chunk: Buffer) => child.stdinChunks.push(chunk));
+    spawned.push(child);
+    return child as unknown as ReturnType<typeof spawn>;
+  };
+  const bridge = new Eufy(new Storage(directory), 'mega', false, () => backend, fakeSpawn as never);
+  bridge.snapshotRefreshSettleMs = 0;
+  // Stub MediaRelay.start like LiveTranscoder (piped consumer) so this test runs without a local ffmpeg binary.
+  let emitMediaOutput!: (serial: string) => void;
+  const mediaSink = new PassThrough();
+  const mediaChunks: Buffer[] = [];
+  mediaSink.on('data', (chunk: Buffer) => mediaChunks.push(chunk));
+  t.mock.method(bridge.media, 'start', (serial: string, _codec: 'h264' | 'hevc', video: PassThrough) => {
+    video.pipe(mediaSink);
+    emitMediaOutput = (bridge as unknown as { onMediaOutput: (s: string) => void }).onMediaOutput.bind(bridge);
+    void serial;
+  });
+  t.mock.method(bridge.media, 'stop', () => {});
+  try {
+    await bridge.login({ username: 'test@example.invalid', password: 'fixture-only', country: 'NL' });
+    let ticks = 0;
+    const webrtcPeer = {
+      needsJpeg: false,
+      bufferedAmount: 0,
+      send: () => { ticks++; },
+      sendTick: () => { ticks++; },
+      close: () => {},
+    };
+    assert.equal(bridge.hub.attach('CAM1', webrtcPeer), true);
+    const video = new PassThrough();
+    const audio = new PassThrough();
+    backend.emit('live-start', { serial: 'CAM1', videoCodec: 'h264', audioSupported: false, fps: 15, video, audio });
+    assert.equal(spawned.length, 0, 'WebRTC-only session spawns no MJPEG encoder');
+
+    // Feed an H.264 keyframe + delta frame and drive media output ticks.
+    const kf1 = Buffer.concat([Buffer.from([0, 0, 0, 1, 0x67]), Buffer.alloc(64, 1)]);
+    const p1 = Buffer.concat([Buffer.from([0, 0, 0, 1, 0x41]), Buffer.alloc(32, 2)]);
+    video.write(kf1);
+    video.write(p1);
+    emitMediaOutput('CAM1');
+    assert.equal(ticks, 1);
+    assert.equal(bridge.hub.phase('CAM1'), 'playing');
+    assert.equal(bridge.hub.ack('CAM1', webrtcPeer), true);
+
+    // A snapshot refresh joins the WebRTC session -> MJPEG spawns lazily with GOP replay.
+    const refresh = bridge.refreshSnapshot('CAM1');
+    assert.equal(spawned.length, 1, 'refreshSnapshot triggers on-demand MJPEG encoder');
+    const mjpeg = spawned[0]!;
+    assert.ok(mjpeg.args.includes('mjpeg') && !mjpeg.args.includes('-frames:v'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(Buffer.concat(mjpeg.stdinChunks).includes(kf1), true, 'buffered keyframe replayed to lazy MJPEG');
+    const refreshedFrame = jpeg(7);
+    mjpeg.stdout.write(refreshedFrame);
+    const snapshot = await refresh;
+    assert.deepEqual(snapshot.data, refreshedFrame);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(mjpeg.killed, true, 'MJPEG stops cleanly once refreshSnapshot leaves WebRTC session');
+    assert.equal(diagnosticEvents.includes('jpeg_encoder_exit'), false, 'intentional idle stop marks no encoder exit');
+    assert.equal(bridge.hub.active, 1, 'WebRTC viewer stays active');
+
+    // Feed a newer keyframe while back in WebRTC-only mode, then end the session.
+    const kf2 = Buffer.concat([Buffer.from([0, 0, 0, 1, 0x67]), Buffer.alloc(64, 3)]);
+    video.write(kf2);
+    await new Promise(resolve => setImmediate(resolve));
+    let changes = 0;
+    bridge.on('change', () => { changes++; });
+    bridge.hub.detach('CAM1', webrtcPeer);
+    assert.equal(spawned.length, 2, 'ending WebRTC session runs one-shot end-snapshot grab');
+    const grab = spawned[1]!;
+    assert.ok(grab.args.includes('-frames:v') && grab.args.includes('1'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(Buffer.concat(grab.stdinChunks).includes(kf2), true, 'end grab receives latest buffered keyframe');
+    const endFrame = jpeg(9);
+    grab.stdout.write(endFrame);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(bridge.pictures.get('CAM1')?.data, endFrame);
+    assert.equal(changes, 1);
+    bridge.hub.stopped('CAM1');
+  } finally {
+    await bridge.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('real FFmpeg WebRTC-only live skips continuous MJPEG, upgrades on fallback and captures end snapshot', { timeout: 20_000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'eufy-viewer-test-'));
+  const backend = fixtureBackend();
+  backend.inventory = () => [camera()];
+  const bridge = new Eufy(new Storage(directory), 'mega', false, () => backend);
+  let producer: ChildProcess | undefined;
+  let producerClosed: Promise<unknown> | undefined;
+  try {
+    await bridge.login({ username: 'test@example.invalid', password: 'fixture-only', country: 'NL' });
+    let webrtc = true;
+    const ticks = new EventEmitter();
+    const frames = new EventEmitter();
+    const peer = {
+      get needsJpeg() { return !webrtc; },
+      bufferedAmount: 0,
+      send: (frame: Buffer) => frames.emit('frame', frame),
+      sendTick: () => ticks.emit('tick'),
+      close: () => {},
+    };
+    bridge.hub.attach('CAM1', peer);
+    producer = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=8', '-c:v', 'libx264', '-threads', '1', '-tune', 'zerolatency', '-g', '16', '-f', 'h264', 'pipe:1']);
+    producerClosed = once(producer, 'close');
+    producer.stderr!.resume();
+    const firstTick = once(ticks, 'tick', { signal: AbortSignal.timeout(5_000) });
+    backend.emit('live-start', { serial: 'CAM1', videoCodec: 'h264', audioSupported: false, fps: 8, video: producer.stdout, audio: new PassThrough() });
+    await firstTick;
+    const encoders = (bridge as unknown as { encoders: Map<string, unknown> }).encoders;
+    assert.equal(encoders.size, 0, 'no continuous MJPEG encoder while only WebRTC watches');
+    assert.equal(bridge.supportReport().live_video![0]!.jpeg.chunks, 0);
+    // Fallback to JPEG on the same owner starts MJPEG on demand and delivers a valid JPEG.
+    const firstJpeg = once(frames, 'frame', { signal: AbortSignal.timeout(5_000) });
+    webrtc = false;
+    bridge.hub.requestJpeg('CAM1', peer, false);
+    assert.equal(encoders.size, 1);
+    const [jpegFrame] = await firstJpeg;
+    assert.equal(jpegFrame[0], 0xff); assert.equal(jpegFrame[1], 0xd8);
+    assert.equal(bridge.hub.ack('CAM1', peer), true);
+    bridge.hub.detach('CAM1', peer);
+    bridge.hub.stopped('CAM1');
+    producer.kill('SIGKILL');
+    await producerClosed.catch(() => {});
+
+    // Pure WebRTC session end updates idle snapshot via one-shot grab.
+    bridge.pictures.delete('CAM1');
+    webrtc = true;
+    const pureTick = once(ticks, 'tick', { signal: AbortSignal.timeout(5_000) });
+    const snapUpdated = once(bridge, 'change', { signal: AbortSignal.timeout(5_000) });
+    bridge.hub.attach('CAM1', peer);
+    producer = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=8', '-c:v', 'libx264', '-threads', '1', '-tune', 'zerolatency', '-g', '16', '-f', 'h264', 'pipe:1']);
+    producerClosed = once(producer, 'close');
+    producer.stderr!.resume();
+    backend.emit('live-start', { serial: 'CAM1', videoCodec: 'h264', audioSupported: false, fps: 8, video: producer.stdout, audio: new PassThrough() });
+    await pureTick;
+    assert.equal(encoders.size, 0);
+    bridge.hub.detach('CAM1', peer);
+    await snapUpdated;
+    const saved = bridge.pictures.get('CAM1');
+    assert.ok(saved && saved.data[0] === 0xff && saved.data[1] === 0xd8, 'end-of-session grab stored a valid JPEG');
+    bridge.hub.stopped('CAM1');
+  } finally {
+    producer?.kill('SIGKILL');
+    await producerClosed?.catch(() => {});
+    await bridge.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -16,9 +16,15 @@ export class StartNotIssued extends Error {
     this.name = "StartNotIssued";
   }
 }
+const EMPTY_TICK = Buffer.alloc(0);
+
 /** Viewer ownership is independent of HA and of the media encoder. */
 export interface Peer {
   send(frame: Buffer): void;
+  /** Lease readiness tick for a WebRTC viewer when no JPEG encoder is active. */
+  sendTick?(): void;
+  /** False for a WebRTC viewer that does not consume JPEG frames. Default true. */
+  readonly needsJpeg?: boolean;
   close(code: number, reason: string): void;
   readonly bufferedAmount: number;
 }
@@ -33,6 +39,10 @@ export interface Control {
   idle?(): boolean;
   stop(serial: string): Promise<void>;
   disposeMedia(serial: string): void;
+  /** Called when an active camera gains JPEG demand (late JPEG viewer, snapshot refresh, or WebRTC fallback). */
+  onJpegDemand?(serial: string): void;
+  /** Called when an active camera still has WebRTC viewers but no longer has any JPEG viewer. */
+  onJpegIdle?(serial: string): void;
 }
 interface Viewer { peer: Peer; deadline: number; outstanding: boolean }
 interface CameraSession {
@@ -78,8 +88,30 @@ export class StreamHub {
       }).finally(() => { owned.startPending = false; });
     } else {
       camera.viewers.set(peer, { peer, deadline: this.now() + 10_000, outstanding: false });
+      if (peer.needsJpeg !== false) this.control.onJpegDemand?.(serial);
     }
     return true;
+  }
+
+  /** True when an active camera has at least one viewer that consumes JPEG frames. */
+  needsJpeg(serial: string): boolean {
+    const camera = this.cameras.get(serial);
+    if (!camera || camera.phase === "stopping") return false;
+    for (const viewer of camera.viewers.values()) if (viewer.peer.needsJpeg !== false) return true;
+    return false;
+  }
+
+  /**
+   * Transition an existing WebRTC viewer to JPEG fallback on the same owner.
+   * When the outstanding tick carried no JPEG payload, allow the next decoded
+   * JPEG frame to be delivered without extending the viewer's lease deadline.
+   */
+  requestJpeg(serial: string, peer: Peer, hasPendingFrame: boolean): void {
+    const camera = this.cameras.get(serial);
+    const viewer = camera?.viewers.get(peer);
+    if (!camera || !viewer || camera.phase === "stopping") return;
+    if (viewer.outstanding && !hasPendingFrame) viewer.outstanding = false;
+    this.control.onJpegDemand?.(serial);
   }
 
   private cap(serial: string): number {
@@ -119,6 +151,34 @@ export class StreamHub {
     }
   }
 
+  /**
+   * Drive WebRTC viewer ticks from live video encoder output when no JPEG
+   * encoder is running. Never advances liveness for a JPEG-only camera.
+   */
+  mediaTick(serial: string): void {
+    const camera = this.cameras.get(serial);
+    if (!camera || camera.phase === "stopping") return;
+    let hasWebrtc = false;
+    for (const viewer of camera.viewers.values()) {
+      if (viewer.peer.needsJpeg === false) { hasWebrtc = true; break; }
+    }
+    if (!hasWebrtc) return;
+    const now = this.now();
+    camera.phase = "playing";
+    camera.lastFrame = now;
+    for (const viewer of camera.viewers.values()) {
+      if (viewer.peer.needsJpeg !== false) continue;
+      if (viewer.deadline <= now) { this.control.diagnostic?.(serial, "viewer_timeout"); this.detach(serial, viewer.peer); continue; }
+      if (!viewer.outstanding && viewer.peer.bufferedAmount < 256_000) {
+        viewer.outstanding = true;
+        try {
+          if (viewer.peer.sendTick) viewer.peer.sendTick();
+          else viewer.peer.send(EMPTY_TICK);
+        } catch { this.detach(serial, viewer.peer); }
+      }
+    }
+  }
+
   /** A late start after cancellation must be stopped again, never resurrected. */
   started(serial: string): boolean {
     const camera = this.cameras.get(serial);
@@ -135,6 +195,7 @@ export class StreamHub {
     if (!camera?.viewers.delete(peer)) return;
     peer.close(1000, "Viewer closed");
     if (!camera.viewers.size) this.end(serial, "No viewers");
+    else if (!this.needsJpeg(serial)) this.control.onJpegIdle?.(serial);
   }
 
   end(serial: string, reason: string): void {

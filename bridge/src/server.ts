@@ -295,10 +295,14 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
         if (grant) eufy.media.revoke(grant);
         eufy.diagnostics?.mark(serial, `fallback_${reason}`);
         ws.send(JSON.stringify({ type: 'fallback', reason }));
-        // Re-deliver the outstanding frame in JPEG form. This is NOT an ack and
-        // does not extend the lease, reset its lifetime or start another camera.
+        // Re-deliver the outstanding frame in JPEG form when one exists, or
+        // request the on-demand JPEG encoder so the next decoded frame arrives
+        // without extending the lease, resetting its lifetime or starting
+        // another camera.
+        const hasPending = pendingFrame !== undefined;
         if (pendingFrame) ws.send(pendingFrame, { binary: true });
         pendingFrame = undefined;
+        eufy.hub.requestJpeg?.(serial, peer, hasPending);
       };
       const scheduleFallback = (delay: number, reason: 'startup_timeout' | 'playback_timeout') => {
         if (fallbackTimer && fallbackReason === reason && fallbackDelay === delay) {
@@ -312,9 +316,14 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
         fallbackTimer.unref();
       };
       const peer: Peer = {
+        get needsJpeg() { return !webrtc; },
         send: frame => {
           if (!webrtc) { ws.send(frame, { binary: true }); return; }
           pendingFrame = frame;
+          ws.send(TICK_MESSAGE);
+        },
+        sendTick: () => {
+          if (!webrtc) return;
           ws.send(TICK_MESSAGE);
         },
         close: (code, reason) => { clearFallback(); eufy.off('media-ready', mediaReady); eufy.off('audio-ready', audioReady); pendingFrame = undefined; ws.close(code, reason); setTimeout(() => ws.terminate(), 500).unref(); },

@@ -1,7 +1,9 @@
 import { DiscoveryDiagnostics, diagnosticSoftware, type SupportReport } from './discovery-diagnostics.js';
 import { EventEmitter } from 'node:events';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
+import { GopBuffer } from './gop-buffer.js';
 import { JpegFramer } from './jpeg.js';
 import { StartNotIssued, StreamHub, STATION_LIMIT_CLOSE_CODE, type Peer } from './streams.js';
 import { EnableError, LightError, PanTiltError, PresetError, SnapshotError, StationError, TalkbackError, enabledValue, guardMode, lightValue, panTiltDirection, presetIndex } from './errors.js';
@@ -34,6 +36,20 @@ const unavailable = async (): Promise<never> => {
 // refresh only sees 'Viewer closed' when the hub lets its deadline lapse, and
 // it rejoins instead while the session still lives.
 const refreshTimeouts = new Set(['Viewing time limit or stalled camera', 'Viewer closed']);
+const MEDIA_TICK_INTERVAL_MS = 125;
+const END_SNAPSHOT_TIMEOUT_MS = 2000;
+
+interface LiveSession {
+  codec: 'h264' | 'hevc';
+  video: Readable;
+  row?: LiveVideoObservation;
+  gop: GopBuffer;
+  onVideoData: (chunk: unknown) => void;
+  lastMediaTick: number;
+  lastJpegAt: number;
+}
+
+export type JpegSpawner = typeof spawn;
 export class Eufy extends EventEmitter {
   migrationError: string | null = null;
   private backend?: Backend;
@@ -47,6 +63,8 @@ export class Eufy extends EventEmitter {
   private restoreRetryAbort = new AbortController();
   private readonly restoreAbort = new AbortController();
   private encoders = new Map<string, ChildProcessWithoutNullStreams>();
+  private liveSessions = new Map<string, LiveSession>();
+  private snapshotGrabs = new Map<string, { child: ChildProcessWithoutNullStreams; timer: ReturnType<typeof setTimeout> }>();
   private livePictures = new Map<string, Picture>();
   readonly pictures = new Map<string, Picture>();
   /** The backend picture object last copied per camera, see bind(). */
@@ -59,7 +77,8 @@ export class Eufy extends EventEmitter {
     this.backend?.recordAudioEvent?.(serial, event);
   });
   readonly media = new MediaRelay((serial) => this.hub.end(serial, 'Video encoder failed'), this.diagnostics,
-    serial => this.emit('audio-ready', serial));
+    serial => this.emit('audio-ready', serial),
+    serial => this.onMediaOutput(serial));
   private readonly unavailableRecordings: BackendRecordings = {
     busy: false,
     metrics: { queries: 0, downloads: 0, completed: 0, remuxed: 0, transcoded: 0, cancelled: 0 },
@@ -169,19 +188,32 @@ export class Eufy extends EventEmitter {
       const row = this.liveVideoRows.get(serial);
       this.liveVideoRows.delete(serial);
       row?.finish('ended');
-      const picture = this.livePictures.get(serial);
-      if (picture) {
-        this.pictures.set(serial, picture);
-        this.livePictures.delete(serial);
-        this.emit('change');
-      }
+      const session = this.liveSessions.get(serial);
+      this.liveSessions.delete(serial);
+      if (session) session.video.off('data', session.onVideoData);
       const encoder = this.encoders.get(serial);
       this.encoders.delete(serial);
       if (encoder) {
+        if (session) session.video.unpipe(encoder.stdin);
         encoder.stdin.destroy();
         encoder.kill('SIGKILL');
       }
+      const picture = this.livePictures.get(serial);
+      this.livePictures.delete(serial);
+      const gop = session?.gop.drain() ?? [];
+      session?.gop.clear();
+      if (encoder && picture) {
+        this.pictures.set(serial, picture);
+        this.emit('change');
+      } else if (gop.length > 0 && session) {
+        this.captureEndSnapshot(serial, session.codec, gop);
+      } else if (picture) {
+        this.pictures.set(serial, picture);
+        this.emit('change');
+      }
     },
+    onJpegDemand: (serial) => this.ensureJpegEncoder(serial),
+    onJpegIdle: (serial) => this.stopJpegEncoder(serial),
   });
   constructor(
     private readonly storage: Storage,
@@ -189,6 +221,7 @@ export class Eufy extends EventEmitter {
     diagnostics = false,
     private readonly backendFactory: (storage: Storage, busy: () => boolean | 'live_busy' | 'live_stopping') => Backend =
       (storage, busy) => new MegaBackend(storage, busy),
+    private readonly spawnJpeg: JpegSpawner = spawn,
   ) {
     super();
     this.diagnostics.enabled = diagnostics;
@@ -291,6 +324,7 @@ export class Eufy extends EventEmitter {
         this.emit('change');
         await this.backend?.close();
         this.backend = undefined;
+        this.cancelAllSnapshotGrabs();
         this.pictures.clear();
         this.backendPictures.clear();
         const busy = () =>
@@ -354,6 +388,7 @@ export class Eufy extends EventEmitter {
     backend.on('disconnected', () => this.hub.close());
     backend.on('camera-removed', (serial) => {
       this.hub.end(serial, 'Device removed');
+      this.cancelSnapshotGrab(serial);
       this.pictures.delete(serial);
       this.backendPictures.delete(serial);
     });
@@ -376,7 +411,7 @@ export class Eufy extends EventEmitter {
           audio.resume();
           return;
         }
-        if (this.encoders.has(serial)) {
+        if (this.liveSessions.has(serial)) {
           this.hub.end(serial, 'Duplicate stream');
           video.resume();
           return;
@@ -387,6 +422,7 @@ export class Eufy extends EventEmitter {
           video.resume();
           return;
         }
+        this.cancelSnapshotGrab(serial);
         this.diagnostics.mark(serial, codec);
         const row = this.liveVideoRows.get(serial);
         row?.correlate(this.backend?.audioAttempt?.(serial));
@@ -404,68 +440,223 @@ export class Eufy extends EventEmitter {
         this.diagnostics.mark(serial, audioSupported ? 'audio_supported' : 'audio_absent');
         input.video.once('data', () => this.diagnostics.mark(serial, 'video_input'));
         input.audio.once('data', () => this.diagnostics.mark(serial, 'audio_input'));
-        this.media.start(serial, codec, video, audio, fps, row);
-        const encoder = spawn(
-          'ffmpeg',
-          [
-            '-hide_banner',
-            '-loglevel',
-            'error',
-            '-threads',
-            '1',
-            '-probesize',
-            '32768',
-            '-analyzeduration',
-            '100000',
-            '-f',
-            codec,
-            '-i',
-            'pipe:0',
-            '-an',
-            '-vf',
-            "fps=8,scale='min(960,iw)':-2",
-            '-threads',
-            '1',
-            '-q:v',
-            '6',
-            '-f',
-            'image2pipe',
-            '-vcodec',
-            'mjpeg',
-            'pipe:1',
-          ],
-          { stdio: ['pipe', 'pipe', 'pipe'] },
-        );
-        this.encoders.set(serial, encoder);
-        const framer = new JpegFramer((frame) => {
-          this.diagnostics.mark(serial, 'jpeg_frame');
-          row?.jpeg(frame.length);
-          this.metrics.frames++;
-          this.livePictures.set(serial, {
-            data: frame,
-            mime: 'image/jpeg',
-            received: new Date().toISOString(),
-          });
-          this.hub.frame(serial, frame);
-        });
-        encoder.stdout.on('data', (chunk: Buffer) => {
-          try {
-            framer.push(chunk);
-          } catch {
-            this.hub.end(serial, 'Invalid media');
-          }
-        });
-        this.diagnostics.encoder(serial, 'jpeg', encoder);
-        encoder.stdin.on('error', () => this.hub.end(serial, 'Encoder input failed'));
-        encoder.on('error', () => this.hub.end(serial, 'Encoder unavailable'));
-        encoder.on('exit', () => {
-          if (this.encoders.get(serial) === encoder) this.hub.end(serial, 'Encoder stopped');
-        });
+        const gop = new GopBuffer(codec);
+        const session: LiveSession = {
+          codec,
+          video,
+          row,
+          gop,
+          onVideoData: (chunk: unknown) => {
+            if (Buffer.isBuffer(chunk)) gop.push(chunk);
+          },
+          lastMediaTick: -Infinity,
+          lastJpegAt: -Infinity,
+        };
+        this.liveSessions.set(serial, session);
         video.on('error', () => this.hub.end(serial, 'Camera transport failed'));
-        video.pipe(encoder.stdin);
+        // Observe chunks before media.start() puts video into flowing mode, so
+        // pre-buffered chunks are never missed by GOP replay or on-demand JPEG.
+        video.prependListener('data', session.onVideoData);
+        this.media.start(serial, codec, video, audio, fps, row);
+        // Start the software MJPEG encoder only when a viewer needs JPEG
+        // (legacy JPEG viewer, snapshot refresh, or WebRTC fallback). While
+        // only WebRTC viewers are attached, keep the current GOP buffered so
+        // an on-demand JPEG encoder or end-of-session snapshot decodes at once.
+        if (this.hub.needsJpeg(serial)) this.ensureJpegEncoder(serial);
         this.emit('media-ready', serial);
       },
     );
+  }
+  private onMediaOutput(serial: string): void {
+    const session = this.liveSessions.get(serial);
+    if (!session) return;
+    const now = performance.now();
+    if (this.encoders.has(serial) && now - session.lastJpegAt < MEDIA_TICK_INTERVAL_MS * 2) return;
+    if (now - session.lastMediaTick < MEDIA_TICK_INTERVAL_MS) return;
+    session.lastMediaTick = now;
+    this.hub.mediaTick(serial);
+  }
+  private ensureJpegEncoder(serial: string): void {
+    const session = this.liveSessions.get(serial);
+    if (!session || this.encoders.has(serial)) return;
+    session.video.off('data', session.onVideoData);
+    const replay = session.gop.drain();
+    session.row?.jpegActive();
+    const encoder = this.spawnJpeg(
+      'ffmpeg',
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-threads',
+        '1',
+        '-probesize',
+        '32768',
+        '-analyzeduration',
+        '100000',
+        '-f',
+        session.codec,
+        '-i',
+        'pipe:0',
+        '-an',
+        '-vf',
+        "fps=8,scale='min(960,iw)':-2",
+        '-threads',
+        '1',
+        '-q:v',
+        '6',
+        '-f',
+        'image2pipe',
+        '-vcodec',
+        'mjpeg',
+        'pipe:1',
+      ],
+      { stdio: ['pipe', 'pipe', 'pipe'] },
+    );
+    this.encoders.set(serial, encoder);
+    const framer = new JpegFramer((frame) => {
+      if (this.encoders.get(serial) !== encoder) return;
+      session.lastJpegAt = performance.now();
+      this.diagnostics.mark(serial, 'jpeg_frame');
+      session.row?.jpeg(frame.length);
+      this.metrics.frames++;
+      this.livePictures.set(serial, {
+        data: frame,
+        mime: 'image/jpeg',
+        received: new Date().toISOString(),
+      });
+      this.hub.frame(serial, frame);
+    });
+    encoder.stdout.on('data', (chunk: Buffer) => {
+      if (this.encoders.get(serial) !== encoder) return;
+      try {
+        framer.push(chunk);
+      } catch {
+        this.hub.end(serial, 'Invalid media');
+      }
+    });
+    this.diagnostics.encoder(serial, 'jpeg', encoder, () => this.encoders.get(serial) !== encoder);
+    encoder.stdin.on('error', () => {
+      if (this.encoders.get(serial) === encoder) this.hub.end(serial, 'Encoder input failed');
+    });
+    encoder.on('error', () => {
+      if (this.encoders.get(serial) === encoder) this.hub.end(serial, 'Encoder unavailable');
+    });
+    encoder.on('exit', () => {
+      if (this.encoders.get(serial) === encoder) this.hub.end(serial, 'Encoder stopped');
+    });
+    for (const chunk of replay) encoder.stdin.write(chunk);
+    session.video.pipe(encoder.stdin);
+  }
+  private stopJpegEncoder(serial: string): void {
+    const encoder = this.encoders.get(serial);
+    if (!encoder) return;
+    this.encoders.delete(serial);
+    this.livePictures.delete(serial);
+    const session = this.liveSessions.get(serial);
+    if (session) {
+      session.lastJpegAt = -Infinity;
+      session.row?.jpegIdle();
+      session.video.unpipe(encoder.stdin);
+      session.gop.drain();
+      session.video.prependListener('data', session.onVideoData);
+    }
+    encoder.stdin.destroy();
+    encoder.kill('SIGKILL');
+  }
+  /**
+   * Best-effort single-frame JPEG decode from the last buffered GOP after a
+   * WebRTC-only live view ends, keeping the idle snapshot fresh (#182) without
+   * running a continuous MJPEG encoder during WebRTC playback.
+   */
+  private captureEndSnapshot(serial: string, codec: 'h264' | 'hevc', gop: Buffer[]): void {
+    if (this.restoreAbort.signal.aborted || !this.hasCamera(serial) || !gop.length) return;
+    this.cancelSnapshotGrab(serial);
+    const prior = this.pictures.get(serial);
+    const received = new Date().toISOString();
+    const child = this.spawnJpeg(
+      'ffmpeg',
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-threads',
+        '1',
+        '-probesize',
+        '32768',
+        '-analyzeduration',
+        '100000',
+        '-f',
+        codec,
+        '-i',
+        'pipe:0',
+        '-an',
+        '-frames:v',
+        '1',
+        '-vf',
+        "scale='min(960,iw)':-2",
+        '-threads',
+        '1',
+        '-q:v',
+        '6',
+        '-f',
+        'image2pipe',
+        '-vcodec',
+        'mjpeg',
+        'pipe:1',
+      ],
+      { stdio: ['pipe', 'pipe', 'pipe'] },
+    );
+    let settled = false;
+    const cleanup = (kill: boolean) => {
+      if (settled) return;
+      settled = true;
+      const entry = this.snapshotGrabs.get(serial);
+      if (entry?.child === child) {
+        clearTimeout(entry.timer);
+        this.snapshotGrabs.delete(serial);
+      }
+      if (kill) {
+        child.stdin.destroy();
+        child.kill('SIGKILL');
+      }
+    };
+    const timer = setTimeout(() => cleanup(true), END_SNAPSHOT_TIMEOUT_MS);
+    timer.unref();
+    this.snapshotGrabs.set(serial, { child, timer });
+    child.stderr.resume();
+    child.stdin.on('error', () => {});
+    const framer = new JpegFramer((frame) => {
+      if (settled || this.snapshotGrabs.get(serial)?.child !== child) return;
+      cleanup(true);
+      if (!this.restoreAbort.signal.aborted && this.hasCamera(serial) && this.pictures.get(serial) === prior) {
+        this.pictures.set(serial, { data: frame, mime: 'image/jpeg', received });
+        this.emit('change');
+      }
+    });
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      try {
+        framer.push(chunk);
+      } catch {
+        cleanup(true);
+      }
+    });
+    child.on('error', () => cleanup(false));
+    child.on('exit', () => cleanup(false));
+    for (const chunk of gop) child.stdin.write(chunk);
+    child.stdin.end();
+  }
+  private cancelSnapshotGrab(serial: string): void {
+    const entry = this.snapshotGrabs.get(serial);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    this.snapshotGrabs.delete(serial);
+    entry.child.stdin.destroy();
+    entry.child.kill('SIGKILL');
+  }
+  private cancelAllSnapshotGrabs(): void {
+    for (const serial of [...this.snapshotGrabs.keys()]) this.cancelSnapshotGrab(serial);
   }
   private async recoverStation(serial: string): Promise<string[]> {
     if (!this.backend || this.hub.active || this.recordings.busy)
@@ -676,6 +867,7 @@ export class Eufy extends EventEmitter {
     this.restoreAbort.abort();
     this.recordings.close();
     this.hub.close();
+    this.cancelAllSnapshotGrabs();
     await delay(1500);
     await this.backend?.close();
     this.liveVideo.close();
