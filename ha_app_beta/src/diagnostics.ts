@@ -22,7 +22,7 @@ export class StreamDiagnostics {
     try { this.output(JSON.stringify({ diagnostic: 'live', attempt: session.id, elapsed_ms: Math.round(this.now() - session.start), event })); } catch { /* Diagnostics must not affect camera ownership. */ }
   }
   finish(serial: string): void { this.mark(serial, 'session_end'); this.sessions.delete(serial); }
-  encoder(serial: string, kind: 'jpeg' | 'media', process: ChildProcess): void {
+  encoder(serial: string, kind: 'jpeg' | 'media', process: ChildProcess, expectedExit?: () => boolean): void {
     if (!this.enabled && !this.observe) { process.stderr?.resume(); return; }
     // Classify a bounded tail to handle messages split across chunks. Never emit it.
     let tail = '';
@@ -36,6 +36,6 @@ export class StreamDiagnostics {
       if (/error while decoding|decode_slice_header error|no frame!/i.test(tail)) mark(`${kind}_decode_error`);
     });
     process.on('error', () => mark(`${kind}_encoder_error`));
-    process.on('exit', () => mark(`${kind}_encoder_exit`));
+    process.on('exit', () => { if (!expectedExit?.()) mark(`${kind}_encoder_exit`); });
   }
 }
