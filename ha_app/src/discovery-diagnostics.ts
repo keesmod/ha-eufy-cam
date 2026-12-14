@@ -455,13 +455,17 @@ function packageVersion(path: string): string {
     return 'unavailable';
   }
 }
-export const diagnosticSoftware = () => ({
-  bridge: packageVersion('../package.json'),
-  library: packageVersion('../node_modules/@keesmod/eufy-mega-client/package.json'),
-  node: diagnosticVersion(process.versions.node),
-  platform: ['linux', 'darwin', 'win32'].includes(process.platform) ? process.platform : 'other',
-  arch: ['x64', 'arm64', 'arm'].includes(process.arch) ? process.arch : 'other',
-});
+let cachedSoftware: { bridge: string; library: string; node: string; platform: string; arch: string } | undefined;
+export const diagnosticSoftware = () => {
+  cachedSoftware ??= {
+    bridge: packageVersion('../package.json'),
+    library: packageVersion('../node_modules/@keesmod/eufy-mega-client/package.json'),
+    node: diagnosticVersion(process.versions.node),
+    platform: ['linux', 'darwin', 'win32'].includes(process.platform) ? process.platform : 'other',
+    arch: ['x64', 'arm64', 'arm'].includes(process.arch) ? process.arch : 'other',
+  };
+  return { ...cachedSoftware };
+};
 const cloudRoutes = new Map([
   ['/app/house/get_devs_list', 'inventory'],
   ['/passport/login', 'login'],

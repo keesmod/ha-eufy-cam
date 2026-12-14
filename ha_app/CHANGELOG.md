@@ -1,7 +1,19 @@
 # Changelog
 
-## 0.8.59
-2026-12-12
+## 0.8.60
+2026-12-14
+
+- When the Eufy cloud refuses the saved session, the bridge signs in once with the saved account instead of retrying it every minute, and reports a login error if that fails too ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
+- When the Eufy cloud rejects the saved password while the bridge runs, Home Assistant asks you to reauthenticate instead of the bridge retrying every minute ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
+- The camera switch route of a `T8400` and `T8410`, and the pan and tilt route of a `T8410`, also work on a HomeBase 3 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), experimental, reported working on hardware.
+- Known limit: on a HomeBase 3 the `T8400` and `T8410` camera switch needs camera firmware 2.3.1.0 or later ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), expected from the design.
+- Reduced bridge CPU and memory overhead during live streaming, audio decoding, talkback and event broadcasts ([#493](https://github.com/keesmod/ha-eufy-cam/pull/493)), confirmed on the bench.
+- WebRTC live view now starts the MJPEG encoder only on demand (for JPEG viewers, fallback or snapshot refresh) instead of decoding every live stream twice ([#496](https://github.com/keesmod/ha-eufy-cam/pull/496)), confirmed on the bench.
+- Updated the client to 0.31.15 ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417), [#488](https://github.com/keesmod/ha-eufy-cam/issues/488)).
+
+Upgrade: no changes needed. Rollback: bridge 0.8.59.
+
+## 0.8.59 - 2026-12-12
 
 - The light route also switches the spotlight of a eufyCam E330 Professional `T8600` on a HomeBase 3, for the **Spotlight** light of integration 0.8.68 ([#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, reported working on hardware.
 - Preset moves also work for the Floodlight Cam E340 `T8425` on a HomeBase 3 ([#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.

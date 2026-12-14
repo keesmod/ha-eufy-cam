@@ -1,18 +1,16 @@
 # Changelog
 
-## 0.8.69 - Unreleased
+## 0.8.69 - 2026-12-14
 
 - Home Assistant no longer stays at "Eufy Viewer bridge is connecting" when the Eufy cloud refused the saved login: the bridge signs in again, or Home Assistant asks you to reauthenticate ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
 - When the Eufy cloud rejects the saved password while the bridge runs, Home Assistant asks you to reauthenticate instead of the bridge retrying every minute ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
-- The **Camera** switch of an Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt `T8410`, and the `T8410` pan and tilt buttons, also work on a HomeBase 3 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), experimental, not yet confirmed on hardware.
+- The **Camera** switch of an Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt `T8410`, and the `T8410` pan and tilt buttons, also work on a HomeBase 3 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), experimental, reported working on hardware.
 - Known limit: on a HomeBase 3 the `T8400` and `T8410` **Camera** switch needs camera firmware 2.3.1.0 or later ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), expected from the design.
+- Reduced dashboard CPU and browser work on the camera and events cards ([#492](https://github.com/keesmod/ha-eufy-cam/pull/492)), bridge streaming overhead ([#493](https://github.com/keesmod/ha-eufy-cam/pull/493)) and Home Assistant coordinator/WebRTC overhead ([#494](https://github.com/keesmod/ha-eufy-cam/pull/494)), confirmed on the bench.
+- WebRTC live view now starts the bridge MJPEG encoder only on demand (for JPEG viewers, fallback or snapshot refresh) instead of decoding every live stream twice ([#496](https://github.com/keesmod/ha-eufy-cam/pull/496)), confirmed on the bench.
 - Updated the client to 0.31.15 ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417), [#488](https://github.com/keesmod/ha-eufy-cam/issues/488)).
-- Reduced dashboard CPU and browser work on the camera and events cards by skipping unchanged Home Assistant state updates, speeding up recording filtering and shrinking the card bundle ([#492](https://github.com/keesmod/ha-eufy-cam/pull/492)), software-verified.
-- Reduced bridge CPU and memory overhead during live streaming, audio decoding, talkback and event broadcasts ([#493](https://github.com/keesmod/ha-eufy-cam/pull/493)), software-verified.
-- Reduced Home Assistant CPU and event-loop overhead during bridge state updates, recording transfers, WebRTC diagnostics/cleanup and support downloads ([#494](https://github.com/keesmod/ha-eufy-cam/pull/494)), software-verified.
-- WebRTC live view now starts the bridge MJPEG encoder only on demand (for JPEG viewers, fallback or snapshot refresh) instead of decoding every live stream twice ([#496](https://github.com/keesmod/ha-eufy-cam/pull/496)), software-verified.
 
-Upgrade: update the bridge app to 0.8.60. Rollback: 0.8.68 with bridge 0.8.59.
+Upgrade: update the bridge app to 0.8.60 first, then the integration. Rollback: 0.8.68 with bridge 0.8.59.
 
 ## 0.8.68 - 2026-12-12
 
