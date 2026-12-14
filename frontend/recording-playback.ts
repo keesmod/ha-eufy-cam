@@ -32,6 +32,7 @@ class EufyRecordingControls {
   private label = document.createElement('span');
   private media?: RecordingMedia;
   private prepared = false;
+  private renderKey = '';
   private refresh = () => this.update();
   constructor(host: HTMLElement, private language: () => string | undefined, changed: () => void) {
     const root = document.createElement('div'), label = document.createElement('label');
@@ -50,10 +51,15 @@ class EufyRecordingControls {
   }
   connect() { window.addEventListener('eufy-recording-mode', this.refresh); window.addEventListener('storage', this.refresh); this.update(); }
   disconnect() { window.removeEventListener('eufy-recording-mode', this.refresh); window.removeEventListener('storage', this.refresh); }
-  update(media?: RecordingMedia, prepared?: boolean) {
+  update(media?: RecordingMedia, prepared?: boolean, syncMode = true) {
     if (prepared !== undefined) { this.media = media; this.prepared = prepared; }
-    const text = RECORDING_TEXT[this.language()?.startsWith('nl') ? 'nl' : 'en'];
-    this.select.value = recordingMode(); this.label.textContent = text.mode;
+    const lang = this.language()?.startsWith('nl') ? 'nl' : 'en';
+    const mode = syncMode ? recordingMode() : recordingMemoryMode;
+    const key = `${lang}|${mode}|${this.prepared}|${this.media?.processing ?? ''}|${this.media?.fallback ?? ''}`;
+    if (key === this.renderKey) return;
+    this.renderKey = key;
+    const text = RECORDING_TEXT[lang];
+    this.select.value = mode; this.label.textContent = text.mode;
     this.status.title = text.prepared;
     this.status.textContent = !this.prepared ? '' : !this.media ? text.unknown : this.media.fallback ? text.fallback : text[this.media.processing];
   }

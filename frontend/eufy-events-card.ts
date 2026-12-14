@@ -57,13 +57,18 @@ class EufyChoiceList {
   /** The ticked choices, in the order of the list. */
   chosen: string[] = [];
   private key = '';
+  private displayKey = '';
   private options: readonly (readonly [string, string])[] = [];
   private all = '';
   private readonly button: HTMLButtonElement;
+  private readonly valueEl: HTMLElement;
   private readonly panel: HTMLElement;
+  private boxEls: HTMLInputElement[] = [];
   /** `opening` runs as the list opens and closes the card's other list, also when no press outside it came first, as with a screen reader's activation. */
   constructor(private readonly filter: HTMLElement, private readonly card: HTMLElement, private readonly changed: () => void, private readonly opening: () => void) {
-    this.button = filter.querySelector<HTMLButtonElement>('.choice')!; this.panel = filter.querySelector<HTMLElement>('.choices')!;
+    this.button = filter.querySelector<HTMLButtonElement>('.choice')!;
+    this.valueEl = this.button.querySelector<HTMLElement>('.choice-value')!;
+    this.panel = filter.querySelector<HTMLElement>('.choices')!;
     this.button.onclick = () => this.show(this.panel.hidden);
     this.panel.onchange = event => this.pick(event.target as HTMLInputElement);
     // A press on blank room in the list can hand the focus to a container of the card, such as the Recordings dialog. That is no focus leaving the list: the press handler decides.
@@ -73,22 +78,26 @@ class EufyChoiceList {
   update(options: readonly (readonly [string, string])[], all: string) {
     this.options = options; this.all = all;
     const key = JSON.stringify([all, options]);
+    const displayKey = `${key}|${this.chosen.join()}`;
+    if (displayKey === this.displayKey) return;
+    this.displayKey = displayKey;
     if (key !== this.key) {
       this.key = key;
       const focused = (this.filter.getRootNode() as ShadowRoot).activeElement, value = focused instanceof HTMLInputElement && this.panel.contains(focused) ? focused.value : undefined;
       this.panel.replaceChildren(...[['', all] as const, ...options].map(([value, text]) => { const label = document.createElement('label'), box = document.createElement('input'); box.type = 'checkbox'; box.value = value; label.append(box, text); return label; }));
-      if (value !== undefined) (this.boxes().find(box => box.value === value) ?? this.boxes()[0])?.focus({ preventScroll: true });
+      this.boxEls = Array.from(this.panel.querySelectorAll('input'));
+      if (value !== undefined) (this.boxEls.find(box => box.value === value) ?? this.boxEls[0])?.focus({ preventScroll: true });
       this.place();
     }
-    for (const box of this.boxes()) box.checked = box.value === '' ? !this.chosen.length : this.chosen.includes(box.value);
+    const chosenSet = new Set(this.chosen);
+    for (const box of this.boxEls) box.checked = box.value === '' ? !chosenSet.size : chosenSet.has(box.value);
     const names = new Map(options);
-    this.button.querySelector('.choice-value')!.textContent = this.chosen.length ? this.chosen.map(value => names.get(value) ?? value).join(', ') : all;
+    this.valueEl.textContent = this.chosen.length ? this.chosen.map(value => names.get(value) ?? value).join(', ') : all;
   }
-  private boxes() { return Array.from(this.panel.querySelectorAll('input')); }
   /** A ticked or cleared choice changes the ticked choices. All clears them, and stays ticked while none is ticked. */
   private pick(box: HTMLInputElement) {
     const chosen = box.value === '' ? [] : this.options.map(([value]) => value).filter(value => value === box.value ? box.checked : this.chosen.includes(value)), changed = chosen.join() !== this.chosen.join();
-    this.chosen = chosen; this.update(this.options, this.all);
+    this.chosen = chosen; this.displayKey = ''; this.update(this.options, this.all);
     if (changed) this.changed();
   }
   /** Opens or closes the list. */
@@ -165,11 +174,38 @@ export class EufyEventsCard extends HTMLElement {
   private waiting = false;
   /** #432: a recording link opened the player before the previews loaded. Closing the player loads them. */
   private linked = false;
+  private dataTextEls: HTMLElement[];
+  private lastCameras: string[] = [];
+  private lastHassKey = '';
+  private labelLang = '';
+  private recordsVersion = 0;
+  private typesKey = '';
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.followLink(); this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
   private get text() { return EVENTS_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en']; }
-  private cameras() { return Object.keys(this.ha?.states ?? {}).filter(id => id.startsWith('camera.') && this.ha!.states[id].attributes.viewer_card && this.ha!.states[id].attributes.capabilities?.recordings?.available !== false && (!this.config.entities || this.config.entities.includes(id))).sort(); }
+  private cameras() {
+    const states = this.ha?.states;
+    if (!states) return [];
+    const found: string[] = [];
+    const configured = this.config.entities;
+    if (configured) {
+      const seen = new Set<string>();
+      for (const id of configured) {
+        if (seen.has(id) || !id.startsWith('camera.')) continue;
+        seen.add(id);
+        const state = states[id];
+        if (state?.attributes.viewer_card && state.attributes.capabilities?.recordings?.available !== false) found.push(id);
+      }
+    } else {
+      for (const id in states) {
+        if (!id.startsWith('camera.')) continue;
+        const state = states[id];
+        if (state.attributes.viewer_card && state.attributes.capabilities?.recordings?.available !== false) found.push(id);
+      }
+    }
+    return found.sort();
+  }
   private today() { return this.dayOf(new Date()); }
   private dayOf(date: Date) { return `${String(date.getFullYear()).padStart(4,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
   private name(id: string) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
@@ -178,7 +214,12 @@ export class EufyEventsCard extends HTMLElement {
   private kinds(record: StoredEvent) { return (record.detections ?? []).map(type => type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type)).join(' · '); }
   /** A recording of a ticked camera that has one of the ticked types, such as Person or Vehicle (#463). */
   /** A ticked camera that is no longer available counts as unticked, as labels() makes it, also before labels() runs (#432). */
-  private filtered() { const available = this.cameras(), cameras = this.cameraList.chosen.filter(id => available.includes(id)), types = this.typeList.chosen; return this.records.filter(r => available.includes(r.entity_id) && (!cameras.length || cameras.includes(r.entity_id)) && (!types.length || types.some(type => r.detections?.includes(type) === true))); }
+  private filtered() {
+    const available = new Set(this.cameras());
+    const cameras = new Set(this.cameraList.chosen.filter(id => available.has(id)));
+    const types = this.typeList.chosen.length ? new Set(this.typeList.chosen) : null;
+    return this.records.filter(r => available.has(r.entity_id) && (!cameras.size || cameras.has(r.entity_id)) && (!types || r.detections?.some(type => types.has(type)) === true));
+  }
   static getStubConfig() { return {}; }
   getCardSize() { return 8; }
   getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
@@ -195,6 +236,7 @@ export class EufyEventsCard extends HTMLElement {
       :host([embedded]) ha-card{padding:0 16px 16px;border:0;border-radius:0;box-shadow:none;background:none}:host([embedded]) h2,:host([embedded]) .camera-filter{display:none}
     </style><ha-card><h2></h2><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9zm14 1.6 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4z"/></svg><span data-text="sound"></span></button><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
     // The diagnostics below ask for the ticked camera at once, so the filters come first.
+    this.dataTextEls = Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('[data-text]'));
     this.cameraList = new EufyChoiceList(this.q('.camera-filter'), this.q('ha-card'), () => this.filterChanged(), () => this.typeList.show(false));
     this.typeList = new EufyChoiceList(this.q('.type-filter'), this.q('ha-card'), () => this.filterChanged(), () => this.cameraList.show(false));
     // A recording link that has not played a recording reports its camera, the only ticked one (#432).
@@ -235,7 +277,7 @@ export class EufyEventsCard extends HTMLElement {
     if (config.detection !== undefined && !(Array.isArray(config.detection) ? config.detection.every(detectionValue) : detectionValue(config.detection))) throw new Error('detection must be a detection type such as person or motion, or a list of them');
     // A detection option with other types chooses them and shows the loaded day with them. Other edits keep the chosen types.
     const detection=chosenTypes(config.detection), changed=detection.join()!==chosenTypes(this.config.detection).join();
-    this.stop(); this.config={...config};
+    this.stop(); this.config={...config}; this.lastHassKey=''; this.labelLang='';
     if (changed) { this.typeList.chosen=detection; this.page=0; }
     // An attached card that never loaded and has no automatic load armed, for example after an edit that adds auto_load, keeps Show recordings.
     if (this.isConnected && !this.autoPending && !this.loadedDate) this.retry=true;
@@ -243,14 +285,22 @@ export class EufyEventsCard extends HTMLElement {
     if (changed && this.records.length) this.run(signal=>this.renderEvents(signal));
   }
   set hass(value: EventsHA) {
+    const sameHass = this.ha === value;
     if (this.ha?.connection !== value.connection) { this.stop(); this.ha?.connection.removeEventListener('disconnected',this.leave); if(this.isConnected)value.connection.addEventListener('disconnected',this.leave); }
-    const previous = this.cameras();
+    const previous = this.lastCameras;
     this.ha=value;
-    const current = this.cameras(), removed = previous.some(id => !current.includes(id)), interrupted = removed && (this.active && !this.controller?.signal.aborted && !this.q<HTMLDialogElement>('dialog').open || this.linkPending());
+    const current = this.cameras();
+    this.lastCameras = current;
+    const currentSet = new Set(current);
+    const removed = previous.some(id => !currentSet.has(id)), interrupted = removed && (this.active && !this.controller?.signal.aborted && !this.q<HTMLDialogElement>('dialog').open || this.linkPending());
     if (removed) this.stop(false);
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
     if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
-    this.labels();
+    const hassKey = `${value.language ?? ''}|${this.today()}|${current.map(id => `${id}\0${this.name(id)}`).join('\x01')}`;
+    if (sameHass || hassKey !== this.lastHassKey) {
+      this.lastHassKey = hassKey;
+      this.labels(current);
+    }
     // Loaded tiles follow a camera that leaves or returns without a request, and an open recording closes, so a tap plays the tapped recording.
     // A camera that leaves has stopped the running work, and closing the player stops its playback. A camera that returns leaves a preview or calendar load running. A running preview loop renders the list again when it ends.
     // A recording link that still waits keeps waiting for a camera that returns, and one that played loads its skipped previews as the player closes (#432).
@@ -261,7 +311,7 @@ export class EufyEventsCard extends HTMLElement {
     }
     // A link waits for its camera, for example while the bridge restarts as the app opens.
     this.followLink();
-    this.autoLoad();
+    this.autoLoad(current);
   }
   connectedCallback() {
     this.controls.connect();
@@ -277,21 +327,30 @@ export class EufyEventsCard extends HTMLElement {
     window.addEventListener('location-changed',this.addressChanged);window.addEventListener('popstate',this.addressChanged);this.followLink();
   }
   disconnectedCallback() {this.closeLists();this.autoPending=false;this.inView=false;this.controls.disconnect();this.stop();this.observer?.disconnect();this.rendered?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);window.removeEventListener('location-changed',this.addressChanged);window.removeEventListener('popstate',this.addressChanged);this.ha?.connection.removeEventListener('disconnected',this.leave);}
-  private labels() {
-    this.controls.update();
-    for(const element of Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('[data-text]')))element.textContent=this.text[element.dataset.text as keyof typeof this.text];
-    this.q('.download').title=this.text.downloadTitle;
-    this.q('h2').textContent=this.config.title||this.text.title;this.q('.month').setAttribute('aria-label',this.text.month);
-    for(const [selector,key] of [['.day-prev','dayPrev'],['.day-next','dayNext']] as const){const button=this.q(selector);button.setAttribute('aria-label',this.text[key]);button.title=this.text[key];}
+  private labels(cameras = this.cameras()) {
+    this.lastCameras = cameras;
+    const lang = this.ha?.language?.startsWith('nl') ? 'nl' : 'en';
+    this.controls.update(undefined, undefined, false);
+    if (lang !== this.labelLang) {
+      this.labelLang = lang;
+      for(const element of this.dataTextEls)element.textContent=this.text[element.dataset.text as keyof typeof this.text];
+      this.q('.download').title=this.text.downloadTitle;
+      this.q('.month').setAttribute('aria-label',this.text.month);
+      for(const [selector,key] of [['.day-prev','dayPrev'],['.day-next','dayNext']] as const){const button=this.q(selector);button.setAttribute('aria-label',this.text[key]);button.title=this.text[key];}
+    }
+    this.q('h2').textContent=this.config.title||this.text.title;
     // A camera that leaves also leaves the camera filter. With no ticked camera left, the filter shows all cameras again.
-    const cameras=this.cameras();this.cameraList.chosen=this.cameraList.chosen.filter(id=>cameras.includes(id));
+    this.cameraList.chosen=this.cameraList.chosen.filter(id=>cameras.includes(id));
     this.cameraList.update(cameras.map(id=>[id,this.name(id)] as const),this.text.all);
     this.q<HTMLButtonElement>('.show').disabled=!cameras.length;
     // Home Assistant sets the config before hass, so the card can start without cameras. Their arrival restores the hint. An outage that clears a loaded day offers Show recordings.
-    if (!cameras.length) { if (this.loadedDate) this.offer(true); this.stop(); this.listDiagnostics.update(false); this.empty=true; this.records=[]; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; this.q('.status').textContent=this.ha?.language?.startsWith('nl')?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.'; }
+    if (!cameras.length) {
+      if (!this.empty) { if (this.loadedDate) this.offer(true); this.stop(); this.listDiagnostics.update(false); this.empty=true; this.records=[]; this.recordsVersion++; this.q('.tiles').replaceChildren(); this.q('.pagination').hidden=true; }
+      this.q('.status').textContent=lang==='nl'?'Geen camera met beschikbare opnames. Bekijk de camerakaart voor de reden.':'No camera with available recordings. See the camera card for the reason.';
+    }
     else if (this.empty) { this.empty=false; this.q('.status').textContent=this.text.hint; }
     // After the status text, so an arrow that hands its focus to the status hands it the current text.
-    this.dayButtons();this.offer(this.retry);
+    this.dayButtons(cameras);this.offer(this.retry);
     this.types();
     // The muted status follows the language (#432).
     this.soundButton();
@@ -300,15 +359,21 @@ export class EufyEventsCard extends HTMLElement {
   private filterChanged() { this.page=0; if (this.pendingLoad && !this.pendingLoad.signal.aborted) return; this.run(signal=>this.renderEvents(signal)); }
   /** The type filter offers the types of the loaded day and the ticked types. Motion includes the recordings without a notification (#412). */
   private types() {
-    const present=new Set(this.records.flatMap(r=>r.detections??[]));
-    this.typeList.update(DETECTIONS.filter(type=>present.has(type)||this.typeList.chosen.includes(type)).map(type=>[type,this.kind(type)] as const),this.text.allTypes);
+    const lang = this.ha?.language?.startsWith('nl') ? 'nl' : 'en';
+    const key = `${this.recordsVersion}|${this.typeList.chosen.join()}|${lang}`;
+    if (key === this.typesKey) return;
+    this.typesKey = key;
+    const present=new Set<string>();
+    for (const r of this.records) if (r.detections) for (const type of r.detections) present.add(type);
+    const chosen = new Set(this.typeList.chosen);
+    this.typeList.update(DETECTIONS.filter(type=>present.has(type)||chosen.has(type)).map(type=>[type,this.kind(type)] as const),this.text.allTypes);
   }
   private closeLists() {this.cameraList.show(false);this.typeList.show(false);}
   /** auto_load loads the chosen day once per trigger, without a tap. A day the card filled in itself follows today. A camera that is unavailable when the view opens loads once it becomes available while the view stays open. */
-  private autoLoad() {
+  private autoLoad(cameras = this.cameras()) {
     if (!this.autoPending) return;
     if (this.config.auto_load !== true) { this.autoPending=false; return; }
-    if (!this.inView || !this.isConnected || document.visibilityState!=='visible' || !this.cameras().length) return;
+    if (!this.inView || !this.isConnected || document.visibilityState!=='visible' || !cameras.length) return;
     this.autoPending=false;
     const input=this.q<HTMLInputElement>('.date'), date=this.today();
     if(input.value===this.autoDate && date!==this.autoDate){input.value=this.autoDate=date;this.syncCalendar(date);}
@@ -333,13 +398,13 @@ export class EufyEventsCard extends HTMLElement {
   /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
   private keepPlayerFocus(focused:Element|null) {if(focused instanceof HTMLButtonElement&&focused.disabled)this.q('.player-status').focus({preventScroll:true});}
   /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
-  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   /** Close or Escape in the player. After a recording link, the previews it skipped load (#432). */
   private closed() {const linked=this.linked&&this.filtered().length>0;this.linked=false;this.closePlayer();if(linked)this.run(signal=>this.renderEvents(signal));}
   /** #432: a recording link still waits, or its day's previews wait for the player to close. */
   private linkPending() {return this.waiting||this.linked&&this.filtered().length>0;}
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
-  private stop(all=true) {const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const cameras=this.cameras();for(const [id,url] of this.urls)if(all||!this.records.some(r=>r.id===id&&cameras.includes(r.entity_id))){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  private stop(all=true) {const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
     const settling=this.active;this.controller?.abort();this.clearVideo();
     const controller=this.controller=new AbortController();this.active=true;
@@ -364,7 +429,7 @@ export class EufyEventsCard extends HTMLElement {
   /** Loads the chosen day. A wait, for a day arrow, sends the request after it. A recording link plays its recording in the open player, and loads the day again while that recording is not there yet (#432). */
   private load(wait=0, link?: RecordingLink) {
     if (!this.cameras().length) { this.dayButtons(); return; }
-    this.linked=false;this.closePlayer();this.records=[];this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);
+    this.linked=false;this.closePlayer();this.records=[];this.recordsVersion++;this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);
     for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();
     this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;
     // An arrow, or an auto_load card whose Show recordings may hide, shows the loading status at once, before a control hands its focus to it.
@@ -374,17 +439,17 @@ export class EufyEventsCard extends HTMLElement {
       try{
         this.q('.status').textContent=this.text.loading;
         for(;;){
-          this.records=await this.dayList(date,signal);this.types();
+          this.records=await this.dayList(date,signal);this.recordsVersion++;this.types();
           if(!link)break;
           // #432: the recording plays at once. The day's previews load when the player closes, also after no recording was found.
           // After the wait, or once the camera has a later recording, no recording of the moment can still appear. Without one, the nearest recording plays.
           const settled=Date.now()>=link.until||this.linkLater(link);let index=this.linkIndex(link,settled);
           // A moment just after midnight can belong to a recording that started the day before, when the camera has none on this day that started before the moment.
           if(index<0&&link.before&&this.linkCandidate(link)<0){
-            const records=this.records,[near,gap]=settled?this.linkNearest(link):[-1,Infinity];this.records=await this.dayList(link.before,signal);index=this.linkIndex(link,settled);
+            const records=this.records,[near,gap]=settled?this.linkNearest(link):[-1,Infinity];this.records=await this.dayList(link.before,signal);this.recordsVersion++;index=this.linkIndex(link,settled);
             // The day before wins only with a nearer recording. A tie goes to the later one, on this day.
             if(index<0&&settled){const [earlier,distance]=this.linkNearest(link);if(distance<gap)index=earlier;}
-            if(index>=0){this.q<HTMLInputElement>('.date').value=this.loadedDate=link.before;this.syncCalendar(link.before);this.dayButtons();this.types();}else{this.records=records;index=near;}
+            if(index>=0){this.q<HTMLInputElement>('.date').value=this.loadedDate=link.before;this.syncCalendar(link.before);this.dayButtons();this.types();}else{this.records=records;this.recordsVersion++;index=near;}
           }else if(index<0&&settled)index=this.linkNearest(link)[0];
           if(index>=0||settled){this.waiting=false;this.linked=true;this.renderList();if(index>=0)this.play(index);else this.q('.player-status').textContent=this.text.notFound;return;}
           this.q('.player-status').textContent=this.text.waiting;
@@ -392,7 +457,7 @@ export class EufyEventsCard extends HTMLElement {
           signal.throwIfAborted();
         }
       // A failed load leaves no recordings, also after an earlier list of a recording link (#432).
-      }catch(error){if(!signal.aborted){this.waiting=false;this.records=[];this.types();this.offer(true);}throw error;}finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
+      }catch(error){if(!signal.aborted){this.waiting=false;this.records=[];this.recordsVersion++;this.types();this.offer(true);}throw error;}finally{if(this.pendingLoad?.signal===signal)this.pendingLoad=undefined;}
       await this.renderEvents(signal);
     },wait);
     this.pendingLoad=this.controller;
@@ -400,7 +465,8 @@ export class EufyEventsCard extends HTMLElement {
   /** The recordings of one day, or history_incomplete when the bridge could not confirm the whole day. */
   private async dayList(date: string, signal: AbortSignal): Promise<StoredEvent[]> {
     const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
-    if(data.complete!==true || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!this.cameras().includes(r.entity_id)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
+    const allowed=new Set(this.cameras());
+    if(data.complete!==true || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!allowed.has(r.entity_id)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
     // #412: a recording without a known notification type shows and filters as Motion, the generic type, so every tile has a type line.
     return data.recordings.map((r:StoredEvent)=>{const known=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=known.length?known:['motion'];return {...r,detections,persons:detections.includes('person')&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[]};});
   }
@@ -472,9 +538,10 @@ export class EufyEventsCard extends HTMLElement {
   /** Whether day a comes after day b. A year can have more than four digits. */
   private later(a: string, b: string) {return a.length!==b.length?a.length>b.length:a>b;}
   /** #358: the day arrows need a camera. The next day stops at the browser's today, the previous day at the year 1. Today is off on that day (#463). */
-  private dayButtons() {
-    const none=!this.cameras().length, date=this.q<HTMLInputElement>('.date').value, prev=this.q<HTMLButtonElement>('.day-prev'), next=this.q<HTMLButtonElement>('.day-next'), today=this.q<HTMLButtonElement>('.day-today'), focused=this.shadowRoot!.activeElement;
-    prev.disabled=none||date==='0001-01-01';next.disabled=none||!date||!this.later(this.today(),date);today.disabled=none||date===this.today();
+  private dayButtons(cameras = this.cameras()) {
+    const none=!cameras.length, date=this.q<HTMLInputElement>('.date').value, prev=this.q<HTMLButtonElement>('.day-prev'), next=this.q<HTMLButtonElement>('.day-next'), today=this.q<HTMLButtonElement>('.day-today'), focused=this.shadowRoot!.activeElement;
+    const todayDate=this.today();
+    prev.disabled=none||date==='0001-01-01';next.disabled=none||!date||!this.later(todayDate,date);today.disabled=none||date===todayDate;
     if([prev,next,today].some(button=>button.disabled&&focused===button))this.keepFocus();
   }
   /** Show recordings that hides itself, or a day arrow that disables itself, under keyboard focus hands the focus to the status, which has no key actions and announces the result. */
@@ -514,7 +581,7 @@ export class EufyEventsCard extends HTMLElement {
     for(const record of records.slice(this.page*12,(this.page+1)*12)){
       const button=document.createElement('button');button.className='event';const preview=document.createElement('span');preview.className='preview';if(!record.thumbnail)preview.textContent=this.text.noThumb;
       const meta=document.createElement('span');meta.className='meta';const name=document.createElement('span');name.className='camera-name';name.textContent=this.name(record.entity_id);const time=document.createElement('span');time.className='event-time';time.textContent=`▶ ${record.start.slice(11)} – ${record.end.slice(11)}`;meta.append(name,time);if(record.detections?.length){const type=document.createElement('span');type.className='event-type';type.textContent=this.kinds(record);meta.append(type);}button.append(preview,meta);if(record.detections?.includes('ring')){button.classList.add('rung');button.append(ringBadge());}button.onclick=()=>this.play(this.filtered().indexOf(record));root.append(button);
-      const url=this.urls.get(record.id);if(url){const image=document.createElement('img');image.alt='';image.src=url;preview.replaceChildren(image);}else if(record.thumbnail)pending.push({record,preview});
+      const url=this.urls.get(record.id);if(url){this.urls.delete(record.id);this.urls.set(record.id,url);const image=document.createElement('img');image.alt='';image.src=url;preview.replaceChildren(image);}else if(record.thumbnail)pending.push({record,preview});
     }
     return pending;
   }
