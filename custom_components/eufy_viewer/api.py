@@ -1157,28 +1157,34 @@ class BridgeClient:
                         and response.content_length > RECORDING_BYTES
                     ):
                         raise BridgeRecordingError("recording_storage_unavailable", 503)
+
+                    async def write_storage(data: bytes) -> None:
+                        try:
+                            await target.write(data)
+                        except (RecordingStorageError, OSError) as err:
+                            raise BridgeRecordingError(
+                                "recording_storage_unavailable", 503
+                            ) from err
+
                     pending = bytearray()
-                    try:
-                        async for chunk in response.content.iter_chunked(CHUNK_BYTES):
-                            if (
-                                target.budget.used + len(pending) + len(chunk)
-                                > RECORDING_BYTES
-                            ):
-                                raise RecordingStorageError("Recording storage limit")
-                            if not pending and len(chunk) >= CHUNK_BYTES:
-                                await target.write(chunk)
-                                continue
-                            pending.extend(chunk)
-                            if len(pending) >= CHUNK_BYTES:
-                                await target.write(bytes(pending))
-                                pending.clear()
-                        if pending:
-                            await target.write(bytes(pending))
+                    async for chunk in response.content.iter_chunked(CHUNK_BYTES):
+                        if (
+                            target.budget.used + len(pending) + len(chunk)
+                            > RECORDING_BYTES
+                        ):
+                            raise BridgeRecordingError(
+                                "recording_storage_unavailable", 503
+                            )
+                        if not pending and len(chunk) >= CHUNK_BYTES:
+                            await write_storage(chunk)
+                            continue
+                        pending.extend(chunk)
+                        if len(pending) >= CHUNK_BYTES:
+                            await write_storage(bytes(pending))
                             pending.clear()
-                    except (RecordingStorageError, OSError) as err:
-                        raise BridgeRecordingError(
-                            "recording_storage_unavailable", 503
-                        ) from err
+                    if pending:
+                        await write_storage(bytes(pending))
+                        pending.clear()
                     if not target.size:
                         raise BridgeError("Empty recording")
                     return recording_media_header(

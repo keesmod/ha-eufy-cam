@@ -322,3 +322,64 @@ async def test_direct_recording_route_maps_reserve_errors_to_json(
         assert response.status == 409
         assert response.headers.get("Cache-Control") == "no-store"
         assert await response.json() == {"error": "recording_busy"}
+
+
+async def test_multi_bridge_events_cancels_sibling_on_failure(
+    hass, hass_client, viewer_setup
+):
+    from pytest_homeassistant.common import MockConfigEntry
+
+    from custom_components.eufy_viewer.api import BridgeRecordingError, BridgeState
+    from custom_components.eufy_viewer.const import DOMAIN
+
+    from .conftest import STATE
+
+    second_state = {
+        **STATE,
+        "bridge_id": "bridge-456",
+        "cameras": [{**STATE["cameras"][0], "serial": "CAM456", "name": "Side door"}],
+    }
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="bridge-456",
+        data={"url": "http://second:8080", "token": "t" * 32},
+    )
+    second.add_to_hass(hass)
+    with (
+        patch(
+            "custom_components.eufy_viewer.api.BridgeClient.state",
+            AsyncMock(return_value=BridgeState.parse(second_state)),
+        ),
+        patch(
+            "custom_components.eufy_viewer.coordinator.EufyCoordinator.start",
+        ),
+    ):
+        assert await hass.config_entries.async_setup(second.entry_id)
+        await hass.async_block_till_done()
+
+    sibling_started = asyncio.Event()
+    sibling_cancelled = asyncio.Event()
+
+    async def slow_sibling(*_args):
+        sibling_started.set()
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            sibling_cancelled.set()
+            raise
+
+    async def failing_first(*_args):
+        await sibling_started.wait()
+        raise BridgeRecordingError("recording_busy", 409)
+
+    client = await hass_client()
+    with (
+        patch.object(viewer_setup.runtime_data.api, "request", failing_first),
+        patch.object(second.runtime_data.api, "request", slow_sibling),
+    ):
+        response = await client.get(
+            "/api/eufy_viewer/events?entities=camera.front_door,camera.side_door&date=2026-09-11"
+        )
+        assert response.status == 409
+        assert await response.json() == {"error": "recording_busy"}
+        assert sibling_cancelled.is_set()

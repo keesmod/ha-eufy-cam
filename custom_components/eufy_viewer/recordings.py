@@ -226,12 +226,13 @@ class EventsView(HomeAssistantView):
                 if date
                 else None
             )
+            bridge_tasks: list[asyncio.Task[Any]] = []
             try:
                 day_re = re.compile(re.escape(month) + r"-\d{2}") if month else None
                 group_items = list(groups.items())
                 if len(group_items) > 1:
-                    responses = await asyncio.gather(
-                        *(
+                    bridge_tasks = [
+                        asyncio.create_task(
                             coordinator.api.request(
                                 "GET",
                                 (
@@ -244,9 +245,10 @@ class EventsView(HomeAssistantView):
                                     f"&date={date}"
                                 ),
                             )
-                            for coordinator, serial_map in group_items
                         )
-                    )
+                        for coordinator, serial_map in group_items
+                    ]
+                    responses = await asyncio.gather(*bridge_tasks)
                 else:
                     coordinator, serial_map = group_items[0]
                     cameras = ",".join(serial_map)
@@ -313,6 +315,10 @@ class EventsView(HomeAssistantView):
                 if labels:
                     assign(recordings, await labels, dt_util.get_default_time_zone())
             finally:
+                for task in bridge_tasks:
+                    task.cancel()
+                if bridge_tasks:
+                    await asyncio.gather(*bridge_tasks, return_exceptions=True)
                 # A finished task ignores the cancel, and gather collects its outcome.
                 if labels:
                     labels.cancel()
