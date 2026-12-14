@@ -214,3 +214,106 @@ test("phase and station recovery are readable and reading them changes no sessio
   confirm(["a"]); await new Promise(resolve => setImmediate(resolve));
   assert.equal(hub.recoveringStation, false); assert.equal(hub.phase("a"), undefined);
 });
+
+test("mediaTick drives WebRTC viewers without JPEG frames and ignores JPEG-only cameras", () => {
+  let now = 0;
+  const events: string[] = [];
+  const hub = new StreamHub({
+    start: async () => {},
+    stop: async () => {},
+    disposeMedia: () => {},
+    onJpegDemand: s => events.push(`demand:${s}`),
+    onJpegIdle: s => events.push(`idle:${s}`),
+  }, () => now);
+  let ticks = 0, closed = "";
+  const webrtcPeer = {
+    needsJpeg: false,
+    bufferedAmount: 0,
+    send: () => { throw new Error("should not send binary JPEG during mediaTick"); },
+    sendTick: () => { ticks++; },
+    close: (_c: number, reason: string) => { closed = reason; },
+  };
+  assert.equal(hub.attach("cam", webrtcPeer), true);
+  assert.equal(hub.needsJpeg("cam"), false);
+  now = 1000;
+  hub.mediaTick("cam");
+  assert.equal(hub.phase("cam"), "playing");
+  assert.equal(ticks, 1);
+  now = 2000;
+  assert.equal(hub.ack("cam", webrtcPeer), true);
+  // Stall of mediaTick ends the camera after 10 s (before viewer's 12 s deadline).
+  now = 11_000;
+  hub.tick();
+  assert.equal(closed, "Viewing time limit or stalled camera");
+  hub.stopped("cam");
+
+  // JPEG-only camera: mediaTick must NOT mark it playing or refresh lastFrame.
+  const jpegPeer = { bufferedAmount: 0, send: () => {}, close: () => {} };
+  const jpegPeer2 = { bufferedAmount: 0, send: () => {}, close: (_c: number, reason: string) => { closed = reason; } };
+  closed = "";
+  now = 20_000;
+  assert.equal(hub.attach("cam", jpegPeer), true);
+  assert.equal(hub.needsJpeg("cam"), true);
+  now = 35_000;
+  hub.mediaTick("cam");
+  assert.equal(hub.phase("cam"), "starting");
+  assert.equal(hub.attach("cam", jpegPeer2), true);
+  now = 40_000;
+  hub.tick();
+  assert.equal(closed, "Viewing time limit or stalled camera");
+  hub.stopped("cam");
+  assert.deepEqual(events, ["demand:cam"]);
+});
+
+test("onJpegDemand, onJpegIdle and requestJpeg preserve deadlines across fallback and late JPEG viewers", () => {
+  let now = 0;
+  const events: string[] = [];
+  const hub = new StreamHub({
+    start: async () => {},
+    stop: async () => {},
+    disposeMedia: () => {},
+    onJpegDemand: s => events.push(`demand:${s}`),
+    onJpegIdle: s => events.push(`idle:${s}`),
+  }, () => now);
+  let webrtc = true, ticks = 0;
+  const frames: Buffer[] = [];
+  const peer = {
+    get needsJpeg() { return !webrtc; },
+    bufferedAmount: 0,
+    send: (frame: Buffer) => { frames.push(frame); },
+    sendTick: () => { ticks++; },
+    close: () => {},
+  };
+  assert.equal(hub.attach("cam", peer), true);
+  now = 14_000;
+  hub.mediaTick("cam");
+  assert.equal(ticks, 1);
+  // Downgrade with no pending JPEG payload: clears outstanding without extending the 20 s deadline.
+  webrtc = false;
+  hub.requestJpeg("cam", peer, false);
+  assert.deepEqual(events, ["demand:cam"]);
+  assert.equal(hub.remaining("cam", peer), 6_000);
+  // Premature ack before a JPEG frame arrives is rejected.
+  assert.equal(hub.ack("cam", peer), false);
+  // First lazily decoded JPEG arrives and can now be acknowledged.
+  hub.frame("cam", Buffer.from("lazy-jpeg"));
+  assert.equal(frames.length, 1);
+  assert.equal(hub.ack("cam", peer), true);
+  assert.equal(hub.remaining("cam", peer), 10_000);
+  hub.detach("cam", peer);
+  hub.stopped("cam");
+
+  // Mixed viewers: JPEG peer joins WebRTC peer -> demand, then detaches -> idle.
+  events.length = 0;
+  webrtc = true;
+  const webrtcOnly = { needsJpeg: false, bufferedAmount: 0, send: () => {}, sendTick: () => {}, close: () => {} };
+  const jpegJoiner = { bufferedAmount: 0, send: () => {}, close: () => {} };
+  hub.attach("cam", webrtcOnly);
+  hub.attach("cam", jpegJoiner);
+  assert.equal(hub.needsJpeg("cam"), true);
+  hub.detach("cam", jpegJoiner);
+  assert.equal(hub.needsJpeg("cam"), false);
+  assert.deepEqual(events, ["demand:cam", "idle:cam"]);
+  hub.detach("cam", webrtcOnly);
+  hub.stopped("cam");
+});

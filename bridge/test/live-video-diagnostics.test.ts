@@ -250,6 +250,44 @@ test('a received model code with or without a short suffix is kept, serials and 
   assert.ok(!JSON.stringify(reports.report()).includes('PRIVATE'));
 });
 
+test('jpegIdle freezes JPEG age across an on-demand stop and keeps real stalls visible', () => {
+  let now = 0;
+  const reports = new LiveVideoDiagnostics(() => now);
+  const row = reports.begin('T8160');
+  now = 5_000; row.jpeg(1200);
+  now = 5_125; row.jpeg(1250);
+  // Intentional stop while WebRTC continues for another 50 s.
+  now = 5_200; row.jpegIdle();
+  now = 30_000;
+  assert.equal(row.snapshot().jpeg.last_data_age_ms, 75, 'age stays frozen while JPEG is idle');
+  // Restarting JPEG later excludes intentional idle time from age even before the first new frame.
+  row.jpegActive();
+  now = 30_050;
+  assert.equal(row.snapshot().jpeg.last_data_age_ms, 125, 'idle interval is excluded after jpegActive');
+  now = 30_100; row.jpeg(1300);
+  assert.equal(row.snapshot().jpeg.max_gap_ms, 125);
+  now = 30_200; row.jpegIdle();
+  now = 60_000; row.finish('ended');
+  assert.equal(row.snapshot().jpeg.last_data_age_ms, 100, 'end snapshot keeps frozen idle age');
+
+  // A restarted JPEG that genuinely stalls before producing a new frame still shows the stall age.
+  now = 0;
+  const restartStall = reports.begin('T8160');
+  now = 1_000; restartStall.jpeg(1200);
+  now = 1_100; restartStall.jpegIdle();
+  now = 30_000; restartStall.jpegActive();
+  now = 37_000; restartStall.finish('ended');
+  assert.equal(restartStall.snapshot().jpeg.last_data_age_ms, 7_100);
+
+  // A real stall before jpegIdle still preserves the stalled age (> 6 s).
+  now = 0;
+  const stalled = reports.begin('T8160');
+  now = 1_000; stalled.jpeg(1200);
+  now = 10_000; stalled.jpegIdle();
+  now = 15_000; stalled.finish('ended');
+  assert.equal(stalled.snapshot().jpeg.last_data_age_ms, 9_000);
+});
+
 // The relay counts readers and output chunks per session against real FFmpeg
 // output, so the row says which reader the bridge dropped and why.
 test('the media relay reports output chunks and reader attach, backpressure, client close and revoke counts', { timeout: 15000 }, async t => {

@@ -8,6 +8,7 @@
 - Known limit: on a HomeBase 3 the `T8400` and `T8410` camera switch needs camera firmware 2.3.1.0 or later ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), expected from the design.
 - Updated the client to 0.31.15 ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417), [#488](https://github.com/keesmod/ha-eufy-cam/issues/488)).
 - Reduced bridge CPU and memory overhead during live streaming, audio decoding, talkback and event broadcasts ([#493](https://github.com/keesmod/ha-eufy-cam/pull/493)), software-verified.
+- WebRTC live view now starts the MJPEG encoder only on demand (for JPEG viewers, fallback or snapshot refresh) instead of decoding every live stream twice ([#496](https://github.com/keesmod/ha-eufy-cam/pull/496)), software-verified.
 
 Upgrade: no changes needed. Rollback: bridge 0.8.59.
 
