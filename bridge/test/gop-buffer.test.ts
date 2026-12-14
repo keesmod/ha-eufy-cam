@@ -38,10 +38,27 @@ test('GopBuffer preserves split SPS+PPS parameter sets across bare IDR keyframes
   gop.push(idr1);
   gop.push(p1);
   assert.deepEqual(gop.drain(), [sps, pps, idr1, p1]);
-  // Standalone parameter sets survive drain(), so a later bare IDR still has SPS+PPS.
-  gop.push(idr1);
+  // Standalone parameter sets survive drain(), so the very first bare IDR after drain() is kept.
   gop.push(idr2);
   assert.deepEqual(gop.drain(), [sps, pps, idr2]);
+});
+
+test('GopBuffer classifies small bundled keyframes as frames rather than standalone parameter sets', () => {
+  const h264 = new GopBuffer('h264');
+  const bundled1 = Buffer.concat([nal([0, 0, 0, 1], 0x67, 16), nal([0, 0, 0, 1], 0x68, 8), nal([0, 0, 0, 1], 0x65, 64)]);
+  const bareIdr = nal([0, 0, 0, 1], 0x65, 80);
+  h264.push(bundled1);
+  // A small bundled SPS+PPS+IDR must not be stored in params (otherwise bareIdr would replay bundled1 before it).
+  h264.push(bareIdr);
+  assert.deepEqual(h264.drain(), [bundled1, bareIdr]);
+
+  // HEVC small bundled VPS+SPS+PPS+IDR sets hasFrame=true so a following SPS-led keyframe resets the GOP.
+  const hevc = new GopBuffer('hevc');
+  const hevcBundled1 = Buffer.concat([nal([0, 0, 0, 1], 0x40, 16), nal([0, 0, 0, 1], 0x42, 16), nal([0, 0, 0, 1], 0x26, 64)]);
+  const hevcSpsKey = Buffer.concat([nal([0, 0, 0, 1], 0x42, 16), nal([0, 0, 0, 1], 0x26, 64)]);
+  hevc.push(hevcBundled1);
+  hevc.push(hevcSpsKey);
+  assert.deepEqual(hevc.drain(), [hevcSpsKey]);
 });
 
 test('GopBuffer handles HEVC VPS+SPS+PPS splits and leading AUD/SEI NALs', () => {

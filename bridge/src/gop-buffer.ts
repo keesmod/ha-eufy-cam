@@ -32,6 +32,22 @@ function classifyNal(codec: 'h264' | 'hevc', header: number): NalKind | 'skip' {
   return 'other';
 }
 
+function containsFrameNal(codec: 'h264' | 'hevc', chunk: Buffer): boolean {
+  let i = 0;
+  while (i + 3 < chunk.length) {
+    let headerOffset = -1;
+    if (chunk[i] === 0 && chunk[i + 1] === 0) {
+      if (chunk[i + 2] === 1) headerOffset = i + 3;
+      else if (chunk[i + 2] === 0 && i + 4 < chunk.length && chunk[i + 3] === 1) headerOffset = i + 4;
+    }
+    if (headerOffset < 0) { i++; continue; }
+    const kind = classifyNal(codec, chunk[headerOffset]!);
+    if (kind === 'idr' || kind === 'other') return true;
+    i = headerOffset + 1;
+  }
+  return false;
+}
+
 function leadingNalKind(codec: 'h264' | 'hevc', chunk: Buffer): NalKind {
   let offset = -1;
   if (chunk.length >= 4 && chunk[0] === 0 && chunk[1] === 0 && chunk[2] === 1) offset = 3;
@@ -76,19 +92,22 @@ export class GopBuffer {
     if (chunk.length === 0) return;
     const kind = leadingNalKind(this.codec, chunk);
     if (kind === 'reset' || (kind === 'sps' && (this.hasFrame || this.gop.length === 0))) {
-      this.resetTo(chunk, kind);
+      this.resetTo(chunk);
       return;
     }
     if (kind === 'sps' || kind === 'pps') {
-      if (this.collectingParams && this.paramBytes + chunk.length <= MAX_PARAM_BYTES) {
+      if (this.collectingParams && this.paramBytes + chunk.length <= MAX_PARAM_BYTES && !containsFrameNal(this.codec, chunk)) {
         this.params.push(chunk);
         this.paramBytes += chunk.length;
+      } else {
+        this.collectingParams = false;
+        if (containsFrameNal(this.codec, chunk)) this.hasFrame = true;
       }
       this.append(chunk);
       return;
     }
     if (kind === 'idr') {
-      if (this.hasFrame && this.params.length > 0) {
+      if ((this.hasFrame || this.gop.length === 0) && this.params.length > 0) {
         const total = this.paramBytes + chunk.length;
         if (total <= this.maxBytes) {
           this.gop = [...this.params, chunk];
@@ -111,15 +130,17 @@ export class GopBuffer {
     this.append(chunk);
   }
 
-  private resetTo(chunk: Buffer, kind: 'reset' | 'sps'): void {
+  private resetTo(chunk: Buffer): void {
     this.overflow = false;
-    this.hasFrame = false;
-    if (chunk.length <= MAX_PARAM_BYTES) {
+    if (chunk.length <= MAX_PARAM_BYTES && !containsFrameNal(this.codec, chunk)) {
       this.params = [chunk];
       this.paramBytes = chunk.length;
       this.collectingParams = true;
+      this.hasFrame = false;
     } else {
-      // Bundled parameter sets + IDR in a single chunk: ready as a standalone GOP.
+      // Bundled parameter sets + frame in a single chunk: ready as a standalone GOP.
+      this.params = [];
+      this.paramBytes = 0;
       this.collectingParams = false;
       this.hasFrame = true;
     }
@@ -129,7 +150,6 @@ export class GopBuffer {
     }
     this.gop = [chunk];
     this.gopBytes = chunk.length;
-    if (kind === 'reset' && chunk.length > MAX_PARAM_BYTES) this.hasFrame = true;
   }
 
   private append(chunk: Buffer): void {

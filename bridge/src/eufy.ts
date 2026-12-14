@@ -552,7 +552,12 @@ export class Eufy extends EventEmitter {
     const encoder = this.encoders.get(serial);
     if (!encoder) return;
     this.encoders.delete(serial);
+    const picture = this.livePictures.get(serial);
     this.livePictures.delete(serial);
+    if (picture && this.pictures.get(serial) !== picture) {
+      this.pictures.set(serial, picture);
+      this.emit('change');
+    }
     const session = this.liveSessions.get(serial);
     if (session) {
       session.lastJpegAt = -Infinity;
@@ -643,7 +648,8 @@ export class Eufy extends EventEmitter {
       }
     });
     child.on('error', () => cleanup(false));
-    child.on('exit', () => cleanup(false));
+    // Wait for 'close' rather than 'exit' so buffered stdout JPEG bytes drain first.
+    child.on('close', () => cleanup(false));
     for (const chunk of gop) child.stdin.write(chunk);
     child.stdin.end();
   }

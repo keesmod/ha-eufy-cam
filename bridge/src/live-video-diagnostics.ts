@@ -99,6 +99,7 @@ export interface LiveVideoReport {
 class Stage {
   readonly report: LiveVideoStageReport = { chunks: 0, bytes: 0 };
   private lastAt?: number;
+  private ageBase?: number;
   private frozenAge?: number;
   private paused = false;
   constructor(private readonly started: number, private readonly now: () => number) {}
@@ -109,6 +110,7 @@ class Stage {
     if (this.lastAt !== undefined && !this.paused) this.report.max_gap_ms = Math.max(this.report.max_gap_ms ?? 0, elapsed(now - this.lastAt));
     this.paused = false;
     this.lastAt = now;
+    this.ageBase = now;
     this.report.last_data_ms = elapsed(now - this.started);
     this.report.chunks = bounded(this.report.chunks + 1);
     this.report.bytes = bounded(this.report.bytes + bounded(bytes));
@@ -116,17 +118,20 @@ class Stage {
   /** Freeze age when an on-demand stage is intentionally stopped while the session continues. */
   freeze(): void {
     this.paused = true;
-    if (this.lastAt !== undefined && this.frozenAge === undefined) this.frozenAge = elapsed(this.now() - this.lastAt);
+    if (this.ageBase !== undefined && this.frozenAge === undefined) this.frozenAge = elapsed(this.now() - this.ageBase);
   }
   unfreeze(): void {
-    this.frozenAge = undefined;
+    if (this.frozenAge !== undefined) {
+      this.ageBase = this.now() - this.frozenAge;
+      this.frozenAge = undefined;
+    }
   }
   snapshot(closed: boolean): LiveVideoStageReport {
-    const age = this.frozenAge ?? (this.lastAt !== undefined && !closed ? elapsed(this.now() - this.lastAt) : undefined);
+    const age = this.frozenAge ?? (this.ageBase !== undefined && !closed ? elapsed(this.now() - this.ageBase) : undefined);
     return { ...this.report, ...(age !== undefined ? { last_data_age_ms: age } : {}) };
   }
   /** The age at the session's end says how long before the end this point stopped. */
-  finish(): void { if (this.lastAt !== undefined) this.report.last_data_age_ms = this.frozenAge ?? elapsed(this.now() - this.lastAt); }
+  finish(): void { if (this.ageBase !== undefined) this.report.last_data_age_ms = this.frozenAge ?? elapsed(this.now() - this.ageBase); }
 }
 class Readers {
   readonly report: LiveVideoReaderReport = { attached: 0, backpressure: 0, closed: 0, revoked: 0 };

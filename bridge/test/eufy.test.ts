@@ -902,8 +902,11 @@ test('WebRTC-only live view skips continuous MJPEG, starts JPEG on demand with G
     assert.ok(grab.args.includes('-frames:v') && grab.args.includes('1'));
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(Buffer.concat(grab.stdinChunks).includes(kf2), true, 'end grab receives latest buffered keyframe');
+    // Emit 'exit' before stdout drains (realistic short-lived ffmpeg race): stdout must still be accepted.
+    grab.emit('exit', 0, null);
     const endFrame = jpeg(9);
     grab.stdout.write(endFrame);
+    grab.emit('close', 0, null);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(bridge.pictures.get('CAM1')?.data, endFrame);
     assert.equal(changes, 1);
