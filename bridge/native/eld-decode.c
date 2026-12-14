@@ -42,14 +42,14 @@ static int hex(int c) {
 }
 
 static int write_pcm(FILE *out, const INT_PCM *pcm, size_t samples) {
-  unsigned char bytes[2];
+  static unsigned char bytes[MAX_SAMPLES * 2];
+  if (samples > MAX_SAMPLES) return -1;
   for (size_t i = 0; i < samples; i++) {
     unsigned short value = (unsigned short)pcm[i];
-    bytes[0] = (unsigned char)(value & 0xff);
-    bytes[1] = (unsigned char)(value >> 8);
-    if (fwrite(bytes, 1, 2, out) != 2) return -1;
+    bytes[2 * i] = (unsigned char)(value & 0xff);
+    bytes[2 * i + 1] = (unsigned char)(value >> 8);
   }
-  return 0;
+  return fwrite(bytes, 2, samples, out) == samples ? 0 : -1;
 }
 
 /* A whole number from 1 to max, or -1. */

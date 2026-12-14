@@ -1,13 +1,14 @@
 /** Observe audio admission without starting or changing media flow. */
 import { AudioHeaderDiagnostics, type AudioHeaderReport } from './audio-header-diagnostics.js';
-import { diagnosticEvents, type DiagnosticEvent } from './diagnostics.js';
+import { diagnosticEventSet, type DiagnosticEvent } from './diagnostics.js';
 import { diagnosticModel } from './discovery-diagnostics.js';
 import { randomInt } from 'node:crypto';
 import type { Readable } from 'node:stream';
 
 const codecs = ['aac', 'aac-lc', 'aac-eld', 'none', 'unknown'] as const;
+const codecSet: ReadonlySet<string> = new Set(codecs);
 type Codec = typeof codecs[number] | 'unavailable';
-const codec = (value: unknown): Codec => typeof value === 'string' && (codecs as readonly string[]).includes(value) ? value as Codec : 'unavailable';
+const codec = (value: unknown): Codec => typeof value === 'string' && codecSet.has(value) ? value as Codec : 'unavailable';
 const elapsed = (value: number) => Math.min(3600000, Math.max(0, Math.round(value)));
 export interface LiveAudioReport {
   attempt: number;
@@ -52,6 +53,7 @@ export class LiveAudioObservation {
   private lastDataAt?: number;
   private prefix = Buffer.alloc(7);
   private prefixBytes = 0;
+  private readonly seenPipeline = new Set<DiagnosticEvent>();
   constructor(model: string, private readonly now: () => number, context: { firmware?: string; owner_model?: string; owner_firmware?: string } = {}) {
     this.started = now();
     this.report = { attempt: randomInt(1, 2 ** 48), model: diagnosticModel(model), state: 'starting', chunks: 0, bytes: 0, duration_ms: 0 };
@@ -74,14 +76,14 @@ export class LiveAudioObservation {
   }
   private readonly observe = (chunk: unknown) => {
     if (this.closed || !Buffer.isBuffer(chunk) || chunk.length === 0) return;
+    const now = this.now();
     if (!this.report.chunks) {
-      this.report.first_data_ms = elapsed(this.now() - this.started);
-      this.report.first_data_after_metadata_ms = elapsed(this.now() - this.metadataAt);
+      this.report.first_data_ms = elapsed(now - this.started);
+      this.report.first_data_after_metadata_ms = elapsed(now - this.metadataAt);
       try { this.report.first_data_codec = codec(this.readCodec?.()); }
       catch { this.report.first_data_codec = 'unavailable'; }
       this.report.header = 'incomplete';
     }
-    const now = this.now();
     if (this.lastDataAt !== undefined) this.report.max_gap_ms = Math.max(this.report.max_gap_ms ?? 0, elapsed(now - this.lastDataAt));
     this.lastDataAt = now;
     this.report.last_data_ms = elapsed(now - this.started);
@@ -103,10 +105,13 @@ export class LiveAudioObservation {
     }
   };
   mark(event: DiagnosticEvent): void {
-    if (this.closed || !diagnosticEvents.includes(event)) return;
+    if (this.closed || !diagnosticEventSet.has(event)) return;
     if (event === 'audio_late') this.report.admission = 'forwarded';
     const rows = this.report.pipeline ??= [];
-    if (rows.length < 48 && !rows.some(row => row.event === event)) rows.push({ event, elapsed_ms: elapsed(this.now() - this.started) });
+    if (rows.length < 48 && !this.seenPipeline.has(event)) {
+      this.seenPipeline.add(event);
+      rows.push({ event, elapsed_ms: elapsed(this.now() - this.started) });
+    }
   }
   snapshot(): LiveAudioReport {
     return { ...this.report, age_ms: Math.max(0, Math.round(this.now() - this.started)),

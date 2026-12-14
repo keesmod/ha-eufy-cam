@@ -154,10 +154,11 @@ export function annexBCodec(data: Uint8Array): 'h264' | 'hevc' | 'none' | 'ambig
  */
 export function adtsAudio(data: Uint8Array): boolean {
   for (let i = 0; i + 7 <= data.length; i++) {
-    const header = adtsHeader(data.subarray(i));
+    if (data[i] !== 0xff || (data[i + 1]! & 0xf6) !== 0xf0) continue;
+    const header = adtsHeader(data, i);
     if (!header) continue;
     const next = i + header.frame_bytes;
-    if (next === data.length || (next + 7 <= data.length && adtsHeader(data.subarray(next)))) return true;
+    if (next === data.length || (next + 7 <= data.length && adtsHeader(data, next))) return true;
   }
   return false;
 }
@@ -165,7 +166,7 @@ export function adtsAudio(data: Uint8Array): boolean {
 function head(path: string): Buffer {
   const file = openSync(path, 'r');
   try {
-    const buffer = Buffer.alloc(INSPECT_BYTES);
+    const buffer = Buffer.allocUnsafe(INSPECT_BYTES);
     return buffer.subarray(0, readSync(file, buffer, 0, INSPECT_BYTES, 0));
   } finally { closeSync(file); }
 }
@@ -382,7 +383,7 @@ export class RecordingTranscoder {
           const next = tail + chunk.subarray(offset, offset + 2048).toString('utf8');
           stderrTruncated ||= next.length > 4096;
           tail = next.slice(-4096);
-          for (const [category, pattern] of ffmpegFailures) if (pattern.test(tail)) categories.add(category);
+          for (const [category, pattern] of ffmpegFailures) if (!categories.has(category) && pattern.test(tail)) categories.add(category);
         }
       });
       child.once('error', () => fail(error(true, 'process')));

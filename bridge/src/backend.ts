@@ -222,6 +222,10 @@ export interface Backend extends EventEmitter {
   readonly pictures: Map<string, Picture>;
   login(credentials?: Credentials, options?: LoginOptions): Promise<AuthState>;
   inventory(): CameraInfo[];
+  /** O(1) capability lookup for a single camera, when the backend indexes cameras. */
+  cameraCapabilities?(serial: string): CameraCapabilities | undefined;
+  /** O(1) model lookup for a single camera, when the backend indexes cameras. */
+  cameraModel?(serial: string): string | undefined;
   /** HomeBase accessories and recognized chimes, without I/O (#275). */
   accessories?(): AccessoryInfo[];
   hasCamera(serial: string): boolean;

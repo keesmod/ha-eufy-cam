@@ -107,10 +107,11 @@ export class StreamHub {
   frame(serial: string, frame: Buffer): void {
     const camera = this.cameras.get(serial);
     if (!camera || camera.phase === "stopping") return;
+    const now = this.now();
     camera.phase = "playing";
-    camera.lastFrame = this.now();
+    camera.lastFrame = now;
     for (const viewer of camera.viewers.values()) {
-      if (viewer.deadline <= this.now()) { this.control.diagnostic?.(serial, "viewer_timeout"); this.detach(serial, viewer.peer); continue; }
+      if (viewer.deadline <= now) { this.control.diagnostic?.(serial, "viewer_timeout"); this.detach(serial, viewer.peer); continue; }
       if (!viewer.outstanding && viewer.peer.bufferedAmount < 256_000) {
         viewer.outstanding = true;
         try { viewer.peer.send(frame); } catch { this.detach(serial, viewer.peer); }
@@ -207,10 +208,24 @@ export class StreamHub {
   phase(serial: string): CameraSession["phase"] | undefined { return this.cameras.get(serial)?.phase; }
   get recoveringStation(): boolean { return this.recovering; }
   /** A recovery could start now and waits only for HomeBase commands in flight. */
-  get recoveryDue(): boolean { const time = this.now(); return [...this.cameras.values()].some(c => this.recoveryReady(c, time)); }
-  private recoveryReady(camera: CameraSession, time: number): boolean {
-    return camera.phase === "stopping" && camera.retries >= 3 && time >= camera.nextStop && !camera.recoveryAttempted && !this.recovering && this.active === 0 && ![...this.cameras.values()].some(c => c.startPending) && this.control.recover !== undefined;
+  get recoveryDue(): boolean {
+    const time = this.now();
+    for (const c of this.cameras.values()) if (this.recoveryReady(c, time)) return true;
+    return false;
   }
-  get active(): number { return [...this.cameras.values()].filter(c => c.phase !== "stopping").length; }
-  get quarantined(): number { return Math.max(Number(this.recovering), [...this.cameras.values()].filter(c => c.phase === "stopping").length); }
+  private recoveryReady(camera: CameraSession, time: number): boolean {
+    if (camera.phase !== "stopping" || camera.retries < 3 || time < camera.nextStop || camera.recoveryAttempted || this.recovering || this.control.recover === undefined) return false;
+    for (const c of this.cameras.values()) if (c.phase !== "stopping" || c.startPending) return false;
+    return true;
+  }
+  get active(): number {
+    let count = 0;
+    for (const c of this.cameras.values()) if (c.phase !== "stopping") count++;
+    return count;
+  }
+  get quarantined(): number {
+    let count = 0;
+    for (const c of this.cameras.values()) if (c.phase === "stopping") count++;
+    return Math.max(Number(this.recovering), count);
+  }
 }

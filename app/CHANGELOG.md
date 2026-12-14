@@ -7,6 +7,7 @@
 - The camera switch route of a `T8400` and `T8410`, and the pan and tilt route of a `T8410`, also work on a HomeBase 3 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), experimental, not yet confirmed on hardware.
 - Known limit: on a HomeBase 3 the `T8400` and `T8410` camera switch needs camera firmware 2.3.1.0 or later ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), expected from the design.
 - Updated the client to 0.31.15 ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417), [#488](https://github.com/keesmod/ha-eufy-cam/issues/488)).
+- Reduced bridge CPU and memory overhead during live streaming, audio decoding, talkback and event broadcasts ([#493](https://github.com/keesmod/ha-eufy-cam/pull/493)), software-verified.
 
 Upgrade: no changes needed. Rollback: bridge 0.8.59.
 

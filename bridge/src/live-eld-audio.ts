@@ -44,6 +44,7 @@ export class LiveAudioUnits {
   /** Bytes that no timing covered, dropped. */
   skipped = 0;
   private timings: { offset: number; bytes: number }[] = [];
+  private timingHead = 0;
   private pending: Buffer = Buffer.alloc(0);
   private position = 0;
   private closed = false;
@@ -55,10 +56,10 @@ export class LiveAudioUnits {
     if (this.closed || this.broken || timing?.kind !== 'audio') return;
     const { offset, bytes, timestampMs } = timing;
     if (!whole(offset) || !whole(bytes)) return;
-    const last = this.timings.at(-1);
+    const last = this.timingHead < this.timings.length ? this.timings[this.timings.length - 1] : undefined;
     if (last && offset < last.offset + last.bytes) return;
     if (bytes < 1 || bytes > MAX_UNIT_BYTES) this.broken = 'frames_size';
-    else if (this.timings.length >= MAX_PENDING_UNITS) this.broken = 'frames_overflow';
+    else if (this.timings.length - this.timingHead >= MAX_PENDING_UNITS) this.broken = 'frames_overflow';
     else {
       this.timings.push({ offset, bytes });
       if (whole(timestampMs)) {
@@ -85,15 +86,22 @@ export class LiveAudioUnits {
     if (this.closed) return units;
     this.pending = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk;
     while (this.pending.length) {
-      while (this.timings.length && this.timings[0]!.offset < this.position) this.timings.shift();
-      const next = this.timings[0];
+      while (this.timingHead < this.timings.length && this.timings[this.timingHead]!.offset < this.position) this.timingHead++;
+      const next = this.timings[this.timingHead];
       if (!next) { this.drop(this.pending.length); break; }
       if (next.offset > this.position) { this.drop(Math.min(next.offset - this.position, this.pending.length)); continue; }
       if (this.pending.length < next.bytes) break;
       units.push(this.pending.subarray(0, next.bytes));
       this.pending = this.pending.subarray(next.bytes);
       this.position += next.bytes;
-      this.timings.shift();
+      this.timingHead++;
+    }
+    if (this.timingHead >= this.timings.length) {
+      this.timings.length = 0;
+      this.timingHead = 0;
+    } else if (this.timingHead >= 64 && this.timingHead * 2 >= this.timings.length) {
+      this.timings = this.timings.slice(this.timingHead);
+      this.timingHead = 0;
     }
     return units;
   }
@@ -101,6 +109,7 @@ export class LiveAudioUnits {
   close(): void {
     this.closed = true;
     this.timings = [];
+    this.timingHead = 0;
     this.pending = Buffer.alloc(0);
   }
   private drop(bytes: number): void {
@@ -178,6 +187,7 @@ export class LiveEldAudio {
   private pcmBytes = 0;
   /** Write times of the units whose PCM has not come back, oldest first. */
   private waiting: number[] = [];
+  private waitingHead = 0;
   private answered = 0;
   private lagCheck?: NodeJS.Immediate;
   private outputBytes = 0;
@@ -250,8 +260,18 @@ export class LiveEldAudio {
     decoder.stdout?.on('data', (chunk: Buffer) => {
       this.pcmBytes += chunk.length;
       const answered = Math.min(this.written, Math.floor(this.pcmBytes / UNIT_PCM_BYTES));
-      this.waiting.splice(0, answered - this.answered);
-      this.answered = answered;
+      const advance = answered - this.answered;
+      if (advance > 0) {
+        this.waitingHead = Math.min(this.waiting.length, this.waitingHead + advance);
+        if (this.waitingHead >= this.waiting.length) {
+          this.waiting.length = 0;
+          this.waitingHead = 0;
+        } else if (this.waitingHead >= 64 && this.waitingHead * 2 >= this.waiting.length) {
+          this.waiting = this.waiting.slice(this.waitingHead);
+          this.waitingHead = 0;
+        }
+        this.answered = answered;
+      }
     });
     if (decoder.stdout && encoder.stdin) decoder.stdout.pipe(encoder.stdin);
     encoder.stdout?.on('data', (chunk: Buffer) => {
@@ -293,8 +313,9 @@ export class LiveEldAudio {
   /** Writes one unit behind its 16-bit big-endian length, or ends the audio when the helper fell behind. */
   private write(unit: Buffer): boolean {
     const now = this.now();
-    if (this.waiting.length >= MAX_WAITING_UNITS) { this.fail('backlog'); return false; }
-    if (this.waiting.length && now - this.waiting[0]! > MAX_LAG_MS) this.checkLag();
+    const pending = this.waiting.length - this.waitingHead;
+    if (pending >= MAX_WAITING_UNITS) { this.fail('backlog'); return false; }
+    if (pending && now - this.waiting[this.waitingHead]! > MAX_LAG_MS) this.checkLag();
     const stdin = this.decoder?.stdin;
     // A helper that is gone reports through 'close'.
     if (!stdin?.writable) return true;
@@ -317,7 +338,7 @@ export class LiveEldAudio {
     if (this.lagCheck) return;
     this.lagCheck = setImmediate(() => {
       this.lagCheck = undefined;
-      if (this.state === 'decoding' && this.waiting.length && this.now() - this.waiting[0]! > MAX_LAG_MS) this.fail('backlog');
+      if (this.state === 'decoding' && this.waitingHead < this.waiting.length && this.now() - this.waiting[this.waitingHead]! > MAX_LAG_MS) this.fail('backlog');
     });
   }
 
@@ -334,6 +355,7 @@ export class LiveEldAudio {
     if (typeof code === 'number' && Number.isInteger(code) && code >= 0 && code <= 255) this.exitCode = code;
     this.units.close();
     this.waiting = [];
+    this.waitingHead = 0;
     if (this.lagCheck) clearImmediate(this.lagCheck);
     this.lagCheck = undefined;
     const stopped = this.now();
