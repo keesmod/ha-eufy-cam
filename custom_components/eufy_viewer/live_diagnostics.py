@@ -119,23 +119,21 @@ def browser_report(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return {}
     result: dict[str, Any] = {}
-    if "card_version" in raw:
-        result["card_version"] = release_version(raw["card_version"])
-    for key, values in ENUMS.items():
-        value = raw.get(key)
-        if isinstance(value, str) and value in values:
-            result[key] = value
-    for key, (low, high) in NUMBERS.items():
-        value = raw.get(key)
-        if type(value) is int and low <= value <= high:
-            result[key] = value
-    for key in BOOLEANS:
-        if type(raw.get(key)) is bool:
-            result[key] = raw[key]
-    for key, pattern in STRINGS.items():
-        value = raw.get(key)
-        if isinstance(value, str) and pattern.fullmatch(value):
-            result[key] = value
+    for key, value in raw.items():
+        if key == "card_version":
+            result[key] = release_version(value)
+        elif (values := ENUMS.get(key)) is not None:
+            if isinstance(value, str) and value in values:
+                result[key] = value
+        elif (bounds := NUMBERS.get(key)) is not None:
+            if type(value) is int and bounds[0] <= value <= bounds[1]:
+                result[key] = value
+        elif key in BOOLEANS:
+            if type(value) is bool:
+                result[key] = value
+        elif (pattern := STRINGS.get(key)) is not None:
+            if isinstance(value, str) and pattern.fullmatch(value):
+                result[key] = value
     return result
 
 
@@ -170,7 +168,7 @@ async def websocket_live_diagnostics(
         isinstance(viewer, WebRTCViewer)
         and not viewer.closed
         and connection.user.permissions.check_entity(viewer.entity_id, POLICY_READ)
-        and await viewer.record_browser_report(browser_report(msg["report"]))
+        and await viewer.record_browser_report(msg["report"])
     )
     connection.send_result(msg["id"], {"accepted": accepted})
 

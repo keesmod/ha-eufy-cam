@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 from collections import OrderedDict
@@ -20,6 +21,13 @@ from .api import BridgeAuthError, BridgeClient, BridgeError, BridgeState
 from .const import DOMAIN
 from .migration import prepare_migration
 from .notifications import EVENT_TYPES, notification_signal
+
+try:
+    import orjson
+
+    _json_loads: Callable[[str | bytes], Any] = orjson.loads
+except ImportError:
+    _json_loads = json.loads
 
 if TYPE_CHECKING:
     from .talkback import Talker
@@ -78,7 +86,11 @@ class EufyCoordinator(DataUpdateCoordinator[BridgeState]):
                     async for message in socket:
                         if message.type != aiohttp.WSMsgType.TEXT:
                             break
-                        payload = message.json()
+                        payload = (
+                            _json_loads(message.data)
+                            if hasattr(message, "data")
+                            else message.json()
+                        )
                         if (
                             isinstance(payload, dict)
                             and payload.get("type") == "notification"
@@ -92,7 +104,12 @@ class EufyCoordinator(DataUpdateCoordinator[BridgeState]):
                             state = await prepare_migration(
                                 self.hass, self.entry, self.api, state
                             )
-                        self.async_set_updated_data(state)
+                        if (
+                            not self.last_update_success
+                            or state.auth != "connected"
+                            or state != self.data
+                        ):
+                            self.async_set_updated_data(state)
                         delay = 1.0
                         if state.auth != "connected":
                             await self.close_viewers()

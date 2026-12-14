@@ -15,7 +15,12 @@ from .api import BridgeClient, BridgeError
 from .const import CONF_TOKEN, CONF_URL, DOMAIN, LIVE_BOUND_DEFAULT_SECONDS
 from .coordinator import EufyConfigEntry
 from .diagnostic_assessment import assess
-from .live_diagnostics import LATE_AUDIO_END_REASONS, LATE_AUDIO_STAGES, browser_report
+from .live_diagnostics import (
+    ENUMS,
+    LATE_AUDIO_END_REASONS,
+    LATE_AUDIO_STAGES,
+    browser_report,
+)
 from .recording_diagnostics import diagnostic_code, recording_report, release_version
 
 _CODE_FIELDS = {"outcome", "code", "reason", "relationship_reason"}
@@ -186,26 +191,49 @@ _VERSIONS = set("firmware hardware parent_firmware node".split())
 # versions stay numeric.
 _RELEASE_VERSIONS = {"bridge", "library"}
 _MODELS = {"model", "parent_model", "camera_model"}
+_VERSION_RE = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,4}){0,3}")
+_TIMESTAMP_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z"
+)
+_MODEL_RE = re.compile(r"T[A-Z0-9]{4}(?:[A-Z0-9]{1,3}|-[A-Z0-9]{1,2})?")
+_ALLOWED_FIELDS = frozenset(
+    _ENUMS.keys()
+    | _CODE_FIELDS
+    | _NUMBERS.keys()
+    | _BOOLEANS
+    | _VERSIONS
+    | _RELEASE_VERSIONS
+    | _MODELS
+    | {"timestamp"}
+)
+_RELAY_KEYS = frozenset(
+    f"{side}_{codec}_{metric}"
+    for side in ("source", "output")
+    for codec in ("h264", "h265", "aac", "opus", "pcma", "pcmu")
+    for metric in ("packets", "bytes")
+)
 
 
 def _version(value: Any) -> str:
     return (
         str(value)
-        if isinstance(value, str)
-        and len(value) <= 19
-        and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){0,3}", value)
+        if isinstance(value, str) and len(value) <= 19 and _VERSION_RE.fullmatch(value)
         else "unavailable"
     )
 
 
 def _timestamp(value: Any) -> str | None:
+    return value if isinstance(value, str) and _TIMESTAMP_RE.fullmatch(value) else None
+
+
+def _model(value: Any) -> str:
+    # A received model code such as T8113-Z or T8410C, the same bound as
+    # the bridge. Serials and free text never match, and the value is
+    # kept as received or replaced, never trimmed or truncated.
     return (
         value
-        if isinstance(value, str)
-        and re.fullmatch(
-            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", value
-        )
-        else None
+        if isinstance(value, str) and len(value) <= 8 and _MODEL_RE.fullmatch(value)
+        else "unavailable"
     )
 
 
@@ -215,19 +243,9 @@ def _fields(raw: Any) -> dict[str, Any]:
     result: dict[str, Any] = {}
     event = raw.get("event")
     bounds = _EVENT_NUMBERS.get(event, {}) if isinstance(event, str) else {}
-    for key in (
-        _ENUMS.keys()
-        | _CODE_FIELDS
-        | _NUMBERS.keys()
-        | _BOOLEANS
-        | _VERSIONS
-        | _RELEASE_VERSIONS
-        | _MODELS
-        | {"timestamp"}
-    ):
-        if key not in raw:
+    for key, value in raw.items():
+        if key not in _ALLOWED_FIELDS:
             continue
-        value = raw[key]
         if key in _CODE_FIELDS:
             result[key] = diagnostic_code(value)
         elif key in _ENUMS:
@@ -244,18 +262,7 @@ def _fields(raw: Any) -> dict[str, Any]:
         elif key in _RELEASE_VERSIONS:
             result[key] = release_version(value)
         elif key in _MODELS:
-            # A received model code such as T8113-Z or T8410C, the same bound as
-            # the bridge. Serials and free text never match, and the value is
-            # kept as received or replaced, never trimmed or truncated.
-            result[key] = (
-                value
-                if isinstance(value, str)
-                and len(value) <= 8
-                and re.fullmatch(
-                    r"T[A-Z0-9]{4}(?:[A-Z0-9]{1,3}|-[A-Z0-9]{1,2})?", value
-                )
-                else "unavailable"
-            )
+            result[key] = _model(value)
         else:
             result[key] = _timestamp(value)
     if isinstance(raw.get("software"), dict):
@@ -969,24 +976,20 @@ def playback_report(raw: dict[str, Any]) -> dict[str, Any]:
         else []
     )
     result["relay"] = []
-    keys = {
-        f"{side}_{codec}_{metric}"
-        for side in ("source", "output")
-        for codec in ("h264", "h265", "aac", "opus", "pcma", "pcmu")
-        for metric in ("packets", "bytes")
-    }
     for row in raw["relay"][:5] if isinstance(raw.get("relay"), list) else []:
         if not isinstance(row, dict):
             continue
-        safe = {
+        safe: dict[str, Any] = {
             key: value
-            for key in keys
-            if type(value := row.get(key)) is int and 0 <= value <= 2**53 - 1
+            for key, value in row.items()
+            if key in _RELAY_KEYS and type(value) is int and 0 <= value <= 2**53 - 1
         }
         if row.get("audio_late") is True:
             safe["audio_late"] = True  # Counters include the late audio stream.
-        trigger = browser_report({"trigger": row.get("trigger")})
-        result["relay"].append({**safe, **trigger})
+        trigger = row.get("trigger")
+        if isinstance(trigger, str) and trigger in ENUMS["trigger"]:
+            safe["trigger"] = trigger
+        result["relay"].append(safe)
     return result
 
 

@@ -285,3 +285,42 @@ async def test_reader_keeps_storage_after_session_close_and_releases_on_disconne
     assert store.readers == 0
     assert store.budget.used == 0
     assert not [record for record in caplog.records if record.levelno >= 40]
+
+
+async def test_aclose_releases_file_off_loop_and_coalesces_small_chunks(
+    aiohttp_server, socket_enabled, tmp_path
+):
+    payload = b"abcd" * (128 * 1024)  # 512 KiB
+
+    async def source(request):
+        response = web.StreamResponse(headers={"Content-Type": "video/mp4"})
+        await response.prepare(request)
+        # Emit 128 small 4 KiB chunks to verify write coalescing.
+        for offset in range(0, len(payload), 4096):
+            await response.write(payload[offset : offset + 4096])
+        return response
+
+    app = web.Application()
+    app.router.add_get("/v1/recordings/CAM/abc/video", source)
+    server = await aiohttp_server(app)
+    store = PlaybackView(str(tmp_path))
+    write_calls = 0
+    async with ClientSession() as session:
+        client = BridgeClient(session, str(server.make_url("")), "test")
+        async with store.reserve() as file:
+            original_write = file.write
+
+            async def counting_write(chunk: bytes) -> None:
+                nonlocal write_calls
+                write_calls += 1
+                await original_write(chunk)
+
+            with patch.object(file, "write", side_effect=counting_write):
+                await client.recording_media("CAM", "abc", target=file)
+            assert file.size == len(payload)
+            assert await file.read(0, len(payload)) == payload
+            assert write_calls <= 4
+    assert file.file is None
+    assert file.owners == 0
+    assert store.budget.used == 0
+    assert not list(tmp_path.iterdir())

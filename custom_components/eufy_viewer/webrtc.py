@@ -105,6 +105,10 @@ class WebRTCViewer(Viewer):
             await self._relay_sample(trigger)
         return True
 
+    async def _bounded_relay_stats(self, name: str) -> dict[str, int]:
+        async with asyncio.timeout(1):
+            return await self._relay_stats(name)
+
     async def _relay_sample(self, trigger: str) -> None:
         """One go2rtc row for this viewer's video stream and its late audio stream.
 
@@ -114,21 +118,33 @@ class WebRTCViewer(Viewer):
         if not self.registered:
             return
         row: dict[str, Any] = {"trigger": trigger}
-        try:
-            async with asyncio.timeout(1):
-                row.update(await self._relay_stats(self.name))
-        except aiohttp.ClientError, TimeoutError, ValueError:
-            return
-        # AAC never travels in the video stream: late audio has its own
-        # go2rtc stream, whose codec counters are added to the same row.
         audio = self.audio
         if audio and audio.registered and not audio.closed:
-            with suppress(aiohttp.ClientError, TimeoutError, ValueError):
-                async with asyncio.timeout(1):
-                    stats = await self._relay_stats(audio.name)
+            video_res, audio_res = await asyncio.gather(
+                self._bounded_relay_stats(self.name),
+                self._bounded_relay_stats(audio.name),
+                return_exceptions=True,
+            )
+            if isinstance(video_res, BaseException):
+                if isinstance(
+                    video_res, (aiohttp.ClientError, TimeoutError, ValueError)
+                ):
+                    return
+                raise video_res
+            row.update(video_res)
+            if not isinstance(audio_res, BaseException):
                 row["audio_late"] = True
-                for key, value in stats.items():
+                for key, value in audio_res.items():
                     row[key] = row.get(key, 0) + value
+            elif not isinstance(
+                audio_res, (aiohttp.ClientError, TimeoutError, ValueError)
+            ):
+                raise audio_res
+        else:
+            try:
+                row.update(await self._bounded_relay_stats(self.name))
+            except aiohttp.ClientError, TimeoutError, ValueError:
+                return
         self.playback_evidence["relay"].append(row)
 
     async def _relay_stats(self, name: str) -> dict[str, int]:
@@ -343,29 +359,42 @@ class WebRTCViewer(Viewer):
             self.audio_task.cancel()
             with suppress(asyncio.CancelledError):
                 await self.audio_task
-        if self.audio:
-            await self.audio.close()
+        audio = self.audio
         self.ice_servers = []
         signaling, self.signaling = self.signaling, None
         registered, self.registered = self.registered, False
-        if signaling:
-            with suppress(
-                asyncio.CancelledError, Go2RtcClientError, aiohttp.ClientError
-            ):
-                await signaling.close()
-        if registered:
-            with suppress(
-                asyncio.CancelledError,
-                Go2RtcClientError,
-                aiohttp.ClientError,
-                TimeoutError,
-            ):
-                async with asyncio.timeout(5):
-                    async with self.config.session.delete(
-                        self.config.url.rstrip("/") + "/api/streams",
-                        params={"src": self.name},
-                    ) as response:
-                        await response.read()
+
+        async def _close_video() -> None:
+            if signaling:
+                with suppress(
+                    asyncio.CancelledError,
+                    Go2RtcClientError,
+                    aiohttp.ClientError,
+                    TimeoutError,
+                ):
+                    async with asyncio.timeout(5):
+                        await signaling.close()
+            if registered:
+                with suppress(
+                    asyncio.CancelledError,
+                    Go2RtcClientError,
+                    aiohttp.ClientError,
+                    TimeoutError,
+                ):
+                    async with asyncio.timeout(5):
+                        async with self.config.session.delete(
+                            self.config.url.rstrip("/") + "/api/streams",
+                            params={"src": self.name},
+                        ) as response:
+                            await response.read()
+
+        if audio and not audio.closed and (signaling or registered):
+            await asyncio.gather(audio.close(), _close_video(), return_exceptions=True)
+        else:
+            if audio:
+                await audio.close()
+            if signaling or registered:
+                await _close_video()
 
     async def run(self) -> None:
         """Own a bridge lease until close; never reconnect or preload media."""

@@ -71,6 +71,8 @@ async def async_setup_entry(
             for serial, info in state.cameras.items()
             if serial not in known and switchable(state, info)
         ]
+        if not new:
+            return
         known.update(info.serial for info in new)
         async_add_entities([EufyFloodlight(entry.runtime_data, info) for info in new])
 
@@ -96,6 +98,9 @@ class EufyFloodlight(EufyEntity, LightEntity):
         self._attr_unique_id = f"{info.serial}_floodlight"
         if info.model in SPOTLIGHT_MODELS:
             self._attr_translation_key = "spotlight"
+
+    def _state_snapshot(self) -> tuple[bool, bool | None]:
+        return (self.available, self.is_on)
 
     @property
     def available(self) -> bool:

@@ -14,7 +14,7 @@ from .recording_diagnostics import PlaybackObservation
 
 RECORDING_BYTES = 256 * 1024 * 1024
 MAX_RECORDING_FILES = 8
-CHUNK_BYTES = 64 * 1024
+CHUNK_BYTES = 256 * 1024
 
 
 async def disk_call(function: Callable[..., Any], *args: Any) -> Any:
@@ -93,6 +93,21 @@ class RecordingFile:
                 self.observation.data["file_closed"] = True
                 self.observation.mark("file_closed")
                 self.observation = None
+
+    async def aclose(self) -> None:
+        """Release the file, offloading OS close() when the last owner leaves."""
+        self.owners -= 1
+        if not self.owners:
+            file, self.file = self.file, None
+            try:
+                if file is not None:
+                    await disk_call(file.close)
+            finally:
+                self.budget.used -= self.size
+                if self.observation is not None:
+                    self.observation.data["file_closed"] = True
+                    self.observation.mark("file_closed")
+                    self.observation = None
 
     async def write(self, chunk: bytes) -> None:
         """Apply the disk budget before writing, without whole-clip copies."""

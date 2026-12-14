@@ -24,6 +24,8 @@ async def async_setup_entry(
             for serial, info in entry.runtime_data.data.cameras.items()
             if serial not in known
         ]
+        if not new:
+            return
         known.update(info.serial for info in new)
         async_add_entities(EufyCameraEvent(entry.runtime_data, info) for info in new)
 
@@ -41,6 +43,9 @@ class EufyCameraEvent(EufyEntity, EventEntity):
     def __init__(self, coordinator: EufyCoordinator, info: CameraInfo) -> None:
         super().__init__(coordinator, info)
         self._attr_unique_id = f"{info.serial}_event"
+
+    def _state_snapshot(self) -> bool:
+        return self.available
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

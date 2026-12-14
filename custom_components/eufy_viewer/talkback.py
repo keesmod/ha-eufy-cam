@@ -243,15 +243,23 @@ async def websocket_talk_audio(
 ) -> None:
     """Forward one chunk only for this connection's own talkback."""
     talker = hass.data[DOMAIN]["talkers"].get((connection, msg["subscription"]))
+    if (
+        talker is None
+        or talker.closed
+        or not talker.ready
+        or not connection.user.permissions.check_entity(
+            talker.entity_id, POLICY_CONTROL
+        )
+    ):
+        connection.send_result(msg["id"], {"accepted": False})
+        return
     try:
         chunk = base64.b64decode(msg["audio"], validate=True)
     except binascii.Error, ValueError:
         chunk = b""
     accepted = (
-        talker is not None
-        and 0 < len(chunk) <= MAX_TALK_CHUNK
+        0 < len(chunk) <= MAX_TALK_CHUNK
         and len(chunk) % 2 == 0
-        and connection.user.permissions.check_entity(talker.entity_id, POLICY_CONTROL)
         and await talker.audio(chunk)
     )
     connection.send_result(msg["id"], {"accepted": accepted})

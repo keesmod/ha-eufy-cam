@@ -44,6 +44,8 @@ async def async_setup_entry(
         new = [
             s for key, s in entry.runtime_data.data.stations.items() if key not in known
         ]
+        if not new:
+            return
         known.update(s.serial for s in new)
         async_add_entities(EufyAlarm(entry.runtime_data, s) for s in new)
 
@@ -65,7 +67,8 @@ class EufyAlarm(EufyStationEntity, AlarmControlPanelEntity):
     @property
     def supported_features(self) -> AlarmControlPanelEntityFeature:
         features = AlarmControlPanelEntityFeature(0)
-        for mode in self.info.modes if self.info else []:
+        info = self.info
+        for mode in info.modes if info else ():
             features |= FEATURES.get(mode, AlarmControlPanelEntityFeature(0))
         return features
 

@@ -9,6 +9,7 @@
 - Updated the client to 0.31.15 ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417), [#488](https://github.com/keesmod/ha-eufy-cam/issues/488)).
 - Reduced dashboard CPU and browser work on the camera and events cards by skipping unchanged Home Assistant state updates, speeding up recording filtering and shrinking the card bundle ([#492](https://github.com/keesmod/ha-eufy-cam/pull/492)), software-verified.
 - Reduced bridge CPU and memory overhead during live streaming, audio decoding, talkback and event broadcasts ([#493](https://github.com/keesmod/ha-eufy-cam/pull/493)), software-verified.
+- Reduced Home Assistant CPU and event-loop overhead during bridge state updates, recording transfers, WebRTC diagnostics/cleanup and support downloads, software-verified.
 
 Upgrade: update the bridge app to 0.8.60. Rollback: 0.8.68 with bridge 0.8.59.
 

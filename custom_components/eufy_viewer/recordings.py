@@ -19,6 +19,11 @@ from .const import DOMAIN
 from .coordinator import EufyCoordinator
 from .recording_types import assign, notifications_for
 
+RECORDING_ID_RE = re.compile(r"[a-f0-9]{32}")
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+MONTH_RE = re.compile(r"\d{4}-\d{2}")
+ENTITY_ID_RE = re.compile(r"camera\.[a-z0-9_]+")
+
 
 def camera_access(
     request: web.Request, entity_id: str, *, require_recordings: bool = True
@@ -83,9 +88,9 @@ class RecordingsView(HomeAssistantView):
         coordinator, serial = camera_access(request, entity_id)
         date = request.query.get("date", "")
         if recording_id is not None:
-            if not re.fullmatch(r"[a-f0-9]{32}", recording_id):
+            if not RECORDING_ID_RE.fullmatch(recording_id):
                 raise web.HTTPBadRequest
-        elif not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        elif not DATE_RE.fullmatch(date):
             raise web.HTTPBadRequest
 
         if recording_id and media is None:
@@ -174,12 +179,12 @@ class EventsView(HomeAssistantView):
         if (
             not entities
             or len(entities) > 100
-            or any(not re.fullmatch(r"camera\.[a-z0-9_]+", e) for e in entities)
+            or any(not ENTITY_ID_RE.fullmatch(e) for e in entities)
         ):
             raise web.HTTPBadRequest
         month, date = request.query.get("month"), request.query.get("date")
-        if bool(month) == bool(date) or not re.fullmatch(
-            r"\d{4}-\d{2}" if month else r"\d{4}-\d{2}-\d{2}", month or date or ""
+        if bool(month) == bool(date) or not (
+            MONTH_RE.fullmatch(month) if month else DATE_RE.fullmatch(date or "")
         ):
             raise web.HTTPBadRequest
         groups: dict[EufyCoordinator, dict[str, str]] = {}
@@ -222,24 +227,48 @@ class EventsView(HomeAssistantView):
                 else None
             )
             try:
-                for coordinator, serial_map in groups.items():
+                day_re = re.compile(re.escape(month) + r"-\d{2}") if month else None
+                group_items = list(groups.items())
+                if len(group_items) > 1:
+                    responses = await asyncio.gather(
+                        *(
+                            coordinator.api.request(
+                                "GET",
+                                (
+                                    f"/v1/recording-days?cameras={','.join(serial_map)}"
+                                    f"&month={month}"
+                                )
+                                if month
+                                else (
+                                    f"/v1/recordings?cameras={','.join(serial_map)}"
+                                    f"&date={date}"
+                                ),
+                            )
+                            for coordinator, serial_map in group_items
+                        )
+                    )
+                else:
+                    coordinator, serial_map = group_items[0]
                     cameras = ",".join(serial_map)
                     path = (
                         f"/v1/recording-days?cameras={cameras}&month={month}"
                         if month
                         else f"/v1/recordings?cameras={cameras}&date={date}"
                     )
-                    data = await coordinator.api.request("GET", path)
+                    responses = [await coordinator.api.request("GET", path)]
+                for (_coordinator, serial_map), data in zip(
+                    group_items, responses, strict=True
+                ):
                     if not isinstance(data, dict):
                         raise BridgeError("Invalid event response")
                     if month:
+                        assert day_re is not None
                         values = data.get("days")
                         if (
                             not isinstance(values, list)
                             or len(values) > 31
                             or any(
-                                not isinstance(day, str)
-                                or not re.fullmatch(re.escape(month) + r"-\d{2}", day)
+                                not isinstance(day, str) or not day_re.fullmatch(day)
                                 for day in values
                             )
                         ):
@@ -254,24 +283,26 @@ class EventsView(HomeAssistantView):
                         ):
                             raise BridgeError("Incomplete history")
                         for row in values:
+                            if not isinstance(row, dict):
+                                raise BridgeError("Invalid event")
+                            row_serial = row.get("serial")
+                            row_id = row.get("id")
+                            row_start = row.get("start")
+                            row_end = row.get("end")
                             if (
-                                not isinstance(row, dict)
-                                or row.get("serial") not in serial_map
-                                or not re.fullmatch(
-                                    r"[a-f0-9]{32}", str(row.get("id", ""))
-                                )
-                                or any(
-                                    not isinstance(row.get(k), str)
-                                    for k in ("start", "end")
-                                )
+                                row_serial not in serial_map
+                                or not isinstance(row_id, str)
+                                or not RECORDING_ID_RE.fullmatch(row_id)
+                                or not isinstance(row_start, str)
+                                or not isinstance(row_end, str)
                             ):
                                 raise BridgeError("Invalid event")
                             recordings.append(
                                 {
-                                    "entity_id": serial_map[row["serial"]],
-                                    "id": row["id"],
-                                    "start": row["start"],
-                                    "end": row["end"],
+                                    "entity_id": serial_map[row_serial],
+                                    "id": row_id,
+                                    "start": row_start,
+                                    "end": row_end,
                                     "thumbnail": row.get("thumbnail") is True,
                                     # #400: a doorbell press, from the HomeBase row.
                                     "ring": row.get("ring") is True,

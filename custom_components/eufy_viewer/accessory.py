@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -84,6 +84,9 @@ def _device_changed(old: AccessoryInfo, new: AccessoryInfo) -> bool:
     )
 
 
+_UNSET = object()
+
+
 class EufyAccessoryEntity(CoordinatorEntity[EufyCoordinator]):
     """An accessory value backed only by pushed bridge state.
 
@@ -100,6 +103,7 @@ class EufyAccessoryEntity(CoordinatorEntity[EufyCoordinator]):
     ) -> None:
         super().__init__(coordinator)
         self.serial = info.serial
+        self._last_snapshot: Any = _UNSET
         self._attr_unique_id = f"{info.serial}_{self._reading_key}"
         self._attr_device_info = DeviceInfo(
             **accessory_device_fields(info),
@@ -129,3 +133,18 @@ class EufyAccessoryEntity(CoordinatorEntity[EufyCoordinator]):
             self.coordinator.data.stations.get(info.station) if info.station else None
         )
         return station is not None and station.connected
+
+    def _state_snapshot(self) -> Any:
+        return (self.available, self.reading)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._last_snapshot = self._state_snapshot()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        snapshot = self._state_snapshot()
+        if snapshot == self._last_snapshot:
+            return
+        self._last_snapshot = snapshot
+        self.async_write_ha_state()

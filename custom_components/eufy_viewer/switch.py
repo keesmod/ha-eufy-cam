@@ -68,6 +68,8 @@ async def async_setup_entry(
             for serial, info in state.cameras.items()
             if serial not in known and switchable(state, info)
         ]
+        if not new:
+            return
         known.update(info.serial for info in new)
         async_add_entities([EufyCameraSwitch(entry.runtime_data, info) for info in new])
 
@@ -91,6 +93,9 @@ class EufyCameraSwitch(EufyEntity, SwitchEntity):
     def __init__(self, coordinator: EufyCoordinator, info: CameraInfo) -> None:
         super().__init__(coordinator, info)
         self._attr_unique_id = f"{info.serial}_camera_enabled"
+
+    def _state_snapshot(self) -> tuple[bool, bool | None]:
+        return (self.available, self.is_on)
 
     @property
     def available(self) -> bool:
