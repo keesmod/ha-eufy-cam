@@ -48,6 +48,8 @@ TYPES = (
     "motion",
 )
 GENERIC = ("radar_motion", "motion")
+TYPES_SET = frozenset(TYPES)
+GENERIC_SET = frozenset(GENERIC)
 # A notification belongs to the newest clip of its camera that started at most
 # EARLY after it, if it came no later than LATE after that clip ended. On the
 # maintainer's HomeBase 3 each notification came 3 to 10 s after its clip began.
@@ -83,7 +85,7 @@ def occurrences(states: Iterable[State]) -> list[tuple[datetime, str, str | None
     found: dict[tuple[str, str], tuple[datetime, str | None]] = {}
     for state in states:
         kind = state.attributes.get("event_type")
-        if kind not in TYPES:
+        if kind not in TYPES_SET:
             continue
         moment = _moment(state.attributes.get("occurred_at")) or _moment(state.state)
         if moment is None:
@@ -134,7 +136,8 @@ def assign(
         recording["persons"] = []
         if recording.pop("ring", False) is True:
             rung.add(id(recording))
-        start, end = (_local(recording.get(k), zone) for k in ("start", "end"))
+        start = _local(recording.get("start"), zone)
+        end = _local(recording.get("end"), zone)
         if start is not None and end is not None:
             clips.setdefault(recording["entity_id"], []).append((start, end, recording))
     found: dict[int, set[str]] = {}
@@ -143,10 +146,10 @@ def assign(
         starts = [clip[0] for clip in camera_clips]
         rings = [clip[0] for clip in camera_clips if id(clip[2]) in rung]
         for moment, kind, name in notifications.get(entity_id, []):
-            if kind == "ring" and any(
-                moment + EARLY < start <= moment + LATE for start in rings
-            ):
-                continue
+            if kind == "ring" and rings:
+                ring_idx = bisect.bisect_right(rings, moment + EARLY)
+                if ring_idx < len(rings) and rings[ring_idx] <= moment + LATE:
+                    continue
             index = bisect.bisect_right(starts, moment + EARLY) - 1
             if index < 0:
                 continue
@@ -156,12 +159,17 @@ def assign(
                 if name is not None and name not in recording["persons"]:
                     recording["persons"].append(name)
     for recording in recordings:
-        kinds = found.get(id(recording), set())
-        if id(recording) in rung:
-            kinds = kinds | {"ring"}
-        if kinds - set(GENERIC):
-            kinds -= set(GENERIC)
-        recording["detections"] = [kind for kind in TYPES if kind in kinds]
+        rec_id = id(recording)
+        kinds = found.get(rec_id)
+        is_rung = rec_id in rung
+        if not kinds and not is_rung:
+            continue
+        merged = set(kinds) if kinds else set()
+        if is_rung:
+            merged.add("ring")
+        if merged - GENERIC_SET:
+            merged -= GENERIC_SET
+        recording["detections"] = [kind for kind in TYPES if kind in merged]
 
 
 async def notifications_for(

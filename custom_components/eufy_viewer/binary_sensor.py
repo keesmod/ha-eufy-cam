@@ -43,6 +43,9 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(discover))
 
 
+_UNSET = object()
+
+
 class EufyPushConnection(CoordinatorEntity[EufyCoordinator], BinarySensorEntity):
     """Unknown for older bridges which do not report push health."""
 
@@ -53,11 +56,27 @@ class EufyPushConnection(CoordinatorEntity[EufyCoordinator], BinarySensorEntity)
 
     def __init__(self, coordinator: EufyCoordinator) -> None:
         super().__init__(coordinator)
+        self._last_snapshot: Any = _UNSET
         self._attr_unique_id = f"{coordinator.entry.unique_id}_push_connection"
 
     @property
     def is_on(self) -> bool | None:
         return self.coordinator.data.push_connected
+
+    def _state_snapshot(self) -> tuple[bool, bool | None]:
+        return (self.available, self.is_on)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._last_snapshot = self._state_snapshot()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        snapshot = self._state_snapshot()
+        if snapshot == self._last_snapshot:
+            return
+        self._last_snapshot = snapshot
+        self.async_write_ha_state()
 
 
 class EufyOpening(EufyAccessoryEntity, BinarySensorEntity):

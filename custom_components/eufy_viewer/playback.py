@@ -77,7 +77,7 @@ class PlaybackView(HomeAssistantView):
         except OSError as err:
             raise BridgeRecordingError("recording_storage_unavailable", 503) from err
         finally:
-            file.close()
+            await file.aclose()
 
     def remove(self, playback_id: str, reason: str = "expired") -> None:
         """Release media even if the browser disappeared without a DELETE."""
@@ -87,6 +87,14 @@ class PlaybackView(HomeAssistantView):
             session.expiry.cancel()
             session.body.close()
 
+    async def aremove(self, playback_id: str, reason: str = "expired") -> None:
+        """Async variant of remove() that offloads the final OS file close."""
+        if session := self.sessions.pop(playback_id, None):
+            if session.body.observation is not None:
+                session.body.observation.mark(reason)
+            session.expiry.cancel()
+            await session.body.aclose()
+
     def close_entry(self, entry_id: str) -> None:
         """Release this integration entry's media on unload or shutdown."""
         for playback_id, session in list(self.sessions.items()):
@@ -94,7 +102,13 @@ class PlaybackView(HomeAssistantView):
                 self.remove(playback_id, "unloaded")
 
     def add(
-        self, request: web.Request, entity_id: str, body: RecordingFile, filename: str
+        self,
+        request: web.Request,
+        entity_id: str,
+        body: RecordingFile,
+        filename: str,
+        *,
+        entry_id: str | None = None,
     ) -> dict[str, str | int]:
         """Sign only for the authenticated caller, never HA's content user."""
         refresh_token_id = request.get(KEY_HASS_REFRESH_TOKEN_ID)
@@ -110,7 +124,8 @@ class PlaybackView(HomeAssistantView):
         download_url = async_sign_path(
             hass, f"{path}/download", lifetime, refresh_token_id=refresh_token_id
         )
-        entry_id = camera_access(request, entity_id)[0].entry.entry_id
+        if entry_id is None:
+            entry_id = camera_access(request, entity_id)[0].entry.entry_id
         body.retain()
         self.sessions[playback_id] = Playback(
             request[KEY_HASS_USER].id,
@@ -205,7 +220,7 @@ class PlaybackView(HomeAssistantView):
             return response
         finally:
             self.readers -= 1
-            body.close()
+            await body.aclose()
 
     async def head(self, request: web.Request, playback_id: str) -> web.StreamResponse:
         """Let native players inspect the same authorized resource."""
@@ -216,7 +231,7 @@ class PlaybackView(HomeAssistantView):
     ) -> web.StreamResponse:
         """Authenticated close works even if the camera just became unavailable."""
         self.owned(request, playback_id)
-        self.remove(playback_id, "released")
+        await self.aremove(playback_id, "released")
         return web.Response(status=204)
 
 
@@ -309,11 +324,15 @@ class PreparePlaybackView(HomeAssistantView):
                     hevc_supported=hevc == "true" if modern else False,
                 )
                 # Recheck access and disconnect before transferring file ownership.
-                camera_access(request, entity_id)
+                current, _ = camera_access(request, entity_id)
                 if request.transport is None or request.transport.is_closing():
                     raise asyncio.CancelledError
                 result: dict[str, Any] = self.playback.add(
-                    request, entity_id, body, filename
+                    request,
+                    entity_id,
+                    body,
+                    filename,
+                    entry_id=current.entry.entry_id,
                 )
                 if modern and media is not None:
                     result["media"] = media

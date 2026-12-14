@@ -90,39 +90,25 @@ async def async_setup_entry(
     @callback
     def discover() -> None:
         state = entry.runtime_data.data
-        new = [
-            info
-            for serial, info in state.cameras.items()
-            if serial not in known and refreshable(state, info)
-        ]
-        known.update(info.serial for info in new)
-        presets = [
-            info
-            for serial, info in state.cameras.items()
-            if serial not in known_presets and presettable(state, info)
-        ]
-        known_presets.update(info.serial for info in presets)
-        steps = [
-            info
-            for serial, info in state.cameras.items()
-            if serial not in known_pan_tilt and pan_tiltable(state, info)
-        ]
-        known_pan_tilt.update(info.serial for info in steps)
-        async_add_entities(
-            [
-                *(EufySnapshotRefreshButton(entry.runtime_data, info) for info in new),
-                *(
+        entities: list[ButtonEntity] = []
+        for serial, info in state.cameras.items():
+            if serial not in known and refreshable(state, info):
+                known.add(serial)
+                entities.append(EufySnapshotRefreshButton(entry.runtime_data, info))
+            if serial not in known_presets and presettable(state, info):
+                known_presets.add(serial)
+                entities.extend(
                     EufyPresetButton(entry.runtime_data, info, number)
-                    for info in presets
                     for number in range(1, 5)
-                ),
-                *(
+                )
+            if serial not in known_pan_tilt and pan_tiltable(state, info):
+                known_pan_tilt.add(serial)
+                entities.extend(
                     EufyPanTiltButton(entry.runtime_data, info, key, direction)
-                    for info in steps
                     for key, direction in PAN_TILT_BUTTONS
-                ),
-            ]
-        )
+                )
+        if entities:
+            async_add_entities(entities)
 
     entry.async_on_unload(entry.runtime_data.on_forget(known.discard))
     entry.async_on_unload(entry.runtime_data.on_forget(known_presets.discard))
@@ -139,6 +125,9 @@ class EufySnapshotRefreshButton(EufyEntity, ButtonEntity):
     def __init__(self, coordinator: EufyCoordinator, info: CameraInfo) -> None:
         super().__init__(coordinator, info)
         self._attr_unique_id = f"{info.serial}_refresh_snapshot"
+
+    def _state_snapshot(self) -> bool:
+        return self.available
 
     @property
     def available(self) -> bool:
@@ -178,6 +167,9 @@ class EufyPresetButton(EufyEntity, ButtonEntity):
         self.number = number
         self._attr_translation_placeholders = {"number": str(number)}
         self._attr_unique_id = f"{info.serial}_preset_{number}"
+
+    def _state_snapshot(self) -> bool:
+        return self.available
 
     @property
     def available(self) -> bool:
@@ -220,6 +212,9 @@ class EufyPanTiltButton(EufyEntity, ButtonEntity):
         self.direction = direction
         self._attr_translation_key = key
         self._attr_unique_id = f"{info.serial}_{key}"
+
+    def _state_snapshot(self) -> bool:
+        return self.available
 
     @property
     def available(self) -> bool:

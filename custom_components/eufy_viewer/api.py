@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -20,6 +21,13 @@ from .recording_file import (
     RecordingFile,
     RecordingStorageError,
 )
+
+try:
+    import orjson
+
+    _json_loads: Callable[[str | bytes], Any] = orjson.loads
+except ImportError:
+    _json_loads = json.loads
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,25 +96,45 @@ class BridgeRecordingError(BridgeError):
         self.status = status
 
 
+_RECORDING_ERROR_STATUSES = {
+    "live_busy": 409,
+    "live_stopping": 409,
+    "recording_busy": 409,
+    "recording_unavailable": 503,
+    "recording_storage_unavailable": 503,
+    "recording_expired": 410,
+    "history_incomplete": 503,
+    "thumbnail_unavailable": 503,
+    "capability_unavailable": 503,
+}
+
+
+async def _check_status_error(
+    response: aiohttp.ClientResponse,
+    mapping: dict[str, int],
+    exc_type: type[BridgeError],
+    statuses: frozenset[int] | None = None,
+) -> None:
+    if (
+        statuses is not None
+        and response.status not in statuses
+        or (statuses is None and response.status not in mapping.values())
+    ):
+        return
+    data = _json_loads(await read_bounded(response.content, 4096))
+    code = data.get("error") if isinstance(data, dict) else None
+    if isinstance(code, str) and mapping.get(code) == response.status:
+        raise exc_type(code, response.status)
+
+
 async def check_recording_error(response: aiohttp.ClientResponse) -> None:
     """Forward only known codes, never arbitrary bridge error details."""
-    if response.status not in {409, 410, 503}:
-        return
-    data = json.loads(await read_bounded(response.content, 4096))
-    code = data.get("error") if isinstance(data, dict) else None
-    statuses = {
-        "live_busy": 409,
-        "live_stopping": 409,
-        "recording_busy": 409,
-        "recording_unavailable": 503,
-        "recording_storage_unavailable": 503,
-        "recording_expired": 410,
-        "history_incomplete": 503,
-        "thumbnail_unavailable": 503,
-        "capability_unavailable": 503,
-    }
-    if isinstance(code, str) and statuses.get(code) == response.status:
-        raise BridgeRecordingError(code, response.status)
+    await _check_status_error(
+        response,
+        _RECORDING_ERROR_STATUSES,
+        BridgeRecordingError,
+        frozenset({409, 410, 503}),
+    )
 
 
 class BridgeSnapshotError(BridgeError):
@@ -133,12 +161,7 @@ SNAPSHOT_ERRORS = {
 
 async def check_snapshot_error(response: aiohttp.ClientResponse) -> None:
     """Forward only known codes, never arbitrary bridge error details."""
-    if response.status not in SNAPSHOT_ERRORS.values():
-        return
-    data = json.loads(await read_bounded(response.content, 4096))
-    code = data.get("error") if isinstance(data, dict) else None
-    if isinstance(code, str) and SNAPSHOT_ERRORS.get(code) == response.status:
-        raise BridgeSnapshotError(code, response.status)
+    await _check_status_error(response, SNAPSHOT_ERRORS, BridgeSnapshotError)
 
 
 class BridgePresetError(BridgeError):
@@ -166,12 +189,7 @@ PRESET_ERRORS = {
 
 async def check_preset_error(response: aiohttp.ClientResponse) -> None:
     """Forward only known codes, never arbitrary bridge error details."""
-    if response.status not in PRESET_ERRORS.values():
-        return
-    data = json.loads(await read_bounded(response.content, 4096))
-    code = data.get("error") if isinstance(data, dict) else None
-    if isinstance(code, str) and PRESET_ERRORS.get(code) == response.status:
-        raise BridgePresetError(code, response.status)
+    await _check_status_error(response, PRESET_ERRORS, BridgePresetError)
 
 
 class BridgePanTiltError(BridgeError):
@@ -202,12 +220,7 @@ PAN_TILT_DIRECTIONS = ("left", "right", "up", "down")
 
 async def check_pan_tilt_error(response: aiohttp.ClientResponse) -> None:
     """Forward only known codes, never arbitrary bridge error details."""
-    if response.status not in PAN_TILT_ERRORS.values():
-        return
-    data = json.loads(await read_bounded(response.content, 4096))
-    code = data.get("error") if isinstance(data, dict) else None
-    if isinstance(code, str) and PAN_TILT_ERRORS.get(code) == response.status:
-        raise BridgePanTiltError(code, response.status)
+    await _check_status_error(response, PAN_TILT_ERRORS, BridgePanTiltError)
 
 
 class BridgeLightError(BridgeError):
@@ -235,12 +248,7 @@ LIGHT_ERRORS = {
 
 async def check_light_error(response: aiohttp.ClientResponse) -> None:
     """Forward only known codes, never arbitrary bridge error details."""
-    if response.status not in LIGHT_ERRORS.values():
-        return
-    data = json.loads(await read_bounded(response.content, 4096))
-    code = data.get("error") if isinstance(data, dict) else None
-    if isinstance(code, str) and LIGHT_ERRORS.get(code) == response.status:
-        raise BridgeLightError(code, response.status)
+    await _check_status_error(response, LIGHT_ERRORS, BridgeLightError)
 
 
 class BridgeEnableError(BridgeError):
@@ -268,12 +276,7 @@ ENABLE_ERRORS = {
 
 async def check_enable_error(response: aiohttp.ClientResponse) -> None:
     """Forward only known codes, never arbitrary bridge error details."""
-    if response.status not in ENABLE_ERRORS.values():
-        return
-    data = json.loads(await read_bounded(response.content, 4096))
-    code = data.get("error") if isinstance(data, dict) else None
-    if isinstance(code, str) and ENABLE_ERRORS.get(code) == response.status:
-        raise BridgeEnableError(code, response.status)
+    await _check_status_error(response, ENABLE_ERRORS, BridgeEnableError)
 
 
 class BridgeStationError(BridgeError):
@@ -300,12 +303,7 @@ STATION_ERRORS = {
 
 async def check_station_error(response: aiohttp.ClientResponse) -> None:
     """Forward only known codes, never arbitrary bridge error details."""
-    if response.status not in STATION_ERRORS.values():
-        return
-    data = json.loads(await read_bounded(response.content, 4096))
-    code = data.get("error") if isinstance(data, dict) else None
-    if isinstance(code, str) and STATION_ERRORS.get(code) == response.status:
-        raise BridgeStationError(code, response.status)
+    await _check_status_error(response, STATION_ERRORS, BridgeStationError)
 
 
 class BridgeLoginError(BridgeError):
@@ -326,12 +324,7 @@ LOGIN_ERRORS = {
 
 async def check_login_error(response: aiohttp.ClientResponse) -> None:
     """Forward only known codes, never arbitrary bridge error details."""
-    if response.status not in LOGIN_ERRORS.values():
-        return
-    data = json.loads(await read_bounded(response.content, 4096))
-    code = data.get("error") if isinstance(data, dict) else None
-    if isinstance(code, str) and LOGIN_ERRORS.get(code) == response.status:
-        raise BridgeLoginError(code, response.status)
+    await _check_status_error(response, LOGIN_ERRORS, BridgeLoginError)
 
 
 class BridgeAuthError(BridgeError):
@@ -340,6 +333,69 @@ class BridgeAuthError(BridgeError):
 
 class BridgeConnectionError(BridgeError):
     """The bridge could not be reached or did not answer within the request bound."""
+
+
+_CAPABILITY_REASON_TEXT = {
+    "standalone_transport_unverified": (
+        "Standalone camera transport is not implemented"
+    ),
+    "standalone_recordings_unverified": (
+        "Recordings are not available on the standalone camera connection"
+    ),
+    "camera_media_unverified": (
+        "Media is unverified for this camera and owner firmware"
+    ),
+    "unsupported_station": "This connection owner is unsupported",
+    "invalid_connection_credentials": (
+        "The connection owner has no usable local credentials"
+    ),
+    "invalid_device_relationship": "The camera connection owner is invalid",
+    "device_initialization_failed": (
+        "The camera or connection owner could not initialize"
+    ),
+}
+_VALID_AUTH = frozenset(
+    {"unconfigured", "connected", "connecting", "error", "verify", "captcha"}
+)
+_VALID_CAPABILITY_FEATURES = (
+    "snapshot",
+    "live",
+    "recordings",
+    "presets",
+    "panTilt",
+    "talkback",
+    "light",
+    "enable",
+)
+_VALID_CAPABILITY_REASONS = frozenset(
+    {
+        "standalone_transport_unverified",
+        "standalone_recordings_unverified",
+        "camera_media_unverified",
+        "unsupported_station",
+        "invalid_connection_credentials",
+        "invalid_device_relationship",
+        "device_initialization_failed",
+        "unknown_camera",
+        "unknown_station",
+        "operation_outside_hardware_scope",
+    }
+)
+_VALID_STATION_MODES = frozenset({0, 1, 2, 3, 4, 5, 47, 63})
+_VALID_MIGRATION_ERRORS = frozenset(
+    {
+        "inventory_required",
+        "inventory_invalid",
+        "bridge_identity_mismatch",
+        "camera_inventory_empty",
+        "expected_devices_missing",
+    }
+)
+_PRESET_PATH_RE = re.compile(r"/v1/cameras/[^/]+/preset")
+_PAN_TILT_PATH_RE = re.compile(r"/v1/cameras/[^/]+/pan_tilt")
+_LIGHT_PATH_RE = re.compile(r"/v1/cameras/[^/]+/light")
+_ENABLED_PATH_RE = re.compile(r"/v1/cameras/[^/]+/enabled")
+_STATION_MODE_PATH_RE = re.compile(r"/v1/stations/[^/]+/mode")
 
 
 @dataclass(frozen=True, slots=True)
@@ -373,25 +429,7 @@ class CameraInfo:
     def capability_reason(self, feature: str) -> str:
         """Only display validated capability reasons."""
         reason = self.capabilities.get(feature, {}).get("reason")
-        return {
-            "standalone_transport_unverified": (
-                "Standalone camera transport is not implemented"
-            ),
-            "standalone_recordings_unverified": (
-                "Recordings are not available on the standalone camera connection"
-            ),
-            "camera_media_unverified": (
-                "Media is unverified for this camera and owner firmware"
-            ),
-            "unsupported_station": "This connection owner is unsupported",
-            "invalid_connection_credentials": (
-                "The connection owner has no usable local credentials"
-            ),
-            "invalid_device_relationship": "The camera connection owner is invalid",
-            "device_initialization_failed": (
-                "The camera or connection owner could not initialize"
-            ),
-        }.get(
+        return _CAPABILITY_REASON_TEXT.get(
             reason if isinstance(reason, str) else "",
             "This media operation is unavailable",
         )
@@ -653,14 +691,7 @@ class BridgeState:
             bridge_id, auth = data["bridge_id"], data["auth"]
             if not isinstance(bridge_id, str) or not 1 <= len(bridge_id) <= 128:
                 raise ValueError
-            if auth not in {
-                "unconfigured",
-                "connected",
-                "connecting",
-                "error",
-                "verify",
-                "captcha",
-            }:
+            if auth not in _VALID_AUTH:
                 raise ValueError
             cameras = {}
             if len(data["cameras"]) > 100:
@@ -669,13 +700,27 @@ class BridgeState:
                 serial = item["serial"]
                 if (
                     not isinstance(serial, str)
-                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", serial)
+                    or not SERIAL.fullmatch(serial)
                     or serial in cameras
                 ):
                     raise ValueError
-                for field in ("name", "model", "hardware", "software"):
-                    if not isinstance(item[field], str) or len(item[field]) > 256:
-                        raise ValueError
+                name, model, hardware, software = (
+                    item["name"],
+                    item["model"],
+                    item["hardware"],
+                    item["software"],
+                )
+                if (
+                    not isinstance(name, str)
+                    or len(name) > 256
+                    or not isinstance(model, str)
+                    or len(model) > 256
+                    or not isinstance(hardware, str)
+                    or len(hardware) > 256
+                    or not isinstance(software, str)
+                    or len(software) > 256
+                ):
+                    raise ValueError
                 battery = item["battery"]
                 if battery is not None and (
                     type(battery) not in (int, float) or not 0 <= battery <= 100
@@ -692,16 +737,7 @@ class BridgeState:
                 # 0.8.54 no light, bridges before 0.8.56 no enable and bridges
                 # before 0.8.58 no panTilt or talkback. Gate on their explicit
                 # availability, never on permits(), which admits an absent key.
-                for feature in (
-                    "snapshot",
-                    "live",
-                    "recordings",
-                    "presets",
-                    "panTilt",
-                    "talkback",
-                    "light",
-                    "enable",
-                ):
+                for feature in _VALID_CAPABILITY_FEATURES:
                     if feature not in raw_capabilities:
                         continue
                     raw = raw_capabilities[feature]
@@ -718,19 +754,7 @@ class BridgeState:
                         if status in ("experimental", "unsupported")
                         else "unknown",
                         "reason": reason
-                        if reason
-                        in {
-                            "standalone_transport_unverified",
-                            "standalone_recordings_unverified",
-                            "camera_media_unverified",
-                            "unsupported_station",
-                            "invalid_connection_credentials",
-                            "invalid_device_relationship",
-                            "device_initialization_failed",
-                            "unknown_camera",
-                            "unknown_station",
-                            "operation_outside_hardware_scope",
-                        }
+                        if reason in _VALID_CAPABILITY_REASONS
                         else None,
                     }
                 # Optional, so a state from an older bridge still parses.
@@ -750,12 +774,13 @@ class BridgeState:
                 ):
                     raise ValueError
                 cameras[serial] = CameraInfo(
-                    **{
-                        key: item[key]
-                        for key in CameraInfo.__dataclass_fields__
-                        if key
-                        not in ("capabilities", "light", "enabled", "live_max_seconds")
-                    },
+                    serial=serial,
+                    name=name,
+                    model=model,
+                    hardware=hardware,
+                    software=software,
+                    battery=battery,
+                    snapshot_received_at=received,
                     capabilities=capabilities,
                     light=light,
                     enabled=enabled,
@@ -769,36 +794,62 @@ class BridgeState:
                 serial = item["serial"]
                 if (
                     not isinstance(serial, str)
-                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", serial)
+                    or not SERIAL.fullmatch(serial)
                     or serial in stations
                 ):
                     raise ValueError
-                for key in ("name", "model", "hardware", "software"):
-                    if not isinstance(item[key], str) or len(item[key]) > 256:
-                        raise ValueError
-                for key in ("connected", "alarm"):
-                    if type(item[key]) is not bool:
-                        raise ValueError
-                for key in ("guard_mode", "current_mode"):
-                    if item[key] is not None and type(item[key]) is not int:
-                        raise ValueError
-                for key in ("alarm_delay", "arm_delay"):
-                    if (
-                        type(item[key]) not in (int, float)
-                        or not 0 <= item[key] <= 86400
-                    ):
-                        raise ValueError
-                if not isinstance(item["modes"], list) or any(
-                    type(mode) is not int or mode not in {0, 1, 2, 3, 4, 5, 47, 63}
-                    for mode in item["modes"]
+                name, model, hardware, software = (
+                    item["name"],
+                    item["model"],
+                    item["hardware"],
+                    item["software"],
+                )
+                if (
+                    not isinstance(name, str)
+                    or len(name) > 256
+                    or not isinstance(model, str)
+                    or len(model) > 256
+                    or not isinstance(hardware, str)
+                    or len(hardware) > 256
+                    or not isinstance(software, str)
+                    or len(software) > 256
+                ):
+                    raise ValueError
+                connected, alarm = item["connected"], item["alarm"]
+                if type(connected) is not bool or type(alarm) is not bool:
+                    raise ValueError
+                guard_mode, current_mode = item["guard_mode"], item["current_mode"]
+                if (guard_mode is not None and type(guard_mode) is not int) or (
+                    current_mode is not None and type(current_mode) is not int
+                ):
+                    raise ValueError
+                alarm_delay, arm_delay = item["alarm_delay"], item["arm_delay"]
+                if (
+                    type(alarm_delay) not in (int, float)
+                    or not 0 <= alarm_delay <= 86400
+                    or type(arm_delay) not in (int, float)
+                    or not 0 <= arm_delay <= 86400
+                ):
+                    raise ValueError
+                modes = item["modes"]
+                if not isinstance(modes, list) or any(
+                    type(mode) is not int or mode not in _VALID_STATION_MODES
+                    for mode in modes
                 ):
                     raise ValueError
                 stations[serial] = StationInfo(
-                    **{
-                        key: item[key]
-                        for key in StationInfo.__dataclass_fields__
-                        if key != "extra_modes"
-                    },
+                    serial=serial,
+                    name=name,
+                    model=model,
+                    hardware=hardware,
+                    software=software,
+                    connected=connected,
+                    guard_mode=guard_mode,
+                    current_mode=current_mode,
+                    alarm=alarm,
+                    alarm_delay=alarm_delay,
+                    arm_delay=arm_delay,
+                    modes=modes,
                     extra_modes=_extra_modes(item),
                 )
             accessories, dropped = parse_accessories(data, cameras, stations)
@@ -829,14 +880,7 @@ class BridgeState:
                 and data["migration"].get("version") == 1,
                 data.get("migration", {}).get("error")
                 if isinstance(data.get("migration"), dict)
-                and data["migration"].get("error")
-                in {
-                    "inventory_required",
-                    "inventory_invalid",
-                    "bridge_identity_mismatch",
-                    "camera_inventory_empty",
-                    "expected_devices_missing",
-                }
+                and data["migration"].get("error") in _VALID_MIGRATION_ERRORS
                 else None,
                 type(data.get("recording_playback")) is int
                 and data["recording_playback"] == 1,
@@ -915,19 +959,19 @@ class BridgeClient:
                     if response.status != 200:
                         if path.startswith(("/v1/recordings", "/v1/recording-days")):
                             await check_recording_error(response)
-                        if path.startswith("/v1/snapshot/"):
+                        elif path.startswith("/v1/snapshot/"):
                             await check_snapshot_error(response)
-                        if re.fullmatch(r"/v1/cameras/[^/]+/preset", path):
+                        elif _PRESET_PATH_RE.fullmatch(path):
                             await check_preset_error(response)
-                        if re.fullmatch(r"/v1/cameras/[^/]+/pan_tilt", path):
+                        elif _PAN_TILT_PATH_RE.fullmatch(path):
                             await check_pan_tilt_error(response)
-                        if re.fullmatch(r"/v1/cameras/[^/]+/light", path):
+                        elif _LIGHT_PATH_RE.fullmatch(path):
                             await check_light_error(response)
-                        if re.fullmatch(r"/v1/cameras/[^/]+/enabled", path):
+                        elif _ENABLED_PATH_RE.fullmatch(path):
                             await check_enable_error(response)
-                        if re.fullmatch(r"/v1/stations/[^/]+/mode", path):
+                        elif _STATION_MODE_PATH_RE.fullmatch(path):
                             await check_station_error(response)
-                        if path == "/v1/login":
+                        elif path == "/v1/login":
                             await check_login_error(response)
                         raise BridgeError("Bridge request failed")
                     raw = await read_bounded(
@@ -935,7 +979,7 @@ class BridgeClient:
                         4_194_304 if path.startswith("/v1/recordings") else 1_048_576,
                     )
 
-                    return json.loads(raw)
+                    return _json_loads(raw)
         except (aiohttp.ClientError, TimeoutError, OSError) as err:
             raise BridgeConnectionError("Cannot communicate with bridge") from err
         except ValueError as err:
@@ -1113,13 +1157,34 @@ class BridgeClient:
                         and response.content_length > RECORDING_BYTES
                     ):
                         raise BridgeRecordingError("recording_storage_unavailable", 503)
-                    async for chunk in response.content.iter_chunked(CHUNK_BYTES):
+
+                    async def write_storage(data: bytes) -> None:
                         try:
-                            await target.write(chunk)
+                            await target.write(data)
                         except (RecordingStorageError, OSError) as err:
                             raise BridgeRecordingError(
                                 "recording_storage_unavailable", 503
                             ) from err
+
+                    pending = bytearray()
+                    async for chunk in response.content.iter_chunked(CHUNK_BYTES):
+                        if (
+                            target.budget.used + len(pending) + len(chunk)
+                            > RECORDING_BYTES
+                        ):
+                            raise BridgeRecordingError(
+                                "recording_storage_unavailable", 503
+                            )
+                        if not pending and len(chunk) >= CHUNK_BYTES:
+                            await write_storage(chunk)
+                            continue
+                        pending.extend(chunk)
+                        if len(pending) >= CHUNK_BYTES:
+                            await write_storage(bytes(pending))
+                            pending.clear()
+                    if pending:
+                        await write_storage(bytes(pending))
+                        pending.clear()
                     if not target.size:
                         raise BridgeError("Empty recording")
                     return recording_media_header(

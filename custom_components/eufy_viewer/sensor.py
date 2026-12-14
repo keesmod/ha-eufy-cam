@@ -30,6 +30,8 @@ async def async_setup_entry(
             for serial, info in entry.runtime_data.data.cameras.items()
             if serial not in known and info.battery is not None
         ]
+        if not new:
+            return
         known.update(info.serial for info in new)
         async_add_entities(EufyBattery(entry.runtime_data, info) for info in new)
 
@@ -51,7 +53,12 @@ class EufyBattery(EufyEntity, SensorEntity):
         super().__init__(coordinator, info)
         self._attr_unique_id = f"{info.serial}_battery"
 
+    def _state_snapshot(self) -> tuple[bool, float | None]:
+        info = self.info
+        return (self.available, info.battery if info else None)
+
     @property
     def native_value(self) -> float | None:
         """Return cached battery percentage."""
-        return self.info.battery if self.info else None
+        info = self.info
+        return info.battery if info else None

@@ -243,3 +243,83 @@ async def test_capability_attributes_and_unsupported_snapshot(hass):
     mains = {**STATE, "cameras": [{**STATE["cameras"][0], "battery": None}]}
     coordinator.async_set_updated_data(BridgeState.parse(mains))
     assert "battery" not in camera.extra_state_attributes
+
+
+async def test_selective_coordinator_updates_and_no_snapshot_fast_return(hass):
+    from custom_components.eufy_viewer.api import BridgeClient
+    from custom_components.eufy_viewer.binary_sensor import EufyPushConnection
+    from custom_components.eufy_viewer.camera import EufyCamera
+    from custom_components.eufy_viewer.coordinator import EufyCoordinator
+    from custom_components.eufy_viewer.event import EufyCameraEvent
+    from custom_components.eufy_viewer.sensor import EufyBattery
+
+    two_cams = {
+        **STATE,
+        "notification_metrics": {"push_connected": True},
+        "cameras": [
+            STATE["cameras"][0],
+            {
+                **STATE["cameras"][0],
+                "serial": "CAM999",
+                "name": "Back yard",
+                "battery": 50,
+                "snapshot_received_at": None,
+            },
+        ],
+    }
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="bridge-123", data=DATA)
+    entry.add_to_hass(hass)
+    api = AsyncMock(spec=BridgeClient)
+    coordinator = EufyCoordinator(hass, entry, api)
+    coordinator.async_set_updated_data(BridgeState.parse(two_cams))
+
+    cam_a = EufyCamera(coordinator, coordinator.data.cameras["CAM123"])
+    cam_b = EufyCamera(coordinator, coordinator.data.cameras["CAM999"])
+    bat_a = EufyBattery(coordinator, coordinator.data.cameras["CAM123"])
+    evt_a = EufyCameraEvent(coordinator, coordinator.data.cameras["CAM123"])
+    push = EufyPushConnection(coordinator)
+    for ent in (cam_a, cam_b, bat_a, evt_a, push):
+        ent.hass = hass
+        ent._last_snapshot = ent._state_snapshot()
+
+    # Camera without a cached snapshot returns None without contacting the bridge.
+    assert await cam_b.async_camera_image() is None
+    api.snapshot.assert_not_called()
+
+    writes = {ent: 0 for ent in (cam_a, cam_b, bat_a, evt_a, push)}
+    for ent in writes:
+        ent.async_write_ha_state = lambda e=ent: writes.__setitem__(e, writes[e] + 1)
+
+    # Updating only CAM999's battery should not rewrite CAM123 entities or push sensor.
+    updated_b = {
+        **two_cams,
+        "cameras": [
+            two_cams["cameras"][0],
+            {**two_cams["cameras"][1], "battery": 49},
+        ],
+    }
+    coordinator.async_set_updated_data(BridgeState.parse(updated_b))
+    for ent in (cam_a, cam_b, bat_a, evt_a, push):
+        ent._handle_coordinator_update()
+    assert writes[cam_b] == 1
+    assert writes[cam_a] == 0
+    assert writes[bat_a] == 0
+    assert writes[evt_a] == 0
+    assert writes[push] == 0
+
+    # Updating CAM123's snapshot rewrites cam_a only, not bat_a or evt_a.
+    updated_a = {
+        **updated_b,
+        "cameras": [
+            {**updated_b["cameras"][0], "snapshot_received_at": "2026-09-05T11:00:00Z"},
+            updated_b["cameras"][1],
+        ],
+    }
+    coordinator.async_set_updated_data(BridgeState.parse(updated_a))
+    for ent in (cam_a, cam_b, bat_a, evt_a, push):
+        ent._handle_coordinator_update()
+    assert writes[cam_a] == 1
+    assert writes[bat_a] == 0
+    assert writes[evt_a] == 0
+    assert writes[cam_b] == 1
+    assert writes[push] == 0

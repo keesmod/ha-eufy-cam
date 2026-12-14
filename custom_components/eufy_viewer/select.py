@@ -23,6 +23,8 @@ async def async_setup_entry(
         new = [
             s for key, s in entry.runtime_data.data.stations.items() if key not in known
         ]
+        if not new:
+            return
         known.update(s.serial for s in new)
         async_add_entities(EufyGuardMode(entry.runtime_data, s) for s in new)
 
@@ -53,10 +55,9 @@ class EufyGuardMode(EufyStationEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
+        info = self.info
         return (
-            MODES.get(self.info.guard_mode)
-            if self.info and self.info.guard_mode is not None
-            else None
+            MODES.get(info.guard_mode) if info and info.guard_mode is not None else None
         )
 
     async def async_select_option(self, option: str) -> None:

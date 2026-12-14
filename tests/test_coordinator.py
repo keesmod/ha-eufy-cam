@@ -108,3 +108,49 @@ async def test_bridge_restart_waits_for_session_without_reauth(hass):
         assert "CAM123" in coordinator.data.cameras
         reauth.assert_not_called()
         await coordinator.close()
+
+
+async def test_identical_state_frame_skips_listener_fanout(hass):
+    import json
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="bridge-123", data=DATA)
+    entry.add_to_hass(hass)
+    api = AsyncMock(spec=BridgeClient)
+    socket = MediaSocket()
+    api.websocket.return_value = socket
+    coordinator = EufyCoordinator(hass, entry, api)
+    coordinator.async_set_updated_data(BridgeState.parse(STATE))
+    updates = 0
+
+    def on_update() -> None:
+        nonlocal updates
+        updates += 1
+
+    unsub = coordinator.async_add_listener(on_update)
+    try:
+        coordinator.start()
+        # Real WS text payload with .data parsed by orjson/json: identical state skips.
+        await socket.queue.put(
+            SimpleNamespace(type=aiohttp.WSMsgType.TEXT, data=json.dumps(STATE))
+        )
+        await hass.async_block_till_done()
+        assert updates == 0
+        # Changed battery triggers listener fanout.
+        changed = {**STATE, "cameras": [{**STATE["cameras"][0], "battery": 71}]}
+        await socket.queue.put(
+            SimpleNamespace(type=aiohttp.WSMsgType.TEXT, data=json.dumps(changed))
+        )
+        await hass.async_block_till_done()
+        assert updates == 1
+        assert coordinator.data.cameras["CAM123"].battery == 71
+        # After an update error, the same state still notifies to restore availability.
+        coordinator.last_update_success = False
+        await socket.queue.put(
+            SimpleNamespace(type=aiohttp.WSMsgType.TEXT, data=json.dumps(changed))
+        )
+        await hass.async_block_till_done()
+        assert updates == 2
+        assert coordinator.last_update_success is True
+    finally:
+        unsub()
+        await coordinator.close()
