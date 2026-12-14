@@ -97,7 +97,7 @@ class EufyChoiceList {
   /** A ticked or cleared choice changes the ticked choices. All clears them, and stays ticked while none is ticked. */
   private pick(box: HTMLInputElement) {
     const chosen = box.value === '' ? [] : this.options.map(([value]) => value).filter(value => value === box.value ? box.checked : this.chosen.includes(value)), changed = chosen.join() !== this.chosen.join();
-    this.chosen = chosen; this.update(this.options, this.all);
+    this.chosen = chosen; this.displayKey = ''; this.update(this.options, this.all);
     if (changed) this.changed();
   }
   /** Opens or closes the list. */

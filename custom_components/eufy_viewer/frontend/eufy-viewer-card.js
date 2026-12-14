@@ -679,7 +679,8 @@ export class EufyViewerCard extends HTMLElement {
         this._render();
     }
     _hassUnchanged(hass) {
-        if (hass.states[this._config.entity] !== this._renderedState
+        if (!this._labelLang
+            || hass.states[this._config.entity] !== this._renderedState
             || (hass.language ?? "") !== this._renderedLang
             || hass.user?.is_admin !== this._renderedAdmin)
             return false;
@@ -813,6 +814,7 @@ export class EufyViewerCard extends HTMLElement {
                 this._emptyEl.hidden = false;
             }
         }
+        this._applySnapshot();
         if (!available) {
             if (this._events || this._recordDialog.open)
                 this._closeRecordings();
@@ -1984,6 +1986,7 @@ class EufyChoiceList {
     pick(box) {
         const chosen = box.value === '' ? [] : this.options.map(([value]) => value).filter(value => value === box.value ? box.checked : this.chosen.includes(value)), changed = chosen.join() !== this.chosen.join();
         this.chosen = chosen;
+        this.displayKey = '';
         this.update(this.options, this.all);
         if (changed)
             this.changed();

@@ -311,7 +311,8 @@ export class EufyViewerCard extends HTMLElement {
   }
   private _hassUnchanged(hass: HA): boolean {
     if (
-      hass.states[this._config!.entity] !== this._renderedState
+      !this._labelLang
+      || hass.states[this._config!.entity] !== this._renderedState
       || (hass.language ?? "") !== this._renderedLang
       || hass.user?.is_admin !== this._renderedAdmin
     ) return false;
@@ -425,6 +426,7 @@ export class EufyViewerCard extends HTMLElement {
         this._emptyEl.hidden = false;
       }
     }
+    this._applySnapshot();
     if (!available) {
       if (this._events || this._recordDialog.open) this._closeRecordings();
       if (this._open || this._unsubscribe || this._rtc) this._stop();

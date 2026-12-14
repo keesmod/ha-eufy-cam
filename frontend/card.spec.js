@@ -2095,6 +2095,30 @@ test('unrelated hass updates skip redundant viewer card renders, editor schema r
   });
   expect(await page.locator('img.snapshot').getAttribute('src')).toContain('v=2026-09-05T10%3A00%3A00Z');
 
+  // Initial render runs even when the entity is missing and language is empty, and a deferred snapshot flushes on connect.
+  const edgeCases = await page.evaluate(() => {
+    const missing = document.createElement('eufy-viewer-card');
+    missing.setConfig({ entity: 'camera.absent' });
+    missing.hass = { language: '', connection: new EventTarget(), states: {}, callWS: async () => ({ accepted: true }), fetchWithAuth: async () => new Response() };
+    const missingStatus = missing.shadowRoot.querySelector('.status').textContent;
+    const missingDisabled = missing.shadowRoot.querySelector('.preview').disabled;
+
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    const detached = document.createElement('eufy-viewer-card');
+    detached.setConfig({ entity: 'camera.front' });
+    detached.hass = card._hass;
+    const srcWhileHidden = detached.shadowRoot.querySelector('img.snapshot').getAttribute('src');
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.body.append(detached);
+    const srcAfterAttach = detached.shadowRoot.querySelector('img.snapshot').getAttribute('src');
+    detached.remove();
+    return { missingStatus, missingDisabled, srcWhileHidden, srcAfterAttach };
+  });
+  expect(edgeCases.missingStatus).toBe('Camera unavailable');
+  expect(edgeCases.missingDisabled).toBe(true);
+  expect(edgeCases.srcWhileHidden).toBeNull();
+  expect(edgeCases.srcAfterAttach).toContain('v=2026-09-05T10%3A00%3A00Z');
+
   // Editor preserves schema, data and entityFilter references across unrelated hass updates.
   const editorResult = await page.evaluate(() => {
     const editor = document.createElement('eufy-viewer-card-editor');
@@ -2152,8 +2176,13 @@ test('events card skips labels and localStorage reads on unrelated hass ticks an
       events.records = recs;
       events.renderList();
       const order = [...events.urls.keys()];
+      // Clicking an already-checked All checkbox keeps it checked.
+      events.shadowRoot.querySelector('.choice.type').click();
+      const allBox = events.shadowRoot.querySelector('.choices.types input[value=""]');
+      allBox.click();
+      const allStillChecked = allBox.checked;
       events.remove();
-      return { afterUnrelated, afterRename, order };
+      return { afterUnrelated, afterRename, order, allStillChecked };
     } finally {
       Storage.prototype.getItem = getItem;
     }
@@ -2161,4 +2190,5 @@ test('events card skips labels and localStorage reads on unrelated hass ticks an
   expect(result.afterUnrelated).toEqual({ storageReads: 0, labelRuns: 0 });
   expect(result.afterRename).toEqual({ storageReads: 0, labelRuns: 1 });
   expect(result.order[0]).toBe('other');
+  expect(result.allStillChecked).toBe(true);
 });
