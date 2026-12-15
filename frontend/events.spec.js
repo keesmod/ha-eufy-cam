@@ -471,6 +471,11 @@ test('a doorbell press shows a bell on its preview and filters as Doorbell press
 const haIcon=page=>page.evaluate(()=>{if(!customElements.get('ha-icon'))customElements.define('ha-icon',class extends HTMLElement{connectedCallback(){if(!this.shadowRoot)this.attachShadow({mode:'open'}).innerHTML='<style>:host{fill:currentcolor}svg{display:block;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:var(--icon-primary-color,currentcolor)}</style><svg viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';}});});
 // #502: per tile, each detection type's icon name, the fill of its SVG and aria-hidden, or null for a type without an icon.
 const kindIcons=page=>page.locator('.event').evaluateAll(list=>list.map(tile=>[...tile.querySelectorAll('.kind')].map(kind=>{const icon=kind.querySelector('ha-icon');return icon?[icon.getAttribute('icon'),getComputedStyle(icon.shadowRoot.querySelector('svg')).fill,icon.getAttribute('aria-hidden')]:null;})));
+// #502: per tile, the lines of its type line as they show on the page, with each icon as ▣. A line ends where the next one starts below it.
+const typeLines=page=>page.locator('.event-type').evaluateAll(list=>list.map(line=>{
+ const rows=[],add=(rect,text)=>{const middle=rect.top+rect.height/2,row=rows.find(r=>Math.abs(r.middle-middle)<5);if(row)row.text+=text;else rows.push({middle,text});};
+ const walk=node=>{for(const child of node.childNodes){if(child.nodeType===Node.TEXT_NODE){for(let i=0;i<child.length;i++){const range=document.createRange();range.setStart(child,i);range.setEnd(child,i+1);const rect=range.getClientRects()[0];if(rect)add(rect,child.data[i]);}}else if(child.localName==='ha-icon')add(child.getBoundingClientRect(),'▣');else walk(child);}};
+ walk(line);return rows.sort((a,b)=>a.middle-b.middle).map(r=>r.text.replace(/\s+/g,' ').trim());}));
 test('each detection type starts with its icon in its colour, and the text stays the same (#502)',async({page})=>{
  await haIcon(page);
  const kinds=[{...rows[0],detections:['person','pet'],persons:['Peter']},{...rows[1],detections:['ring']},{...rows[2],detections:[]},{...rows[3],detections:['vehicle','package_delivered']}];
@@ -478,63 +483,106 @@ test('each detection type starts with its icon in its colour, and the text stays
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('4 recordings');
  await expect(page.locator('.event-type')).toHaveText(['Person: Peter · Pet','Doorbell pressed','Motion','Vehicle · Package delivered']);
  expect(await kindIcons(page)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']],[['mdi:car','rgb(33, 150, 243)','true'],['mdi:package-down','rgb(76, 175, 80)','true']]]);
- // The icon comes before its text and leaves the tile's name to the text. The bell of a doorbell press stays on its preview.
- await expect(page.locator('.event').nth(0)).toHaveAccessibleName(/Person: Peter · Pet$/);
- expect(await page.locator('.kind').first().evaluate(kind=>kind.firstElementChild.localName)).toBe('ha-icon');
+ // Each icon comes before its text and leaves the tile's name to the text. The bell of a doorbell press stays on its preview.
+ expect((await typeLines(page)).map(lines=>lines.join(' '))).toEqual(['▣Person: Peter · ▣Pet','▣Doorbell pressed','▣Motion','▣Vehicle · ▣Package delivered']);
+ // A no-break space keeps the separator with the type before it. Screen readers read it as a space.
+ await expect(page.locator('.event').nth(0)).toHaveAccessibleName(/Person: Peter\s· Pet$/);
  await expect(page.locator('.event').nth(1).locator('.ring-badge')).toHaveCount(1);
  // A theme's own colour of that name wins over the default value. A theme that colours every icon does not change these.
  await page.evaluate(()=>{card.style.setProperty('--red-color','rgb(1, 2, 3)');card.style.setProperty('--icon-primary-color','rgb(9, 9, 9)');});
  expect((await kindIcons(page))[0]).toEqual([['mdi:walk','rgb(1, 2, 3)','true'],['mdi:paw','rgb(255, 152, 0)','true']]);
+ // In forced colours, such as Windows High Contrast, each icon takes the colour of its text.
+ await page.emulateMedia({forcedColors:'active'});
+ expect(await page.locator('.kind').evaluateAll(list=>list.map(kind=>getComputedStyle(kind.querySelector('ha-icon').shadowRoot.querySelector('svg')).fill===getComputedStyle(kind).color))).toEqual(Array(6).fill(true));
+ await page.emulateMedia({forcedColors:'none'});
  // The player title keeps the plain text.
  await page.locator('.event').first().click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Person: Peter · Pet');
 });
 test('detection_styles changes the icon and colour of a type, also on the shown tiles without a request, and is validated (#502)',async({page})=>{
  await haIcon(page);
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
- expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true']],[['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']]]);
- const requests=await page.evaluate(()=>urls.length);
- // A theme colour by name, a CSS colour and none, which shows the text without an icon.
+ const defaults=[[['mdi:walk','rgb(244, 67, 54)','true']],[['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']]];
+ expect((await kindIcons(page)).slice(0,3)).toEqual(defaults);
+ // The previews of the page have loaded, so any later request would come from the option.
+ await expect(page.locator('.preview img')).toHaveCount(12);const requests=await page.evaluate(()=>urls.length);
+ // A CSS colour, none, which shows the text without an icon, and a CSS colour name.
  await page.evaluate(()=>card.setConfig({detection_styles:{person:{icon:'mdi:account',color:'#00ff00'},pet:{icon:'none'},motion:{color:'rebeccapurple'}}}));
  expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:account','rgb(0, 255, 0)','true']],[null],[['mdi:motion-sensor','rgb(102, 51, 153)','true']]]);
  await expect(page.locator('.event-type').nth(1)).toHaveText('Pet');
- expect(await page.evaluate(()=>urls.length)).toBe(requests);
  // A type keeps the default of what its style leaves out, and the other types go back to theirs.
+ await page.evaluate(()=>card.setConfig({detection_styles:{person:{color:'teal'},pet:{icon:'mdi:cat'}}}));
+ expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:walk','rgb(0, 150, 136)','true']],[['mdi:cat','rgb(255, 152, 0)','true']],defaults[2]]);
+ // An empty option or style keeps every default. So does a colour function that this browser does not know, as on an older tablet.
+ for(const detection_styles of [{},{person:{}},{person:{color:'future-color(1 2 3)'}}]){await page.evaluate(detection_styles=>card.setConfig({detection_styles}),detection_styles);expect((await kindIcons(page)).slice(0,3)).toEqual(defaults);}
+ expect(await page.evaluate(()=>urls.length)).toBe(requests);
+ // An invalid option leaves the card as it was, also a playing recording.
  await page.evaluate(()=>card.setConfig({detection_styles:{person:{color:'teal'}}}));
- expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:walk','rgb(0, 150, 136)','true']],[['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']]]);
+ await page.locator('.event').first().click();await expect(page.locator('video')).toBeVisible();const src=await page.locator('video').evaluate(video=>video.src);
+ expect(await page.evaluate(()=>{try{card.setConfig({detection_styles:{pet:{color:'nocolor'}}});}catch(error){return error.message;}})).toBe('detection_styles: the color of pet must be a color such as red or "#ff9800"');
+ await expect(page.locator('dialog')).toBeVisible();expect(await page.locator('video').evaluate(video=>video.src)).toBe(src);
+ expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:walk','rgb(0, 150, 136)','true']],defaults[1],defaults[2]]);
+ await page.getByRole('button',{name:'Close',exact:true}).click();
  // A new load and the next page use the option too.
  await page.evaluate(()=>card.setConfig({detection_styles:{pet:{icon:'mdi:cat',color:'var(--accent-color)'}}}));await page.evaluate(()=>card.style.setProperty('--accent-color','rgb(4, 5, 6)'));
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
  expect((await kindIcons(page))[1]).toEqual([['mdi:cat','rgb(4, 5, 6)','true']]);
  await page.getByRole('button',{name:'Next page',exact:true}).click();await expect(page.locator('.page-info')).toHaveText('2 / 9');
  expect((await kindIcons(page)).flat().filter(icon=>icon?.[0]==='mdi:paw')).toEqual([]);
- // An empty style or an empty option keeps the defaults.
- for(const detection_styles of [{},{person:{}},{person:{icon:'none'}},{ring:{icon:'hass:bell',color:'hsl(10 50% 50%)'}},{motion:{color:'secondary-text'}}])expect(await page.evaluate(detection_styles=>{try{document.createElement('eufy-events-card').setConfig({detection_styles});return 'ok';}catch(error){return error.message;}},detection_styles)).toBe('ok');
+ // Icons of installed icon sets, also in a folder or with a space, theme colours by name and newer colour functions are accepted.
+ for(const detection_styles of [{},{person:{}},{person:{icon:'none'}},{ring:{icon:'hass:bell',color:'hsl(10 50% 50%)'}},{ring:{icon:'local:cameras/doorbell'}},{ring:{icon:'local:Front door'}},{motion:{color:'secondary-text'}},{person:{color:'light-dark(#c62828, #ef9a9a)'}},{person:{color:'future-color(1 2 3)'}},{person:{color:'var(--x, red)'}}])expect(await page.evaluate(detection_styles=>{try{document.createElement('eufy-events-card').setConfig({detection_styles});return 'ok';}catch(error){return error.message;}},detection_styles)).toBe('ok');
+ const list='detection_styles must list detection types such as person, each with an icon, a color or both',icon='detection_styles: the icon of person must be an icon such as mdi:walk, or none',color='detection_styles: the color of pet must be a color such as red or "#ff9800"';
  for(const [detection_styles,message] of [
-  ['red','detection_styles must list detection types such as person, each with an icon, a color or both'],[['person'],'detection_styles must list detection types such as person, each with an icon, a color or both'],[null,'detection_styles must list detection types such as person, each with an icon, a color or both'],
+  ['red',list],[['person'],list],[null,list],
   [{cat:{color:'red'}},'detection_styles: cat is not a detection type such as person or motion'],[{none:{color:'red'}},'detection_styles: none is not a detection type such as person or motion'],[{Person:{color:'red'}},'detection_styles: Person is not a detection type such as person or motion'],
-  [{person:'red'},'detection_styles: give person an icon, a color or both'],[{person:null},'detection_styles: give person an icon, a color or both'],[{person:{colour:'red'}},'detection_styles: give person an icon, a color or both'],
-  [{person:{icon:'walk'}},'detection_styles: the icon of person must be an icon such as mdi:walk, or none'],[{person:{icon:'mdi:walk"><img src=x>'}},'detection_styles: the icon of person must be an icon such as mdi:walk, or none'],[{person:{icon:1}},'detection_styles: the icon of person must be an icon such as mdi:walk, or none'],[{person:{icon:''}},'detection_styles: the icon of person must be an icon such as mdi:walk, or none'],
-  [{pet:{color:'nocolor'}},'detection_styles: the color of pet must be a color such as red or #ff9800'],[{pet:{color:'red;background:url(x)'}},'detection_styles: the color of pet must be a color such as red or #ff9800'],[{pet:{color:5}},'detection_styles: the color of pet must be a color such as red or #ff9800'],[{pet:{color:''}},'detection_styles: the color of pet must be a color such as red or #ff9800'],
+  [{person:'red'},'detection_styles: give person an icon, a color or both'],[{person:null},'detection_styles: give person an icon, a color or both'],
+  [{person:{colour:'red'}},'detection_styles: person takes only icon and color, not colour'],[{person:{icon:'mdi:account',colour:'red'}},'detection_styles: person takes only icon and color, not colour'],
+  [{person:{icon:'walk'}},icon],[{person:{icon:':walk'}},icon],[{person:{icon:'mdi:'}},icon],[{person:{icon:'mdi: walk'}},icon],[{person:{icon:'my icons:walk'}},icon],[{person:{icon:'mdi:walk"><img src=x>'}},icon],[{person:{icon:'mdi:walk\n'}},icon],[{person:{icon:1}},icon],[{person:{icon:''}},icon],
+  [{pet:{color:null}},'detection_styles: the color of pet is empty. Put a color that starts with # in quotes, such as "#ff9800"'],
+  [{pet:{color:'nocolor'}},color],[{pet:{color:'red;background:url(x)'}},color],[{pet:{color:'url(x)'}},color],[{pet:{color:'var(--x, url(https://example.com/a.svg#g))'}},color],[{pet:{color:'var(--x, \\75 rl(https://example.com/a.svg#g))'}},color],[{pet:{color:'light-dark(red;x)'}},color],[{pet:{color:'rgb(nonsense)'}},color],[{pet:{color:'rgb(1 2 3))'}},color],[{pet:{color:5}},color],[{pet:{color:''}},color],[{pet:{color:'x'.repeat(101)}},color],
  ])expect(await page.evaluate(detection_styles=>{try{document.createElement('eufy-events-card').setConfig({detection_styles});}catch(error){return error.message;}},detection_styles)).toBe(message);
- // An invalid option leaves the shown card as it was.
- expect(await page.evaluate(()=>{try{card.setConfig({detection_styles:{pet:{color:'nocolor'}}});}catch(error){return error.message;}})).toBe('detection_styles: the color of pet must be a color such as red or #ff9800');
- await expect(page.locator('.status')).toContainText('105 recordings');
 });
-test('the icon stays beside the first line of its text, within the tile, also right to left and on a phone (#502)',async({page})=>{
+test('an icon stays with the first word of its type, a separator never starts a line, and the text stays within the tile (#502)',async({page})=>{
  await haIcon(page);
- const long=[{...rows[0],detections:['person','pet'],persons:['Alexandra van den Berg-Smit']},{...rows[1],detections:['package_stranded']}];
+ const long=[{...rows[0],detections:['person','pet'],persons:['Alexandra van den Berg-Smit']},{...rows[1],detections:['person','stranger','pet','vehicle','package_delivered','loitering'],persons:['Peter']},{...rows[2],detections:['package_stranded']}];
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:long,complete:true}}));
- await page.setViewportSize({width:320,height:800});await page.evaluate(()=>card.style.width='260px');
- await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('2 recordings');
- const placed=()=>page.locator('.kind').evaluateAll(list=>list.map(kind=>{const tile=kind.closest('.event').getBoundingClientRect(),icon=kind.querySelector('ha-icon').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(kind.querySelector('.kind-text'));const lines=[...range.getClientRects()],first=lines[0],rtl=getComputedStyle(kind).direction==='rtl';
-  return {lines:new Set(lines.map(r=>Math.round(r.top))).size,beside:rtl?icon.left>=first.right-.5:icon.right<=first.left+.5,firstLine:icon.top<first.bottom&&icon.bottom>first.top,within:[icon,...lines].every(r=>r.left>=tile.left-.5&&r.right<=tile.right+.5),size:Math.round(icon.width)};}));
- // The long name wraps within its tile, and its icon stays beside its first line.
- const ltr=await placed();expect(ltr[0].lines).toBeGreaterThan(1);
- for(const kind of ltr)expect(kind).toMatchObject({beside:true,firstLine:true,within:true,size:14});
- await page.evaluate(()=>card.setAttribute('dir','rtl'));
- for(const kind of await placed())expect(kind).toMatchObject({beside:true,firstLine:true,within:true});
- await page.evaluate(()=>{card.removeAttribute('dir');card.style.width='';});await page.setViewportSize({width:1280,height:720});
- for(const kind of await placed())expect(kind).toMatchObject({beside:true,firstLine:true,within:true,size:16});
+ const texts=['Person: Alexandra van den Berg-Smit · Pet','Person: Peter · Unknown person · Pet · Vehicle · Package delivered · Loitering','Package left behind'];
+ const check=async()=>{
+  const lines=await typeLines(page);
+  // The lines hold the whole text in order, no line starts with a separator, and no icon ends a line apart from its word.
+  expect(lines.map(tile=>tile.join(' ').replace(/▣/g,''))).toEqual(texts);
+  for(const line of lines.flat()){expect(line.startsWith('·')).toBe(false);expect(line.endsWith('▣')).toBe(false);}
+  expect(await page.locator('.event').evaluateAll(list=>list.every(tile=>{const t=tile.getBoundingClientRect(),within=r=>r.left>=t.left-.5&&r.right<=t.right+.5,range=document.createRange();range.selectNodeContents(tile.querySelector('.event-type'));return [...range.getClientRects(),...[...tile.querySelectorAll('ha-icon')].map(icon=>icon.getBoundingClientRect())].every(within);}))).toBe(true);
+  return lines;
+ };
+ await page.evaluate(()=>card.style.width='900px');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('3 recordings');
+ // In a narrow tile the long name and the six types wrap over several lines.
+ const narrow=await check();expect(narrow[0].length).toBeGreaterThan(1);expect(narrow[1].length).toBeGreaterThan(2);
+ await page.evaluate(()=>card.setAttribute('dir','rtl'));await check();
+ await page.evaluate(()=>card.removeAttribute('dir'));
+ // On a phone, with two tiles per row and smaller text, the icons shrink with it.
+ await page.setViewportSize({width:320,height:800});await page.evaluate(()=>card.style.width='260px');await check();
+ expect(await page.locator('.kind ha-icon').evaluateAll(list=>list.map(icon=>Math.round(icon.getBoundingClientRect().width)))).toEqual(Array(9).fill(14));
+ await page.evaluate(()=>card.style.width='');await page.setViewportSize({width:1280,height:720});
+ expect(await page.locator('.kind ha-icon').evaluateAll(list=>list.map(icon=>Math.round(icon.getBoundingClientRect().width)))).toEqual(Array(9).fill(16));
+});
+test('a language change relabels the shown tiles, their count and the player title without a request (#502)',async({page})=>{
+ await haIcon(page);
+ const kinds=[{...rows[0],detections:['person','pet'],persons:['Peter']},{...rows[1],detections:['ring'],thumbnail:false}];
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:kinds,complete:true}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toHaveText(/^2 recordings · \d{4}-\d\d-\d\d · HomeBase time$/);
+ await expect(page.locator('.preview img')).toHaveCount(1);await expect(page.locator('.preview').nth(1)).toHaveText('No preview available');
+ await page.locator('.event').first().click();await expect(page.locator('video')).toBeVisible();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Person: Peter · Pet');
+ const requests=await page.evaluate(()=>urls.length);
+ await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
+ await expect(page.locator('.event-type')).toHaveText(['Persoon: Peter · Huisdier','Aangebeld']);await expect(page.locator('.preview').nth(1)).toHaveText('Geen voorbeeldbeeld');
+ await expect(page.locator('.status')).toHaveText(/^2 opnames · \d{4}-\d\d-\d\d · HomeBase-tijd$/);await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Persoon: Peter · Huisdier');
+ expect(await kindIcons(page)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']]]);
+ await expect(page.locator('.preview img')).toHaveCount(1);await expect(page.locator('dialog')).toBeVisible();
+ expect(await page.evaluate(()=>urls.length)).toBe(requests);
+ // Another status, such as a type without recordings, keeps its own text.
+ await page.getByRole('button',{name:'Sluiten',exact:true}).click();await chooseTypes(page,'pet');await expect(page.locator('.status')).toHaveText(/^1 opnames · \d{4}-\d\d-\d\d · HomeBase-tijd$/);
+ await page.evaluate(()=>{card.ha.language='en';card.hass={...card.ha};});await expect(page.locator('.status')).toHaveText(/^1 recordings · \d{4}-\d\d-\d\d · HomeBase time$/);await expect(page.locator('.event-type')).toHaveText(['Person: Peter · Pet']);
 });
 // #412: a recording without a type shows Motion, so every tile has a type line, and a taller tile does not move the previews of its row.
 test('a recording without a type shows Motion and the previews of a row line up',async({page})=>{

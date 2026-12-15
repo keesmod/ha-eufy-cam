@@ -1896,7 +1896,8 @@ const DETECTION_STYLES = {
     loitering: { icon: 'mdi:account-clock', color: 'purple' }, crying: { icon: 'mdi:emoticon-cry-outline', color: 'pink' }, sound: { icon: 'mdi:volume-high', color: 'indigo' }, radar_motion: { icon: 'mdi:radar', color: 'teal' }, motion: { icon: 'mdi:motion-sensor', color: 'blue-grey' }
 };
 const THEME_COLORS = new Map(Object.entries({ primary: '#008c96', accent: '#ff9800', red: '#f44336', pink: '#e91e63', purple: '#926bc7', 'deep-purple': '#6e41ab', indigo: '#3f51b5', blue: '#2196f3', 'light-blue': '#03a9f4', cyan: '#00bcd4', teal: '#009688', green: '#4caf50', 'light-green': '#8bc34a', lime: '#cddc39', yellow: '#ffeb3b', amber: '#ffc107', orange: '#ff9800', 'deep-orange': '#ff6f22', brown: '#795548', 'light-grey': '#bdbdbd', grey: '#9e9e9e', 'dark-grey': '#606060', 'blue-grey': '#607d8b', black: '#000000', white: '#ffffff', 'primary-text': '#152028', 'secondary-text': '#56656b', disabled: '#bdbdbd' }));
-const ICON_NAME = /^[a-z0-9_-]{1,40}:[a-z0-9_.-]{1,100}$/i;
+const ICON_NAME = /^[^\s:<>"]{1,40}:(?=\S)[^\x00-\x1f\x7f<>"]{1,200}$/;
+const KNOWN_COLOR_FUNCTION = /^(rgba?|hsla?|var)\(/i;
 const cssColor = (color) => { const fallback = THEME_COLORS.get(color); return fallback ? `var(--${color}-color, ${fallback})` : color; };
 function detectionStyles(option) {
     const styles = new Map(DETECTIONS.map(type => [type, { ...DETECTION_STYLES[type] }]));
@@ -1907,17 +1908,23 @@ function detectionStyles(option) {
     for (const [type, style] of Object.entries(option)) {
         if (!DETECTIONS.includes(type))
             throw new Error(`detection_styles: ${type.slice(0, 40)} is not a detection type such as person or motion`);
-        if (!style || typeof style !== 'object' || Array.isArray(style) || Object.keys(style).some(key => key !== 'icon' && key !== 'color'))
+        if (!style || typeof style !== 'object' || Array.isArray(style))
             throw new Error(`detection_styles: give ${type} an icon, a color or both`);
+        const other = Object.keys(style).find(key => key !== 'icon' && key !== 'color');
+        if (other !== undefined)
+            throw new Error(`detection_styles: ${type} takes only icon and color, not ${other.slice(0, 40)}`);
         const { icon, color } = style;
         if (icon !== undefined && !(typeof icon === 'string' && (icon === 'none' || ICON_NAME.test(icon))))
             throw new Error(`detection_styles: the icon of ${type} must be an icon such as mdi:walk, or none`);
-        if (color !== undefined && !(typeof color === 'string' && color.length <= 100 && (THEME_COLORS.has(color) || CSS.supports('color', color))))
-            throw new Error(`detection_styles: the color of ${type} must be a color such as red or #ff9800`);
+        if (color === null)
+            throw new Error(`detection_styles: the color of ${type} is empty. Put a color that starts with # in quotes, such as "#ff9800"`);
+        const known = typeof color === 'string' && (THEME_COLORS.has(color) || CSS.supports('color', color));
+        if (color !== undefined && (typeof color !== 'string' || color.length > 100 || /url\(|src\(|\\|[;{}]/i.test(color) || !known && !(/^[a-z-]+\(.*\)$/is.test(color) && !KNOWN_COLOR_FUNCTION.test(color))))
+            throw new Error(`detection_styles: the color of ${type} must be a color such as red or "#ff9800"`);
         const own = styles.get(type);
         if (typeof icon === 'string')
             own.icon = icon;
-        if (typeof color === 'string')
+        if (known)
             own.color = color;
     }
     return styles;
@@ -2152,22 +2159,24 @@ export class EufyEventsCard extends HTMLElement {
         const line = document.createElement('span');
         line.className = 'event-type';
         (record.detections ?? []).forEach((type, index) => {
-            const chip = document.createElement('span'), text = document.createElement('span');
+            const text = this.kindText(record, type), space = text.indexOf(' '), chip = document.createElement('span'), lead = document.createElement('span');
             chip.className = 'kind';
             chip.dataset.type = type;
-            text.className = 'kind-text';
-            text.textContent = this.kindText(record, type);
-            chip.append(text);
+            lead.className = 'kind-lead';
+            lead.textContent = space < 0 ? text : text.slice(0, space);
+            chip.append(lead);
+            if (space >= 0)
+                chip.append(text.slice(space));
             this.decorate(chip);
             if (index)
-                line.append(' · ');
+                line.append('\u00a0· ');
             line.append(chip);
         });
         return line;
     }
     decorate(chip) {
-        const style = this.styles.get(chip.dataset.type ?? '');
-        let icon = chip.querySelector('ha-icon');
+        const style = this.styles.get(chip.dataset.type ?? ''), lead = chip.querySelector('.kind-lead');
+        let icon = lead.querySelector('ha-icon');
         if (!style || style.icon === 'none') {
             icon?.remove();
             return;
@@ -2176,7 +2185,7 @@ export class EufyEventsCard extends HTMLElement {
             icon = document.createElement('ha-icon');
             icon.className = 'kind-icon';
             icon.setAttribute('aria-hidden', 'true');
-            chip.prepend(icon);
+            lead.prepend(icon);
         }
         icon.setAttribute('icon', style.icon);
         chip.style.setProperty('--kind-color', cssColor(style.color));
@@ -2196,7 +2205,7 @@ export class EufyEventsCard extends HTMLElement {
         this.shadowRoot.innerHTML = `<style>
       :host{display:block}*{box-sizing:border-box}[hidden]{display:none!important}ha-card{display:block;padding:20px;border-radius:16px;color:var(--primary-text-color,#152028);background:var(--card-background-color,#fff)}
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.status:focus-visible,.player-status:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
-      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.choice-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its filter within the card instead of covering the type filter. */.choice-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters .date,.filters .choice,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370, #463: the camera and type filters draw their own arrow and match the date field, also in WebKit. */.filters .choice{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters .choice:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters .choice{padding-right:8px;background-image:none}.filters .choice:dir(rtl){padding-left:8px}.choice:after{content:'▾'}}/* #463: each filter is a button that opens a list to tick. The list lies over the card below the button, within the card. */.choice{display:flex;align-items:center;gap:6px;text-align:start}/* A long choice ends in an ellipsis, the list shows it in full. */.filters .choice{max-width:min(100%,16em)}.choice-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.choice-filter{position:relative}.choices{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2)}.filters .choices label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}.choices label:hover{background:var(--secondary-background-color,#f2f5f6)}.choices input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}.day-nav>.day-today{width:auto;padding:8px 13px;font-size:inherit;line-height:normal}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}/* #502: each detection type starts with its icon in its colour. The icon stays beside the first line of its text, which still wraps within the tile. The colour also wins over a theme that colours all icons. */.kind{display:inline-flex;align-items:baseline;gap:.3em;max-width:100%}.kind-text{min-width:0}.kind-icon{flex:none;align-self:flex-start;width:1.25em;height:1.25em;--mdc-icon-size:1.25em;color:var(--kind-color);--icon-primary-color:var(--kind-color)}@media(forced-colors:active){.kind-icon{color:CanvasText;--icon-primary-color:CanvasText}}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
+      .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.choice-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its filter within the card instead of covering the type filter. */.choice-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters .date,.filters .choice,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370, #463: the camera and type filters draw their own arrow and match the date field, also in WebKit. */.filters .choice{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters .choice:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters .choice{padding-right:8px;background-image:none}.filters .choice:dir(rtl){padding-left:8px}.choice:after{content:'▾'}}/* #463: each filter is a button that opens a list to tick. The list lies over the card below the button, within the card. */.choice{display:flex;align-items:center;gap:6px;text-align:start}/* A long choice ends in an ellipsis, the list shows it in full. */.filters .choice{max-width:min(100%,16em)}.choice-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.choice-filter{position:relative}.choices{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2)}.filters .choices label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}.choices label:hover{background:var(--secondary-background-color,#f2f5f6)}.choices input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}.day-nav>.day-today{width:auto;padding:8px 13px;font-size:inherit;line-height:normal}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}/* #502: each detection type starts with its icon in its colour. The icon never parts from the first word of its type, and a long name still wraps within the tile. The colour also wins over a theme that colours all icons. */.kind-lead{white-space:nowrap}.kind-icon{display:inline-flex;width:1.25em;height:1.25em;margin-inline-end:.3em;vertical-align:-.25em;--mdc-icon-size:1.25em;color:var(--kind-color);--icon-primary-color:var(--kind-color)}@media(forced-colors:active){.kind-icon{color:CanvasText;--icon-primary-color:CanvasText}}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
       dialog{width:min(1000px,95vw);max-width:95vw;overscroll-behavior:contain;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-actions{display:flex;gap:10px;margin-inline-start:auto}.player-status{padding:4px 16px 12px}.player-status:focus-visible{outline-offset:-3px}video{display:block;width:100%;max-height:65vh;background:#10161e}/* #432: Enable sound leads the player bar while the player had to start a recording muted. It stays off the video, where Safari draws its own buttons. */.player-actions{flex-wrap:wrap;justify-content:flex-end}.sound{display:flex;align-items:center;gap:6px;background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.sound svg{flex:none;width:20px;height:20px;fill:currentColor}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
       @media(max-width:450px){.ring-badge{top:6px;inset-inline-start:6px;width:24px;height:24px}.ring-badge svg{width:15px;height:15px}.rung .preview{padding-inline:32px}ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>.camera-filter{flex:1;min-width:130px}.filters>.camera-filter .choice{max-width:100%}.event-time,.event-type{font-size:11px}}
       /* #371: inside the camera card's Recordings dialog, which names the camera, the card has no heading, frame or camera filter. */
@@ -2335,6 +2344,7 @@ export class EufyEventsCard extends HTMLElement {
         this.lastCameras = cameras;
         const lang = this.ha?.language?.startsWith('nl') ? 'nl' : 'en';
         this.controls.update(undefined, undefined, false);
+        const before = this.labelLang && this.labelLang !== lang ? EVENTS_TEXT[this.labelLang] : undefined;
         if (lang !== this.labelLang) {
             this.labelLang = lang;
             for (const element of this.dataTextEls)
@@ -2373,6 +2383,25 @@ export class EufyEventsCard extends HTMLElement {
         this.offer(this.retry);
         this.types();
         this.soundButton();
+        if (before)
+            this.relabel(before);
+    }
+    relabel(before) {
+        const records = new Map(this.records.map(record => [record.id, record]));
+        for (const tile of this.shadowRoot.querySelectorAll('.tiles .event')) {
+            const record = records.get(tile.dataset.id ?? '');
+            if (!record)
+                continue;
+            tile.querySelector('.event-type')?.replaceWith(this.kindLine(record));
+            const preview = tile.querySelector('.preview');
+            if (preview && !preview.querySelector('img') && preview.textContent === before.noThumb)
+                preview.textContent = this.text.noThumb;
+        }
+        const shown = this.filtered(), status = this.q('.status'), record = shown[this.selected];
+        if (this.records.length && status.textContent === this.countText(shown, before))
+            status.textContent = this.countText(shown);
+        if (record && !this.waiting && this.q('dialog').open)
+            this.q('.player-title').textContent = this.playerTitle(record);
     }
     filterChanged() { this.page = 0; if (this.pendingLoad && !this.pendingLoad.signal.aborted)
         return; this.run(signal => this.renderEvents(signal)); }
@@ -2746,12 +2775,13 @@ export class EufyEventsCard extends HTMLElement {
             root.append(button);
         }
     }
+    countText(records, text = this.text) { return records.length ? `${records.length} ${text.results} · ${this.loadedDate} · ${text.time}` : this.typeList.chosen.length && this.records.length ? this.typeList.chosen.length > 1 ? text.noneTypes : text.noneType : text.none; }
     renderList() {
         const records = this.filtered(), root = this.q('.tiles');
         root.replaceChildren();
         this.renderedCameras = this.cameras().join();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
-        this.q('.status').textContent = records.length ? `${records.length} ${this.text.results} · ${this.loadedDate} · ${this.text.time}` : this.typeList.chosen.length && this.records.length ? this.typeList.chosen.length > 1 ? this.text.noneTypes : this.text.noneType : this.text.none;
+        this.q('.status').textContent = this.countText(records);
         this.q('.pagination').hidden = records.length <= 12;
         this.q('.page-info').textContent = `${this.page + 1} / ${Math.max(1, Math.ceil(records.length / 12))}`;
         this.q('.page-prev').disabled = this.page === 0;
@@ -2760,6 +2790,7 @@ export class EufyEventsCard extends HTMLElement {
         for (const record of records.slice(this.page * 12, (this.page + 1) * 12)) {
             const button = document.createElement('button');
             button.className = 'event';
+            button.dataset.id = record.id;
             const preview = document.createElement('span');
             preview.className = 'preview';
             if (!record.thumbnail)
@@ -2847,6 +2878,7 @@ export class EufyEventsCard extends HTMLElement {
             }
         }
     }
+    playerTitle(record) { return [this.name(record.entity_id), record.start.replace('T', ' '), this.kinds(record)].filter(Boolean).join(' · '); }
     play(index, restore) {
         const records = this.filtered(), record = records[index];
         if (!record || !this.cameras().includes(record.entity_id))
@@ -2856,7 +2888,7 @@ export class EufyEventsCard extends HTMLElement {
         const dialog = this.q('dialog');
         if (!dialog.open)
             dialog.showModal();
-        this.q('.player-title').textContent = [this.name(record.entity_id), record.start.replace('T', ' '), this.kinds(record)].filter(Boolean).join(' · ');
+        this.q('.player-title').textContent = this.playerTitle(record);
         const focused = this.shadowRoot.activeElement;
         this.q('.player-status').textContent = this.text.preparing;
         this.q('.previous').disabled = index <= 0;

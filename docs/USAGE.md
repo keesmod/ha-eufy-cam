@@ -241,8 +241,9 @@ detection_styles:
 ```
 
 - `icon` takes a Home Assistant icon such as `mdi:dog` from
-  [Material Design Icons](https://pictogrammers.com/library/mdi/), or `none`
-  for no icon.
+  [Material Design Icons](https://pictogrammers.com/library/mdi/), an icon of
+  another installed icon set such as `local:cameras/doorbell`, or `none` for no
+  icon.
 - `color` takes a Home Assistant theme color, which follows your theme, or a CSS
   color such as `"#ff9800"`, `rgb(255 152 0)` or `var(--accent-color)`. Quote a
   value that starts with `#`, because YAML reads the rest of the line as a
@@ -250,7 +251,9 @@ detection_styles:
   `deep-purple`, `indigo`, `blue`, `light-blue`, `cyan`, `teal`, `green`,
   `light-green`, `lime`, `yellow`, `amber`, `orange`, `deep-orange`, `brown`,
   `light-grey`, `grey`, `dark-grey`, `blue-grey`, `black`, `white`,
-  `primary-text`, `secondary-text` and `disabled`.
+  `primary-text`, `secondary-text` and `disabled`. A browser that does not know
+  a newer color function, such as `light-dark()` on an older tablet, shows the
+  default color of that type.
 - A type keeps the default of what you leave out, and the types you do not list
   keep theirs.
 - In a forced colors mode, such as Windows High Contrast, the icons take the
