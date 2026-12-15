@@ -126,3 +126,48 @@ test('authenticated HTTP streams a large recording and cancels delivery without 
     assert.deepEqual(await readdir(join(tmpdir(),`eufy-recording-${process.pid}`)),[]);
   } finally {server.emit('shutdown');server.closeAllConnections();server.close();await once(server,'close');}
 });
+
+test('recording download video and audio frame timings align MP4 tracks for positive and negative offsets via FFmpeg', async () => {
+  const input = tracks();
+  const epoch = 1_797_335_841_000;
+  for (const offsetMs of [1250, -400] as const) {
+    const client = {
+      connected: true,
+      listRecordings: async () => ({
+        complete: true,
+        returned: 1,
+        recordings: [{ id: `timed-${offsetMs}`, deviceId: 'CAM', stationId: 'BASE', start: '2026-09-14T10:00:00Z', end: '2026-09-14T10:00:03Z', bytes: input.video.length + input.audio.length }],
+      }),
+      downloadRecording: async (_id: string, opts?: { onFrameTiming?: (t: any) => void; onVideoFrameTiming?: (t: any) => void }) => {
+        for (let i = 0; i < 45; i++) opts?.onVideoFrameTiming?.({ kind: 'video', offset: i * 100, bytes: 100, timestampMs: epoch + Math.round(i * (1000 / 15)), keyFrame: i === 0 });
+        for (let j = 0; j < 40; j++) opts?.onFrameTiming?.({ kind: 'audio', offset: j * 100, bytes: 100, timestampMs: epoch + offsetMs + j * 64 });
+        return {
+          video: Readable.from([input.video]),
+          audio: Readable.from([input.audio]),
+          metadata: { videoCodec: 'h265', fps: 15, audioCodec: 'aac' },
+          completed: Promise.resolve({ complete: true }),
+          cancel: async () => {},
+        };
+      },
+    };
+    const recordings = new MegaRecordings(() => client as any, () => [{ id: 'CAM', stationId: 'BASE', kind: 'camera' }] as any, () => false, undefined, new RecordingTranscoder());
+    const signal = AbortSignal.timeout(20000);
+    const id = (await recordings.list('CAM', '2026-09-14', signal)).recordings[0]!.id;
+    await recordings.video('CAM', id, signal, async result => {
+      const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,start_time,duration', '-of', 'json', result.path], { timeout: 5000 });
+      assert.equal(probe.status, 0);
+      const streams = JSON.parse(probe.stdout.toString()).streams as Array<{ codec_type: string; start_time: string; duration: string }>;
+      const video = streams.find(s => s.codec_type === 'video');
+      const audio = streams.find(s => s.codec_type === 'audio');
+      assert.ok(video && audio);
+      if (offsetMs > 0) {
+        assert.equal(Number(video.start_time), 0);
+        assert.ok(Math.abs(Number(audio.start_time) - offsetMs / 1000) < 0.05, `expected ~${offsetMs / 1000}s audio start_time, got ${audio.start_time}`);
+      } else {
+        assert.equal(Number(video.start_time), 0);
+        assert.equal(Number(audio.start_time), 0);
+        assert.ok(Number(audio.duration) >= 2.5 && Number(audio.duration) <= 2.75, `expected ~2.6s trimmed audio duration, got ${audio.duration}`);
+      }
+    }, 'native', true);
+  }
+});

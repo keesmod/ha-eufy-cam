@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { RecordingTranscoder, recordingAcceleration, recordingArgs, annexBCodec, adtsAudio, logRecordingDiagnostic } from '../src/recording-media.js';
+import { RecordingTranscoder, VideoFrameLog, recordingAcceleration, recordingArgs, recordingTiming, annexBCodec, adtsAudio, logRecordingDiagnostic } from '../src/recording-media.js';
 import { AudioFrameLog, type EldDecoder } from '../src/eld-audio.js';
 
 class Process extends EventEmitter {
@@ -646,4 +646,124 @@ test('video with both kinds of parameter sets keeps the client label', async () 
     assert.equal(failed(f).input.detected_video, 'ambiguous');
     assert.ok(!f.events.some(e => e.event === 'recording_input_adjusted'));
   }
+});
+
+test('recordingTiming derives effective fps and positive audio offset from camera timestamps', () => {
+  const epoch = 1_797_335_841_000;
+  // T8160-like clip: 4-frame pre-roll burst [0, 10, 19, 29], then 15 fps (~66.67 ms),
+  // with audio starting +1250 ms after frame 0 at 64 ms cadence (quantized to 40 ms steps).
+  const videoTs = [0, 10, 19, 29];
+  for (let i = 4; i < 120; i++) videoTs.push(Math.round(-170 + i * (1000 / 15)));
+  const audioTs: number[] = [];
+  for (let j = 0; j < 100; j++) audioTs.push(1250 + Math.round((j * 64) / 40) * 40);
+  const t = recordingTiming(videoTs.map(v => epoch + v), audioTs.map(a => epoch + a), 15);
+  assert.ok(Math.abs(t.fps - 15) < 0.08, `expected ~15 fps, got ${t.fps}`);
+  assert.ok(t.audioOffsetMs >= 1380 && t.audioOffsetMs <= 1460, `expected ~1420 ms offset, got ${t.audioOffsetMs}`);
+
+  // T8213-like clip: actual ~14.5 fps (69 ms/frame) with a 260 ms early jump and +273 ms audio start.
+  const doorbellV = [0, 68, 330];
+  for (let i = 3; i < 100; i++) doorbellV.push(Math.round(330 + (i - 2) * 69));
+  const doorbellA: number[] = [];
+  for (let j = 0; j < 90; j++) doorbellA.push(273 + j * 64);
+  const dt = recordingTiming(doorbellV.map(v => epoch + v), doorbellA.map(a => epoch + a), 15);
+  assert.ok(dt.fps >= 14.3 && dt.fps <= 14.7, `expected ~14.5 fps, got ${dt.fps}`);
+  assert.ok(dt.audioOffsetMs >= 40 && dt.audioOffsetMs <= 160, `expected small positive offset, got ${dt.audioOffsetMs}`);
+});
+
+test('recordingTiming handles negative offsets, deadband, and unsafe clocks cleanly', () => {
+  const epoch = 1_797_335_841_000;
+  const videoTs = Array.from({ length: 60 }, (_, i) => epoch + Math.round(i * (1000 / 15)));
+  // Audio 350 ms ahead of video -> negative offset.
+  const earlyA = Array.from({ length: 60 }, (_, i) => epoch - 350 + i * 64);
+  assert.deepEqual(recordingTiming(videoTs, earlyA, 15), { fps: 15, audioOffsetMs: -350 });
+  // Early audio shorter than its negative offset -> never trim past EOF.
+  const tinyEarlyA = [epoch - 500, epoch - 436, epoch - 372];
+  assert.deepEqual(recordingTiming(videoTs, tinyEarlyA, 15), { fps: 15, audioOffsetMs: 0 });
+  // Within 30 ms deadband -> unshifted.
+  const closeA = Array.from({ length: 60 }, (_, i) => epoch + 20 + i * 64);
+  assert.deepEqual(recordingTiming(videoTs, closeA, 15), { fps: 15, audioOffsetMs: 0 });
+  // Unrelated audio clock (uptime vs Unix epoch) -> keep video fps, drop offset.
+  const unrelatedA = Array.from({ length: 60 }, (_, i) => 1000 + i * 64);
+  assert.deepEqual(recordingTiming(videoTs, unrelatedA, 15), { fps: 15, audioOffsetMs: 0 });
+  // Backward jump in video -> fall back to reported fps and zero offset.
+  const jumpedV = [...videoTs];
+  jumpedV[20] = jumpedV[19]! - 50;
+  assert.deepEqual(recordingTiming(jumpedV, earlyA, 15), { fps: 15, audioOffsetMs: 0 });
+  // Wild fps (> 2x reported) -> fall back to reported fps and zero offset.
+  const wildV = Array.from({ length: 60 }, (_, i) => epoch + i * 10);
+  assert.deepEqual(recordingTiming(wildV, earlyA, 15), { fps: 15, audioOffsetMs: 0 });
+  // Implausible audio slope (e.g. a 4 s mid-clip gap in a short track) -> keep video fps, drop offset.
+  const gappedA = Array.from({ length: 15 }, (_, i) => epoch + (i < 7 ? i * 64 : 4000 + i * 64));
+  assert.deepEqual(recordingTiming(videoTs, gappedA, 15), { fps: 15, audioOffsetMs: 0 });
+  const fastA = Array.from({ length: 20 }, (_, i) => epoch + 500 + i * 2);
+  assert.deepEqual(recordingTiming(videoTs, fastA, 15), { fps: 15, audioOffsetMs: 0 });
+  // Too few video frames -> fall back.
+  assert.deepEqual(recordingTiming(videoTs.slice(0, 3), earlyA, 15), { fps: 15, audioOffsetMs: 0 });
+  // Broken audio log still preserves derived video fps without shifting.
+  const vLog = new VideoFrameLog();
+  for (let i = 0; i < 60; i++) vLog.add({ timestampMs: epoch + i * 80 });
+  const aLog = new AudioFrameLog();
+  aLog.add({ offset: 99, bytes: 10, timestampMs: epoch + 1000 });
+  assert.equal(aLog.broken, 'frames_gap');
+  const args = recordingArgs({ videoCodec: 'h264', fps: 15 }, true, 'native', 'software', { ...paths, videoFrames: vLog, audioFrames: aLog });
+  assert.equal(args[args.indexOf('-r') + 1], '12.5');
+  assert.ok(!args.includes('-itsoffset'));
+});
+
+test('recordingArgs places positive -itsoffset and negative -ss on audio (ADTS or PCM)', () => {
+  const epoch = 1_797_335_841_000;
+  const vLog = new VideoFrameLog();
+  for (let i = 0; i < 60; i++) vLog.add({ timestampMs: epoch + i * 80 });
+  const lateA = new AudioFrameLog();
+  for (let i = 0; i < 50; i++) lateA.add({ offset: i * 100, bytes: 100, timestampMs: epoch + 1250 + i * 64 });
+
+  // Positive offset: -itsoffset goes right before audio input.
+  const adtsArgs = recordingArgs({ videoCodec: 'h264', fps: 15 }, true, 'native', 'software', { ...paths, videoFrames: vLog, audioFrames: lateA });
+  const firstI = adtsArgs.indexOf('-i');
+  const secondI = adtsArgs.lastIndexOf('-i');
+  const offsetIdx = adtsArgs.indexOf('-itsoffset');
+  assert.equal(adtsArgs[adtsArgs.indexOf('-r') + 1], '12.5');
+  assert.ok(offsetIdx > firstI && offsetIdx < secondI, 'positive -itsoffset applies to audio input');
+  assert.equal(adtsArgs[offsetIdx + 1], '1.250');
+
+  // PCM (AAC-ELD) input also gets -itsoffset right before -f s16le.
+  const pcmArgs = recordingArgs({ videoCodec: 'hevc', fps: 15 }, true, 'h264', 'software', {
+    ...paths, audio: undefined, pcm: { path: 'pcm', rate: 16000, channels: 1 }, videoFrames: vLog, audioFrames: lateA,
+  });
+  const pcmOffset = pcmArgs.indexOf('-itsoffset');
+  assert.ok(pcmOffset > pcmArgs.indexOf('-i') && pcmOffset < pcmArgs.lastIndexOf('-i'));
+  assert.equal(pcmArgs[pcmOffset + 1], '1.250');
+
+  // Negative offset (audio starts before video): -ss trims pre-video audio right before audio input.
+  const earlyA = new AudioFrameLog();
+  for (let i = 0; i < 50; i++) earlyA.add({ offset: i * 100, bytes: 100, timestampMs: epoch - 400 + i * 64 });
+  const earlyArgs = recordingArgs({ videoCodec: 'hevc', fps: 15 }, true, 'h264', 'nvidia', { ...paths, videoFrames: vLog, audioFrames: earlyA });
+  const earlySs = earlyArgs.indexOf('-ss');
+  assert.ok(earlySs > earlyArgs.indexOf('-i') && earlySs < earlyArgs.lastIndexOf('-i'));
+  assert.ok(!earlyArgs.includes('-itsoffset'));
+  assert.ok(earlyArgs.indexOf('-hwaccel') < earlyArgs.indexOf('-i'));
+  assert.equal(earlyArgs[earlySs + 1], '0.400');
+
+  // Video-only recording keeps derived fps and omits -itsoffset.
+  const quietArgs = recordingArgs({ videoCodec: 'h264', fps: 15 }, false, 'native', 'software', { ...paths, audio: undefined, videoFrames: vLog, audioFrames: lateA });
+  assert.equal(quietArgs[quietArgs.indexOf('-r') + 1], '12.5');
+  assert.ok(!quietArgs.includes('-itsoffset'));
+
+  // Invalid video timestamp marks VideoFrameLog broken and falls back to metadata fps.
+  const badV = new VideoFrameLog();
+  badV.add({ timestampMs: -1 });
+  assert.equal(badV.broken, 'invalid_timestamp');
+  const badArgs = recordingArgs({ videoCodec: 'h264', fps: 15 }, true, 'native', 'software', { ...paths, videoFrames: badV, audioFrames: lateA });
+  assert.equal(badArgs[badArgs.indexOf('-r') + 1], '15');
+  assert.ok(!badArgs.includes('-itsoffset'));
+
+  // Non-zero first video offset (backlog evicted leading frames) or non-increasing offset marks VideoFrameLog broken.
+  const truncatedV = new VideoFrameLog();
+  truncatedV.add({ offset: 40, timestampMs: epoch });
+  assert.equal(truncatedV.broken, 'frames_gap');
+  const decreasingV = new VideoFrameLog();
+  decreasingV.add({ offset: 0, timestampMs: epoch });
+  decreasingV.add({ offset: 50, timestampMs: epoch + 67 });
+  decreasingV.add({ offset: 50, timestampMs: epoch + 134 });
+  assert.equal(decreasingV.broken, 'frames_gap');
 });
