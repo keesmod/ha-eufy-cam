@@ -692,7 +692,7 @@ test('recordingTiming handles negative offsets, deadband, and unsafe clocks clea
   // Implausible audio slope (e.g. a 4 s mid-clip gap in a short track) -> keep video fps, drop offset.
   const gappedA = Array.from({ length: 15 }, (_, i) => epoch + (i < 7 ? i * 64 : 4000 + i * 64));
   assert.deepEqual(recordingTiming(videoTs, gappedA, 15), { fps: 15, audioOffsetMs: 0 });
-  const fastA = Array.from({ length: 20 }, (_, i) => epoch + i * 2);
+  const fastA = Array.from({ length: 20 }, (_, i) => epoch + 500 + i * 2);
   assert.deepEqual(recordingTiming(videoTs, fastA, 15), { fps: 15, audioOffsetMs: 0 });
   // Too few video frames -> fall back.
   assert.deepEqual(recordingTiming(videoTs.slice(0, 3), earlyA, 15), { fps: 15, audioOffsetMs: 0 });
