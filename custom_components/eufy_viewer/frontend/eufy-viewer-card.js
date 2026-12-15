@@ -1907,18 +1907,18 @@ const DETECTION_STYLES = {
 };
 const THEME_COLORS = new Map(Object.entries({ primary: '#008c96', accent: '#ff9800', red: '#f44336', pink: '#e91e63', purple: '#926bc7', 'deep-purple': '#6e41ab', indigo: '#3f51b5', blue: '#2196f3', 'light-blue': '#03a9f4', cyan: '#00bcd4', teal: '#009688', green: '#4caf50', 'light-green': '#8bc34a', lime: '#cddc39', yellow: '#ffeb3b', amber: '#ffc107', orange: '#ff9800', 'deep-orange': '#ff6f22', brown: '#795548', 'light-grey': '#bdbdbd', grey: '#9e9e9e', 'dark-grey': '#606060', 'blue-grey': '#607d8b', black: '#000000', white: '#ffffff', 'primary-text': '#152028', 'secondary-text': '#56656b', disabled: '#bdbdbd' }));
 const ICON_NAME = /^[^\s:<>"]{1,40}:(?=\S)[^\x00-\x1f\x7f<>"]{1,200}$/;
-const COLOR_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix', 'light-dark', 'contrast-color', 'alpha', 'device-cmyk', 'var', 'env', 'attr', 'if', 'inherit', 'media', 'supports', 'style', 'calc', 'min', 'max', 'clamp', 'round', 'mod', 'rem', 'abs', 'sign', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'pow', 'sqrt', 'hypot', 'log', 'exp', 'sibling-index', 'sibling-count']);
+const COLOR_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix', 'light-dark', 'contrast-color', 'alpha', 'device-cmyk', 'var', 'env', 'attr', 'if', 'inherit', 'media', 'supports', 'style', 'calc', 'min', 'max', 'clamp', 'round', 'mod', 'rem', 'abs', 'sign', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'pow', 'sqrt', 'hypot', 'log', 'exp', 'random', 'random-item', 'progress', 'sibling-index', 'sibling-count']);
 const NEWER_KEYWORDS = new Set(['accentcolor', 'accentcolortext', 'mark', 'marktext', 'buttonborder', 'selecteditem', 'selecteditemtext']);
 const newerColor = (color) => {
     let depth = 0;
     for (const char of color) {
         depth += char === '(' ? 1 : char === ')' ? -1 : 0;
-        if (depth < 0)
+        if (depth < 0 || !depth && char === ';')
             return false;
     }
     if (!color.includes('('))
         return NEWER_KEYWORDS.has(color.trim().toLowerCase());
-    const names = Array.from(color.matchAll(/([a-z-][a-z0-9-]*)\(/gi), match => match[1].toLowerCase());
+    const names = Array.from(color.matchAll(/([-\w\u0080-\uffff]+)\(/g), match => match[1].toLowerCase());
     return !depth && names.length > 0 && names.every(name => name.startsWith('--') || COLOR_FUNCTIONS.has(name));
 };
 const graphemes = (text) => typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter().segment(text), part => part.segment) : text.match(/\P{M}[\p{M}\p{Emoji_Modifier}]*(?:\u200d\P{M}[\p{M}\p{Emoji_Modifier}]*)*|\p{M}+/gu) ?? [];

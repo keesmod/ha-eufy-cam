@@ -23,15 +23,16 @@ const THEME_COLORS = new Map(Object.entries({ primary:'#008c96', accent:'#ff9800
 /** #502: a Home Assistant icon name, an icon set, a colon and the icon, such as mdi:walk, or local:cameras/doorbell of an installed icon set. */
 const ICON_NAME = /^[^\s:<>"]{1,40}:(?=\S)[^\x00-\x1f\x7f<>"]{1,200}$/;
 /** #502: the functions a colour can hold: colour functions, functions that the browser fills in such as var() and if(), the conditions of if(), and maths. A custom function starts with --. */
-const COLOR_FUNCTIONS = new Set(['rgb','rgba','hsl','hsla','hwb','lab','lch','oklab','oklch','color','color-mix','light-dark','contrast-color','alpha','device-cmyk','var','env','attr','if','inherit','media','supports','style','calc','min','max','clamp','round','mod','rem','abs','sign','sin','cos','tan','asin','acos','atan','atan2','pow','sqrt','hypot','log','exp','sibling-index','sibling-count']);
+const COLOR_FUNCTIONS = new Set(['rgb','rgba','hsl','hsla','hwb','lab','lch','oklab','oklch','color','color-mix','light-dark','contrast-color','alpha','device-cmyk','var','env','attr','if','inherit','media','supports','style','calc','min','max','clamp','round','mod','rem','abs','sign','sin','cos','tan','asin','acos','atan','atan2','pow','sqrt','hypot','log','exp','random','random-item','progress','sibling-index','sibling-count']);
 /** #502: colour keywords that an older browser may not know. */
 const NEWER_KEYWORDS = new Set(['accentcolor','accentcolortext','mark','marktext','buttonborder','selecteditem','selecteditemtext']);
 /** #502: whether a colour that this browser rejects may be one that a newer browser shows, such as a newer colour function or syntax on an older tablet: balanced brackets and only known functions, or a newer keyword. A misspelled colour, such as redd, #ff980 or rbg(), is not. */
 const newerColor = (color: string) => {
   let depth = 0;
-  for (const char of color) { depth += char === '(' ? 1 : char === ')' ? -1 : 0; if (depth < 0) return false; }
+  // A ; outside brackets ends a declaration in every browser. Within if() it separates the branches.
+  for (const char of color) { depth += char === '(' ? 1 : char === ')' ? -1 : 0; if (depth < 0 || !depth && char === ';') return false; }
   if (!color.includes('(')) return NEWER_KEYWORDS.has(color.trim().toLowerCase());
-  const names = Array.from(color.matchAll(/([a-z-][a-z0-9-]*)\(/gi), match => match[1].toLowerCase());
+  const names = Array.from(color.matchAll(/([-\w\u0080-\uffff]+)\(/g), match => match[1].toLowerCase());
   return !depth && names.length > 0 && names.every(name => name.startsWith('--') || COLOR_FUNCTIONS.has(name));
 };
 /** #502: the characters of a text as a reader sees them, so a span never splits an accented letter or an emoji. */

@@ -515,8 +515,8 @@ test('detection_styles changes the icon and colour of a type, also on the shown 
  // An empty option or style keeps every default.
  for(const detection_styles of [{},{person:{}}]){await page.evaluate(detection_styles=>card.setConfig({detection_styles}),detection_styles);expect((await kindIcons(page)).slice(0,3)).toEqual(defaults);}
  // An older tablet that does not know light-dark(), relative colours or if() shows the default colour instead of an error, also for such a function within another one. A misspelled colour is still an error there.
- await page.evaluate(()=>{const supports=CSS.supports.bind(CSS);window.restoreSupports=()=>{CSS.supports=supports;};CSS.supports=(...args)=>args.length===2&&!/var\(/i.test(args[1])&&/light-dark\(|\(\s*from\s|(^|[^a-z-])if\(/i.test(args[1])?false:supports(...args);});
- for(const color of ['light-dark(#c62828, #ef9a9a)','rgb(from red r g b / 50%)','alpha(from red / 50%)','rgb(from currentColor r g b / 50%)','color-mix(in srgb, light-dark(#c62828, #ef9a9a) 80%, white)','rgb(from light-dark(#c62828, #ef9a9a) r g b / 50%)','if(media(width > 1px): pink; else: blue)']){await page.evaluate(color=>card.setConfig({detection_styles:{person:{color}}}),color);expect((await kindIcons(page)).slice(0,3)).toEqual(defaults);}
+ await page.evaluate(()=>{const supports=CSS.supports.bind(CSS);window.restoreSupports=()=>{CSS.supports=supports;};CSS.supports=(...args)=>args.length===2&&!/var\(/i.test(args[1])&&/light-dark\(|\(\s*from\s|(^|[^a-z-])if\(|random\(|^--/i.test(args[1])?false:supports(...args);});
+ for(const color of ['light-dark(#c62828, #ef9a9a)','rgb(from red r g b / 50%)','alpha(from red / 50%)','hsl(random(0, 360) 80% 50%)','--type_hue()','rgb(from currentColor r g b / 50%)','color-mix(in srgb, light-dark(#c62828, #ef9a9a) 80%, white)','rgb(from light-dark(#c62828, #ef9a9a) r g b / 50%)','if(media(width > 1px): pink; else: blue)']){await page.evaluate(color=>card.setConfig({detection_styles:{person:{color}}}),color);expect((await kindIcons(page)).slice(0,3)).toEqual(defaults);}
  for(const color of ['rbg(from red r g b)','light-drak(#c62828, #ef9a9a)'])expect(await page.evaluate(color=>{try{card.setConfig({detection_styles:{person:{color}}});}catch(error){return error.message;}},color)).toBe('detection_styles: the color of person must be a color such as red or "#ff9800"');
  await page.evaluate(()=>restoreSupports());
  // Safari 15 knows lab(), lch(), oklab() and oklch() with a lightness in percent only. It keeps such a colour, also with var(), and shows the default for a lightness without percent.
@@ -549,7 +549,7 @@ test('detection_styles changes the icon and colour of a type, also on the shown 
   [{person:{colour:'red'}},'detection_styles: person takes only icon and color, not colour'],[{person:{icon:'mdi:account',colour:'red'}},'detection_styles: person takes only icon and color, not colour'],
   [{person:{icon:'walk'}},icon],[{person:{icon:':walk'}},icon],[{person:{icon:'mdi:'}},icon],[{person:{icon:'mdi: walk'}},icon],[{person:{icon:'my icons:walk'}},icon],[{person:{icon:'mdi:walk"><img src=x>'}},icon],[{person:{icon:'mdi:walk\n'}},icon],[{person:{icon:1}},icon],[{person:{icon:''}},icon],
   [{pet:{color:null}},'detection_styles: the color of pet is empty. Put a color that starts with # in quotes, such as "#ff9800"'],
-  [{pet:{color:'nocolor'}},color],[{pet:{color:'red;background:url(x)'}},color],[{pet:{color:'url(x)'}},color],[{pet:{color:'var(--x, url(https://example.com/a.svg#g))'}},color],[{pet:{color:'var(--x, \\75 rl(https://example.com/a.svg#g))'}},color],[{pet:{color:'redd'}},color],[{pet:{color:'#ff980'}},color],[{pet:{color:'(red)'}},color],[{pet:{color:'rgb(1 2 3))'}},color],[{pet:{color:')rgb(1 2 3)('}},color],[{pet:{color:'rbg(255 0 0)'}},color],[{pet:{color:'future-color(1 2 3)'}},color],[{pet:{color:'color-mix(in srgb, light-drak(red, blue) 80%, white)'}},color],[{pet:{color:'var(--accent-color) !important'}},color],[{pet:{color:5}},color],[{pet:{color:''}},color],
+  [{pet:{color:'nocolor'}},color],[{pet:{color:'red;background:url(x)'}},color],[{pet:{color:'url(x)'}},color],[{pet:{color:'var(--x, url(https://example.com/a.svg#g))'}},color],[{pet:{color:'var(--x, \\75 rl(https://example.com/a.svg#g))'}},color],[{pet:{color:'redd'}},color],[{pet:{color:'#ff980'}},color],[{pet:{color:'(red)'}},color],[{pet:{color:'rgb(1 2 3))'}},color],[{pet:{color:')rgb(1 2 3)('}},color],[{pet:{color:'rgb(255 152 0);'}},color],[{pet:{color:'1rgb(255 152 0)'}},color],[{pet:{color:'rbg(255 0 0)'}},color],[{pet:{color:'future-color(1 2 3)'}},color],[{pet:{color:'color-mix(in srgb, light-drak(red, blue) 80%, white)'}},color],[{pet:{color:'var(--accent-color) !important'}},color],[{pet:{color:5}},color],[{pet:{color:''}},color],
   [{pet:{color:'x'.repeat(201)}},'detection_styles: the color of pet is longer than 200 characters'],
  ])expect(await page.evaluate(detection_styles=>{try{document.createElement('eufy-events-card').setConfig({detection_styles});}catch(error){return error.message;}},detection_styles)).toBe(message);
 });
@@ -593,22 +593,22 @@ test('an icon stays with the first letter of its type, a separator never starts 
 });
 test('a language change relabels the shown tiles, their count and the player title without a request (#502)',async({page})=>{
  await haIcon(page);
- const kinds=[{...rows[0],detections:['person','pet'],persons:['Peter']},{...rows[1],detections:['ring'],thumbnail:false}];
+ const kinds=[{...rows[0],detections:['person','pet'],persons:['Peter']},{...rows[1],detections:['ring'],thumbnail:false},{...rows[2],detections:[],thumbnail:false}];
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:kinds,complete:true}}));
- await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toHaveText(/^2 recordings · \d{4}-\d\d-\d\d · HomeBase time$/);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toHaveText(/^3 recordings · \d{4}-\d\d-\d\d · HomeBase time$/);
  await expect(page.locator('.preview img')).toHaveCount(1);await expect(page.locator('.preview').nth(1)).toHaveText('No preview available');
  await page.locator('.event').first().click();await expect(page.locator('video')).toBeVisible();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Person: Peter · Pet');
  const requests=await page.evaluate(()=>urls.length);
  await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
- await expect(page.locator('.event-type')).toHaveText(['Persoon: Peter · Huisdier','Aangebeld']);await expect(page.locator('.preview').nth(1)).toHaveText('Geen voorbeeldbeeld');
- await expect(page.locator('.status')).toHaveText(/^2 opnames · \d{4}-\d\d-\d\d · HomeBase-tijd$/);await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Persoon: Peter · Huisdier');
- expect(await kindIcons(page)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']]]);
+ await expect(page.locator('.event-type')).toHaveText(['Persoon: Peter · Huisdier','Aangebeld','Beweging']);await expect(page.locator('.preview').nth(1)).toHaveText('Geen voorbeeldbeeld');
+ await expect(page.locator('.status')).toHaveText(/^3 opnames · \d{4}-\d\d-\d\d · HomeBase-tijd$/);await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Persoon: Peter · Huisdier');
+ expect(await kindIcons(page)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']]]);
  await expect(page.locator('.preview img')).toHaveCount(1);await expect(page.locator('dialog')).toBeVisible();
  expect(await page.evaluate(()=>urls.length)).toBe(requests);
  // A type without recordings and the other statuses of the card take their own text in the new language.
  await page.getByRole('button',{name:'Sluiten',exact:true}).click();await chooseCameras(page,'camera.garden');await chooseTypes(page,'pet');await expect(page.locator('.status')).toHaveText('Geen opnames van dit type op deze dag voor deze camera.');
  await page.evaluate(()=>{card.ha.language='en';card.hass={...card.ha};});await expect(page.locator('.status')).toHaveText('No recordings of this type for this camera and day.');
- await chooseTypes(page);await chooseCameras(page);await expect(page.locator('.event-type')).toHaveText(['Person: Peter · Pet','Doorbell pressed']);
+ await chooseTypes(page);await chooseCameras(page);await expect(page.locator('.event-type')).toHaveText(['Person: Peter · Pet','Doorbell pressed','Motion']);
  await page.route(url=>url.pathname.startsWith('/api/eufy_viewer/recordings/')&&url.pathname.endsWith('/playback'),route=>route.fulfill({status:410,json:{error:'recording_expired'}}));
  await page.locator('.event').first().click();await expect(page.locator('.player-status')).toHaveText('Recording link expired. Load the date again.');
  await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});await expect(page.locator('.player-status')).toHaveText('Opnamelink verlopen. Laad de datum opnieuw.');
