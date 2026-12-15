@@ -49,10 +49,102 @@ export interface RecordingFiles {
   video: string;
   audio?: string;
   output: string;
-  /** Unit boundaries of the audio file, from the client's download frame timing (#264). */
+  /** Unit boundaries and camera timestamps of the audio file, from the client's download frame timing (#264). */
   audioFrames?: AudioFrameLog;
+  /** Camera timestamps of the video file, from the client's recording video frame timing. */
+  videoFrames?: VideoFrameLog;
   /** Decoded AAC-ELD audio, which FFmpeg encodes to AAC-LC. Replaces `audio`. */
   pcm?: { path: string; rate: number; channels: number };
+}
+/** Camera timestamps of one download's video frames, in order. Bounded, numbers only. */
+const MAX_VIDEO_FRAMES = 16_384;
+export class VideoFrameLog {
+  readonly timestamps: number[] = [];
+  broken?: 'frames_overflow' | 'invalid_timestamp';
+  /** Runs synchronously in the client's P2P receive path, so it only records numbers. */
+  readonly add = (timing: { timestampMs: number }): void => {
+    if (this.broken) return;
+    if (!Number.isSafeInteger(timing.timestampMs) || timing.timestampMs < 0) this.broken = 'invalid_timestamp';
+    else if (this.timestamps.length >= MAX_VIDEO_FRAMES) this.broken = 'frames_overflow';
+    else this.timestamps.push(timing.timestampMs);
+  };
+}
+export interface RecordingTiming {
+  /** Effective constant frame rate for FFmpeg `-r`, derived from camera video timestamps. */
+  fps: number;
+  /** Milliseconds that audio starts after video (`> 0` delays audio, `< 0` delays video, `0` unshifted). */
+  audioOffsetMs: number;
+}
+const MIN_VIDEO_TIMING_FRAMES = 4;
+const MAX_RECORDING_FRAME_GAP_MS = 5_000;
+const MAX_RECORDING_AUDIO_OFFSET_MS = 30_000;
+const MIN_RECORDING_AUDIO_OFFSET_MS = 30;
+const MIN_RECORDING_FPS = 1;
+const MAX_RECORDING_FPS = 120;
+
+function linearFit(timestamps: readonly number[], origin: number): { intercept: number; slope: number } | null {
+  const n = timestamps.length;
+  if (n < 2) return null;
+  for (let i = 1; i < n; i++) {
+    const dt = timestamps[i]! - timestamps[i - 1]!;
+    if (!Number.isFinite(dt) || dt < 0 || dt > MAX_RECORDING_FRAME_GAP_MS) return null;
+  }
+  const meanX = (n - 1) / 2;
+  let sumY = 0;
+  for (let i = 0; i < n; i++) sumY += timestamps[i]! - origin;
+  const meanY = sumY / n;
+  const sxx = (n * (n * n - 1)) / 12;
+  let sxy = 0;
+  for (let i = 0; i < n; i++) sxy += (i - meanX) * (timestamps[i]! - origin - meanY);
+  const slope = sxy / sxx;
+  if (!Number.isFinite(slope) || slope <= 0) return null;
+  return { intercept: meanY - slope * meanX, slope };
+}
+
+/**
+ * Derive effective video frame rate and A/V start offset from recorded camera
+ * timestamps. Uses an ordinary least-squares fit shifted by the first video
+ * timestamp so initial pre-roll bursts or 40 ms timestamp quantization do not
+ * skew the stream cadence, while unrelated or jumped clocks fall back safely.
+ */
+export function recordingTiming(
+  videoTimestamps: readonly number[] | undefined,
+  audioTimestamps: readonly number[] | undefined,
+  reportedFps: number,
+): RecordingTiming {
+  const fallbackFps = Number.isFinite(reportedFps) && reportedFps > 0 ? reportedFps : 15;
+  if (!videoTimestamps || videoTimestamps.length < MIN_VIDEO_TIMING_FRAMES) return { fps: fallbackFps, audioOffsetMs: 0 };
+  const v0 = videoTimestamps[0]!;
+  if (!Number.isSafeInteger(v0) || v0 < 0) return { fps: fallbackFps, audioOffsetMs: 0 };
+  const vFit = linearFit(videoTimestamps, v0);
+  if (!vFit) return { fps: fallbackFps, audioOffsetMs: 0 };
+  const rawFps = 1000 / vFit.slope;
+  if (!Number.isFinite(rawFps) || rawFps < MIN_RECORDING_FPS || rawFps > MAX_RECORDING_FPS) {
+    return { fps: fallbackFps, audioOffsetMs: 0 };
+  }
+  if (reportedFps > 0 && (rawFps < reportedFps * 0.5 || rawFps > reportedFps * 2)) {
+    return { fps: fallbackFps, audioOffsetMs: 0 };
+  }
+  const fps = Math.round(rawFps * 1000) / 1000;
+  if (!audioTimestamps || audioTimestamps.length === 0) return { fps, audioOffsetMs: 0 };
+  const a0 = audioTimestamps[0]!;
+  if (!Number.isSafeInteger(a0) || a0 < 0 || Math.abs(a0 - v0) > MAX_RECORDING_AUDIO_OFFSET_MS) {
+    return { fps, audioOffsetMs: 0 };
+  }
+  let aOriginRel: number;
+  if (audioTimestamps.length === 1) {
+    aOriginRel = a0 - v0;
+  } else {
+    const aFit = linearFit(audioTimestamps, v0);
+    if (!aFit) return { fps, audioOffsetMs: 0 };
+    aOriginRel = aFit.intercept;
+  }
+  const rawOffsetMs = Math.round(aOriginRel - vFit.intercept);
+  if (!Number.isFinite(rawOffsetMs) || Math.abs(rawOffsetMs) > MAX_RECORDING_AUDIO_OFFSET_MS) {
+    return { fps, audioOffsetMs: 0 };
+  }
+  const audioOffsetMs = Math.abs(rawOffsetMs) < MIN_RECORDING_AUDIO_OFFSET_MS ? 0 : rawOffsetMs;
+  return { fps, audioOffsetMs };
 }
 export type RecordingAcceleration = 'software' | 'nvidia';
 export function recordingAcceleration(value?: string): RecordingAcceleration {
@@ -192,9 +284,20 @@ export function recordingArgs(metadata: RecordingMetadata, hasAudio: boolean, fo
   if (codec !== 'h264' && codec !== 'hevc') throw new Error('Unsupported recording codec');
   const transcode = codec === 'hevc' && format === 'h264';
   const hardware = transcode && mode === 'nvidia';
+  const timing = files.videoFrames && !files.videoFrames.broken
+    ? recordingTiming(
+      files.videoFrames.timestamps,
+      hasAudio && files.audioFrames && !files.audioFrames.broken ? files.audioFrames.timestamps : undefined,
+      metadata.fps,
+    )
+    : undefined;
+  const fps = timing?.fps ?? (metadata.fps || 15);
+  const offsetMs = hasAudio ? (timing?.audioOffsetMs ?? 0) : 0;
   const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '2'];
   if (hardware) args.push('-progress', 'pipe:4', '-stats_period', '0.5', '-nostats', '-hwaccel', 'cuda');
-  args.push('-r', String(metadata.fps || 15), '-f', codec, '-i', files.video);
+  if (offsetMs < 0) args.push('-itsoffset', (-offsetMs / 1000).toFixed(3));
+  args.push('-r', String(fps), '-f', codec, '-i', files.video);
+  if (hasAudio && offsetMs > 0) args.push('-itsoffset', (offsetMs / 1000).toFixed(3));
   if (hasAudio && files.pcm) args.push('-f', 's16le', '-ar', String(files.pcm.rate), '-ac', String(files.pcm.channels), '-i', files.pcm.path);
   else if (hasAudio) args.push('-f', 'aac', '-i', files.audio!);
   args.push('-map', '0:v:0', '-c:v', transcode ? hardware ? 'h264_nvenc' : 'libx264' : 'copy');

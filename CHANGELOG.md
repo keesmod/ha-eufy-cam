@@ -3,6 +3,8 @@
 ## 0.8.70 - Unreleased
 
 - Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock with a downstream transcoding lead and a bounded audio jitter floor instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), software-verified.
+- Aligned recording playback audio and video using the camera's video and audio frame timestamps so recordings where audio starts after video no longer play audio early, software-verified.
+- Updated the client to 0.31.16-beta.1 ([eufy-mega-client#391](https://github.com/keesmod/eufy-mega-client/pull/391)).
 - The Eufy Events card shows each detection type with its own icon and color, and the new card option `detection_styles` lets you choose them per type ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#icons-and-colors-of-detection-types)), not yet confirmed by the reporter.
 - The Eufy Events card shows its tiles, statuses and calendar in the new language right after a Home Assistant language change ([#503](https://github.com/keesmod/ha-eufy-cam/pull/503)), software-verified.
 

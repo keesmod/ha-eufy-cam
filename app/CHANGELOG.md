@@ -3,6 +3,8 @@
 ## 0.8.61 - Unreleased
 
 - Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock with a downstream transcoding lead and a bounded audio jitter floor instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), software-verified.
+- Aligned recording playback audio and video using the camera's video and audio frame timestamps so recordings where audio starts after video no longer play audio early, software-verified.
+- Updated the client to 0.31.16-beta.1 ([eufy-mega-client#391](https://github.com/keesmod/eufy-mega-client/pull/391)).
 
 Upgrade: no changes needed. Rollback: bridge 0.8.60.
 
