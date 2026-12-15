@@ -54,9 +54,9 @@ function detectionStyles(option: unknown) {
     // YAML reads an unquoted # as the start of a comment, so color: #ff9800 arrives empty.
     if (color === null) throw new Error(`detection_styles: the color of ${type} is empty. Put a color that starts with # in quotes, such as "#ff9800"`);
     if (typeof color === 'string' && color.length > 200) throw new Error(`detection_styles: the color of ${type} is longer than 200 characters`);
-    // CSS.supports passes a well-formed colour with var(), or with if() where the browser knows if(), whatever it holds, because the browser fills those in only on the tile. newerColor() decides on a colour that is neither a theme colour nor passed by CSS.supports.
+    // A theme colour, or a colour that CSS.supports passes. CSS.supports passes a well-formed colour with var(), or with if() where the browser knows if(), whatever it holds, because the browser fills those in only on the tile.
     const supported = typeof color === 'string' && (THEME_COLORS.has(color) || CSS.supports('color', color));
-    // A colour loads no file. CSS.supports also passes a url(), a block or !important after a var(), and an escape can spell url. A colour that this browser cannot show keeps the default, and a misspelled one is an error.
+    // In this order: a colour that is not a string, or holds url(), src(), a backslash, a brace or !, is an error, because a colour loads no file and CSS.supports passes those after a var(). An escape can spell url. Then a colour that is not supported keeps the default when newerColor() finds that a newer browser may show it, and is an error otherwise.
     if (color !== undefined && (typeof color !== 'string' || /url\(|src\(|\\|[{}!]/i.test(color) || !supported && !newerColor(color))) throw new Error(`detection_styles: the color of ${type} must be a color such as red or "#ff9800"`);
     const own = styles.get(type)!;
     if (typeof icon === 'string') own.icon = icon;
