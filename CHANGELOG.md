@@ -1,14 +1,13 @@
 # Changelog
 
-## 0.8.70 - Unreleased
+## 0.8.70 - 2026-12-15
 
-- Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock with a downstream transcoding lead and a bounded audio jitter floor instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), software-verified.
-- The Eufy Events card shows each detection type with its own icon and color, and the new card option `detection_styles` lets you choose them per type ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#icons-and-colors-of-detection-types)), confirmed by the reporter.
-- A person whom Eufy recognized gets its own icon and color on the Eufy Events card, `known_person` in `detection_styles`, and shows "Known person" when Eufy gives no name ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502)), not yet confirmed by the reporter.
-- The Eufy Events card shows "Unknown person" for a person whom Eufy reported as a stranger, also next to a recognized person ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502)), not yet confirmed by the reporter.
-- The Eufy Events card shows its tiles, statuses and calendar in the new language right after a Home Assistant language change ([#503](https://github.com/keesmod/ha-eufy-cam/pull/503)), software-verified.
-- Aligned recording playback audio and video using the camera's video and audio frame timestamps so recordings where audio starts after video no longer play audio early ([#505](https://github.com/keesmod/ha-eufy-cam/pull/505)), software-verified.
-- Updated the client to 0.31.16-beta.1 ([eufy-mega-client#391](https://github.com/keesmod/eufy-mega-client/pull/391)).
+- Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), confirmed on the bench.
+- Aligned recording playback audio and video using the camera's video and audio frame timestamps so recordings where audio starts after video no longer play audio early ([#505](https://github.com/keesmod/ha-eufy-cam/pull/505)), confirmed on the bench.
+- The Eufy Events card shows each detection type with its own icon and color, configurable through `detection_styles` ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#icons-and-colors-of-detection-types)), confirmed by the reporter.
+- Recognized people get their own `known_person` icon and color on the Eufy Events card ("Known person" when unnamed), and strangers show as "Unknown person" ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502)), not yet confirmed by the reporter.
+- The Eufy Events card updates its tiles, statuses and calendar right away after a Home Assistant language change ([#503](https://github.com/keesmod/ha-eufy-cam/pull/503)), software-verified.
+- Updated the client to 0.31.16 ([eufy-mega-client#391](https://github.com/keesmod/eufy-mega-client/pull/391)).
 
 Upgrade: update the bridge app to 0.8.61 first, then the integration. Rollback: 0.8.69 with bridge 0.8.60.
 

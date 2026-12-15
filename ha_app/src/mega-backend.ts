@@ -43,7 +43,7 @@ import {
   type LiveMaxSecondsCamerasReport,
 } from './discovery-diagnostics.js';
 import { RecordingTranscoder } from './recording-media.js';
-import { LivePacing } from './camera-clock.js';
+import { LIVE_AUDIO_ELD_LEAD_MS, LIVE_AUDIO_LEAD_MS, LIVE_MAX_BEHIND_MS, LIVE_PLAYOUT_DELAY_MS, LivePacing } from './camera-clock.js';
 import { LiveAudioUnits, LiveEldAudio, type LiveEldOptions } from './live-eld-audio.js';
 import { MegaRecordings } from './mega-recordings.js';
 import { EnableError, LightError, PanTiltError, PresetError, RecordingError, StationError, TalkbackError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, panTiltDirection, presetIndex } from './errors.js';
@@ -1484,7 +1484,10 @@ export class MegaBackend extends EventEmitter implements Backend {
           owner_firmware: owner?.firmware ?? undefined,
         });
         owned.audio = audioObservation;
-        const pacing = this.liveSmoothing ? new LivePacing() : undefined;
+        const pacing = this.liveSmoothing
+          ? new LivePacing(LIVE_PLAYOUT_DELAY_MS, undefined, LIVE_MAX_BEHIND_MS, () =>
+            owned.handle?.metadata.audioCodec === 'aac-eld' ? LIVE_AUDIO_ELD_LEAD_MS : LIVE_AUDIO_LEAD_MS)
+          : undefined;
         // The AAC-ELD stage needs the audio unit boundaries, with or without pacing (#269).
         const units = new LiveAudioUnits();
         const handle = await client.startLive(serial, {

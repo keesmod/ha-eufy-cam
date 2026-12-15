@@ -1,7 +1,15 @@
 # Changelog
 
-## 0.8.60
-2026-12-14
+## 0.8.61
+2026-12-15
+
+- Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), confirmed on the bench.
+- Aligned recording playback audio and video using the camera's video and audio frame timestamps so recordings where audio starts after video no longer play audio early ([#505](https://github.com/keesmod/ha-eufy-cam/pull/505)), confirmed on the bench.
+- Updated the client to 0.31.16 ([eufy-mega-client#391](https://github.com/keesmod/eufy-mega-client/pull/391)).
+
+Upgrade: no changes needed. Rollback: bridge 0.8.60.
+
+## 0.8.60 - 2026-12-14
 
 - When the Eufy cloud refuses the saved session, the bridge signs in once with the saved account instead of retrying it every minute, and reports a login error if that fails too ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
 - When the Eufy cloud rejects the saved password while the bridge runs, Home Assistant asks you to reauthenticate instead of the bridge retrying every minute ([#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), not yet confirmed on hardware.
