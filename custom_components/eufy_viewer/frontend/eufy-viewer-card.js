@@ -291,6 +291,10 @@ class EufyRecordingPlayback {
 }
 class RecordingCodecError extends Error {
 }
+const DIAGNOSTIC_TEXT = {
+    en: { button: 'Download diagnostics', title: 'Download before restarting. Recent attempts are retained for fifteen minutes.', failed: ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.' },
+    nl: { button: 'Diagnose downloaden', title: 'Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.', failed: ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' }
+};
 class EufyDiagnosticControl {
     context;
     button = document.createElement('button');
@@ -311,12 +315,17 @@ class EufyDiagnosticControl {
         this.update(false);
     }
     update(show = true) {
-        const { ha } = this.context();
-        this.button.hidden = !show || ha?.user?.is_admin !== true;
-        this.button.textContent = ha?.language?.startsWith('nl') ? 'Diagnose downloaden' : 'Download diagnostics';
-        this.button.title = ha?.language?.startsWith('nl') ? 'Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.' : 'Download before restarting. Recent attempts are retained for fifteen minutes.';
+        this.button.hidden = !show || this.context().ha?.user?.is_admin !== true;
         if (!show)
             this.status.textContent = '';
+        this.relabel();
+    }
+    relabel() {
+        const text = DIAGNOSTIC_TEXT[this.context().ha?.language?.startsWith('nl') ? 'nl' : 'en'];
+        this.button.textContent = text.button;
+        this.button.title = text.title;
+        if (this.status.textContent)
+            this.status.textContent = text.failed;
     }
     async download() {
         const { ha, entity } = this.context();
@@ -369,7 +378,7 @@ class EufyDiagnosticControl {
         }
         catch {
             if (!this.button.hidden)
-                this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
+                this.status.textContent = DIAGNOSTIC_TEXT[ha.language?.startsWith('nl') ? 'nl' : 'en'].failed;
         }
         finally {
             abort.abort();
@@ -1897,8 +1906,10 @@ const DETECTION_STYLES = {
 };
 const THEME_COLORS = new Map(Object.entries({ primary: '#008c96', accent: '#ff9800', red: '#f44336', pink: '#e91e63', purple: '#926bc7', 'deep-purple': '#6e41ab', indigo: '#3f51b5', blue: '#2196f3', 'light-blue': '#03a9f4', cyan: '#00bcd4', teal: '#009688', green: '#4caf50', 'light-green': '#8bc34a', lime: '#cddc39', yellow: '#ffeb3b', amber: '#ffc107', orange: '#ff9800', 'deep-orange': '#ff6f22', brown: '#795548', 'light-grey': '#bdbdbd', grey: '#9e9e9e', 'dark-grey': '#606060', 'blue-grey': '#607d8b', black: '#000000', white: '#ffffff', 'primary-text': '#152028', 'secondary-text': '#56656b', disabled: '#bdbdbd' }));
 const ICON_NAME = /^[^\s:<>"]{1,40}:(?=\S)[^\x00-\x1f\x7f<>"]{1,200}$/;
-const NEWER_COLORS = new Map(Object.entries({ hwb: 'hwb(0 0% 0%)', lab: 'lab(0 0 0)', lch: 'lch(0 0 0)', oklab: 'oklab(0 0 0)', oklch: 'oklch(0 0 0)', color: 'color(srgb 0 0 0)', 'color-mix': 'color-mix(in srgb, red, red)', 'light-dark': 'light-dark(red, red)', 'contrast-color': 'contrast-color(red)' }));
-const unknownColor = (color) => [...color.matchAll(/([a-z-]+)\(\s*(from\s)?/gi)].some(([, name, from]) => { const sample = from ? 'rgb(from red r g b)' : NEWER_COLORS.get(name.toLowerCase()); return sample !== undefined && !CSS.supports('color', sample); });
+const NEWER_COLORS = new Map(Object.entries({ hwb: 'hwb(0 0% 0%)', lab: 'lab(0% 0 0)', lch: 'lch(0% 0 0)', oklab: 'oklab(0% 0 0)', oklch: 'oklch(0% 0 0)', color: 'color(srgb 0 0 0)', 'color-mix': 'color-mix(in srgb, red, red)', 'light-dark': 'light-dark(red, red)', 'contrast-color': 'contrast-color(red)', if: 'if(else: red)' }));
+const SUBSTITUTIONS = new Set(['var', 'if', 'attr', 'env']);
+const colorFunctions = (color) => Array.from(color.matchAll(/([a-z-]+)\(\s*(from\s)?/gi), ([, name, from]) => [name.toLowerCase(), from !== undefined]);
+const unknownColor = (functions) => functions.some(([name, from]) => { const sample = from ? 'rgb(from red r g b)' : NEWER_COLORS.get(name); return sample !== undefined && !CSS.supports('color', sample); });
 const graphemes = (text) => typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter().segment(text), part => part.segment) : text.match(/\P{M}[\p{M}\p{Emoji_Modifier}]*(?:\u200d\P{M}[\p{M}\p{Emoji_Modifier}]*)*|\p{M}+/gu) ?? [];
 const cssColor = (color) => { const fallback = THEME_COLORS.get(color); return fallback ? `var(--${color}-color, ${fallback})` : color; };
 function detectionStyles(option) {
@@ -1922,7 +1933,8 @@ function detectionStyles(option) {
             throw new Error(`detection_styles: the color of ${type} is empty. Put a color that starts with # in quotes, such as "#ff9800"`);
         if (typeof color === 'string' && color.length > 200)
             throw new Error(`detection_styles: the color of ${type} is longer than 200 characters`);
-        const fallback = typeof color === 'string' && unknownColor(color), known = typeof color === 'string' && !fallback && (THEME_COLORS.has(color) || CSS.supports('color', color));
+        const functions = typeof color === 'string' ? colorFunctions(color) : [], supported = typeof color === 'string' && (THEME_COLORS.has(color) || CSS.supports('color', color));
+        const fallback = (!supported || functions.some(([name]) => SUBSTITUTIONS.has(name))) && unknownColor(functions), known = supported && !fallback;
         if (color !== undefined && (typeof color !== 'string' || /url\(|src\(|\\|[{}!]/i.test(color) || !known && !fallback))
             throw new Error(`detection_styles: the color of ${type} must be a color such as red or "#ff9800"`);
         const own = styles.get(type);
@@ -2393,9 +2405,12 @@ export class EufyEventsCard extends HTMLElement {
         this.offer(this.retry);
         this.types();
         this.soundButton();
-        if (before)
+        if (before) {
             this.relabel(before);
-        if (this.q('details').open && this.calendarLanguage !== (this.ha?.language ?? '')) {
+            this.diagnostics.relabel();
+            this.listDiagnostics.relabel();
+        }
+        if (this.calendarLanguage && this.calendarLanguage !== (this.ha?.language ?? '')) {
             const focused = this.shadowRoot.activeElement, day = focused?.classList.contains('day') ? focused.textContent : undefined;
             this.renderCalendar();
             if (day)

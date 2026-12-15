@@ -22,10 +22,14 @@ const DETECTION_STYLES: Readonly<Record<string, DetectionStyle>> = {
 const THEME_COLORS = new Map(Object.entries({ primary:'#008c96', accent:'#ff9800', red:'#f44336', pink:'#e91e63', purple:'#926bc7', 'deep-purple':'#6e41ab', indigo:'#3f51b5', blue:'#2196f3', 'light-blue':'#03a9f4', cyan:'#00bcd4', teal:'#009688', green:'#4caf50', 'light-green':'#8bc34a', lime:'#cddc39', yellow:'#ffeb3b', amber:'#ffc107', orange:'#ff9800', 'deep-orange':'#ff6f22', brown:'#795548', 'light-grey':'#bdbdbd', grey:'#9e9e9e', 'dark-grey':'#606060', 'blue-grey':'#607d8b', black:'#000000', white:'#ffffff', 'primary-text':'#152028', 'secondary-text':'#56656b', disabled:'#bdbdbd' }));
 /** #502: a Home Assistant icon name, an icon set, a colon and the icon, such as mdi:walk, or local:cameras/doorbell of an installed icon set. */
 const ICON_NAME = /^[^\s:<>"]{1,40}:(?=\S)[^\x00-\x1f\x7f<>"]{1,200}$/;
-/** #502: newer colour functions, each with a value that every browser that knows the function accepts. A colour with such a function or a relative colour (rgb(from …)) that this browser does not know, also within another function, shows the type's default colour, so an older tablet still shows the card. Any other colour this browser rejects is an error. */
-const NEWER_COLORS = new Map(Object.entries({ hwb:'hwb(0 0% 0%)', lab:'lab(0 0 0)', lch:'lch(0 0 0)', oklab:'oklab(0 0 0)', oklch:'oklch(0 0 0)', color:'color(srgb 0 0 0)', 'color-mix':'color-mix(in srgb, red, red)', 'light-dark':'light-dark(red, red)', 'contrast-color':'contrast-color(red)' }));
+/** #502: newer colour functions, each with a value that every browser that knows the function accepts, such as a lightness in percent, which Safari 15 needs. A colour with such a function or a relative colour (rgb(from …)) that this browser does not know, also within another function, shows the type's default colour, so an older tablet still shows the card. Any other colour this browser rejects is an error. */
+const NEWER_COLORS = new Map(Object.entries({ hwb:'hwb(0 0% 0%)', lab:'lab(0% 0 0)', lch:'lch(0% 0 0)', oklab:'oklab(0% 0 0)', oklch:'oklch(0% 0 0)', color:'color(srgb 0 0 0)', 'color-mix':'color-mix(in srgb, red, red)', 'light-dark':'light-dark(red, red)', 'contrast-color':'contrast-color(red)', if:'if(else: red)' }));
+/** #502: functions that the browser fills in only on the tile, so CSS.supports passes a colour with one of them whatever it holds. */
+const SUBSTITUTIONS = new Set(['var', 'if', 'attr', 'env']);
+/** #502: the functions in a colour, each with whether it makes a relative colour (rgb(from …)). */
+const colorFunctions = (color: string) => Array.from(color.matchAll(/([a-z-]+)\(\s*(from\s)?/gi), ([, name, from]) => [name.toLowerCase(), from !== undefined] as const);
 /** #502: whether a colour has a newer function that this browser does not know, by the sample of each function in it. */
-const unknownColor = (color: string) => [...color.matchAll(/([a-z-]+)\(\s*(from\s)?/gi)].some(([, name, from]) => { const sample = from ? 'rgb(from red r g b)' : NEWER_COLORS.get(name.toLowerCase()); return sample !== undefined && !CSS.supports('color', sample); });
+const unknownColor = (functions: readonly (readonly [string, boolean])[]) => functions.some(([name, from]) => { const sample = from ? 'rgb(from red r g b)' : NEWER_COLORS.get(name); return sample !== undefined && !CSS.supports('color', sample); });
 /** #502: the characters of a text as a reader sees them, so a span never splits an accented letter or an emoji. */
 const graphemes = (text: string) => typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter().segment(text), part => part.segment) : text.match(/\P{M}[\p{M}\p{Emoji_Modifier}]*(?:\u200d\P{M}[\p{M}\p{Emoji_Modifier}]*)*|\p{M}+/gu) ?? [];
 /** #502: the CSS value of a theme colour name such as red, or of a CSS colour. */
@@ -45,8 +49,9 @@ function detectionStyles(option: unknown) {
     // YAML reads an unquoted # as the start of a comment, so color: #ff9800 arrives empty.
     if (color === null) throw new Error(`detection_styles: the color of ${type} is empty. Put a color that starts with # in quotes, such as "#ff9800"`);
     if (typeof color === 'string' && color.length > 200) throw new Error(`detection_styles: the color of ${type} is longer than 200 characters`);
-    // CSS.supports passes any value with var(), so a newer function decides before it.
-    const fallback = typeof color === 'string' && unknownColor(color), known = typeof color === 'string' && !fallback && (THEME_COLORS.has(color) || CSS.supports('color', color));
+    // CSS.supports checks a colour fully, unless a function such as var() or if() is filled in only on the tile. Then, or when it rejects the colour, a newer function that this browser does not know gives the default.
+    const functions = typeof color === 'string' ? colorFunctions(color) : [], supported = typeof color === 'string' && (THEME_COLORS.has(color) || CSS.supports('color', color));
+    const fallback = (!supported || functions.some(([name]) => SUBSTITUTIONS.has(name))) && unknownColor(functions), known = supported && !fallback;
     // A colour loads no file. CSS.supports also passes a url(), a block or !important after a var(), and an escape can spell url.
     if (color !== undefined && (typeof color !== 'string' || /url\(|src\(|\\|[{}!]/i.test(color) || !known && !fallback)) throw new Error(`detection_styles: the color of ${type} must be a color such as red or "#ff9800"`);
     const own = styles.get(type)!;
@@ -430,9 +435,9 @@ export class EufyEventsCard extends HTMLElement {
     this.types();
     // The muted status follows the language (#432).
     this.soundButton();
-    if (before) this.relabel(before);
-    // The weekdays of an open calendar follow the language, also one with the English texts of the card.
-    if (this.q<HTMLDetailsElement>('details').open && this.calendarLanguage !== (this.ha?.language ?? '')) { const focused = this.shadowRoot!.activeElement, day = focused?.classList.contains('day') ? focused.textContent : undefined; this.renderCalendar(); if (day) [...this.q('.days').querySelectorAll<HTMLButtonElement>('.day')].find(button => button.textContent === day)?.focus(); }
+    if (before) { this.relabel(before); this.diagnostics.relabel(); this.listDiagnostics.relabel(); }
+    // The weekdays of a drawn calendar follow the language, also one with the English texts of the card. A closed one too, which a reopening that stops early would show. Its days are whole dates, so they mark no day of another month.
+    if (this.calendarLanguage && this.calendarLanguage !== (this.ha?.language ?? '')) { const focused = this.shadowRoot!.activeElement, day = focused?.classList.contains('day') ? focused.textContent : undefined; this.renderCalendar(); if (day) [...this.q('.days').querySelectorAll<HTMLButtonElement>('.day')].find(button => button.textContent === day)?.focus(); }
   }
   /** #502: a language change relabels the shown tiles, the statuses and the title of a shown recording in place, without a request. */
   private relabel(old: keyof typeof EVENTS_TEXT) {

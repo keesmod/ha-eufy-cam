@@ -225,6 +225,10 @@ interface DiagnosticHA {
   fetchWithAuth(path: string, init?: RequestInit): Promise<Response>;
 }
 /** Use HA's existing admin-only diagnostics download. Never starts camera work. */
+const DIAGNOSTIC_TEXT = {
+  en: { button: 'Download diagnostics', title: 'Download before restarting. Recent attempts are retained for fifteen minutes.', failed: ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.' },
+  nl: { button: 'Diagnose downloaden', title: 'Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.', failed: ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' }
+};
 class EufyDiagnosticControl {
   readonly button = document.createElement('button');
   private readonly status = document.createElement('span');
@@ -237,11 +241,15 @@ class EufyDiagnosticControl {
     this.button.onclick = () => { void this.download(); }; this.update(false);
   }
   update(show = true) {
-    const { ha } = this.context();
-    this.button.hidden = !show || ha?.user?.is_admin !== true;
-    this.button.textContent = ha?.language?.startsWith('nl') ? 'Diagnose downloaden' : 'Download diagnostics';
-    this.button.title = ha?.language?.startsWith('nl') ? 'Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.' : 'Download before restarting. Recent attempts are retained for fifteen minutes.';
+    this.button.hidden = !show || this.context().ha?.user?.is_admin !== true;
     if (!show) this.status.textContent = '';
+    this.relabel();
+  }
+  /** The button and a shown failure in the current language, without showing or hiding anything (#502). */
+  relabel() {
+    const text = DIAGNOSTIC_TEXT[this.context().ha?.language?.startsWith('nl') ? 'nl' : 'en'];
+    this.button.textContent = text.button; this.button.title = text.title;
+    if (this.status.textContent) this.status.textContent = text.failed;
   }
   private async download() {
     const { ha, entity } = this.context();
@@ -274,7 +282,7 @@ class EufyDiagnosticControl {
       })()]);
     } catch {
       // A control hidden meanwhile, for example because the list loads again, shows no stale message.
-      if (!this.button.hidden) this.status.textContent = ha.language?.startsWith('nl') ? ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' : ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.';
+      if (!this.button.hidden) this.status.textContent = DIAGNOSTIC_TEXT[ha.language?.startsWith('nl') ? 'nl' : 'en'].failed;
     } finally { abort.abort(); clearTimeout(timer); this.busy = false; this.button.disabled = false; }
   }
 }

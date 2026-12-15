@@ -253,8 +253,9 @@ detection_styles:
   `light-grey`, `grey`, `dark-grey`, `blue-grey`, `black`, `white`,
   `primary-text`, `secondary-text` and `disabled`. A browser that does not know
   a newer color function, such as `light-dark()` on an older tablet, shows the
-  default color of that type. The card checks a color with `var()` only when a
-  tile shows it, so a mistake in such a color shows the icon in the text color.
+  default color of that type. The card checks a color with `var()` or `if()`
+  only when a tile shows it, so a mistake in such a color shows the icon in the
+  text color.
 - A type keeps the default of what you leave out, and the types you do not list
   keep theirs.
 - In a forced colors mode, such as Windows High Contrast, the icons take the

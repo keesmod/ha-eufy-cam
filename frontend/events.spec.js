@@ -514,10 +514,14 @@ test('detection_styles changes the icon and colour of a type, also on the shown 
  expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:walk','rgb(0, 150, 136)','true']],[['mdi:cat','rgb(255, 152, 0)','true']],defaults[2]]);
  // An empty option or style keeps every default.
  for(const detection_styles of [{},{person:{}}]){await page.evaluate(detection_styles=>card.setConfig({detection_styles}),detection_styles);expect((await kindIcons(page)).slice(0,3)).toEqual(defaults);}
- // An older tablet that does not know light-dark() or relative colours shows the default colour instead of an error, also for such a function within another one, or with var(), which every browser passes. A colour that it should know is still an error there.
- await page.evaluate(()=>{const supports=CSS.supports.bind(CSS);window.restoreSupports=()=>{CSS.supports=supports;};CSS.supports=(...args)=>args.length===2&&!/var\(/i.test(args[1])&&/light-dark\(|\(\s*from\s/i.test(args[1])?false:supports(...args);});
- for(const color of ['light-dark(#c62828, #ef9a9a)','rgb(from red r g b / 50%)','color-mix(in srgb, light-dark(#c62828, #ef9a9a) 80%, white)','rgb(from light-dark(#c62828, #ef9a9a) r g b / 50%)','light-dark(var(--pink-color), var(--purple-color))','rgb(from var(--red-color) r g b / 50%)']){await page.evaluate(color=>card.setConfig({detection_styles:{person:{color}}}),color);expect((await kindIcons(page)).slice(0,3)).toEqual(defaults);}
+ // An older tablet that does not know light-dark(), relative colours or if() shows the default colour instead of an error, also for such a function within another one, or with var(), which every browser passes. A colour that it should know is still an error there.
+ await page.evaluate(()=>{const supports=CSS.supports.bind(CSS);window.restoreSupports=()=>{CSS.supports=supports;};CSS.supports=(...args)=>args.length===2&&!/var\(/i.test(args[1])&&/light-dark\(|\(\s*from\s|(^|[^a-z-])if\(/i.test(args[1])?false:supports(...args);});
+ for(const color of ['light-dark(#c62828, #ef9a9a)','rgb(from red r g b / 50%)','color-mix(in srgb, light-dark(#c62828, #ef9a9a) 80%, white)','rgb(from light-dark(#c62828, #ef9a9a) r g b / 50%)','light-dark(var(--pink-color), var(--purple-color))','rgb(from var(--red-color) r g b / 50%)','if(media(width > 1px): pink; else: blue)']){await page.evaluate(color=>card.setConfig({detection_styles:{person:{color}}}),color);expect((await kindIcons(page)).slice(0,3)).toEqual(defaults);}
  expect(await page.evaluate(()=>{try{card.setConfig({detection_styles:{person:{color:'hwb(0, 0%, 0%)'}}});}catch(error){return error.message;}})).toBe('detection_styles: the color of person must be a color such as red or "#ff9800"');
+ await page.evaluate(()=>restoreSupports());
+ // Safari 15 knows lab(), lch(), oklab() and oklch() with a lightness in percent only. It keeps such a colour, also with var().
+ await page.evaluate(()=>{const supports=CSS.supports.bind(CSS);window.restoreSupports=()=>{CSS.supports=supports;};CSS.supports=(...args)=>args.length===2&&!/var\(/i.test(args[1])&&/^(ok)?l(ab|ch)\(\s*[\d.]+[\s)\/]/i.test(args[1])?false:supports(...args);});
+ for(const color of ['oklch(70% 0.1 200)','lab(54% 81 70)','oklch(70% 0.1 var(--hue, 200))']){await page.evaluate(color=>card.setConfig({detection_styles:{person:{color}}}),color);expect(await page.locator('.kind').first().evaluate(kind=>kind.style.getPropertyValue('--kind-color'))).toBe(color);}
  await page.evaluate(()=>restoreSupports());
  expect(await page.evaluate(()=>urls.length)).toBe(requests);
  // An invalid option leaves the card as it was, also a playing recording.
@@ -623,15 +627,20 @@ test('a name that ends with an accent or an emoji stays whole before its separat
   expect(await page.locator('.kind-tail').allTextContents()).toEqual(['\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u00a0·','\u{1F44D}\u{1F3FD}\u00a0·']);
  }
 });
-test('a language change also relabels a codec failure and an open calendar without a request, and keeps the focus on its day (#502)',async({page})=>{
+test('a language change also relabels a codec failure, Download diagnostics and the calendar without a request, and keeps the focus on its day (#502)',async({page})=>{
  await page.evaluate(()=>localStorage.setItem('eufy-viewer.recording-mode','native'));
+ await page.evaluate(()=>{card.hass={...card.ha,user:{is_admin:true},callWS:async()=>{throw new Error('denied');}};});
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await page.locator('.event').first().click();
  await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
  await page.locator('video').evaluate(v=>{Object.defineProperty(v,'error',{configurable:true,value:{code:3}});v.dispatchEvent(new Event('error'));delete v.error;});
  await expect(page.locator('.player-status')).toHaveText('This browser cannot play the original codec. Select H.264.');
+ const download=page.locator('dialog .diagnostic-download');await download.click();await expect(page.locator('dialog .diagnostic-status')).toContainText('Download failed.');
  let requests=await page.evaluate(()=>urls.length);
  await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
  await expect(page.locator('.player-status')).toHaveText('Deze browser kan de oorspronkelijke codec niet afspelen. Kies H.264.');
+ await expect(download).toHaveText('Diagnose downloaden');await expect(download).toHaveAttribute('title','Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.');await expect(download).toBeVisible();
+ await expect(page.locator('dialog .diagnostic-status')).toHaveText(' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.');
+ await expect(page.locator('.list-diagnostics .diagnostic-download')).toHaveText('Diagnose downloaden');await expect(page.locator('.list-diagnostics .diagnostic-download')).toBeHidden();
  expect(await page.evaluate(()=>urls.length)).toBe(requests);
  await page.getByRole('button',{name:'Sluiten',exact:true}).click();
  await page.locator('summary').click();await page.locator('.month').fill('2026-09');await expect(page.locator('.marked')).toHaveCount(2);
@@ -643,6 +652,10 @@ test('a language change also relabels a codec failure and an open calendar witho
  // German uses the English texts of the card, but its own weekdays.
  await page.evaluate(()=>{card.ha.language='de';card.hass={...card.ha};});
  await expect(page.locator('.weekday')).toHaveText(['M','D','M','D','F','S','S']);await expect(page.locator('.marked').nth(1)).toBeFocused();
+ // A closed calendar follows too, so a reopening that stops before its month loads shows the new language.
+ await page.locator('summary').click();await expect(page.locator('details')).not.toHaveAttribute('open','');
+ await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
+ await expect(page.locator('.weekday')).toHaveText(['M','D','W','D','V','Z','Z']);await expect(page.locator('.marked').first()).toHaveAttribute('aria-label','2026-09-01 · opnames');
  expect(await page.evaluate(()=>urls.length)).toBe(requests);
 });
 // #412: a recording without a type shows Motion, so every tile has a type line, and a taller tile does not move the previews of its row.
