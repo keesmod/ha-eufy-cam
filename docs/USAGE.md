@@ -251,13 +251,13 @@ detection_styles:
   `deep-purple`, `indigo`, `blue`, `light-blue`, `cyan`, `teal`, `green`,
   `light-green`, `lime`, `yellow`, `amber`, `orange`, `deep-orange`, `brown`,
   `light-grey`, `grey`, `dark-grey`, `blue-grey`, `black`, `white`,
-  `primary-text`, `secondary-text` and `disabled`. A color without `var()` or
-  `if()` that the browser cannot show keeps the default color of that type, such
-  as `light-dark()` on an older tablet, or a mistake within a color function. A
-  misspelled color or function, such as `redd` or `rbg()`, is an error. The
-  browser fills in a color with `var()` or `if()` only on the tile, so if such a
-  color holds a function the browser does not know, or a mistake, the icon takes
-  the text color instead.
+  `primary-text`, `secondary-text` and `disabled`. A color that the browser
+  cannot show keeps the default color of that type, such as `light-dark()` or
+  `if()` on an older tablet, or a mistake within a color function. A misspelled
+  color or function, such as `redd` or `rbg()`, is an error. The browser fills in
+  a color with `var()`, or with `if()` where it knows `if()`, only on the tile, so
+  if such a color holds a function the browser does not know, or a mistake, the
+  icon takes the text color instead.
 - A type keeps the default of what you leave out, and the types you do not list
   keep theirs.
 - In a forced colors mode, such as Windows High Contrast, the icons take the

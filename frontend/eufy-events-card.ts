@@ -675,9 +675,9 @@ export class EufyEventsCard extends HTMLElement {
     const count=new Date(start.getFullYear(),start.getMonth()+1,0).getDate();
     for(let n=1;n<=count;n++){const day=`${month}-${String(n).padStart(2,'0')}`,button=document.createElement('button');button.className='day'+(this.days.has(day)?' marked':'')+(this.q<HTMLInputElement>('.date').value===day?' chosen':'');button.textContent=String(n);button.setAttribute('aria-label',day+(this.days.has(day)?` · ${this.text.results}`:''));button.onclick=()=>{this.q<HTMLInputElement>('.date').value=day;this.renderCalendar();this.load();};root.append(button);}
   }
-  /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
   /** The status of the shown list: its count and day, or why it is empty. */
   private countText(records: StoredEvent[], text = this.text) {return records.length?`${records.length} ${text.results} · ${this.loadedDate} · ${text.time}`:this.typeList.chosen.length&&this.records.length?this.typeList.chosen.length>1?text.noneTypes:text.noneType:text.none;}
+  /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
   private renderList() {
     const records=this.filtered(),root=this.q('.tiles');root.replaceChildren();this.renderedCameras=this.cameras().join();this.page=Math.max(0,Math.min(this.page,Math.ceil(records.length/12)-1));
     this.q('.status').textContent=this.countText(records);

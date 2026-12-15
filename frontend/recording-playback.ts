@@ -224,11 +224,12 @@ interface DiagnosticHA {
   callWS(message: Record<string, unknown>): Promise<unknown>;
   fetchWithAuth(path: string, init?: RequestInit): Promise<Response>;
 }
-/** Use HA's existing admin-only diagnostics download. Never starts camera work. */
+/** The texts of Download diagnostics and its failure, per language (#502). */
 const DIAGNOSTIC_TEXT = {
   en: { button: 'Download diagnostics', title: 'Download before restarting. Recent attempts are retained for fifteen minutes.', failed: ' Download failed. Use Settings → Devices & services → Eufy Security Viewer.' },
   nl: { button: 'Diagnose downloaden', title: 'Download vóór het herstarten. Recente pogingen blijven vijftien minuten bewaard.', failed: ' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.' }
 };
+/** Use HA's existing admin-only diagnostics download. Never starts camera work. */
 class EufyDiagnosticControl {
   readonly button = document.createElement('button');
   private readonly status = document.createElement('span');
