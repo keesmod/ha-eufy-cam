@@ -676,6 +676,9 @@ test('recordingTiming handles negative offsets, deadband, and unsafe clocks clea
   // Audio 350 ms ahead of video -> negative offset.
   const earlyA = Array.from({ length: 60 }, (_, i) => epoch - 350 + i * 64);
   assert.deepEqual(recordingTiming(videoTs, earlyA, 15), { fps: 15, audioOffsetMs: -350 });
+  // Early audio shorter than its negative offset -> never trim past EOF.
+  const tinyEarlyA = [epoch - 500, epoch - 436, epoch - 372];
+  assert.deepEqual(recordingTiming(videoTs, tinyEarlyA, 15), { fps: 15, audioOffsetMs: 0 });
   // Within 30 ms deadband -> unshifted.
   const closeA = Array.from({ length: 60 }, (_, i) => epoch + 20 + i * 64);
   assert.deepEqual(recordingTiming(videoTs, closeA, 15), { fps: 15, audioOffsetMs: 0 });
@@ -707,7 +710,7 @@ test('recordingTiming handles negative offsets, deadband, and unsafe clocks clea
   assert.ok(!args.includes('-itsoffset'));
 });
 
-test('recordingArgs places positive -itsoffset on audio (ADTS or PCM) and negative on video', () => {
+test('recordingArgs places positive -itsoffset and negative -ss on audio (ADTS or PCM)', () => {
   const epoch = 1_797_335_841_000;
   const vLog = new VideoFrameLog();
   for (let i = 0; i < 60; i++) vLog.add({ timestampMs: epoch + i * 80 });
@@ -731,14 +734,15 @@ test('recordingArgs places positive -itsoffset on audio (ADTS or PCM) and negati
   assert.ok(pcmOffset > pcmArgs.indexOf('-i') && pcmOffset < pcmArgs.lastIndexOf('-i'));
   assert.equal(pcmArgs[pcmOffset + 1], '1.250');
 
-  // Negative offset (audio starts before video): positive -itsoffset goes before video input, keeping -hwaccel before -i.
+  // Negative offset (audio starts before video): -ss trims pre-video audio right before audio input.
   const earlyA = new AudioFrameLog();
   for (let i = 0; i < 50; i++) earlyA.add({ offset: i * 100, bytes: 100, timestampMs: epoch - 400 + i * 64 });
   const earlyArgs = recordingArgs({ videoCodec: 'hevc', fps: 15 }, true, 'h264', 'nvidia', { ...paths, videoFrames: vLog, audioFrames: earlyA });
-  const earlyOffset = earlyArgs.indexOf('-itsoffset');
-  assert.ok(earlyOffset > 0 && earlyOffset < earlyArgs.indexOf('-i'));
+  const earlySs = earlyArgs.indexOf('-ss');
+  assert.ok(earlySs > earlyArgs.indexOf('-i') && earlySs < earlyArgs.lastIndexOf('-i'));
+  assert.ok(!earlyArgs.includes('-itsoffset'));
   assert.ok(earlyArgs.indexOf('-hwaccel') < earlyArgs.indexOf('-i'));
-  assert.equal(earlyArgs[earlyOffset + 1], '0.400');
+  assert.equal(earlyArgs[earlySs + 1], '0.400');
 
   // Video-only recording keeps derived fps and omits -itsoffset.
   const quietArgs = recordingArgs({ videoCodec: 'h264', fps: 15 }, false, 'native', 'software', { ...paths, audio: undefined, videoFrames: vLog, audioFrames: lateA });

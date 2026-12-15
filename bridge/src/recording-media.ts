@@ -81,7 +81,7 @@ export class VideoFrameLog {
 export interface RecordingTiming {
   /** Effective constant frame rate for FFmpeg `-r`, derived from camera video timestamps. */
   fps: number;
-  /** Milliseconds that audio starts after video (`> 0` delays audio, `< 0` delays video, `0` unshifted). */
+  /** Milliseconds that audio starts after video (`> 0` delays audio via `-itsoffset`, `< 0` trims pre-video audio via `-ss`, `0` unshifted). */
   audioOffsetMs: number;
 }
 const MIN_VIDEO_TIMING_FRAMES = 4;
@@ -154,6 +154,10 @@ export function recordingTiming(
   }
   const rawOffsetMs = Math.round(aOriginRel - vFit.intercept);
   if (!Number.isFinite(rawOffsetMs) || Math.abs(rawOffsetMs) > MAX_RECORDING_AUDIO_OFFSET_MS) {
+    return { fps, audioOffsetMs: 0 };
+  }
+  // Never trim past the end of the audio track when audio precedes video.
+  if (rawOffsetMs < 0 && (audioTimestamps.length < 2 || audioTimestamps[audioTimestamps.length - 1]! - a0 <= -rawOffsetMs)) {
     return { fps, audioOffsetMs: 0 };
   }
   const audioOffsetMs = Math.abs(rawOffsetMs) < MIN_RECORDING_AUDIO_OFFSET_MS ? 0 : rawOffsetMs;
@@ -308,9 +312,9 @@ export function recordingArgs(metadata: RecordingMetadata, hasAudio: boolean, fo
   const offsetMs = hasAudio ? (timing?.audioOffsetMs ?? 0) : 0;
   const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '2'];
   if (hardware) args.push('-progress', 'pipe:4', '-stats_period', '0.5', '-nostats', '-hwaccel', 'cuda');
-  if (offsetMs < 0) args.push('-itsoffset', (-offsetMs / 1000).toFixed(3));
   args.push('-r', String(fps), '-f', codec, '-i', files.video);
   if (hasAudio && offsetMs > 0) args.push('-itsoffset', (offsetMs / 1000).toFixed(3));
+  else if (hasAudio && offsetMs < 0) args.push('-ss', (-offsetMs / 1000).toFixed(3));
   if (hasAudio && files.pcm) args.push('-f', 's16le', '-ar', String(files.pcm.rate), '-ac', String(files.pcm.channels), '-i', files.pcm.path);
   else if (hasAudio) args.push('-f', 'aac', '-i', files.audio!);
   args.push('-map', '0:v:0', '-c:v', transcode ? hardware ? 'h264_nvenc' : 'libx264' : 'copy');
