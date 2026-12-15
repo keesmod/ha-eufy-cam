@@ -11,10 +11,12 @@
  * a sliding window, so the fastest delivery waits the full delay and no frame
  * waits longer. A frame later than its slot leaves at once, and while the
  * consumers keep up the buffer never holds more than the delay. Video and
- * audio are paced separately, because audio with the same timestamp arrives up
- * to 1.2 s after video, and a shared anchor would delay video by that much as
- * well. Bytes without timing, from before the first frame the library timed or
- * from an older library, pass straight through in order.
+ * audio keep separate anchors so late audio never delays video, while audio
+ * aligns its release slot to the video anchor (minus the downstream Opus vs
+ * H.264 pipeline lead, floored at LIVE_AUDIO_MIN_DELAY_MS above its own anchor)
+ * whenever both tracks share one camera clock. Bytes without timing, from
+ * before the first frame the library timed or from an older library, pass
+ * straight through in order.
  *
  * The camera sends at its own rate, whether or not the consumers keep up. A
  * host that decodes the camera's video slower than it arrives used to collect
@@ -28,6 +30,26 @@ import { PassThrough, type Readable } from 'node:stream';
 
 /** Playout delay in milliseconds. It covers the p99 key frame lag of 443 to 555 ms measured in #230. */
 export const LIVE_PLAYOUT_DELAY_MS = 700;
+/**
+ * Minimum audio playout buffer in milliseconds when aligned to the video clock.
+ * Covers measured P2P audio inter-frame jitter (84 ms on T8160, 126 ms on T8213)
+ * without re-adding the full 700 ms video keyframe delay.
+ */
+export const LIVE_AUDIO_MIN_DELAY_MS = 150;
+/**
+ * Default audio pipeline lead in milliseconds relative to video.
+ * Compensates for go2rtc's ADTS-to-Opus transcoding (~256 ms) running slower
+ * than LiveTranscoder's zerolatency H.264 encode (~100 ms).
+ */
+export const LIVE_AUDIO_LEAD_MS = 150;
+/**
+ * Extra lead for AAC-ELD live audio, whose FDK-AAC + AAC-LC transcode stage
+ * adds about two 64 ms frames before reaching go2rtc.
+ */
+export const LIVE_AUDIO_ELD_LEAD_MS = 270;
+// Maximum plausible P2P arrival skew (audioAnchor - videoAnchor) for tracks on one camera clock.
+const MAX_AUDIO_BEHIND_MS = 2_500;
+const MAX_AUDIO_AHEAD_MS = 500;
 /**
  * How far past its slot the oldest waiting video frame may be before the
  * track skips to a key frame. About one key frame interval of the cameras
@@ -90,6 +112,13 @@ export interface LiveCatchUpReport { skips: number; frames: number; max_behind_m
 /** One whole frame with its key frame flag, or bytes without timing (`key` undefined). */
 interface Scheduled { data: Buffer; at: number; key?: boolean }
 
+/** Alignment parameters letting the audio track target the video track's release slot. */
+export interface AudioClockAlignment {
+  videoAnchor: (now: number) => number | undefined;
+  targetDelayMs: () => number;
+  minDelayMs: number;
+}
+
 /** One track: pairs the byte stream with the timings by offset and releases each frame at its slot. */
 export class TrackPacer {
   readonly output: PassThrough;
@@ -117,8 +146,21 @@ export class TrackPacer {
    * `maxBehindMs` turns on the video catch-up. Without it the track writes
    * every due frame at once, as audio always has.
    */
-  constructor(private readonly delayMs = LIVE_PLAYOUT_DELAY_MS, private readonly now: () => number = () => performance.now(), private readonly maxBehindMs?: number) {
+  constructor(
+    private readonly delayMs = LIVE_PLAYOUT_DELAY_MS,
+    private readonly now: () => number = () => performance.now(),
+    private readonly maxBehindMs?: number,
+    private readonly alignment?: AudioClockAlignment,
+  ) {
     this.output = new PassThrough(maxBehindMs === undefined ? {} : { highWaterMark: VIDEO_BUFFER_BYTES });
+  }
+
+  /** Current sliding-window minimum (arrival - timestampMs) at `now`, or undefined when none/expired. */
+  anchor(now: number): number | undefined {
+    for (let i = this.windowHead; i < this.window.length; i++) {
+      if (this.window[i]!.at >= now - WINDOW_MS) return this.window[i]!.lag;
+    }
+    return undefined;
   }
 
   /** A timing from the library. It arrives before the bytes it describes. */
@@ -276,9 +318,21 @@ export class TrackPacer {
       this.window = this.window.slice(this.windowHead);
       this.windowHead = 0;
     }
+    const ownAnchor = this.window[this.windowHead]?.lag ?? lag;
+    if (this.alignment) {
+      const videoAnchor = this.alignment.videoAnchor(arrival);
+      if (videoAnchor !== undefined) {
+        const skew = ownAnchor - videoAnchor;
+        if (skew >= -MAX_AUDIO_AHEAD_MS && skew <= MAX_AUDIO_BEHIND_MS) {
+          const aligned = videoAnchor + timestampMs + this.alignment.targetDelayMs();
+          const floor = ownAnchor + timestampMs + this.alignment.minDelayMs;
+          return Math.max(aligned, floor);
+        }
+      }
+    }
     // The window holds this frame, so its minimum lag is at most this frame's
     // lag and the frame waits at most the playout delay.
-    return (this.window[this.windowHead]?.lag ?? lag) + timestampMs + this.delayMs;
+    return ownAnchor + timestampMs + this.delayMs;
   }
 
   private schedule(): void {
@@ -375,9 +429,23 @@ export class TrackPacer {
 export class LivePacing {
   private readonly video: TrackPacer;
   private readonly audio: TrackPacer;
-  constructor(delayMs = LIVE_PLAYOUT_DELAY_MS, now?: () => number, maxBehindMs = LIVE_MAX_BEHIND_MS) {
+  constructor(
+    delayMs = LIVE_PLAYOUT_DELAY_MS,
+    now?: () => number,
+    maxBehindMs = LIVE_MAX_BEHIND_MS,
+    audioLeadMs: () => number = () => LIVE_AUDIO_LEAD_MS,
+  ) {
     this.video = new TrackPacer(delayMs, now, maxBehindMs);
-    this.audio = new TrackPacer(delayMs, now);
+    this.audio = new TrackPacer(delayMs, now, undefined, {
+      videoAnchor: (at) => this.video.anchor(at),
+      targetDelayMs: () => {
+        let lead = LIVE_AUDIO_LEAD_MS;
+        try { lead = audioLeadMs(); } catch { /* Unreadable codec keeps default lead. */ }
+        if (typeof lead !== 'number' || !Number.isFinite(lead)) lead = LIVE_AUDIO_LEAD_MS;
+        return Math.max(0, delayMs - Math.max(0, Math.min(delayMs, lead)));
+      },
+      minDelayMs: Math.min(delayMs, LIVE_AUDIO_MIN_DELAY_MS),
+    });
   }
 
   /** The `onFrameTiming` callback for the library. Errors cannot reach the library. */
