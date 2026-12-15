@@ -54,7 +54,7 @@ function detectionStyles(option: unknown) {
     // YAML reads an unquoted # as the start of a comment, so color: #ff9800 arrives empty.
     if (color === null) throw new Error(`detection_styles: the color of ${type} is empty. Put a color that starts with # in quotes, such as "#ff9800"`);
     if (typeof color === 'string' && color.length > 200) throw new Error(`detection_styles: the color of ${type} is longer than 200 characters`);
-    // CSS.supports passes a colour with var() or if() whatever it holds, because the browser fills those in only on the tile.
+    // CSS.supports passes a well-formed colour with var(), or with if() where the browser knows if(), whatever it holds, because the browser fills those in only on the tile. newerColor() decides on a colour it rejects.
     const supported = typeof color === 'string' && (THEME_COLORS.has(color) || CSS.supports('color', color));
     // A colour loads no file. CSS.supports also passes a url(), a block or !important after a var(), and an escape can spell url. A colour that this browser cannot show keeps the default, and a misspelled one is an error.
     if (color !== undefined && (typeof color !== 'string' || /url\(|src\(|\\|[{}!]/i.test(color) || !supported && !newerColor(color))) throw new Error(`detection_styles: the color of ${type} must be a color such as red or "#ff9800"`);
