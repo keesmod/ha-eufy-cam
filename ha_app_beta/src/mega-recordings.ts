@@ -15,7 +15,7 @@ import {
   type RecordingOperationOptions,
 } from '@keesmod/eufy-mega-client';
 import { RecordingError } from './errors.js';
-import { RecordingTranscoder, type RecordingFormat, type RecordingResult } from './recording-media.js';
+import { RecordingTranscoder, VideoFrameLog, type RecordingFormat, type RecordingResult } from './recording-media.js';
 import { AudioFrameLog } from './eld-audio.js';
 import type { BackendRecordings, Recording } from './backend.js';
 import {
@@ -339,10 +339,16 @@ export class MegaRecordings implements BackendRecordings {
         let transfer: RecordingDownload | undefined;
         const directory = await recordingWorkspace();
         const video = join(directory, 'video'), audio = join(directory, 'audio');
-        // Raw AAC-ELD has no framing of its own, so keep each unit's length (#264).
+        // Raw AAC-ELD has no framing of its own, so keep each unit's length (#264),
+        // and collect video frame timestamps so muxing aligns audio and video.
         const frames = new AudioFrameLog();
+        const videoFrames = new VideoFrameLog();
         try {
-          transfer = await client.downloadRecording(record.id, { ...options(record.stationId), onFrameTiming: frames.add });
+          transfer = await client.downloadRecording(record.id, {
+            ...options(record.stationId),
+            onFrameTiming: frames.add,
+            onVideoFrameTiming: videoFrames.add,
+          });
           const videoWriter = createWriteStream(video, { mode: 0o600 });
           const audioWriter = createWriteStream(audio, { mode: 0o600 });
           const downloads = [
@@ -368,7 +374,7 @@ export class MegaRecordings implements BackendRecordings {
           observation.stage('conversion');
           const output = await this.media.muxResult(
             { videoCodec: codec, fps: metadata.fps, audioCodec: metadata.audioCodec },
-            { video, audio: audioBytes ? audio : undefined, output: join(directory, 'output.mp4'), audioFrames: frames },
+            { video, audio: audioBytes ? audio : undefined, output: join(directory, 'output.mp4'), audioFrames: frames, videoFrames },
             abort,
             format,
             hevcSupported,
