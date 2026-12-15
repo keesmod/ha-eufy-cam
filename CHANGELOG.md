@@ -5,6 +5,7 @@
 - Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock with a downstream transcoding lead and a bounded audio jitter floor instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), software-verified.
 - The Eufy Events card shows each detection type with its own icon and color, and the new card option `detection_styles` lets you choose them per type ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#icons-and-colors-of-detection-types)), confirmed by the reporter.
 - A person whom Eufy recognized gets its own icon and color on the Eufy Events card, `known_person` in `detection_styles`, and shows "Known person" when Eufy gives no name ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502)), not yet confirmed by the reporter.
+- The Eufy Events card shows "Unknown person" for a person whom Eufy reported as a stranger, also next to a recognized person ([#502](https://github.com/keesmod/ha-eufy-cam/issues/502)), not yet confirmed by the reporter.
 - The Eufy Events card shows its tiles, statuses and calendar in the new language right after a Home Assistant language change ([#503](https://github.com/keesmod/ha-eufy-cam/pull/503)), software-verified.
 
 Upgrade: update the bridge app to 0.8.61 first, then the integration. Rollback: 0.8.69 with bridge 0.8.60.

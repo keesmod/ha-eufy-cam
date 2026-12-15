@@ -149,7 +149,10 @@ recognized, so other person recordings show **Person**. The **Type** filter
 offers types, not names. From integration 0.8.70 a person whom Eufy recognized
 without giving a name shows **Known person**, and every recognized person gets
 an [icon and color](#icons-and-colors-of-detection-types) of its own
-([issue #502](https://github.com/keesmod/ha-eufy-cam/issues/502)).
+([issue #502](https://github.com/keesmod/ha-eufy-cam/issues/502)). A person
+whom Eufy reported as a stranger shows **Unknown person**, also next to a
+recognized person, such as **Person: Peter · Unknown person**. The **Person**
+filter includes these recordings, and **Unknown person** shows only them.
 
 From integration 0.8.65 with bridge 0.8.56 a recording that the HomeBase made
 for a doorbell press shows **Doorbell pressed**, also without a matching

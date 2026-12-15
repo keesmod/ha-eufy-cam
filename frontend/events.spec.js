@@ -567,34 +567,40 @@ test('a person Eufy recognized, with or without a name, takes the icon and colou
   {...rows[5],detections:['pet'],known:true},
   {...rows[6],detections:['person'],known:'true'},
   {...rows[7],detections:[],known:true},
+  // The integration lists a stranger as a person and a stranger. Person shows next to Unknown person only for a recognized person.
+  {...rows[8],detections:['person','stranger']},
+  {...rows[9],detections:['person','stranger'],known:true},
  ];
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:people,complete:true}}));
- await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('8 recordings');
- expect(await page.evaluate(()=>card.records.map(r=>r.known))).toEqual([true,true,false,false,true,false,false,false]);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('10 recordings');
+ expect(await page.evaluate(()=>card.records.map(r=>r.known))).toEqual([true,true,false,false,true,false,false,false,false,true]);
  // Without a name the text says Known person, so the text tells what the icon shows.
- await expect(page.locator('.event-type')).toHaveText(['Person: Peter','Known person','Person','Unknown person','Person: Anna · Unknown person','Pet','Person','Motion']);
+ await expect(page.locator('.event-type')).toHaveText(['Person: Peter','Known person','Person','Unknown person','Person: Anna · Unknown person','Pet','Person','Motion','Unknown person','Known person · Unknown person']);
  const known=['mdi:account-check','rgb(76, 175, 80)','true'],person=['mdi:walk','rgb(244, 67, 54)','true'],stranger=['mdi:account-question','rgb(255, 111, 34)','true'],pet=['mdi:paw','rgb(255, 152, 0)','true'],motion=['mdi:motion-sensor','rgb(96, 125, 139)','true'];
- expect(await kindIcons(page)).toEqual([[known],[known],[person],[stranger],[known,stranger],[pet],[person],[motion]]);
- expect(await page.locator('.kind').evaluateAll(list=>list.map(kind=>kind.dataset.type))).toEqual(['person','person','person','stranger','person','stranger','pet','person','motion']);
+ expect(await kindIcons(page)).toEqual([[known],[known],[person],[stranger],[known,stranger],[pet],[person],[motion],[stranger],[known,stranger]]);
+ expect(await page.locator('.kind').evaluateAll(list=>list.map(kind=>kind.dataset.type))).toEqual(['person','person','person','stranger','person','stranger','pet','person','motion','stranger','person','stranger']);
  await page.locator('.event').nth(1).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:01 · Known person');
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:02 · Person');
+ await page.getByRole('button',{name:'Close',exact:true}).click();await page.locator('.event').nth(8).click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:08 · Unknown person');
  await page.getByRole('button',{name:'Close',exact:true}).click();
- // The type filter offers types: a recognized person filters as Person.
+ // The type filter offers types: a recognized person filters as Person, and a stranger as Person and Unknown person.
  expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['stranger','Unknown person'],['pet','Pet'],['motion','Motion']]);
- await chooseTypes(page,'person');await expect(page.locator('.event-type')).toHaveText(['Person: Peter','Known person','Person','Person: Anna · Unknown person','Person']);
+ await chooseTypes(page,'person');await expect(page.locator('.event-type')).toHaveText(['Person: Peter','Known person','Person','Person: Anna · Unknown person','Person','Unknown person','Known person · Unknown person']);
+ await chooseTypes(page,'stranger');await expect(page.locator('.event-type')).toHaveText(['Unknown person','Person: Anna · Unknown person','Unknown person','Known person · Unknown person']);
  await chooseTypes(page);
- // Dutch, also after a language change without a request.
- const requests=await page.evaluate(()=>urls.length);
+ // Dutch, also after a language change without a request. The previews have loaded, so any later request would come from the change.
+ await expect(page.locator('.preview img')).toHaveCount(10);const requests=await page.evaluate(()=>urls.length);
  await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
- await expect(page.locator('.event-type')).toHaveText(['Persoon: Peter','Bekende persoon','Persoon','Onbekende persoon','Persoon: Anna · Onbekende persoon','Huisdier','Persoon','Beweging']);
- expect(await kindIcons(page)).toEqual([[known],[known],[person],[stranger],[known,stranger],[pet],[person],[motion]]);
+ await expect(page.locator('.event-type')).toHaveText(['Persoon: Peter','Bekende persoon','Persoon','Onbekende persoon','Persoon: Anna · Onbekende persoon','Huisdier','Persoon','Beweging','Onbekende persoon','Bekende persoon · Onbekende persoon']);
+ expect(await kindIcons(page)).toEqual([[known],[known],[person],[stranger],[known,stranger],[pet],[person],[motion],[stranger],[known,stranger]]);
  await page.evaluate(()=>{card.ha.language='en';card.hass={...card.ha};});
  // known_person has its own style. A style of person leaves it, and a style of known_person leaves person.
  await page.evaluate(()=>card.setConfig({detection_styles:{person:{icon:'mdi:account',color:'teal'}}}));
  const teal=['mdi:account','rgb(0, 150, 136)','true'];
- expect(await kindIcons(page)).toEqual([[known],[known],[teal],[stranger],[known,stranger],[pet],[teal],[motion]]);
+ expect(await kindIcons(page)).toEqual([[known],[known],[teal],[stranger],[known,stranger],[pet],[teal],[motion],[stranger],[known,stranger]]);
  await page.evaluate(()=>card.setConfig({detection_styles:{known_person:{icon:'mdi:human-greeting',color:'#00ff00'}}}));
  const own=['mdi:human-greeting','rgb(0, 255, 0)','true'];
- expect(await kindIcons(page)).toEqual([[own],[own],[person],[stranger],[own,stranger],[pet],[person],[motion]]);
+ expect(await kindIcons(page)).toEqual([[own],[own],[person],[stranger],[own,stranger],[pet],[person],[motion],[stranger],[own,stranger]]);
  // A style that gives only a colour keeps the icon of known_person. none shows the text without an icon.
  await page.evaluate(()=>card.setConfig({detection_styles:{known_person:{color:'purple'}}}));
  expect((await kindIcons(page))[0]).toEqual([['mdi:account-check','rgb(146, 107, 199)','true']]);

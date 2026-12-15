@@ -3,9 +3,9 @@
 A HomeBase 3 does not store the detection type in the recording rows that the
 bridge lists, so the type comes from the camera's event entity history (#353).
 The names of people Eufy recognized come from the same history (#372), and so
-does whether Eufy recognized a person at all, also without a name (#502). Only a
-doorbell press is marked in the row itself, which the bridge passes on as
-`ring` (#400).
+does whether Eufy recognized a person at all, also without a name, or reported a
+stranger (#502). Only a doorbell press is marked in the row itself, which the
+bridge passes on as `ring` (#400).
 """
 
 from __future__ import annotations
@@ -91,12 +91,21 @@ def _name(attributes: Mapping[str, Any]) -> str | None:
 Notice = tuple[datetime, str, str | None, bool]
 
 
+def _kind(attributes: Mapping[str, Any]) -> Any:
+    """The type of a notification. Eufy reports a stranger as a person with the
+    recognition unknown, which is the stranger type here (#502)."""
+    kind = attributes.get("event_type")
+    if kind == "person" and attributes.get("recognition") == "unknown":
+        return "stranger"
+    return kind
+
+
 def occurrences(states: Iterable[State]) -> list[Notice]:
     """Distinct notifications of one event entity, oldest first, with the name of
     a recognized person and whether Eufy recognized the person (#502)."""
     found: dict[tuple[str, str], tuple[datetime, str | None, bool]] = {}
     for state in states:
-        kind = state.attributes.get("event_type")
+        kind = _kind(state.attributes)
         if kind not in TYPES_SET:
             continue
         moment = _moment(state.attributes.get("occurred_at")) or _moment(state.state)
@@ -140,7 +149,8 @@ def assign(
     """Set `detections`, `persons` and `known` on every recording, from its
     camera's notifications. `persons` lists the recognized names in order of
     notification. `known` is true when Eufy recognized a person in it, also
-    without a name (#502).
+    without a name. A stranger is a person too, so its recording also gets
+    `person` (#502).
     A recording whose `ring` is true, a doorbell press in the HomeBase row, gets
     `ring` without a notification. `ring` itself is removed (#400). A ring
     notification followed within EARLY to LATE by such a recording of its camera
@@ -178,6 +188,8 @@ def assign(
             start, end, recording = camera_clips[index]
             if moment <= max(start, end) + LATE:
                 found.setdefault(id(recording), set()).add(kind)
+                if kind == "stranger":
+                    found[id(recording)].add("person")
                 if name is not None and name not in recording["persons"]:
                     recording["persons"].append(name)
                 if known:

@@ -2181,10 +2181,11 @@ export class EufyEventsCard extends HTMLElement {
     dayOf(date) { return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
     name(id) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
     kind(type) { return DETECTION_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en'][type] ?? type; }
-    kinds(record) { return (record.detections ?? []).map(type => this.kindText(record, type)).join(' · '); }
+    kinds(record) { return this.shownTypes(record).map(type => this.kindText(record, type)).join(' · '); }
+    shownTypes(record) { const types = record.detections ?? []; return types.includes('stranger') && !record.known ? types.filter(type => type !== 'person') : types; }
     kindText(record, type) { return type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type === 'person' && record.known ? 'known_person' : type); }
     kindLine(record) {
-        const line = document.createElement('span'), types = record.detections ?? [];
+        const line = document.createElement('span'), types = this.shownTypes(record);
         line.className = 'event-type';
         types.forEach((type, index) => {
             const parts = graphemes(this.kindText(record, type)), more = index < types.length - 1, chip = document.createElement('span'), lead = document.createElement('span');

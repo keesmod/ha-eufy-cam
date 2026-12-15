@@ -271,11 +271,13 @@ export class EufyEventsCard extends HTMLElement {
   private name(id: string) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
   private kind(type: string) { return DETECTION_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en'][type] ?? type; }
   /** The detection types of a recording. A recognized person shows the names, such as Person: Peter (#372), or Known person when Eufy gave no name (#502). */
-  private kinds(record: StoredEvent) { return (record.detections ?? []).map(type => this.kindText(record, type)).join(' · '); }
+  private kinds(record: StoredEvent) { return this.shownTypes(record).map(type => this.kindText(record, type)).join(' · '); }
+  /** #502: the types that a tile and the player title name. A stranger is a person too, so the integration lists both, and Person shows next to Unknown person only for a recognized person. The type filter keeps both. */
+  private shownTypes(record: StoredEvent) { const types = record.detections ?? []; return types.includes('stranger') && !record.known ? types.filter(type => type !== 'person') : types; }
   private kindText(record: StoredEvent, type: string) { return type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type === 'person' && record.known ? 'known_person' : type); }
   /** #502: the detection types of a tile, each with its icon in its colour before its text, between the same separators as the player title. The icon stays with the first letter of its type, and each separator with the last letter before it, so a separator never starts a line, also where a narrow tile breaks a word anywhere. The text names the type, so the icon is hidden from assistive technology. */
   private kindLine(record: StoredEvent) {
-    const line = document.createElement('span'), types = record.detections ?? []; line.className = 'event-type';
+    const line = document.createElement('span'), types = this.shownTypes(record); line.className = 'event-type';
     types.forEach((type, index) => {
       const parts = graphemes(this.kindText(record, type)), more = index < types.length - 1, chip = document.createElement('span'), lead = document.createElement('span');
       // A recognized person takes the style of known_person (#502).

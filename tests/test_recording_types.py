@@ -120,7 +120,8 @@ def test_occurrences_keep_only_the_name_of_a_recognized_person():
 def test_occurrences_mark_a_person_whom_eufy_recognized_without_a_name():
     """#502: Eufy codes 3111 and 3303 report a recognized person, also without a
     name. A notification written first unrecognized and then recognized counts as
-    recognized."""
+    recognized. Eufy reports a stranger, code 3112, as a person with the
+    recognition unknown, which is the stranger type."""
     found = occurrences(
         [
             state("2026-12-03T07:00:00+00:00", "person", recognition="known"),
@@ -137,7 +138,7 @@ def test_occurrences_mark_a_person_whom_eufy_recognized_without_a_name():
     assert found == [
         (utc("2026-12-03T07:00:00"), "person", None, True),
         (utc("2026-12-03T07:01:00"), "person", None, True),
-        (utc("2026-12-03T07:02:00"), "person", None, False),
+        (utc("2026-12-03T07:02:00"), "stranger", None, False),
         (utc("2026-12-03T07:03:00"), "person", None, False),
         (utc("2026-12-03T07:04:00"), "stranger", None, False),
         (utc("2026-12-03T07:05:00"), "pet", None, False),
@@ -238,13 +239,15 @@ def test_recognized_names_label_their_clip_once_in_order():
 
 def test_a_recognized_person_without_a_name_marks_its_clip_known():
     """#502: `known` marks a clip with a person whom Eufy recognized, named or
-    not. An unrecognized person in the same clip does not undo it."""
+    not. An unrecognized person in the same clip does not undo it, and a stranger
+    in it keeps its own type. A stranger is a person too."""
     recordings = [
         clip("2026-12-03T08:00:00", "2026-12-03T08:01:00"),
         clip("2026-12-03T09:00:00", "2026-12-03T09:01:00"),
         clip("2026-12-03T10:00:00", "2026-12-03T10:01:00"),
         clip("2026-12-03T11:00:00", "2026-12-03T11:01:00"),
         clip("2026-12-03T11:00:00", "2026-12-03T11:01:00", "camera.garden"),
+        clip("2026-12-03T12:00:00", "2026-12-03T12:01:00", "camera.garden"),
     ]
     assign(
         recordings,
@@ -258,7 +261,11 @@ def test_a_recognized_person_without_a_name_marks_its_clip_known():
                 # Later than 30 s after the last clip ended: no clip.
                 (utc("2026-12-03T10:02:00"), "person", None, True),
             ],
-            "camera.garden": [(utc("2026-12-03T10:00:05"), "person", "Anna", True)],
+            "camera.garden": [
+                (utc("2026-12-03T10:00:05"), "person", "Anna", True),
+                (utc("2026-12-03T10:00:20"), "stranger", None, False),
+                (utc("2026-12-03T11:00:05"), "stranger", None, False),
+            ],
         },
         ZONE,
     )
@@ -267,10 +274,11 @@ def test_a_recognized_person_without_a_name_marks_its_clip_known():
         ["person", "stranger"],
         ["pet"],
         [],
-        ["person"],
+        ["person", "stranger"],
+        ["person", "stranger"],
     ]
-    assert [r["persons"] for r in recordings] == [[], [], [], [], ["Anna"]]
-    assert [r["known"] for r in recordings] == [True, False, False, False, True]
+    assert [r["persons"] for r in recordings] == [[], [], [], [], ["Anna"], []]
+    assert [r["known"] for r in recordings] == [True, False, False, False, True, False]
 
 
 def test_a_homebase_ring_labels_its_clip_without_a_notification():
@@ -384,8 +392,9 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
         person_name="Peter",
     )
     record(hass, event, "2026-12-03T07:11:21+00:00", "motion")
-    # #502: a person whom Eufy recognized without a name.
+    # #502: a person whom Eufy recognized without a name, and a stranger.
     record(hass, event, "2026-12-03T08:00:03+00:00", "person", recognition="known")
+    record(hass, event, "2026-12-03T08:00:06+00:00", "person", recognition="unknown")
     record(hass, event, "2026-12-03T12:00:00+00:00", "ring")
     await hass.async_block_till_done()
     await async_wait_recording_done(hass)
@@ -409,7 +418,7 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
         assert labels == {
             "2026-12-03T04:45:19": ["pet"],
             "2026-12-03T08:11:14": ["person"],
-            "2026-12-03T09:00:00": ["person"],
+            "2026-12-03T09:00:00": ["person", "stranger"],
         }
         # #372: the recorder keeps the name of a recognized person.
         assert [r["persons"] for r in data["recordings"]] == [[], ["Peter"], []]
