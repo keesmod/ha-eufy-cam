@@ -25,6 +25,7 @@ auto_load: true
 | `title` | text | Optional heading. The default is **Events**, or **Gebeurtenissen** when Home Assistant uses Dutch. |
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
 | `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion`, or a list of them | Optional. Opens the card with these types chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
+| `detection_styles` | per detection type an `icon`, a `color` or both | Optional. Changes the icon and color that each tile shows before a detection type, see [icons and colors of detection types](#icons-and-colors-of-detection-types). |
 
 From integration 0.8.62 the **‹** and **›** buttons next to the date step one
 day back or forward and load that day, like a date change
@@ -194,6 +195,66 @@ with these limits:
   recording ended. A more specific type replaces **Motion** and **Radar
   motion**. On the tested HomeBase 3 each notification came 3 to 10 seconds
   after its recording began.
+
+### Icons and colors of detection types
+
+From integration 0.8.70 each detection type on a tile starts with an icon in
+its own color, so you see at a glance what each recording shows
+([issue #502](https://github.com/keesmod/ha-eufy-cam/issues/502)). The text of
+the type keeps its color, so it stays readable in light and dark themes. The
+player title and the **Type** filter keep plain text, and the bell on the
+preview of a doorbell press stays. The **Recordings** dialog of the camera card
+shows the default icons and colors.
+
+| Type | Icon | Color |
+|---|---|---|
+| `person` | `mdi:walk` | `red` |
+| `stranger` | `mdi:account-question` | `deep-orange` |
+| `pet` | `mdi:paw` | `orange` |
+| `dog` | `mdi:dog` | `orange` |
+| `dog_lick` | `mdi:dog-side` | `orange` |
+| `dog_poop` | `mdi:emoticon-poop` | `brown` |
+| `vehicle` | `mdi:car` | `blue` |
+| `ring` | `mdi:bell-ring` | `cyan` |
+| `package_delivered` | `mdi:package-down` | `green` |
+| `package_taken` | `mdi:package-up` | `amber` |
+| `package_stranded` | `mdi:package-variant-closed` | `brown` |
+| `loitering` | `mdi:account-clock` | `purple` |
+| `crying` | `mdi:emoticon-cry-outline` | `pink` |
+| `sound` | `mdi:volume-high` | `indigo` |
+| `radar_motion` | `mdi:radar` | `teal` |
+| `motion` | `mdi:motion-sensor` | `blue-grey` |
+
+To change them, give a type an `icon`, a `color` or both under
+`detection_styles` in the card's code editor:
+
+```yaml
+type: custom:eufy-events-card
+detection_styles:
+  person:
+    icon: mdi:account
+    color: deep-orange
+  pet:
+    color: "#8bc34a"
+  motion:
+    icon: none
+```
+
+- `icon` takes a Home Assistant icon such as `mdi:dog` from
+  [Material Design Icons](https://pictogrammers.com/library/mdi/), or `none`
+  for no icon.
+- `color` takes a Home Assistant theme color, which follows your theme, or a CSS
+  color such as `"#ff9800"`, `rgb(255 152 0)` or `var(--accent-color)`. Quote a
+  value that starts with `#`, because YAML reads the rest of the line as a
+  comment. The theme colors are `primary`, `accent`, `red`, `pink`, `purple`,
+  `deep-purple`, `indigo`, `blue`, `light-blue`, `cyan`, `teal`, `green`,
+  `light-green`, `lime`, `yellow`, `amber`, `orange`, `deep-orange`, `brown`,
+  `light-grey`, `grey`, `dark-grey`, `blue-grey`, `black`, `white`,
+  `primary-text`, `secondary-text` and `disabled`.
+- A type keeps the default of what you leave out, and the types you do not list
+  keep theirs.
+- In a forced colors mode, such as Windows High Contrast, the icons take the
+  text color.
 
 ### Download a recording
 

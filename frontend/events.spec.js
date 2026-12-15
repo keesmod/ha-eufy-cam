@@ -467,6 +467,75 @@ test('a doorbell press shows a bell on its preview and filters as Doorbell press
  await chooseTypes(page,'ring');await expect(page.locator('.status')).toContainText('3 recordings');await expect(page.locator('.ring-badge')).toHaveCount(3);
  await chooseTypes(page,'person');await expect(page.locator('.ring-badge')).toHaveCount(1);
 });
+// #502: a stand-in for Home Assistant's ha-icon, whose ha-svg-icon fills the icon with --icon-primary-color or the text colour.
+const haIcon=page=>page.evaluate(()=>{if(!customElements.get('ha-icon'))customElements.define('ha-icon',class extends HTMLElement{connectedCallback(){if(!this.shadowRoot)this.attachShadow({mode:'open'}).innerHTML='<style>:host{fill:currentcolor}svg{display:block;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:var(--icon-primary-color,currentcolor)}</style><svg viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';}});});
+// #502: per tile, each detection type's icon name, the fill of its SVG and aria-hidden, or null for a type without an icon.
+const kindIcons=page=>page.locator('.event').evaluateAll(list=>list.map(tile=>[...tile.querySelectorAll('.kind')].map(kind=>{const icon=kind.querySelector('ha-icon');return icon?[icon.getAttribute('icon'),getComputedStyle(icon.shadowRoot.querySelector('svg')).fill,icon.getAttribute('aria-hidden')]:null;})));
+test('each detection type starts with its icon in its colour, and the text stays the same (#502)',async({page})=>{
+ await haIcon(page);
+ const kinds=[{...rows[0],detections:['person','pet'],persons:['Peter']},{...rows[1],detections:['ring']},{...rows[2],detections:[]},{...rows[3],detections:['vehicle','package_delivered']}];
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:kinds,complete:true}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('4 recordings');
+ await expect(page.locator('.event-type')).toHaveText(['Person: Peter · Pet','Doorbell pressed','Motion','Vehicle · Package delivered']);
+ expect(await kindIcons(page)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']],[['mdi:car','rgb(33, 150, 243)','true'],['mdi:package-down','rgb(76, 175, 80)','true']]]);
+ // The icon comes before its text and leaves the tile's name to the text. The bell of a doorbell press stays on its preview.
+ await expect(page.locator('.event').nth(0)).toHaveAccessibleName(/Person: Peter · Pet$/);
+ expect(await page.locator('.kind').first().evaluate(kind=>kind.firstElementChild.localName)).toBe('ha-icon');
+ await expect(page.locator('.event').nth(1).locator('.ring-badge')).toHaveCount(1);
+ // A theme's own colour of that name wins over the default value. A theme that colours every icon does not change these.
+ await page.evaluate(()=>{card.style.setProperty('--red-color','rgb(1, 2, 3)');card.style.setProperty('--icon-primary-color','rgb(9, 9, 9)');});
+ expect((await kindIcons(page))[0]).toEqual([['mdi:walk','rgb(1, 2, 3)','true'],['mdi:paw','rgb(255, 152, 0)','true']]);
+ // The player title keeps the plain text.
+ await page.locator('.event').first().click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Person: Peter · Pet');
+});
+test('detection_styles changes the icon and colour of a type, also on the shown tiles without a request, and is validated (#502)',async({page})=>{
+ await haIcon(page);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true']],[['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']]]);
+ const requests=await page.evaluate(()=>urls.length);
+ // A theme colour by name, a CSS colour and none, which shows the text without an icon.
+ await page.evaluate(()=>card.setConfig({detection_styles:{person:{icon:'mdi:account',color:'#00ff00'},pet:{icon:'none'},motion:{color:'rebeccapurple'}}}));
+ expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:account','rgb(0, 255, 0)','true']],[null],[['mdi:motion-sensor','rgb(102, 51, 153)','true']]]);
+ await expect(page.locator('.event-type').nth(1)).toHaveText('Pet');
+ expect(await page.evaluate(()=>urls.length)).toBe(requests);
+ // A type keeps the default of what its style leaves out, and the other types go back to theirs.
+ await page.evaluate(()=>card.setConfig({detection_styles:{person:{color:'teal'}}}));
+ expect((await kindIcons(page)).slice(0,3)).toEqual([[['mdi:walk','rgb(0, 150, 136)','true']],[['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']]]);
+ // A new load and the next page use the option too.
+ await page.evaluate(()=>card.setConfig({detection_styles:{pet:{icon:'mdi:cat',color:'var(--accent-color)'}}}));await page.evaluate(()=>card.style.setProperty('--accent-color','rgb(4, 5, 6)'));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ expect((await kindIcons(page))[1]).toEqual([['mdi:cat','rgb(4, 5, 6)','true']]);
+ await page.getByRole('button',{name:'Next page',exact:true}).click();await expect(page.locator('.page-info')).toHaveText('2 / 9');
+ expect((await kindIcons(page)).flat().filter(icon=>icon?.[0]==='mdi:paw')).toEqual([]);
+ // An empty style or an empty option keeps the defaults.
+ for(const detection_styles of [{},{person:{}},{person:{icon:'none'}},{ring:{icon:'hass:bell',color:'hsl(10 50% 50%)'}},{motion:{color:'secondary-text'}}])expect(await page.evaluate(detection_styles=>{try{document.createElement('eufy-events-card').setConfig({detection_styles});return 'ok';}catch(error){return error.message;}},detection_styles)).toBe('ok');
+ for(const [detection_styles,message] of [
+  ['red','detection_styles must list detection types such as person, each with an icon, a color or both'],[['person'],'detection_styles must list detection types such as person, each with an icon, a color or both'],[null,'detection_styles must list detection types such as person, each with an icon, a color or both'],
+  [{cat:{color:'red'}},'detection_styles: cat is not a detection type such as person or motion'],[{none:{color:'red'}},'detection_styles: none is not a detection type such as person or motion'],[{Person:{color:'red'}},'detection_styles: Person is not a detection type such as person or motion'],
+  [{person:'red'},'detection_styles: give person an icon, a color or both'],[{person:null},'detection_styles: give person an icon, a color or both'],[{person:{colour:'red'}},'detection_styles: give person an icon, a color or both'],
+  [{person:{icon:'walk'}},'detection_styles: the icon of person must be an icon such as mdi:walk, or none'],[{person:{icon:'mdi:walk"><img src=x>'}},'detection_styles: the icon of person must be an icon such as mdi:walk, or none'],[{person:{icon:1}},'detection_styles: the icon of person must be an icon such as mdi:walk, or none'],[{person:{icon:''}},'detection_styles: the icon of person must be an icon such as mdi:walk, or none'],
+  [{pet:{color:'nocolor'}},'detection_styles: the color of pet must be a color such as red or #ff9800'],[{pet:{color:'red;background:url(x)'}},'detection_styles: the color of pet must be a color such as red or #ff9800'],[{pet:{color:5}},'detection_styles: the color of pet must be a color such as red or #ff9800'],[{pet:{color:''}},'detection_styles: the color of pet must be a color such as red or #ff9800'],
+ ])expect(await page.evaluate(detection_styles=>{try{document.createElement('eufy-events-card').setConfig({detection_styles});}catch(error){return error.message;}},detection_styles)).toBe(message);
+ // An invalid option leaves the shown card as it was.
+ expect(await page.evaluate(()=>{try{card.setConfig({detection_styles:{pet:{color:'nocolor'}}});}catch(error){return error.message;}})).toBe('detection_styles: the color of pet must be a color such as red or #ff9800');
+ await expect(page.locator('.status')).toContainText('105 recordings');
+});
+test('the icon stays beside the first line of its text, within the tile, also right to left and on a phone (#502)',async({page})=>{
+ await haIcon(page);
+ const long=[{...rows[0],detections:['person','pet'],persons:['Alexandra van den Berg-Smit']},{...rows[1],detections:['package_stranded']}];
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:long,complete:true}}));
+ await page.setViewportSize({width:320,height:800});await page.evaluate(()=>card.style.width='260px');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('2 recordings');
+ const placed=()=>page.locator('.kind').evaluateAll(list=>list.map(kind=>{const tile=kind.closest('.event').getBoundingClientRect(),icon=kind.querySelector('ha-icon').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(kind.querySelector('.kind-text'));const lines=[...range.getClientRects()],first=lines[0],rtl=getComputedStyle(kind).direction==='rtl';
+  return {lines:new Set(lines.map(r=>Math.round(r.top))).size,beside:rtl?icon.left>=first.right-.5:icon.right<=first.left+.5,firstLine:icon.top<first.bottom&&icon.bottom>first.top,within:[icon,...lines].every(r=>r.left>=tile.left-.5&&r.right<=tile.right+.5),size:Math.round(icon.width)};}));
+ // The long name wraps within its tile, and its icon stays beside its first line.
+ const ltr=await placed();expect(ltr[0].lines).toBeGreaterThan(1);
+ for(const kind of ltr)expect(kind).toMatchObject({beside:true,firstLine:true,within:true,size:14});
+ await page.evaluate(()=>card.setAttribute('dir','rtl'));
+ for(const kind of await placed())expect(kind).toMatchObject({beside:true,firstLine:true,within:true});
+ await page.evaluate(()=>{card.removeAttribute('dir');card.style.width='';});await page.setViewportSize({width:1280,height:720});
+ for(const kind of await placed())expect(kind).toMatchObject({beside:true,firstLine:true,within:true,size:16});
+});
 // #412: a recording without a type shows Motion, so every tile has a type line, and a taller tile does not move the previews of its row.
 test('a recording without a type shows Motion and the previews of a row line up',async({page})=>{
  const mixed=[{...rows[0],detections:['person'],persons:['Alexandra van den Berg-Smit']},{...rows[1],detections:[]},{...rows[2],detections:['pet']},{...rows[3],detections:undefined}];
