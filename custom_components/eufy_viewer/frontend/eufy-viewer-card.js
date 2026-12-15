@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.70-beta.2";
+const EUFY_VIEWER_CARD_VERSION = "0.8.70-beta.3";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -1900,8 +1900,9 @@ if (!window.customCards.some(card => card.type === "eufy-viewer-card"))
 const DETECTIONS = ['person', 'stranger', 'pet', 'dog', 'dog_lick', 'dog_poop', 'vehicle', 'ring', 'package_delivered', 'package_taken', 'package_stranded', 'loitering', 'crying', 'sound', 'radar_motion', 'motion'];
 const detectionValue = (type) => typeof type === 'string' && (type === 'none' || DETECTIONS.includes(type));
 const chosenTypes = (detection) => { const chosen = new Set((Array.isArray(detection) ? detection : detection === undefined ? [] : [detection]).map(type => type === 'none' ? 'motion' : type)); return DETECTIONS.filter(type => chosen.has(type)); };
+const STYLE_TYPES = [...DETECTIONS, 'known_person'];
 const DETECTION_STYLES = {
-    person: { icon: 'mdi:walk', color: 'red' }, stranger: { icon: 'mdi:account-question', color: 'deep-orange' }, pet: { icon: 'mdi:paw', color: 'orange' }, dog: { icon: 'mdi:dog', color: 'orange' }, dog_lick: { icon: 'mdi:dog-side', color: 'orange' }, dog_poop: { icon: 'mdi:emoticon-poop', color: 'brown' },
+    person: { icon: 'mdi:walk', color: 'red' }, known_person: { icon: 'mdi:account-check', color: 'green' }, stranger: { icon: 'mdi:account-question', color: 'deep-orange' }, pet: { icon: 'mdi:paw', color: 'orange' }, dog: { icon: 'mdi:dog', color: 'orange' }, dog_lick: { icon: 'mdi:dog-side', color: 'orange' }, dog_poop: { icon: 'mdi:emoticon-poop', color: 'brown' },
     vehicle: { icon: 'mdi:car', color: 'blue' }, ring: { icon: 'mdi:bell-ring', color: 'cyan' }, package_delivered: { icon: 'mdi:package-down', color: 'green' }, package_taken: { icon: 'mdi:package-up', color: 'amber' }, package_stranded: { icon: 'mdi:package-variant-closed', color: 'brown' },
     loitering: { icon: 'mdi:account-clock', color: 'purple' }, crying: { icon: 'mdi:emoticon-cry-outline', color: 'pink' }, sound: { icon: 'mdi:volume-high', color: 'indigo' }, radar_motion: { icon: 'mdi:radar', color: 'teal' }, motion: { icon: 'mdi:motion-sensor', color: 'blue-grey' }
 };
@@ -1924,14 +1925,14 @@ const newerColor = (color) => {
 const graphemes = (text) => typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter().segment(text), part => part.segment) : text.match(/\P{M}[\p{M}\p{Emoji_Modifier}]*(?:\u200d\P{M}[\p{M}\p{Emoji_Modifier}]*)*|\p{M}+/gu) ?? [];
 const cssColor = (color) => { const fallback = THEME_COLORS.get(color); return fallback ? `var(--${color}-color, ${fallback})` : color; };
 function detectionStyles(option) {
-    const styles = new Map(DETECTIONS.map(type => [type, { ...DETECTION_STYLES[type] }]));
+    const styles = new Map(STYLE_TYPES.map(type => [type, { ...DETECTION_STYLES[type] }]));
     if (option === undefined)
         return styles;
     if (!option || typeof option !== 'object' || Array.isArray(option))
         throw new Error('detection_styles must list detection types such as person, each with an icon, a color or both');
     for (const [type, style] of Object.entries(option)) {
-        if (!DETECTIONS.includes(type))
-            throw new Error(`detection_styles: ${type.slice(0, 40)} is not a detection type such as person or motion`);
+        if (!STYLE_TYPES.includes(type))
+            throw new Error(`detection_styles: ${type.slice(0, 40)} is not a detection type such as person or motion, or known_person`);
         if (!style || typeof style !== 'object' || Array.isArray(style))
             throw new Error(`detection_styles: give ${type} an icon, a color or both`);
         const other = Object.keys(style).find(key => key !== 'icon' && key !== 'color');
@@ -1970,8 +1971,8 @@ function ringBadge() {
 }
 const PERSON_NAME = /^[^\x00-\x1f\x7f]{1,128}$/u;
 const DETECTION_TEXT = {
-    nl: { person: 'Persoon', stranger: 'Onbekende persoon', pet: 'Huisdier', dog: 'Hond', dog_lick: 'Likkende hond', dog_poop: 'Poepende hond', vehicle: 'Voertuig', ring: 'Aangebeld', package_delivered: 'Pakket bezorgd', package_taken: 'Pakket meegenomen', package_stranded: 'Pakket achtergebleven', loitering: 'Rondhangen', crying: 'Huilen', sound: 'Geluid', radar_motion: 'Radarbeweging', motion: 'Beweging' },
-    en: { person: 'Person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion' }
+    nl: { person: 'Persoon', known_person: 'Bekende persoon', stranger: 'Onbekende persoon', pet: 'Huisdier', dog: 'Hond', dog_lick: 'Likkende hond', dog_poop: 'Poepende hond', vehicle: 'Voertuig', ring: 'Aangebeld', package_delivered: 'Pakket bezorgd', package_taken: 'Pakket meegenomen', package_stranded: 'Pakket achtergebleven', loitering: 'Rondhangen', crying: 'Huilen', sound: 'Geluid', radar_motion: 'Radarbeweging', motion: 'Beweging' },
+    en: { person: 'Person', known_person: 'Known person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion' }
 };
 const EVENTS_TEXT = {
     nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', today: 'Vandaag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting: 'Wachten tot de opname klaar is…', notFound: 'Geen opname van deze camera op dat moment.', linkTime: 'Deze opnamelink heeft geen geldige tijd.', sound: 'Geluid aan', muted: 'Speelt af zonder geluid.' },
@@ -2181,7 +2182,7 @@ export class EufyEventsCard extends HTMLElement {
     name(id) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
     kind(type) { return DETECTION_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en'][type] ?? type; }
     kinds(record) { return (record.detections ?? []).map(type => this.kindText(record, type)).join(' · '); }
-    kindText(record, type) { return type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type); }
+    kindText(record, type) { return type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type === 'person' && record.known ? 'known_person' : type); }
     kindLine(record) {
         const line = document.createElement('span'), types = record.detections ?? [];
         line.className = 'event-type';
@@ -2189,6 +2190,7 @@ export class EufyEventsCard extends HTMLElement {
             const parts = graphemes(this.kindText(record, type)), more = index < types.length - 1, chip = document.createElement('span'), lead = document.createElement('span');
             chip.className = 'kind';
             chip.dataset.type = type;
+            chip.dataset.style = type === 'person' && record.known ? 'known_person' : type;
             lead.className = 'kind-lead';
             const last = more && parts.length > 1 ? parts.pop() : '';
             lead.textContent = parts.shift() ?? '';
@@ -2207,7 +2209,7 @@ export class EufyEventsCard extends HTMLElement {
         return line;
     }
     decorate(chip) {
-        const style = this.styles.get(chip.dataset.type ?? ''), lead = chip.querySelector('.kind-lead');
+        const style = this.styles.get(chip.dataset.style ?? ''), lead = chip.querySelector('.kind-lead');
         let icon = lead.querySelector('ha-icon');
         if (!style || style.icon === 'none') {
             icon?.remove();
@@ -2660,7 +2662,7 @@ export class EufyEventsCard extends HTMLElement {
         const allowed = new Set(this.cameras());
         if (data.complete !== true || !Array.isArray(data.recordings) || data.recordings.length > 10000 || data.recordings.some((r) => !allowed.has(r.entity_id) || !/^[a-f0-9]{32}$/.test(r.id) || typeof r.start !== 'string' || typeof r.end !== 'string'))
             throw new Error('history_incomplete');
-        return data.recordings.map((r) => { const known = Array.isArray(r.detections) ? r.detections.filter(type => DETECTIONS.includes(type)) : [], detections = known.length ? known : ['motion']; return { ...r, detections, persons: detections.includes('person') && Array.isArray(r.persons) ? r.persons.filter(name => typeof name === 'string' && PERSON_NAME.test(name)) : [] }; });
+        return data.recordings.map((r) => { const listed = Array.isArray(r.detections) ? r.detections.filter(type => DETECTIONS.includes(type)) : [], detections = listed.length ? listed : ['motion'], person = detections.includes('person'), persons = person && Array.isArray(r.persons) ? r.persons.filter(name => typeof name === 'string' && PERSON_NAME.test(name)) : []; return { ...r, detections, persons, known: person && (r.known === true || persons.length > 0) }; });
     }
     followLink = () => {
         if (!location.search.includes('eufy_play') || !this.isConnected || !this.getClientRects().length || !this.ha || this.hasAttribute('embedded') || document.visibilityState !== 'visible')

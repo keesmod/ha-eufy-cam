@@ -25,7 +25,7 @@ auto_load: true
 | `title` | text | Optional heading. The default is **Events**, or **Gebeurtenissen** when Home Assistant uses Dutch. |
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
 | `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion`, or a list of them | Optional. Opens the card with these types chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
-| `detection_styles` | per detection type an `icon`, a `color` or both | Optional. Changes the icon and color that each tile shows before a detection type, see [icons and colors of detection types](#icons-and-colors-of-detection-types). |
+| `detection_styles` | per detection type, or `known_person`, an `icon`, a `color` or both | Optional. Changes the icon and color that each tile shows before a detection type, see [icons and colors of detection types](#icons-and-colors-of-detection-types). |
 
 From integration 0.8.62 the **‹** and **›** buttons next to the date step one
 day back or forward and load that day, like a date change
@@ -146,7 +146,10 @@ title ([issue #372](https://github.com/keesmod/ha-eufy-cam/issues/372)). The
 name is the `person_name` of the camera's event, see
 [camera events](NOTIFICATIONS.md). Eufy supplies it only for a face it
 recognized, so other person recordings show **Person**. The **Type** filter
-offers types, not names.
+offers types, not names. From integration 0.8.70 a person whom Eufy recognized
+without giving a name shows **Known person**, and every recognized person gets
+an [icon and color](#icons-and-colors-of-detection-types) of its own
+([issue #502](https://github.com/keesmod/ha-eufy-cam/issues/502)).
 
 From integration 0.8.65 with bridge 0.8.56 a recording that the HomeBase made
 for a doorbell press shows **Doorbell pressed**, also without a matching
@@ -200,15 +203,20 @@ with these limits:
 
 From integration 0.8.70 each detection type on a tile starts with an icon in
 its own color, so you see at a glance what each recording shows
-([issue #502](https://github.com/keesmod/ha-eufy-cam/issues/502)). The text of
+([issue #502](https://github.com/keesmod/ha-eufy-cam/issues/502)). A person
+whom Eufy recognized has the icon and color of `known_person`. The text of
 the type keeps its color, so it stays readable in light and dark themes. The
 player title and the **Type** filter keep plain text, and the bell on the
 preview of a doorbell press stays. The **Recordings** dialog of the camera card
-shows the default icons and colors.
+shows the default icons and colors. The reporter
+[reported](https://github.com/keesmod/ha-eufy-cam/issues/502#issuecomment-7738106041)
+the icons and colors working on 2026-12-15. The `known_person` style is not yet
+confirmed.
 
 | Type | Icon | Color |
 |---|---|---|
 | `person` | `mdi:walk` | `red` |
+| `known_person` | `mdi:account-check` | `green` |
 | `stranger` | `mdi:account-question` | `deep-orange` |
 | `pet` | `mdi:paw` | `orange` |
 | `dog` | `mdi:dog` | `orange` |
@@ -260,6 +268,11 @@ detection_styles:
   icon takes the text color instead.
 - A type keeps the default of what you leave out, and the types you do not list
   keep theirs.
+- `known_person` styles **Person** on a recording of a person whom Eufy
+  recognized, with or without a name. It is a style, not a type, so the
+  **Type** filter and the `detection` option keep **Person** for these
+  recordings. A style of `person` leaves `known_person` as it is, and the other
+  way round.
 - In a forced colors mode, such as Windows High Contrast, the icons take the
   text color.
 

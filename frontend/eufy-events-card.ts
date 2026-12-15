@@ -5,16 +5,18 @@ interface RecordingLink { entity: string; wall: number; until: number; before?: 
 /** #502: how a tile shows a detection type. `icon` is a Home Assistant icon such as mdi:walk, or none. `color` is a Home Assistant theme colour such as red, or a CSS colour. */
 interface DetectionStyle { icon: string; color: string }
 interface EventsConfig { entities?: string[]; title?: string; auto_load?: boolean; detection?: string | string[]; detection_styles?: Record<string, Partial<DetectionStyle>> }
-interface StoredEvent { entity_id: string; id: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[] }
+interface StoredEvent { entity_id: string; id: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[]; known?: boolean }
 /** #353: detection types from the Eufy notifications Home Assistant recorded for a recording, most specific first. */
 const DETECTIONS: readonly string[] = ['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion'];
 /** A value of the detection option. none, the recordings without a type before integration 0.8.66, chooses Motion, which they show now (#412). */
 const detectionValue = (type: unknown) => typeof type === 'string' && (type === 'none' || DETECTIONS.includes(type));
 /** #463: the chosen types of a detection option, one type or a list, in the order of the type filter. An empty list chooses all types. */
 const chosenTypes = (detection?: string | string[]) => { const chosen = new Set((Array.isArray(detection) ? detection : detection === undefined ? [] : [detection]).map(type => type === 'none' ? 'motion' : type)); return DETECTIONS.filter(type => chosen.has(type)); };
+/** #502: the detection types that detection_styles can style, and known_person, the Person type of a recording in which Eufy recognized someone, with or without a name. */
+const STYLE_TYPES: readonly string[] = [...DETECTIONS, 'known_person'];
 /** #502: the icon and colour of each detection type on a tile, unless detection_styles changes them. */
 const DETECTION_STYLES: Readonly<Record<string, DetectionStyle>> = {
-  person:{icon:'mdi:walk',color:'red'}, stranger:{icon:'mdi:account-question',color:'deep-orange'}, pet:{icon:'mdi:paw',color:'orange'}, dog:{icon:'mdi:dog',color:'orange'}, dog_lick:{icon:'mdi:dog-side',color:'orange'}, dog_poop:{icon:'mdi:emoticon-poop',color:'brown'},
+  person:{icon:'mdi:walk',color:'red'}, known_person:{icon:'mdi:account-check',color:'green'}, stranger:{icon:'mdi:account-question',color:'deep-orange'}, pet:{icon:'mdi:paw',color:'orange'}, dog:{icon:'mdi:dog',color:'orange'}, dog_lick:{icon:'mdi:dog-side',color:'orange'}, dog_poop:{icon:'mdi:emoticon-poop',color:'brown'},
   vehicle:{icon:'mdi:car',color:'blue'}, ring:{icon:'mdi:bell-ring',color:'cyan'}, package_delivered:{icon:'mdi:package-down',color:'green'}, package_taken:{icon:'mdi:package-up',color:'amber'}, package_stranded:{icon:'mdi:package-variant-closed',color:'brown'},
   loitering:{icon:'mdi:account-clock',color:'purple'}, crying:{icon:'mdi:emoticon-cry-outline',color:'pink'}, sound:{icon:'mdi:volume-high',color:'indigo'}, radar_motion:{icon:'mdi:radar',color:'teal'}, motion:{icon:'mdi:motion-sensor',color:'blue-grey'}
 };
@@ -41,11 +43,11 @@ const graphemes = (text: string) => typeof Intl.Segmenter === 'function' ? Array
 const cssColor = (color: string) => { const fallback = THEME_COLORS.get(color); return fallback ? `var(--${color}-color, ${fallback})` : color; };
 /** #502: the style of each detection type, the defaults with the detection_styles option over them. It throws the error the card shows for an invalid option. */
 function detectionStyles(option: unknown) {
-  const styles = new Map<string, DetectionStyle>(DETECTIONS.map(type => [type, { ...DETECTION_STYLES[type] }]));
+  const styles = new Map<string, DetectionStyle>(STYLE_TYPES.map(type => [type, { ...DETECTION_STYLES[type] }]));
   if (option === undefined) return styles;
   if (!option || typeof option !== 'object' || Array.isArray(option)) throw new Error('detection_styles must list detection types such as person, each with an icon, a color or both');
   for (const [type, style] of Object.entries(option)) {
-    if (!DETECTIONS.includes(type)) throw new Error(`detection_styles: ${type.slice(0, 40)} is not a detection type such as person or motion`);
+    if (!STYLE_TYPES.includes(type)) throw new Error(`detection_styles: ${type.slice(0, 40)} is not a detection type such as person or motion, or known_person`);
     if (!style || typeof style !== 'object' || Array.isArray(style)) throw new Error(`detection_styles: give ${type} an icon, a color or both`);
     const other = Object.keys(style).find(key => key !== 'icon' && key !== 'color');
     if (other !== undefined) throw new Error(`detection_styles: ${type} takes only icon and color, not ${other.slice(0, 40)}`);
@@ -74,8 +76,8 @@ function ringBadge() {
 /** #372: the name of a person Eufy recognized, as the integration admits it: 1 to 128 characters without control characters. */
 const PERSON_NAME = /^[^\x00-\x1f\x7f]{1,128}$/u;
 const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
-  nl: { person:'Persoon', stranger:'Onbekende persoon', pet:'Huisdier', dog:'Hond', dog_lick:'Likkende hond', dog_poop:'Poepende hond', vehicle:'Voertuig', ring:'Aangebeld', package_delivered:'Pakket bezorgd', package_taken:'Pakket meegenomen', package_stranded:'Pakket achtergebleven', loitering:'Rondhangen', crying:'Huilen', sound:'Geluid', radar_motion:'Radarbeweging', motion:'Beweging' },
-  en: { person:'Person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
+  nl: { person:'Persoon', known_person:'Bekende persoon', stranger:'Onbekende persoon', pet:'Huisdier', dog:'Hond', dog_lick:'Likkende hond', dog_poop:'Poepende hond', vehicle:'Voertuig', ring:'Aangebeld', package_delivered:'Pakket bezorgd', package_taken:'Pakket meegenomen', package_stranded:'Pakket achtergebleven', loitering:'Rondhangen', crying:'Huilen', sound:'Geluid', radar_motion:'Radarbeweging', motion:'Beweging' },
+  en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
 };
 const EVENTS_TEXT = {
   nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.' },
@@ -268,15 +270,16 @@ export class EufyEventsCard extends HTMLElement {
   private dayOf(date: Date) { return `${String(date.getFullYear()).padStart(4,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
   private name(id: string) { return this.ha?.states[id]?.attributes.friendly_name ?? id; }
   private kind(type: string) { return DETECTION_TEXT[this.ha?.language?.startsWith('nl') ? 'nl' : 'en'][type] ?? type; }
-  /** The detection types of a recording. A recognized person shows the names, such as Person: Peter (#372). */
+  /** The detection types of a recording. A recognized person shows the names, such as Person: Peter (#372), or Known person when Eufy gave no name (#502). */
   private kinds(record: StoredEvent) { return (record.detections ?? []).map(type => this.kindText(record, type)).join(' · '); }
-  private kindText(record: StoredEvent, type: string) { return type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type); }
+  private kindText(record: StoredEvent, type: string) { return type === 'person' && record.persons?.length ? `${this.kind(type)}: ${record.persons.join(', ')}` : this.kind(type === 'person' && record.known ? 'known_person' : type); }
   /** #502: the detection types of a tile, each with its icon in its colour before its text, between the same separators as the player title. The icon stays with the first letter of its type, and each separator with the last letter before it, so a separator never starts a line, also where a narrow tile breaks a word anywhere. The text names the type, so the icon is hidden from assistive technology. */
   private kindLine(record: StoredEvent) {
     const line = document.createElement('span'), types = record.detections ?? []; line.className = 'event-type';
     types.forEach((type, index) => {
       const parts = graphemes(this.kindText(record, type)), more = index < types.length - 1, chip = document.createElement('span'), lead = document.createElement('span');
-      chip.className = 'kind'; chip.dataset.type = type; lead.className = 'kind-lead';
+      // A recognized person takes the style of known_person (#502).
+      chip.className = 'kind'; chip.dataset.type = type; chip.dataset.style = type === 'person' && record.known ? 'known_person' : type; lead.className = 'kind-lead';
       const last = more && parts.length > 1 ? parts.pop()! : '';
       lead.textContent = parts.shift() ?? ''; chip.append(lead, parts.join(''));
       if (more) { const tail = document.createElement('span'); tail.className = 'kind-tail'; tail.textContent = `${last}\u00a0·`; chip.append(tail); }
@@ -287,7 +290,7 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** #502: gives a detection type its icon and colour, also again after detection_styles changed. An icon none shows no icon. */
   private decorate(chip: HTMLElement) {
-    const style = this.styles.get(chip.dataset.type ?? ''), lead = chip.querySelector('.kind-lead')!;
+    const style = this.styles.get(chip.dataset.style ?? ''), lead = chip.querySelector('.kind-lead')!;
     let icon = lead.querySelector('ha-icon');
     if (!style || style.icon === 'none') { icon?.remove(); return; }
     if (!icon) { icon = document.createElement('ha-icon'); icon.className = 'kind-icon'; icon.setAttribute('aria-hidden', 'true'); lead.prepend(icon); }
@@ -571,7 +574,8 @@ export class EufyEventsCard extends HTMLElement {
     const allowed=new Set(this.cameras());
     if(data.complete!==true || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!allowed.has(r.entity_id)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
     // #412: a recording without a known notification type shows and filters as Motion, the generic type, so every tile has a type line.
-    return data.recordings.map((r:StoredEvent)=>{const known=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=known.length?known:['motion'];return {...r,detections,persons:detections.includes('person')&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[]};});
+    // #502: a recording with a person whose name Eufy gave, or that the integration marks known, shows a recognized person.
+    return data.recordings.map((r:StoredEvent)=>{const listed=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=listed.length?listed:['motion'],person=detections.includes('person'),persons=person&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[];return {...r,detections,persons,known:person&&(r.known===true||persons.length>0)};});
   }
   /** #432: an address of the view with `eufy_play`, a camera's serial or entity, and `eufy_at`, a moment with Z or an offset, opens the recording of that moment, for example from a phone alert.
    * The first rendered card that shows the camera takes the link and removes it from the address, so a reload or a second card does not open it again. The card inside the camera card leaves it.
