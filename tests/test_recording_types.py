@@ -54,13 +54,15 @@ def test_occurrences_are_distinct_typed_and_prefer_the_reported_time():
         ]
     )
     assert found == [
-        (utc("2026-12-03T03:45:22"), "pet", None),
-        (utc("2026-12-03T07:00:00"), "ring", None),
-        (utc("2026-12-03T07:11:18.820"), "person", None),
+        (utc("2026-12-03T03:45:22"), "pet", None, False),
+        (utc("2026-12-03T07:00:00"), "ring", None, False),
+        (utc("2026-12-03T07:11:18.820"), "person", None, False),
     ]
 
 
 def test_occurrences_keep_only_the_name_of_a_recognized_person():
+    """A recognized person stays recognized when the coordinator would refuse
+    the name (#502)."""
     known = {"recognition": "known"}
     found = occurrences(
         [
@@ -100,18 +102,48 @@ def test_occurrences_keep_only_the_name_of_a_recognized_person():
         ]
     )
     assert found == [
-        (utc("2026-12-03T07:00:00"), "person", "Peter"),
-        (utc("2026-12-03T07:01:00"), "person", "Anna"),
-        (utc("2026-12-03T07:02:00"), "person", None),
-        (utc("2026-12-03T07:03:00"), "stranger", None),
-        (utc("2026-12-03T07:04:00"), "person", None),
-        (utc("2026-12-03T07:05:00"), "person", None),
-        (utc("2026-12-03T07:06:00"), "person", None),
-        (utc("2026-12-03T07:07:00"), "person", None),
-        (utc("2026-12-03T07:07:10"), "person", None),
-        (utc("2026-12-03T07:07:20"), "person", "y" * 128),
-        (utc("2026-12-03T07:09:00"), "person", "Zoe"),
-        (utc("2026-12-03T07:09:00"), "person", None),
+        (utc("2026-12-03T07:00:00"), "person", "Peter", True),
+        (utc("2026-12-03T07:01:00"), "person", "Anna", True),
+        (utc("2026-12-03T07:02:00"), "person", None, False),
+        (utc("2026-12-03T07:03:00"), "stranger", None, False),
+        (utc("2026-12-03T07:04:00"), "person", None, True),
+        (utc("2026-12-03T07:05:00"), "person", None, True),
+        (utc("2026-12-03T07:06:00"), "person", None, True),
+        (utc("2026-12-03T07:07:00"), "person", None, True),
+        (utc("2026-12-03T07:07:10"), "person", None, True),
+        (utc("2026-12-03T07:07:20"), "person", "y" * 128, True),
+        (utc("2026-12-03T07:09:00"), "person", "Zoe", True),
+        (utc("2026-12-03T07:09:00"), "person", None, True),
+    ]
+
+
+def test_occurrences_mark_a_person_whom_eufy_recognized_without_a_name():
+    """#502: Eufy codes 3111 and 3303 report a recognized person, also without a
+    name. A notification written first unrecognized and then recognized counts as
+    recognized. Eufy reports a stranger, code 3112, as a person with the
+    recognition unknown, which is the stranger type."""
+    found = occurrences(
+        [
+            state("2026-12-03T07:00:00+00:00", "person", recognition="known"),
+            state("2026-12-03T07:01:00+00:00", "person", recognition="unidentified"),
+            state("2026-12-03T07:01:00+00:00", "person", recognition="known"),
+            state("2026-12-03T07:02:00+00:00", "person", recognition="unknown"),
+            state("2026-12-03T07:03:00+00:00", "person", recognition="unidentified"),
+            state("2026-12-03T07:04:00+00:00", "stranger", recognition="known"),
+            state("2026-12-03T07:05:00+00:00", "pet", recognition="known"),
+            state("2026-12-03T07:06:00+00:00", "person", recognition="KNOWN"),
+            state("2026-12-03T07:07:00+00:00", "person"),
+        ]
+    )
+    assert found == [
+        (utc("2026-12-03T07:00:00"), "person", None, True),
+        (utc("2026-12-03T07:01:00"), "person", None, True),
+        (utc("2026-12-03T07:02:00"), "stranger", None, False),
+        (utc("2026-12-03T07:03:00"), "person", None, False),
+        (utc("2026-12-03T07:04:00"), "stranger", None, False),
+        (utc("2026-12-03T07:05:00"), "pet", None, False),
+        (utc("2026-12-03T07:06:00"), "person", None, False),
+        (utc("2026-12-03T07:07:00"), "person", None, False),
     ]
 
 
@@ -130,18 +162,18 @@ def test_each_notification_labels_the_newest_clip_that_started_before_it():
         {
             "camera.front_door": [
                 # Before the first clip of the day: no clip to label.
-                (utc("2026-12-03T05:00:00"), "person", None),
-                (utc("2026-12-03T06:16:25"), "person", None),
+                (utc("2026-12-03T05:00:00"), "person", None, False),
+                (utc("2026-12-03T06:16:25"), "person", None, False),
                 # Within two seconds before a clip starts: that clip.
-                (utc("2026-12-03T06:16:33.500"), "pet", None),
-                (utc("2026-12-03T06:16:39"), "motion", None),
+                (utc("2026-12-03T06:16:33.500"), "pet", None, False),
+                (utc("2026-12-03T06:16:39"), "motion", None, False),
                 # 30 s after the end of the newest earlier clip: still that clip.
-                (utc("2026-12-03T08:00:40"), "ring", None),
+                (utc("2026-12-03T08:00:40"), "ring", None, False),
                 # Later than 30 s after it ended: no clip.
-                (utc("2026-12-03T09:00:41"), "vehicle", None),
-                (utc("2026-12-03T09:00:01"), "motion", None),
+                (utc("2026-12-03T09:00:41"), "vehicle", None, False),
+                (utc("2026-12-03T09:00:01"), "motion", None, False),
             ],
-            "camera.other": [(utc("2026-12-03T06:16:25"), "vehicle", None)],
+            "camera.other": [(utc("2026-12-03T06:16:25"), "vehicle", None, False)],
         },
         ZONE,
     )
@@ -164,12 +196,12 @@ def test_generic_motion_shows_only_without_a_specific_type_and_order_is_stable()
         recordings,
         {
             "camera.front_door": [
-                (utc("2026-12-03T07:00:05"), "motion", None),
-                (utc("2026-12-03T07:00:10"), "pet", None),
-                (utc("2026-12-03T07:00:20"), "person", None),
-                (utc("2026-12-03T07:00:30"), "person", None),
-                (utc("2026-12-03T08:00:05"), "radar_motion", None),
-                (utc("2026-12-03T08:00:06"), "motion", None),
+                (utc("2026-12-03T07:00:05"), "motion", None, False),
+                (utc("2026-12-03T07:00:10"), "pet", None, False),
+                (utc("2026-12-03T07:00:20"), "person", None, False),
+                (utc("2026-12-03T07:00:30"), "person", None, False),
+                (utc("2026-12-03T08:00:05"), "radar_motion", None, False),
+                (utc("2026-12-03T08:00:06"), "motion", None, False),
             ]
         },
         ZONE,
@@ -189,19 +221,64 @@ def test_recognized_names_label_their_clip_once_in_order():
         recordings,
         {
             "camera.front_door": [
-                (utc("2026-12-03T07:00:05"), "person", "Peter"),
-                (utc("2026-12-03T07:00:10"), "person", None),
-                (utc("2026-12-03T07:00:20"), "person", "Anna"),
-                (utc("2026-12-03T07:00:30"), "person", "Peter"),
-                (utc("2026-12-03T08:00:05"), "pet", None),
+                (utc("2026-12-03T07:00:05"), "person", "Peter", True),
+                (utc("2026-12-03T07:00:10"), "person", None, False),
+                (utc("2026-12-03T07:00:20"), "person", "Anna", True),
+                (utc("2026-12-03T07:00:30"), "person", "Peter", True),
+                (utc("2026-12-03T08:00:05"), "pet", None, False),
                 # Later than 30 s after the last clip ended: no clip, so no name.
-                (utc("2026-12-03T09:01:00"), "person", "Peter"),
+                (utc("2026-12-03T09:01:00"), "person", "Peter", True),
             ]
         },
         ZONE,
     )
     assert [r["persons"] for r in recordings] == [["Peter", "Anna"], [], [], []]
     assert [r["detections"] for r in recordings] == [["person"], ["pet"], [], []]
+    assert [r["known"] for r in recordings] == [True, False, False, False]
+
+
+def test_a_recognized_person_without_a_name_marks_its_clip_known():
+    """#502: `known` marks a clip with a person whom Eufy recognized, named or
+    not. An unrecognized person in the same clip does not undo it, and a stranger
+    in it keeps its own type. A stranger is a person too."""
+    recordings = [
+        clip("2026-12-03T08:00:00", "2026-12-03T08:01:00"),
+        clip("2026-12-03T09:00:00", "2026-12-03T09:01:00"),
+        clip("2026-12-03T10:00:00", "2026-12-03T10:01:00"),
+        clip("2026-12-03T11:00:00", "2026-12-03T11:01:00"),
+        clip("2026-12-03T11:00:00", "2026-12-03T11:01:00", "camera.garden"),
+        clip("2026-12-03T12:00:00", "2026-12-03T12:01:00", "camera.garden"),
+    ]
+    assign(
+        recordings,
+        {
+            "camera.front_door": [
+                (utc("2026-12-03T07:00:05"), "person", None, True),
+                (utc("2026-12-03T07:00:10"), "person", None, False),
+                (utc("2026-12-03T08:00:05"), "person", None, False),
+                (utc("2026-12-03T08:00:10"), "stranger", None, False),
+                (utc("2026-12-03T09:00:05"), "pet", None, False),
+                # Later than 30 s after the last clip ended: no clip.
+                (utc("2026-12-03T10:02:00"), "person", None, True),
+            ],
+            "camera.garden": [
+                (utc("2026-12-03T10:00:05"), "person", "Anna", True),
+                (utc("2026-12-03T10:00:20"), "stranger", None, False),
+                (utc("2026-12-03T11:00:05"), "stranger", None, False),
+            ],
+        },
+        ZONE,
+    )
+    assert [r["detections"] for r in recordings] == [
+        ["person"],
+        ["person", "stranger"],
+        ["pet"],
+        [],
+        ["person", "stranger"],
+        ["person", "stranger"],
+    ]
+    assert [r["persons"] for r in recordings] == [[], [], [], [], ["Anna"], []]
+    assert [r["known"] for r in recordings] == [True, False, False, False, True, False]
 
 
 def test_a_homebase_ring_labels_its_clip_without_a_notification():
@@ -219,10 +296,10 @@ def test_a_homebase_ring_labels_its_clip_without_a_notification():
         recordings,
         {
             "camera.front_door": [
-                (utc("2026-12-03T07:00:05"), "person", None),
-                (utc("2026-12-03T08:00:05"), "motion", None),
+                (utc("2026-12-03T07:00:05"), "person", None, False),
+                (utc("2026-12-03T08:00:05"), "motion", None, False),
                 # The notification of this ring came too late for any clip.
-                (utc("2026-12-03T08:05:00"), "ring", None),
+                (utc("2026-12-03T08:05:00"), "ring", None, False),
             ]
         },
         ZONE,
@@ -259,12 +336,12 @@ def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
         clip("2026-12-03T08:01:05", "2026-12-03T08:01:40", "camera.back_door"),
     ]
     notice = [
-        (utc("2026-12-03T07:00:10"), "person", None),
-        (utc("2026-12-03T07:01:00"), "ring", None),
-        (utc("2026-12-03T08:00:30"), "ring", None),
-        (utc("2026-12-03T09:00:20"), "ring", None),
-        (utc("2026-12-03T10:00:20"), "ring", None),
-        (utc("2026-12-03T11:00:25"), "ring", None),
+        (utc("2026-12-03T07:00:10"), "person", None, False),
+        (utc("2026-12-03T07:01:00"), "ring", None, False),
+        (utc("2026-12-03T08:00:30"), "ring", None, False),
+        (utc("2026-12-03T09:00:20"), "ring", None, False),
+        (utc("2026-12-03T10:00:20"), "ring", None, False),
+        (utc("2026-12-03T11:00:25"), "ring", None, False),
     ]
     assign(
         recordings,
@@ -315,6 +392,9 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
         person_name="Peter",
     )
     record(hass, event, "2026-12-03T07:11:21+00:00", "motion")
+    # #502: a person whom Eufy recognized without a name, and a stranger.
+    record(hass, event, "2026-12-03T08:00:03+00:00", "person", recognition="known")
+    record(hass, event, "2026-12-03T08:00:06+00:00", "person", recognition="unknown")
     record(hass, event, "2026-12-03T12:00:00+00:00", "ring")
     await hass.async_block_till_done()
     await async_wait_recording_done(hass)
@@ -338,10 +418,12 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
         assert labels == {
             "2026-12-03T04:45:19": ["pet"],
             "2026-12-03T08:11:14": ["person"],
-            "2026-12-03T09:00:00": [],
+            "2026-12-03T09:00:00": ["person", "stranger"],
         }
         # #372: the recorder keeps the name of a recognized person.
         assert [r["persons"] for r in data["recordings"]] == [[], ["Peter"], []]
+        # The list is newest first.
+        assert [r["known"] for r in data["recordings"]] == [True, True, False]
 
         # A user who may read the camera but not its event entity gets no types.
         permissions = Mock()
@@ -356,6 +438,7 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
             data = await response.json()
             assert [r["detections"] for r in data["recordings"]] == [[], [], []]
             assert [r["persons"] for r in data["recordings"]] == [[], [], []]
+            assert [r["known"] for r in data["recordings"]] == [False, False, False]
 
         # A failing recorder query leaves the list intact, without types.
         with patch(
@@ -366,6 +449,7 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
             assert response.status == 200
             data = await response.json()
             assert [r["detections"] for r in data["recordings"]] == [[], [], []]
+            assert [r["known"] for r in data["recordings"]] == [False, False, False]
 
         # The calendar is unchanged and asks the recorder nothing.
         api.request.return_value = {"days": ["2026-12-03"]}

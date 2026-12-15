@@ -482,15 +482,16 @@ test('each detection type starts with its icon in its colour, and the text stays
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:kinds,complete:true}}));
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('4 recordings');
  await expect(page.locator('.event-type')).toHaveText(['Person: Peter · Pet','Doorbell pressed','Motion','Vehicle · Package delivered']);
- expect(await kindIcons(page)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']],[['mdi:car','rgb(33, 150, 243)','true'],['mdi:package-down','rgb(76, 175, 80)','true']]]);
+ // Peter is a person Eufy recognized, so his type takes the icon and colour of known_person.
+ expect(await kindIcons(page)).toEqual([[['mdi:account-check','rgb(76, 175, 80)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']],[['mdi:car','rgb(33, 150, 243)','true'],['mdi:package-down','rgb(76, 175, 80)','true']]]);
  // Each icon comes before its text and leaves the tile's name to the text. The bell of a doorbell press stays on its preview.
  expect((await typeLines(page)).map(lines=>lines.join(' '))).toEqual(['▣Person: Peter · ▣Pet','▣Doorbell pressed','▣Motion','▣Vehicle · ▣Package delivered']);
  // A no-break space keeps the separator with the type before it. Screen readers read it as a space.
  await expect(page.locator('.event').nth(0)).toHaveAccessibleName(/Person: Peter\s· Pet$/);
  await expect(page.locator('.event').nth(1).locator('.ring-badge')).toHaveCount(1);
  // A theme's own colour of that name wins over the default value. A theme that colours every icon does not change these.
- await page.evaluate(()=>{card.style.setProperty('--red-color','rgb(1, 2, 3)');card.style.setProperty('--icon-primary-color','rgb(9, 9, 9)');});
- expect((await kindIcons(page))[0]).toEqual([['mdi:walk','rgb(1, 2, 3)','true'],['mdi:paw','rgb(255, 152, 0)','true']]);
+ await page.evaluate(()=>{card.style.setProperty('--green-color','rgb(1, 2, 3)');card.style.setProperty('--icon-primary-color','rgb(9, 9, 9)');});
+ expect((await kindIcons(page))[0]).toEqual([['mdi:account-check','rgb(1, 2, 3)','true'],['mdi:paw','rgb(255, 152, 0)','true']]);
  // In forced colours, such as Windows High Contrast, each icon takes the colour of its text.
  await page.emulateMedia({forcedColors:'active'});
  expect(await page.locator('.kind').evaluateAll(list=>list.map(kind=>getComputedStyle(kind.querySelector('ha-icon').shadowRoot.querySelector('svg')).fill===getComputedStyle(kind).color))).toEqual(Array(6).fill(true));
@@ -544,7 +545,7 @@ test('detection_styles changes the icon and colour of a type, also on the shown 
  const list='detection_styles must list detection types such as person, each with an icon, a color or both',icon='detection_styles: the icon of person must be an icon such as mdi:walk, or none',color='detection_styles: the color of pet must be a color such as red or "#ff9800"';
  for(const [detection_styles,message] of [
   ['red',list],[['person'],list],[null,list],
-  [{cat:{color:'red'}},'detection_styles: cat is not a detection type such as person or motion'],[{none:{color:'red'}},'detection_styles: none is not a detection type such as person or motion'],[{Person:{color:'red'}},'detection_styles: Person is not a detection type such as person or motion'],
+  [{cat:{color:'red'}},'detection_styles: cat is not a detection type such as person or motion, or known_person'],[{none:{color:'red'}},'detection_styles: none is not a detection type such as person or motion, or known_person'],[{Person:{color:'red'}},'detection_styles: Person is not a detection type such as person or motion, or known_person'],
   [{person:'red'},'detection_styles: give person an icon, a color or both'],[{person:null},'detection_styles: give person an icon, a color or both'],
   [{person:{colour:'red'}},'detection_styles: person takes only icon and color, not colour'],[{person:{icon:'mdi:account',colour:'red'}},'detection_styles: person takes only icon and color, not colour'],
   [{person:{icon:'walk'}},icon],[{person:{icon:':walk'}},icon],[{person:{icon:'mdi:'}},icon],[{person:{icon:'mdi: walk'}},icon],[{person:{icon:'my icons:walk'}},icon],[{person:{icon:'mdi:walk"><img src=x>'}},icon],[{person:{icon:'mdi:walk\n'}},icon],[{person:{icon:1}},icon],[{person:{icon:''}},icon],
@@ -552,6 +553,71 @@ test('detection_styles changes the icon and colour of a type, also on the shown 
   [{pet:{color:'nocolor'}},color],[{pet:{color:'red;background:url(x)'}},color],[{pet:{color:'url(x)'}},color],[{pet:{color:'var(--x, url(https://example.com/a.svg#g))'}},color],[{pet:{color:'var(--x, \\75 rl(https://example.com/a.svg#g))'}},color],[{pet:{color:'redd'}},color],[{pet:{color:'#ff980'}},color],[{pet:{color:'(red)'}},color],[{pet:{color:'rgb(1 2 3))'}},color],[{pet:{color:')rgb(1 2 3)('}},color],[{pet:{color:'rgb(255 152 0);'}},color],[{pet:{color:'1rgb(255 152 0)'}},color],[{pet:{color:'rbg(255 0 0)'}},color],[{pet:{color:'future-color(1 2 3)'}},color],[{pet:{color:'color-mix(in srgb, light-drak(red, blue) 80%, white)'}},color],[{pet:{color:'var(--accent-color) !important'}},color],[{pet:{color:5}},color],[{pet:{color:''}},color],
   [{pet:{color:'x'.repeat(201)}},'detection_styles: the color of pet is longer than 200 characters'],
  ])expect(await page.evaluate(detection_styles=>{try{document.createElement('eufy-events-card').setConfig({detection_styles});}catch(error){return error.message;}},detection_styles)).toBe(message);
+});
+test('a person Eufy recognized, with or without a name, takes the icon and colour of known_person, which detection_styles changes on its own (#502)',async({page})=>{
+ await haIcon(page);
+ const people=[
+  {...rows[0],detections:['person'],persons:['Peter']},
+  // Eufy recognized a person without giving a name.
+  {...rows[1],detections:['person'],known:true},
+  {...rows[2],detections:['person']},
+  // Only a person type is recognized: not an unknown person, a pet, a recording without a type or a flag that is not true.
+  {...rows[3],detections:['stranger'],known:true},
+  {...rows[4],detections:['person','stranger'],persons:['Anna']},
+  {...rows[5],detections:['pet'],known:true},
+  {...rows[6],detections:['person'],known:'true'},
+  {...rows[7],detections:[],known:true},
+  // The integration lists a stranger as a person and a stranger. Person shows next to Unknown person only for a recognized person.
+  {...rows[8],detections:['person','stranger']},
+  {...rows[9],detections:['person','stranger'],known:true},
+ ];
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:people,complete:true}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('10 recordings');
+ expect(await page.evaluate(()=>card.records.map(r=>r.known))).toEqual([true,true,false,false,true,false,false,false,false,true]);
+ // Without a name the text says Known person, so the text tells what the icon shows.
+ await expect(page.locator('.event-type')).toHaveText(['Person: Peter','Known person','Person','Unknown person','Person: Anna · Unknown person','Pet','Person','Motion','Unknown person','Known person · Unknown person']);
+ const known=['mdi:account-check','rgb(76, 175, 80)','true'],person=['mdi:walk','rgb(244, 67, 54)','true'],stranger=['mdi:account-question','rgb(255, 111, 34)','true'],pet=['mdi:paw','rgb(255, 152, 0)','true'],motion=['mdi:motion-sensor','rgb(96, 125, 139)','true'];
+ expect(await kindIcons(page)).toEqual([[known],[known],[person],[stranger],[known,stranger],[pet],[person],[motion],[stranger],[known,stranger]]);
+ expect(await page.locator('.kind').evaluateAll(list=>list.map(kind=>kind.dataset.type))).toEqual(['person','person','person','stranger','person','stranger','pet','person','motion','stranger','person','stranger']);
+ await page.locator('.event').nth(1).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:01 · Known person');
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:02 · Person');
+ await page.getByRole('button',{name:'Close',exact:true}).click();await page.locator('.event').nth(8).click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:08 · Unknown person');
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ // The type filter offers types: a recognized person filters as Person, and a stranger as Person and Unknown person.
+ expect(await typeOptions(page)).toEqual([['','All types'],['person','Person'],['stranger','Unknown person'],['pet','Pet'],['motion','Motion']]);
+ await chooseTypes(page,'person');await expect(page.locator('.event-type')).toHaveText(['Person: Peter','Known person','Person','Person: Anna · Unknown person','Person','Unknown person','Known person · Unknown person']);
+ await chooseTypes(page,'stranger');await expect(page.locator('.event-type')).toHaveText(['Unknown person','Person: Anna · Unknown person','Unknown person','Known person · Unknown person']);
+ await chooseTypes(page);
+ // Dutch, also after a language change without a request. The previews have loaded, so any later request would come from the change.
+ await expect(page.locator('.preview img')).toHaveCount(10);const requests=await page.evaluate(()=>urls.length);
+ await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
+ await expect(page.locator('.event-type')).toHaveText(['Persoon: Peter','Bekende persoon','Persoon','Onbekende persoon','Persoon: Anna · Onbekende persoon','Huisdier','Persoon','Beweging','Onbekende persoon','Bekende persoon · Onbekende persoon']);
+ expect(await kindIcons(page)).toEqual([[known],[known],[person],[stranger],[known,stranger],[pet],[person],[motion],[stranger],[known,stranger]]);
+ await page.evaluate(()=>{card.ha.language='en';card.hass={...card.ha};});
+ // known_person has its own style. A style of person leaves it, and a style of known_person leaves person.
+ await page.evaluate(()=>card.setConfig({detection_styles:{person:{icon:'mdi:account',color:'teal'}}}));
+ const teal=['mdi:account','rgb(0, 150, 136)','true'];
+ expect(await kindIcons(page)).toEqual([[known],[known],[teal],[stranger],[known,stranger],[pet],[teal],[motion],[stranger],[known,stranger]]);
+ await page.evaluate(()=>card.setConfig({detection_styles:{known_person:{icon:'mdi:human-greeting',color:'#00ff00'}}}));
+ const own=['mdi:human-greeting','rgb(0, 255, 0)','true'];
+ expect(await kindIcons(page)).toEqual([[own],[own],[person],[stranger],[own,stranger],[pet],[person],[motion],[stranger],[own,stranger]]);
+ // A style that gives only a colour keeps the icon of known_person. none shows the text without an icon.
+ await page.evaluate(()=>card.setConfig({detection_styles:{known_person:{color:'purple'}}}));
+ expect((await kindIcons(page))[0]).toEqual([['mdi:account-check','rgb(146, 107, 199)','true']]);
+ await page.evaluate(()=>card.setConfig({detection_styles:{known_person:{icon:'none'},person:{color:'blue'}}}));
+ expect((await kindIcons(page)).slice(0,3)).toEqual([[null],[null],[['mdi:walk','rgb(33, 150, 243)','true']]]);
+ await expect(page.locator('.event-type').nth(1)).toHaveText('Known person');
+ expect(await page.evaluate(()=>urls.length)).toBe(requests);
+ // known_person is validated like a type, and is a style only: the detection option does not take it.
+ for(const [config,message] of [
+  [{detection_styles:{known_person:{icon:'walk'}}},'detection_styles: the icon of known_person must be an icon such as mdi:walk, or none'],
+  [{detection_styles:{known_person:{color:'redd'}}},'detection_styles: the color of known_person must be a color such as red or "#ff9800"'],
+  [{detection_styles:{known_person:{size:2}}},'detection_styles: known_person takes only icon and color, not size'],
+  [{detection_styles:{known_person:'green'}},'detection_styles: give known_person an icon, a color or both'],
+  [{detection_styles:{known:{color:'green'}}},'detection_styles: known is not a detection type such as person or motion, or known_person'],
+  [{detection:'known_person'},'detection must be a detection type such as person or motion, or a list of them'],
+  [{detection:['person','known_person']},'detection must be a detection type such as person or motion, or a list of them'],
+ ])expect(await page.evaluate(config=>{try{document.createElement('eufy-events-card').setConfig(config);}catch(error){return error.message;}},config)).toBe(message);
 });
 test('an icon stays with the first letter of its type, a separator never starts a line, and the text stays within the tile (#502)',async({page})=>{
  await haIcon(page);
@@ -602,7 +668,7 @@ test('a language change relabels the shown tiles, their count and the player tit
  await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
  await expect(page.locator('.event-type')).toHaveText(['Persoon: Peter · Huisdier','Aangebeld','Beweging']);await expect(page.locator('.preview').nth(1)).toHaveText('Geen voorbeeldbeeld');
  await expect(page.locator('.status')).toHaveText(/^3 opnames · \d{4}-\d\d-\d\d · HomeBase-tijd$/);await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:00 · Persoon: Peter · Huisdier');
- expect(await kindIcons(page)).toEqual([[['mdi:walk','rgb(244, 67, 54)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']]]);
+ expect(await kindIcons(page)).toEqual([[['mdi:account-check','rgb(76, 175, 80)','true'],['mdi:paw','rgb(255, 152, 0)','true']],[['mdi:bell-ring','rgb(0, 188, 212)','true']],[['mdi:motion-sensor','rgb(96, 125, 139)','true']]]);
  await expect(page.locator('.preview img')).toHaveCount(1);await expect(page.locator('dialog')).toBeVisible();
  expect(await page.evaluate(()=>urls.length)).toBe(requests);
  // A type without recordings and the other statuses of the card take their own text in the new language.

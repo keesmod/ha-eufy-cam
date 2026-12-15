@@ -2,9 +2,10 @@
 
 A HomeBase 3 does not store the detection type in the recording rows that the
 bridge lists, so the type comes from the camera's event entity history (#353).
-The names of people Eufy recognized come from the same history (#372). Only a
-doorbell press is marked in the row itself, which the bridge passes on as
-`ring` (#400).
+The names of people Eufy recognized come from the same history (#372), and so
+does whether Eufy recognized a person at all, also without a name, or reported a
+stranger (#502). Only a doorbell press is marked in the row itself, which the
+bridge passes on as `ring` (#400).
 """
 
 from __future__ import annotations
@@ -65,12 +66,20 @@ def _moment(value: Any) -> datetime | None:
     return moment if moment is not None and moment.tzinfo is not None else None
 
 
+def _known(attributes: Mapping[str, Any]) -> bool:
+    """Whether Eufy recognized the person of a notification, with or without a
+    name (#502)."""
+    return (
+        attributes.get("event_type") == "person"
+        and attributes.get("recognition") == "known"
+    )
+
+
 def _name(attributes: Mapping[str, Any]) -> str | None:
     """The name of a person Eufy recognized, as the coordinator admits it."""
     name = attributes.get("person_name")
     if (
-        attributes.get("event_type") != "person"
-        or attributes.get("recognition") != "known"
+        not _known(attributes)
         or not isinstance(name, str)
         or not 1 <= len(name) <= 128
         or any(ord(char) < 32 or ord(char) == 127 for char in name)
@@ -79,12 +88,24 @@ def _name(attributes: Mapping[str, Any]) -> str | None:
     return name
 
 
-def occurrences(states: Iterable[State]) -> list[tuple[datetime, str, str | None]]:
+Notice = tuple[datetime, str, str | None, bool]
+
+
+def _kind(attributes: Mapping[str, Any]) -> Any:
+    """The type of a notification. Eufy reports a stranger as a person with the
+    recognition unknown, which is the stranger type here (#502)."""
+    kind = attributes.get("event_type")
+    if kind == "person" and attributes.get("recognition") == "unknown":
+        return "stranger"
+    return kind
+
+
+def occurrences(states: Iterable[State]) -> list[Notice]:
     """Distinct notifications of one event entity, oldest first, with the name of
-    a recognized person."""
-    found: dict[tuple[str, str], tuple[datetime, str | None]] = {}
+    a recognized person and whether Eufy recognized the person (#502)."""
+    found: dict[tuple[str, str], tuple[datetime, str | None, bool]] = {}
     for state in states:
-        kind = state.attributes.get("event_type")
+        kind = _kind(state.attributes)
         if kind not in TYPES_SET:
             continue
         moment = _moment(state.attributes.get("occurred_at")) or _moment(state.state)
@@ -93,12 +114,19 @@ def occurrences(states: Iterable[State]) -> list[tuple[datetime, str, str | None
         key = (state.state, kind)
         first = found.get(key)
         found[key] = (
-            (moment, _name(state.attributes))
+            (moment, _name(state.attributes), _known(state.attributes))
             if first is None
-            else (first[0], first[1] or _name(state.attributes))
+            else (
+                first[0],
+                first[1] or _name(state.attributes),
+                first[2] or _known(state.attributes),
+            )
         )
     return sorted(
-        ((moment, kind, name) for (_, kind), (moment, name) in found.items()),
+        (
+            (moment, kind, name, known)
+            for (_, kind), (moment, name, known) in found.items()
+        ),
         key=lambda notice: (notice[0], notice[1]),
     )
 
@@ -115,11 +143,14 @@ def _local(value: Any, zone: tzinfo) -> datetime | None:
 
 def assign(
     recordings: list[dict[str, Any]],
-    notifications: Mapping[str, list[tuple[datetime, str, str | None]]],
+    notifications: Mapping[str, list[Notice]],
     zone: tzinfo,
 ) -> None:
-    """Set `detections` and `persons` on every recording, from its camera's
-    notifications. `persons` lists the recognized names in order of notification.
+    """Set `detections`, `persons` and `known` on every recording, from its
+    camera's notifications. `persons` lists the recognized names in order of
+    notification. `known` is true when Eufy recognized a person in it, also
+    without a name. A stranger is a person too, so its recording also gets
+    `person` (#502).
     A recording whose `ring` is true, a doorbell press in the HomeBase row, gets
     `ring` without a notification. `ring` itself is removed (#400). A ring
     notification followed within EARLY to LATE by such a recording of its camera
@@ -134,6 +165,7 @@ def assign(
     for recording in recordings:
         recording["detections"] = []
         recording["persons"] = []
+        recording["known"] = False
         if recording.pop("ring", False) is True:
             rung.add(id(recording))
         start = _local(recording.get("start"), zone)
@@ -145,7 +177,7 @@ def assign(
         camera_clips.sort(key=lambda clip: clip[0])
         starts = [clip[0] for clip in camera_clips]
         rings = [clip[0] for clip in camera_clips if id(clip[2]) in rung]
-        for moment, kind, name in notifications.get(entity_id, []):
+        for moment, kind, name, known in notifications.get(entity_id, []):
             if kind == "ring" and rings:
                 ring_idx = bisect.bisect_right(rings, moment + EARLY)
                 if ring_idx < len(rings) and rings[ring_idx] <= moment + LATE:
@@ -156,8 +188,12 @@ def assign(
             start, end, recording = camera_clips[index]
             if moment <= max(start, end) + LATE:
                 found.setdefault(id(recording), set()).add(kind)
+                if kind == "stranger":
+                    found[id(recording)].add("person")
                 if name is not None and name not in recording["persons"]:
                     recording["persons"].append(name)
+                if known:
+                    recording["known"] = True
     for recording in recordings:
         rec_id = id(recording)
         kinds = found.get(rec_id)
@@ -174,7 +210,7 @@ def assign(
 
 async def notifications_for(
     request: web.Request, cameras: Mapping[str, str], day: str
-) -> dict[str, list[tuple[datetime, str, str | None]]]:
+) -> dict[str, list[Notice]]:
     """Recorded notifications per camera entity for one HomeBase day.
 
     `cameras` maps a camera serial to its authorized camera entity. A camera

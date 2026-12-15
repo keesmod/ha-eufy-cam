@@ -60,10 +60,19 @@ export interface RecordingFiles {
 const MAX_VIDEO_FRAMES = 16_384;
 export class VideoFrameLog {
   readonly timestamps: number[] = [];
-  broken?: 'frames_overflow' | 'invalid_timestamp';
+  broken?: 'frames_gap' | 'frames_overflow' | 'invalid_timestamp';
+  private lastOffset = -1;
   /** Runs synchronously in the client's P2P receive path, so it only records numbers. */
-  readonly add = (timing: { timestampMs: number }): void => {
+  readonly add = (timing: { offset?: number; timestampMs: number }): void => {
     if (this.broken) return;
+    if (timing.offset !== undefined) {
+      if (!Number.isSafeInteger(timing.offset) || timing.offset < 0
+        || (this.timestamps.length === 0 ? timing.offset !== 0 : timing.offset <= this.lastOffset)) {
+        this.broken = 'frames_gap';
+        return;
+      }
+      this.lastOffset = timing.offset;
+    }
     if (!Number.isSafeInteger(timing.timestampMs) || timing.timestampMs < 0) this.broken = 'invalid_timestamp';
     else if (this.timestamps.length >= MAX_VIDEO_FRAMES) this.broken = 'frames_overflow';
     else this.timestamps.push(timing.timestampMs);
@@ -81,6 +90,8 @@ const MAX_RECORDING_AUDIO_OFFSET_MS = 30_000;
 const MIN_RECORDING_AUDIO_OFFSET_MS = 30;
 const MIN_RECORDING_FPS = 1;
 const MAX_RECORDING_FPS = 120;
+const MIN_RECORDING_AUDIO_FRAME_MS = 5;
+const MAX_RECORDING_AUDIO_FRAME_MS = 200;
 
 function linearFit(timestamps: readonly number[], origin: number): { intercept: number; slope: number } | null {
   const n = timestamps.length;
@@ -136,7 +147,9 @@ export function recordingTiming(
     aOriginRel = a0 - v0;
   } else {
     const aFit = linearFit(audioTimestamps, v0);
-    if (!aFit) return { fps, audioOffsetMs: 0 };
+    if (!aFit || aFit.slope < MIN_RECORDING_AUDIO_FRAME_MS || aFit.slope > MAX_RECORDING_AUDIO_FRAME_MS) {
+      return { fps, audioOffsetMs: 0 };
+    }
     aOriginRel = aFit.intercept;
   }
   const rawOffsetMs = Math.round(aOriginRel - vFit.intercept);

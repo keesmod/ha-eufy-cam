@@ -689,6 +689,11 @@ test('recordingTiming handles negative offsets, deadband, and unsafe clocks clea
   // Wild fps (> 2x reported) -> fall back to reported fps and zero offset.
   const wildV = Array.from({ length: 60 }, (_, i) => epoch + i * 10);
   assert.deepEqual(recordingTiming(wildV, earlyA, 15), { fps: 15, audioOffsetMs: 0 });
+  // Implausible audio slope (e.g. a 4 s mid-clip gap in a short track) -> keep video fps, drop offset.
+  const gappedA = Array.from({ length: 15 }, (_, i) => epoch + (i < 7 ? i * 64 : 4000 + i * 64));
+  assert.deepEqual(recordingTiming(videoTs, gappedA, 15), { fps: 15, audioOffsetMs: 0 });
+  const fastA = Array.from({ length: 20 }, (_, i) => epoch + i * 2);
+  assert.deepEqual(recordingTiming(videoTs, fastA, 15), { fps: 15, audioOffsetMs: 0 });
   // Too few video frames -> fall back.
   assert.deepEqual(recordingTiming(videoTs.slice(0, 3), earlyA, 15), { fps: 15, audioOffsetMs: 0 });
   // Broken audio log still preserves derived video fps without shifting.
@@ -747,4 +752,14 @@ test('recordingArgs places positive -itsoffset on audio (ADTS or PCM) and negati
   const badArgs = recordingArgs({ videoCodec: 'h264', fps: 15 }, true, 'native', 'software', { ...paths, videoFrames: badV, audioFrames: lateA });
   assert.equal(badArgs[badArgs.indexOf('-r') + 1], '15');
   assert.ok(!badArgs.includes('-itsoffset'));
+
+  // Non-zero first video offset (backlog evicted leading frames) or non-increasing offset marks VideoFrameLog broken.
+  const truncatedV = new VideoFrameLog();
+  truncatedV.add({ offset: 40, timestampMs: epoch });
+  assert.equal(truncatedV.broken, 'frames_gap');
+  const decreasingV = new VideoFrameLog();
+  decreasingV.add({ offset: 0, timestampMs: epoch });
+  decreasingV.add({ offset: 50, timestampMs: epoch + 67 });
+  decreasingV.add({ offset: 50, timestampMs: epoch + 134 });
+  assert.equal(decreasingV.broken, 'frames_gap');
 });
