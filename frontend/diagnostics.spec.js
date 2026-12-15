@@ -34,6 +34,19 @@ test('live failure offers one authenticated standard HA download and revokes its
   expect(await page.evaluate(()=>started)).toBe(1);
 });
 
+test('the live Download diagnostics and its failure follow a language change, also one during the download (#502)',async({page})=>{
+  await setup(page);
+  await page.evaluate(()=>{card.hass={...card._hass,callWS:()=>new Promise((_resolve,reject)=>{window.fail=()=>reject(new Error('denied'));})};});
+  await page.getByRole('button',{name:'Diagnose downloaden',exact:true}).click();
+  await page.evaluate(()=>{card.hass={...card._hass,language:'en'};});
+  const button=page.getByRole('button',{name:'Download diagnostics',exact:true});await expect(button).toBeVisible();
+  expect(await button.getAttribute('title')).toContain('fifteen minutes');
+  await page.evaluate(()=>fail());
+  await expect(page.locator('.diagnostic-status')).toHaveText(' Download failed. Use Settings → Devices & services → Eufy Security Viewer.');
+  await page.evaluate(()=>{card.hass={...card._hass,language:'nl'};});
+  await expect(page.locator('.diagnostic-status')).toHaveText(' Download mislukt. Probeer via Instellingen → Apparaten en diensten → Eufy Security Viewer.');
+  await expect(page.getByRole('button',{name:'Diagnose downloaden',exact:true})).toBeVisible();
+});
 test('non-admin playback failure cannot start a diagnostic download',async({page})=>{
   await setup(page,false);
   await expect(page.getByRole('button',{name:'Diagnose downloaden',exact:true})).toHaveCount(0);

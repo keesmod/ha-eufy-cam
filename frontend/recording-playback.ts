@@ -282,7 +282,8 @@ class EufyDiagnosticControl {
       })()]);
     } catch {
       // A control hidden meanwhile, for example because the list loads again, shows no stale message.
-      if (!this.button.hidden) this.status.textContent = DIAGNOSTIC_TEXT[ha.language?.startsWith('nl') ? 'nl' : 'en'].failed;
+      // In the language of that moment, which may have changed during the download.
+      if (!this.button.hidden) this.status.textContent = DIAGNOSTIC_TEXT[this.context().ha?.language?.startsWith('nl') ? 'nl' : 'en'].failed;
     } finally { abort.abort(); clearTimeout(timer); this.busy = false; this.button.disabled = false; }
   }
 }

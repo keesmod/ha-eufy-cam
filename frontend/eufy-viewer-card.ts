@@ -386,6 +386,7 @@ export class EufyViewerCard extends HTMLElement {
     this._stopButton.textContent = answer ? text.hangUp : text.close;
     if (langChanged) {
       this._labelLang = lang;
+      this._liveDiagnostics.relabel();
       this._recordOpen.textContent = text.recordings;
       this._recordClose.textContent = text.closeRecordings;
       this._preview.setAttribute("aria-label", text.live);
