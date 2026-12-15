@@ -693,19 +693,19 @@ test('recordingTiming handles negative offsets, deadband, and unsafe clocks clea
   assert.deepEqual(recordingTiming(videoTs.slice(0, 3), earlyA, 15), { fps: 15, audioOffsetMs: 0 });
   // Broken audio log still preserves derived video fps without shifting.
   const vLog = new VideoFrameLog();
-  for (let i = 0; i < 60; i++) vLog.add({ timestampMs: epoch + Math.round(i * (1000 / 14.5)) });
+  for (let i = 0; i < 60; i++) vLog.add({ timestampMs: epoch + i * 80 });
   const aLog = new AudioFrameLog();
   aLog.add({ offset: 99, bytes: 10, timestampMs: epoch + 1000 });
   assert.equal(aLog.broken, 'frames_gap');
   const args = recordingArgs({ videoCodec: 'h264', fps: 15 }, true, 'native', 'software', { ...paths, videoFrames: vLog, audioFrames: aLog });
-  assert.equal(args[args.indexOf('-r') + 1], '14.5');
+  assert.equal(args[args.indexOf('-r') + 1], '12.5');
   assert.ok(!args.includes('-itsoffset'));
 });
 
 test('recordingArgs places positive -itsoffset on audio (ADTS or PCM) and negative on video', () => {
   const epoch = 1_797_335_841_000;
   const vLog = new VideoFrameLog();
-  for (let i = 0; i < 60; i++) vLog.add({ timestampMs: epoch + Math.round(i * (1000 / 14.5)) });
+  for (let i = 0; i < 60; i++) vLog.add({ timestampMs: epoch + i * 80 });
   const lateA = new AudioFrameLog();
   for (let i = 0; i < 50; i++) lateA.add({ offset: i * 100, bytes: 100, timestampMs: epoch + 1250 + i * 64 });
 
@@ -714,7 +714,7 @@ test('recordingArgs places positive -itsoffset on audio (ADTS or PCM) and negati
   const firstI = adtsArgs.indexOf('-i');
   const secondI = adtsArgs.lastIndexOf('-i');
   const offsetIdx = adtsArgs.indexOf('-itsoffset');
-  assert.equal(adtsArgs[adtsArgs.indexOf('-r') + 1], '14.5');
+  assert.equal(adtsArgs[adtsArgs.indexOf('-r') + 1], '12.5');
   assert.ok(offsetIdx > firstI && offsetIdx < secondI, 'positive -itsoffset applies to audio input');
   assert.equal(adtsArgs[offsetIdx + 1], '1.250');
 
@@ -737,7 +737,7 @@ test('recordingArgs places positive -itsoffset on audio (ADTS or PCM) and negati
 
   // Video-only recording keeps derived fps and omits -itsoffset.
   const quietArgs = recordingArgs({ videoCodec: 'h264', fps: 15 }, false, 'native', 'software', { ...paths, audio: undefined, videoFrames: vLog, audioFrames: lateA });
-  assert.equal(quietArgs[quietArgs.indexOf('-r') + 1], '14.5');
+  assert.equal(quietArgs[quietArgs.indexOf('-r') + 1], '12.5');
   assert.ok(!quietArgs.includes('-itsoffset'));
 
   // Invalid video timestamp marks VideoFrameLog broken and falls back to metadata fps.
