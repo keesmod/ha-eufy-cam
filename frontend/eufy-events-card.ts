@@ -80,8 +80,8 @@ const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
   en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
 };
 const EVENTS_TEXT = {
-  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.', select:'Selecteren', selectAll:'Alles selecteren', selectNone:'Niets selecteren', selected:'{n} geselecteerd', delete:'Verwijderen', deleteTitle:'Deze opname van de HomeBase verwijderen', cancel:'Annuleren', deleteOne:'Deze opname verwijderen?', deleteMany:'{n} opnames verwijderen?', deleteWarning:'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting:'Opnames verwijderen…', deleted:'{n} verwijderd', deleteFailed:'Niet alle opnames konden worden verwijderd.', deleteChanged:'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.' },
-  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.', sound:'Enable sound', muted:'Playing without sound.', select:'Select', selectAll:'Select all', selectNone:'Select none', selected:'{n} selected', delete:'Delete', deleteTitle:'Delete this recording from the HomeBase', cancel:'Cancel', deleteOne:'Delete this recording?', deleteMany:'Delete {n} recordings?', deleteWarning:'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting:'Deleting recordings…', deleted:'{n} deleted', deleteFailed:'Not every recording could be deleted.', deleteChanged:'The list had changed, so nothing was deleted. Check it and try again.' }
+  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.', select:'Selecteren', selectAll:'Alles selecteren', selectNone:'Niets selecteren', selected:'{n} geselecteerd', delete:'Verwijderen', deleteTitle:'Deze opname van de HomeBase verwijderen', cancel:'Annuleren', deleteOne:'Deze opname verwijderen?', deleteMany:'{n} opnames verwijderen?', deleteWarning:'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting:'Opnames verwijderen…', deleted:'{n} verwijderd', deleteFailed:'Niet alle opnames konden worden verwijderd.', deleteChanged:'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone:'Er is niets verwijderd. Probeer het opnieuw.' },
+  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.', sound:'Enable sound', muted:'Playing without sound.', select:'Select', selectAll:'Select all', selectNone:'Select none', selected:'{n} selected', delete:'Delete', deleteTitle:'Delete this recording from the HomeBase', cancel:'Cancel', deleteOne:'Delete this recording?', deleteMany:'Delete {n} recordings?', deleteWarning:'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting:'Deleting recordings…', deleted:'{n} deleted', deleteFailed:'Not every recording could be deleted.', deleteChanged:'The list had changed, so nothing was deleted. Check it and try again.', deleteNone:'Nothing was deleted. Try again.' }
 };
 /** #499: the most recordings one delete request takes. A larger selection is sent in parts of this size, one after the other. */
 const DELETE_LIMIT = 100;
@@ -259,6 +259,8 @@ export class EufyEventsCard extends HTMLElement {
   private deleteKey = '';
   /** #499: the recordings the open confirmation would delete, and whether it came from the player. */
   private pendingDelete?: { records: StoredEvent[]; player: boolean };
+  /** #499: the outcome of the latest delete. The status names it with the count of its day until the next action of the user. */
+  private notice?: { date: string; text: string };
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.followLink(); this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
@@ -548,7 +550,7 @@ export class EufyEventsCard extends HTMLElement {
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
   private stop(all=true) {const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
-    const settling=this.active;this.controller?.abort();this.clearVideo();
+    const settling=this.active;this.controller?.abort();this.clearVideo();this.notice=undefined;
     const controller=this.controller=new AbortController();this.active=true;
     this.job=this.job.catch(()=>{}).then(async()=>{
       try{
@@ -719,9 +721,11 @@ export class EufyEventsCard extends HTMLElement {
   /** The status of the shown list: its count and day, or why it is empty. */
   private countText(records: StoredEvent[], text = this.text) {return records.length?`${records.length} ${text.results} · ${this.loadedDate} · ${text.time}`:this.typeList.chosen.length&&this.records.length?this.typeList.chosen.length>1?text.noneTypes:text.noneType:text.none;}
   /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
-  private renderList(status?: string) {
+  private renderList() {
     const records=this.filtered(),root=this.q('.tiles');root.replaceChildren();this.renderedCameras=this.cameras().join();this.page=Math.max(0,Math.min(this.page,Math.ceil(records.length/12)-1));
-    this.q('.status').textContent=status??this.countText(records);
+    // #499: the outcome of a delete stays with the count of its day.
+    const notice=this.notice?.date===this.loadedDate?this.notice.text:undefined;
+    this.q('.status').textContent=notice?`${notice.replace(/\.$/,'')} · ${this.countText(records)}`:this.countText(records);
     this.q('.pagination').hidden=records.length<=12;this.q('.page-info').textContent=`${this.page+1} / ${Math.max(1,Math.ceil(records.length/12))}`;
     this.q<HTMLButtonElement>('.page-prev').disabled=this.page===0;this.q<HTMLButtonElement>('.page-next').disabled=(this.page+1)*12>=records.length;
     const pending:{record:StoredEvent;preview:HTMLElement}[]=[];
@@ -733,10 +737,10 @@ export class EufyEventsCard extends HTMLElement {
     this.renderSelection(true);
     return pending;
   }
-  /** Renders the current page and loads its previews. A status, such as the result of a delete, replaces the count (#499). */
-  private async renderEvents(signal:AbortSignal, status?: string) {
+  /** Renders the current page and loads its previews. */
+  private async renderEvents(signal:AbortSignal) {
     this.previewing=true;
-    try{for(const {record,preview} of this.renderList(status)){
+    try{for(const {record,preview} of this.renderList()){
       signal.throwIfAborted();
       try{let url=this.urls.get(record.id);if(!url){const response=await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`,signal);if(!response.headers.get('content-type')?.startsWith('image/jpeg')){preview.textContent=this.text.noThumb;continue;}const blob=await response.blob();signal.throwIfAborted();if(!blob.size||blob.size>2*1024*1024){preview.textContent=this.text.noThumb;continue;}url=URL.createObjectURL(blob);this.urls.set(record.id,url);while(this.urls.size>24){const first=this.urls.keys().next().value!;URL.revokeObjectURL(this.urls.get(first)!);this.urls.delete(first);}}
         const image=document.createElement('img');image.alt='';image.src=url;preview.replaceChildren(image);
@@ -795,17 +799,24 @@ export class EufyEventsCard extends HTMLElement {
     const dialog = this.q<HTMLDialogElement>('.confirm'); if (!dialog.open) dialog.showModal();
     this.q('.confirm-cancel').focus();
   }
-  /** #499: deletes the confirmed recordings, at most DELETE_LIMIT per request, one request after the other. A sent request is never recalled or repeated, so it has no abort signal, and the next action of the card waits for its answer.
-   * The deleted recordings leave the list. A failure may have deleted some recordings, so the day loads again and the status names the failure. */
+  /** #499: deletes the confirmed recordings, at most DELETE_LIMIT per request, one request after the other. A sent request is never recalled or repeated, and no other action skips a confirmed delete: it is its own job in the card's chain, without an abort signal, and the next action waits for its answer.
+   * The deleted recordings leave the list. A failure may have deleted some recordings, so the shown day loads again. The status names the outcome until the next action of the user. */
   private deleteRecords(records: StoredEvent[], player: boolean) {
     records = this.deletable(records);
     if (this.deleting || !records.length || !this.ha) return;
     const ha = this.ha, date = this.loadedDate;
     if (player) { this.linked = false; this.closePlayer(); }
+    // A running job, such as loading previews, ends first, and the HomeBase gets the usual settle time.
+    const settling = this.active; this.controller?.abort(); this.notice = undefined;
+    const controller = this.controller = new AbortController(); this.active = true;
     this.deleting = true; this.renderSelection(); this.q('.status').textContent = this.text.deleting;
-    this.run(async signal => {
+    const version = this.recordsVersion;
+    this.job = this.job.catch(() => {}).then(async () => {
       const removed = new Set<string>(); let failure: string | undefined;
       try {
+        if (settling) this.settleUntil = Math.max(this.settleUntil, performance.now() + 750);
+        const delay = this.settleUntil - performance.now();
+        if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
         for (let i = 0; i < records.length; i += DELETE_LIMIT) {
           const part = records.slice(i, i + DELETE_LIMIT);
           const response = await ha.fetchWithAuth('/api/eufy_viewer/events/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recordings: part.map(record => ({ entity_id: record.entity_id, id: record.id })) }) });
@@ -813,19 +824,41 @@ export class EufyEventsCard extends HTMLElement {
           for (const record of part) removed.add(record.id);
         }
       } catch { failure = ''; }
-      finally { this.deleting = false; }
-      // The deleted recordings leave the list, also when another action took over meanwhile.
-      if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
-      if (signal.aborted) { this.renderSelection(); return; }
-      if (failure === undefined) { this.selecting = false; await this.renderEvents(signal, `${this.text.deleted.replace('{n}', String(removed.size))} · ${this.countText(this.filtered())}`); return; }
-      // A refusal of the first request deleted nothing. Busy and live refusals say why, and so does a list that changed since it loaded.
-      const refused: Record<string, string> = { live_busy: this.text.live, live_stopping: this.text.stopping, recording_busy: this.text.busy, recording_expired: this.text.deleteChanged };
-      const text = (!removed.size && refused[failure]) || this.text.deleteFailed;
-      this.selecting = false;
-      try { const fresh = await this.dayList(date, signal); for (const url of this.urls.values()) URL.revokeObjectURL(url); this.urls.clear(); this.records = fresh; this.recordsVersion++; this.types(); }
-      catch (error) { if (signal.aborted) throw error; this.offer(true); await this.renderEvents(signal, text); return; }
-      await this.renderEvents(signal, `${text} · ${this.countText(this.filtered())}`);
+      try {
+        this.deleting = false; this.selecting = false;
+        // Busy and live refusals of the first request say why, and so does a list that changed since it loaded. Another refusal of the first request deleted nothing either.
+        const refused: Record<string, string> = { live_busy: this.text.live, live_stopping: this.text.stopping, recording_busy: this.text.busy, recording_expired: this.text.deleteChanged };
+        const text = failure === undefined ? this.text.deleted.replace('{n}', String(removed.size))
+          : !removed.size && refused[failure] ? refused[failure]
+          : !removed.size && failure && failure !== 'recording_delete_failed' ? this.text.deleteNone : this.text.deleteFailed;
+        this.notice = { date, text };
+        // A newer load replaced the list and shows the day as it is now.
+        if (this.recordsVersion !== version) { this.renderSelection(); return; }
+        const dialog = this.q<HTMLDialogElement>('dialog'), shown = dialog.open ? this.filtered()[this.selected] : undefined;
+        if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
+        let reloaded = false, stale = false;
+        if (failure !== undefined) {
+          try { const fresh = await this.dayList(date, new AbortController().signal); for (const url of this.urls.values()) URL.revokeObjectURL(url); this.urls.clear(); this.records = fresh; this.recordsVersion++; this.types(); reloaded = true; }
+          catch { stale = true; }
+        }
+        // A recording that opened meanwhile keeps its place, unless it is gone or the day loaded again.
+        if (shown && dialog.open) { const index = reloaded ? -1 : this.filtered().indexOf(shown); if (index < 0) this.closePlayer(); else { this.selected = index; this.playerButtons(); } }
+        if (stale) this.offer(true);
+        // A newer action, or a stop such as a hidden page, loads the previews itself.
+        if (this.controller !== controller || controller.signal.aborted) { this.renderList(); return; }
+        // Tiles render anew, so a tile that had the focus hands it to the status.
+        const focused = this.shadowRoot!.activeElement;
+        await this.renderEvents(controller.signal);
+        if (focused instanceof HTMLElement && !focused.isConnected) this.keepFocus();
+      } finally { if (this.controller === controller) this.active = false; }
     });
+  }
+  /** The player's Previous, Next and Delete for the selected recording. */
+  private playerButtons() {
+    const records = this.filtered(), record = records[this.selected];
+    this.q<HTMLButtonElement>('.previous').disabled = this.selected <= 0; this.q<HTMLButtonElement>('.next').disabled = this.selected >= records.length - 1;
+    // #499: Delete removes the shown recording, for an administrator with a bridge that offers it.
+    const remove = this.q<HTMLButtonElement>('.delete-one'); remove.hidden = !record || !this.deletable([record]).length; remove.disabled = this.deleting;
   }
   private playerTitle(record: StoredEvent) {return [this.name(record.entity_id),record.start.replace('T',' '),this.kinds(record)].filter(Boolean).join(' · ');}
   private play(index:number, restore?:RecordingPosition) {
@@ -836,9 +869,7 @@ export class EufyEventsCard extends HTMLElement {
     this.q('.player-title').textContent=this.playerTitle(record);
     // The status reads the new state before a focus hand-off lands on it.
     const focused=this.shadowRoot!.activeElement;this.q('.player-status').textContent=this.text.preparing;
-    this.q<HTMLButtonElement>('.previous').disabled=index<=0;this.q<HTMLButtonElement>('.next').disabled=index>=records.length-1;
-    // #499: Delete removes the shown recording, for an administrator with a bridge that offers it.
-    const remove=this.q<HTMLButtonElement>('.delete-one');remove.hidden=!this.deletable([record]).length;remove.disabled=this.deleting;
+    this.playerButtons();
     this.keepPlayerFocus(focused);
     this.run(async signal=>{
       this.q('.player-status').textContent=this.text.preparing;

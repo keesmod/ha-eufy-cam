@@ -1975,8 +1975,8 @@ const DETECTION_TEXT = {
     en: { person: 'Person', known_person: 'Known person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion' }
 };
 const EVENTS_TEXT = {
-    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', today: 'Vandaag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting: 'Wachten tot de opname klaar is…', notFound: 'Geen opname van deze camera op dat moment.', linkTime: 'Deze opnamelink heeft geen geldige tijd.', sound: 'Geluid aan', muted: 'Speelt af zonder geluid.', select: 'Selecteren', selectAll: 'Alles selecteren', selectNone: 'Niets selecteren', selected: '{n} geselecteerd', delete: 'Verwijderen', deleteTitle: 'Deze opname van de HomeBase verwijderen', cancel: 'Annuleren', deleteOne: 'Deze opname verwijderen?', deleteMany: '{n} opnames verwijderen?', deleteWarning: 'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting: 'Opnames verwijderen…', deleted: '{n} verwijderd', deleteFailed: 'Niet alle opnames konden worden verwijderd.', deleteChanged: 'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.' },
-    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noneType: 'No recordings of this type for this camera and day.', noneTypes: 'No recordings of these types for this camera and day.', dayPrev: 'Previous day', dayNext: 'Next day', today: 'Today', download: 'Download', downloadTitle: 'Save this recording as an MP4 file', downloadExpired: 'The download link expired. Open the recording again to download it.', waiting: 'Waiting for the recording to finish…', notFound: 'No recording of this camera at that moment.', linkTime: 'This recording link has no valid time.', sound: 'Enable sound', muted: 'Playing without sound.', select: 'Select', selectAll: 'Select all', selectNone: 'Select none', selected: '{n} selected', delete: 'Delete', deleteTitle: 'Delete this recording from the HomeBase', cancel: 'Cancel', deleteOne: 'Delete this recording?', deleteMany: 'Delete {n} recordings?', deleteWarning: 'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting: 'Deleting recordings…', deleted: '{n} deleted', deleteFailed: 'Not every recording could be deleted.', deleteChanged: 'The list had changed, so nothing was deleted. Check it and try again.' }
+    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', today: 'Vandaag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting: 'Wachten tot de opname klaar is…', notFound: 'Geen opname van deze camera op dat moment.', linkTime: 'Deze opnamelink heeft geen geldige tijd.', sound: 'Geluid aan', muted: 'Speelt af zonder geluid.', select: 'Selecteren', selectAll: 'Alles selecteren', selectNone: 'Niets selecteren', selected: '{n} geselecteerd', delete: 'Verwijderen', deleteTitle: 'Deze opname van de HomeBase verwijderen', cancel: 'Annuleren', deleteOne: 'Deze opname verwijderen?', deleteMany: '{n} opnames verwijderen?', deleteWarning: 'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting: 'Opnames verwijderen…', deleted: '{n} verwijderd', deleteFailed: 'Niet alle opnames konden worden verwijderd.', deleteChanged: 'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone: 'Er is niets verwijderd. Probeer het opnieuw.' },
+    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noneType: 'No recordings of this type for this camera and day.', noneTypes: 'No recordings of these types for this camera and day.', dayPrev: 'Previous day', dayNext: 'Next day', today: 'Today', download: 'Download', downloadTitle: 'Save this recording as an MP4 file', downloadExpired: 'The download link expired. Open the recording again to download it.', waiting: 'Waiting for the recording to finish…', notFound: 'No recording of this camera at that moment.', linkTime: 'This recording link has no valid time.', sound: 'Enable sound', muted: 'Playing without sound.', select: 'Select', selectAll: 'Select all', selectNone: 'Select none', selected: '{n} selected', delete: 'Delete', deleteTitle: 'Delete this recording from the HomeBase', cancel: 'Cancel', deleteOne: 'Delete this recording?', deleteMany: 'Delete {n} recordings?', deleteWarning: 'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting: 'Deleting recordings…', deleted: '{n} deleted', deleteFailed: 'Not every recording could be deleted.', deleteChanged: 'The list had changed, so nothing was deleted. Check it and try again.', deleteNone: 'Nothing was deleted. Try again.' }
 };
 const DELETE_LIMIT = 100;
 function checkBadge() {
@@ -2157,6 +2157,7 @@ export class EufyEventsCard extends HTMLElement {
     deleting = false;
     deleteKey = '';
     pendingDelete;
+    notice;
     visibilityChanged = () => { if (document.visibilityState !== 'visible')
         this.stop();
     else {
@@ -2574,6 +2575,7 @@ export class EufyEventsCard extends HTMLElement {
         const settling = this.active;
         this.controller?.abort();
         this.clearVideo();
+        this.notice = undefined;
         const controller = this.controller = new AbortController();
         this.active = true;
         this.job = this.job.catch(() => { }).then(async () => {
@@ -2874,12 +2876,13 @@ export class EufyEventsCard extends HTMLElement {
         }
     }
     countText(records, text = this.text) { return records.length ? `${records.length} ${text.results} · ${this.loadedDate} · ${text.time}` : this.typeList.chosen.length && this.records.length ? this.typeList.chosen.length > 1 ? text.noneTypes : text.noneType : text.none; }
-    renderList(status) {
+    renderList() {
         const records = this.filtered(), root = this.q('.tiles');
         root.replaceChildren();
         this.renderedCameras = this.cameras().join();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
-        this.q('.status').textContent = status ?? this.countText(records);
+        const notice = this.notice?.date === this.loadedDate ? this.notice.text : undefined;
+        this.q('.status').textContent = notice ? `${notice.replace(/\.$/, '')} · ${this.countText(records)}` : this.countText(records);
         this.q('.pagination').hidden = records.length <= 12;
         this.q('.page-info').textContent = `${this.page + 1} / ${Math.max(1, Math.ceil(records.length / 12))}`;
         this.q('.page-prev').disabled = this.page === 0;
@@ -2929,10 +2932,10 @@ export class EufyEventsCard extends HTMLElement {
         this.renderSelection(true);
         return pending;
     }
-    async renderEvents(signal, status) {
+    async renderEvents(signal) {
         this.previewing = true;
         try {
-            for (const { record, preview } of this.renderList(status)) {
+            for (const { record, preview } of this.renderList()) {
                 signal.throwIfAborted();
                 try {
                     let url = this.urls.get(record.id);
@@ -3055,13 +3058,24 @@ export class EufyEventsCard extends HTMLElement {
             this.linked = false;
             this.closePlayer();
         }
+        const settling = this.active;
+        this.controller?.abort();
+        this.notice = undefined;
+        const controller = this.controller = new AbortController();
+        this.active = true;
         this.deleting = true;
         this.renderSelection();
         this.q('.status').textContent = this.text.deleting;
-        this.run(async (signal) => {
+        const version = this.recordsVersion;
+        this.job = this.job.catch(() => { }).then(async () => {
             const removed = new Set();
             let failure;
             try {
+                if (settling)
+                    this.settleUntil = Math.max(this.settleUntil, performance.now() + 750);
+                const delay = this.settleUntil - performance.now();
+                if (delay > 0)
+                    await new Promise(resolve => setTimeout(resolve, delay));
                 for (let i = 0; i < records.length; i += DELETE_LIMIT) {
                     const part = records.slice(i, i + DELETE_LIMIT);
                     const response = await ha.fetchWithAuth('/api/eufy_viewer/events/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recordings: part.map(record => ({ entity_id: record.entity_id, id: record.id })) }) });
@@ -3077,51 +3091,80 @@ export class EufyEventsCard extends HTMLElement {
             catch {
                 failure = '';
             }
-            finally {
+            try {
                 this.deleting = false;
-            }
-            if (removed.size) {
-                this.records = this.records.filter(record => !removed.has(record.id));
-                this.recordsVersion++;
-                this.types();
-                for (const id of removed) {
-                    const url = this.urls.get(id);
-                    if (url) {
-                        URL.revokeObjectURL(url);
-                        this.urls.delete(id);
+                this.selecting = false;
+                const refused = { live_busy: this.text.live, live_stopping: this.text.stopping, recording_busy: this.text.busy, recording_expired: this.text.deleteChanged };
+                const text = failure === undefined ? this.text.deleted.replace('{n}', String(removed.size))
+                    : !removed.size && refused[failure] ? refused[failure]
+                        : !removed.size && failure && failure !== 'recording_delete_failed' ? this.text.deleteNone : this.text.deleteFailed;
+                this.notice = { date, text };
+                if (this.recordsVersion !== version) {
+                    this.renderSelection();
+                    return;
+                }
+                const dialog = this.q('dialog'), shown = dialog.open ? this.filtered()[this.selected] : undefined;
+                if (removed.size) {
+                    this.records = this.records.filter(record => !removed.has(record.id));
+                    this.recordsVersion++;
+                    this.types();
+                    for (const id of removed) {
+                        const url = this.urls.get(id);
+                        if (url) {
+                            URL.revokeObjectURL(url);
+                            this.urls.delete(id);
+                        }
                     }
                 }
+                let reloaded = false, stale = false;
+                if (failure !== undefined) {
+                    try {
+                        const fresh = await this.dayList(date, new AbortController().signal);
+                        for (const url of this.urls.values())
+                            URL.revokeObjectURL(url);
+                        this.urls.clear();
+                        this.records = fresh;
+                        this.recordsVersion++;
+                        this.types();
+                        reloaded = true;
+                    }
+                    catch {
+                        stale = true;
+                    }
+                }
+                if (shown && dialog.open) {
+                    const index = reloaded ? -1 : this.filtered().indexOf(shown);
+                    if (index < 0)
+                        this.closePlayer();
+                    else {
+                        this.selected = index;
+                        this.playerButtons();
+                    }
+                }
+                if (stale)
+                    this.offer(true);
+                if (this.controller !== controller || controller.signal.aborted) {
+                    this.renderList();
+                    return;
+                }
+                const focused = this.shadowRoot.activeElement;
+                await this.renderEvents(controller.signal);
+                if (focused instanceof HTMLElement && !focused.isConnected)
+                    this.keepFocus();
             }
-            if (signal.aborted) {
-                this.renderSelection();
-                return;
+            finally {
+                if (this.controller === controller)
+                    this.active = false;
             }
-            if (failure === undefined) {
-                this.selecting = false;
-                await this.renderEvents(signal, `${this.text.deleted.replace('{n}', String(removed.size))} · ${this.countText(this.filtered())}`);
-                return;
-            }
-            const refused = { live_busy: this.text.live, live_stopping: this.text.stopping, recording_busy: this.text.busy, recording_expired: this.text.deleteChanged };
-            const text = (!removed.size && refused[failure]) || this.text.deleteFailed;
-            this.selecting = false;
-            try {
-                const fresh = await this.dayList(date, signal);
-                for (const url of this.urls.values())
-                    URL.revokeObjectURL(url);
-                this.urls.clear();
-                this.records = fresh;
-                this.recordsVersion++;
-                this.types();
-            }
-            catch (error) {
-                if (signal.aborted)
-                    throw error;
-                this.offer(true);
-                await this.renderEvents(signal, text);
-                return;
-            }
-            await this.renderEvents(signal, `${text} · ${this.countText(this.filtered())}`);
         });
+    }
+    playerButtons() {
+        const records = this.filtered(), record = records[this.selected];
+        this.q('.previous').disabled = this.selected <= 0;
+        this.q('.next').disabled = this.selected >= records.length - 1;
+        const remove = this.q('.delete-one');
+        remove.hidden = !record || !this.deletable([record]).length;
+        remove.disabled = this.deleting;
     }
     playerTitle(record) { return [this.name(record.entity_id), record.start.replace('T', ' '), this.kinds(record)].filter(Boolean).join(' · '); }
     play(index, restore) {
@@ -3136,11 +3179,7 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.player-title').textContent = this.playerTitle(record);
         const focused = this.shadowRoot.activeElement;
         this.q('.player-status').textContent = this.text.preparing;
-        this.q('.previous').disabled = index <= 0;
-        this.q('.next').disabled = index >= records.length - 1;
-        const remove = this.q('.delete-one');
-        remove.hidden = !this.deletable([record]).length;
-        remove.disabled = this.deleting;
+        this.playerButtons();
         this.keepPlayerFocus(focused);
         this.run(async (signal) => {
             this.q('.player-status').textContent = this.text.preparing;

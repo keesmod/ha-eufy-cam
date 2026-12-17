@@ -345,7 +345,9 @@ class EventsDeleteView(HomeAssistantView):
     The body is {"recordings": [{"entity_id", "id"}]}, 1 to DELETE_LIMIT
     recordings of the events list. Each bridge receives its recordings once,
     one bridge after the other, and nothing is retried. A browser that leaves
-    does not cancel a delete, because a sent delete cannot be recalled.
+    ends this view. A bridge that already received its recordings still deletes
+    them, because the bridge never cancels a delete, and later bridges receive
+    nothing.
     """
 
     url = "/api/eufy_viewer/events/delete"

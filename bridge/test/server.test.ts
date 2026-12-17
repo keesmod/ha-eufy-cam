@@ -226,9 +226,15 @@ test('timeline, calendar and stored thumbnails require auth and known camera IDs
 
 test('recording delete requires auth, known cameras and a recordings list, and is not cancelled by a leaving client (#499)', async () => {
   const calls: unknown[] = [];
+  let hold: Promise<void> | undefined, started: () => void = () => {}, signals: AbortSignal[] = [], finished = 0;
   const hub = new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} });
   const fake = Object.assign(new EventEmitter(), { auth: { state: 'connected' }, inventory: () => [], accessories: () => [], hasCamera: (s: string) => s === 'CAM123', hub, recordings: {
-    delete: async (items: unknown, signal: AbortSignal) => { calls.push(items); assert.equal(signal.aborted, false); return { deleted: 1 }; },
+    delete: async (items: unknown, signal: AbortSignal) => {
+      calls.push(items); signals.push(signal); started();
+      if (hold) await hold;
+      finished++;
+      return { deleted: 1 };
+    },
   } });
   const server = createBridge(fake as unknown as Eufy, token, 'fixture'); server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const address = server.address(); assert.ok(address && typeof address !== 'string');
@@ -246,6 +252,21 @@ test('recording delete requires auth, known cameras and a recordings list, and i
     assert.deepEqual(calls, [[{ serial: 'CAM123', id }]]);
     const state = await (await fetch(`http://127.0.0.1:${address.port}/v1/state`, { headers })).json();
     assert.equal(state.recording_delete, 1);
+    // A client that leaves during a delete neither cancels nor repeats it.
+    let release: () => void = () => {};
+    hold = new Promise<void>(resolve => { release = resolve; });
+    const begun = new Promise<void>(resolve => { started = resolve; });
+    const leaving = new AbortController();
+    const request = fetch(url, { method: 'POST', headers, body: JSON.stringify({ recordings: [{ serial: 'CAM123', id }] }), signal: leaving.signal });
+    await begun;
+    leaving.abort();
+    await assert.rejects(request);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(signals.at(-1)!.aborted, false);
+    release();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(finished, 2);
+    assert.equal(calls.length, 2);
   } finally { server.emit('shutdown'); server.close(); await once(server, 'close'); }
 });
 test('notification frames require opt-in and subscriptions are removed on disconnect', async () => {

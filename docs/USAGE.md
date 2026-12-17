@@ -321,8 +321,9 @@ experimental and not yet confirmed on hardware.
   the list.
 - A failure can leave some recordings deleted. The card then loads the day
   again, so the list shows what remains.
-- Like loading recordings, a delete waits while live view or another recording
-  runs on the HomeBase.
+- Like loading recordings, a delete is refused while live view or another
+  recording runs on the HomeBase, and the card says why. Nothing is deleted
+  then.
 
 ## What it does
 

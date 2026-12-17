@@ -1836,12 +1836,50 @@ test('a failed delete loads the day again and names the failure, and a busy refu
  let answer={status:503,json:{error:'recording_delete_failed'}};await page.route('**/api/eufy_viewer/events/delete',r=>r.fulfill(answer));
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');expect(lists).toBe(1);
  await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
- await expect(page.locator('.status')).toHaveText(/^Not every recording could be deleted\. · 105 recordings/);expect(lists).toBe(2);
+ await expect(page.locator('.status')).toHaveText(/^Not every recording could be deleted · 105 recordings/);expect(lists).toBe(2);
  answer={status:409,json:{error:'recording_busy'}};
  await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
  await expect(page.locator('.status')).toHaveText(/^Another recording is being prepared/);expect(lists).toBe(3);
  // A recording that changed or went since the list loaded deletes nothing.
  answer={status:410,json:{error:'recording_expired'}};
  await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
- await expect(page.locator('.status')).toHaveText(/^The list had changed, so nothing was deleted\. Check it and try again\. · 105 recordings/);expect(lists).toBe(4);
+ await expect(page.locator('.status')).toHaveText(/^The list had changed, so nothing was deleted\. Check it and try again · 105 recordings/);expect(lists).toBe(4);
+ // Any other refusal of the first request deleted nothing either.
+ answer={status:503,json:{error:'capability_unavailable'}};
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText(/^Nothing was deleted\. Try again · 105 recordings/);expect(lists).toBe(5);
+});
+test('a confirmed delete is sent when the user turns the page while previews load, and the next page shows its outcome',async({page})=>{
+ const deletes=await deleter(page);
+ // Previews take a while, so a job is active when the delete is confirmed.
+ await page.evaluate(()=>{const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>path.endsWith('/thumbnail')?new Promise((resolve,reject)=>{const timer=setTimeout(()=>resolve(original(path,init)),1500);init?.signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'));});}):original(path,init);});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.getByRole('button',{name:'Select',exact:true}).click();const id=await tile(page,0).getAttribute('data-id');await tile(page,0).click();
+ await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await page.getByRole('button',{name:'Next page',exact:true}).click();
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);expect(deletes).toEqual([[{entity_id:rows.find(r=>r.id===id).entity_id,id}]]);
+ await expect(page.locator('.page-info')).toHaveText('2 / 9');
+ // Select works again.
+ await expect(page.getByRole('button',{name:'Select',exact:true})).toBeEnabled();
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await expect(page.locator('.delete-selected')).toBeEnabled();
+});
+test('a delete that fails while the user turns the page loads the day again and names the failure',async({page})=>{
+ await deleter(page,{route:false});
+ let lists=0;await page.route('**/api/eufy_viewer/events?**',r=>{lists++;return r.fallback();});
+ let release;const answered=new Promise(resolve=>release=resolve);
+ await page.route('**/api/eufy_viewer/events/delete',async r=>{await answered;await r.fulfill({status:503,json:{error:'recording_delete_failed'}});});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText('Deleting recordings…');
+ await page.getByRole('button',{name:'Next page',exact:true}).click();release();
+ await expect(page.locator('.status')).toHaveText(/^Not every recording could be deleted · 105 recordings/);expect(lists).toBe(2);
+ await expect(page.locator('.select-count')).toBeHidden();
+});
+test('after a delete from the player the keyboard focus goes to the status',async({page})=>{
+ await deleter(page);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await tile(page,0).focus();await page.keyboard.press('Enter');
+ const remove=page.locator('.delete-one');await expect(remove).toBeVisible();await remove.focus();await page.keyboard.press('Enter');
+ await expect(page.locator('.confirm-cancel')).toBeFocused();await page.keyboard.press('Tab');await expect(page.locator('.confirm-delete')).toBeFocused();await page.keyboard.press('Enter');
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);await expect(page.locator('.status')).toBeFocused();
 });
