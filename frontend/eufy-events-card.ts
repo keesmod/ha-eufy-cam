@@ -420,7 +420,10 @@ export class EufyEventsCard extends HTMLElement {
     this.lastCameras = current;
     const currentSet = new Set(current);
     const removed = previous.some(id => !currentSet.has(id)), interrupted = removed && (this.active && !this.controller?.signal.aborted && !this.q<HTMLDialogElement>('dialog').open || this.linkPending());
+    const kept = this.notice?.stopped;
     if (removed) this.stop(false);
+    // #499: a delete's outcome says Stopped only when the list was interrupted.
+    if (removed && !interrupted && this.notice && kept !== undefined) this.notice.stopped = kept;
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
     if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
     const hassKey = `${value.language ?? ''}|${this.today()}|${current.map(id => `${id}\0${this.name(id)}`).join('\x01')}`;
@@ -708,8 +711,8 @@ export class EufyEventsCard extends HTMLElement {
   private loadCalendar() {
     if (!this.cameras().length) return;
     const month=this.q<HTMLInputElement>('.month').value;
-    // The calendar cancels a day list that has not arrived, or previews still loading. Show recordings continues them.
-    if(this.pendingLoad&&!this.pendingLoad.signal.aborted){this.q('.status').textContent=this.text.stopped;this.offer(true);}else if(this.previewing)this.offer(true);
+    // The calendar cancels a day list that has not arrived, previews still loading, or the previews after a running delete. Show recordings continues them.
+    if(this.pendingLoad&&!this.pendingLoad.signal.aborted){this.q('.status').textContent=this.text.stopped;this.offer(true);}else if(this.previewing||this.deleting)this.offer(true);
     this.marked='';
     this.run(async signal=>{
       this.days.clear();this.renderCalendar();this.q('.legend').textContent=this.text.loading;
@@ -749,7 +752,7 @@ export class EufyEventsCard extends HTMLElement {
   /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
   private renderList() {
     const records=this.filtered(),root=this.q('.tiles');root.replaceChildren();this.renderedCameras=this.cameras().join();this.page=Math.max(0,Math.min(this.page,Math.ceil(records.length/12)-1));
-    this.q('.status').textContent=this.listStatus(records);
+    this.q('.status').textContent=this.deleting?this.text.deleting:this.listStatus(records);
     this.q('.pagination').hidden=records.length<=12;this.q('.page-info').textContent=`${this.page+1} / ${Math.max(1,Math.ceil(records.length/12))}`;
     this.q<HTMLButtonElement>('.page-prev').disabled=this.page===0;this.q<HTMLButtonElement>('.page-next').disabled=(this.page+1)*12>=records.length;
     const pending:{record:StoredEvent;preview:HTMLElement}[]=[];
@@ -836,7 +839,7 @@ export class EufyEventsCard extends HTMLElement {
     this.deleting = true; this.renderSelection(); this.q('.status').textContent = this.text.deleting;
     const version = this.recordsVersion;
     this.job = this.job.catch(() => {}).then(async () => {
-      const removed = new Set<string>(); let failure: string | undefined;
+      const removed = new Set<string>(); let failure: string | undefined, mine = controller;
       try {
         if (settling) this.settleUntil = Math.max(this.settleUntil, performance.now() + 750);
         const delay = this.settleUntil - performance.now();
@@ -862,8 +865,9 @@ export class EufyEventsCard extends HTMLElement {
           const index = again ? -1 : this.filtered().indexOf(this.showing);
           if (index < 0) this.closePlayer(); else { this.selected = index; this.playerButtons(); }
         };
-        // A newer load replaced the list and shows the day as it is now.
-        if (this.recordsVersion !== version) { done(); this.renderSelection(); return; }
+        // A newer load replaced the list and shows the day as it is now, with the outcome. A stop of that load names the outcome with Stopped.
+        const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (this.halted && status.textContent === this.text.stopped) status.textContent = this.stoppedText(); };
+        if (this.recordsVersion !== version) { yielded(); return; }
         if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
         follow(false);
         let stale = false;
@@ -873,19 +877,21 @@ export class EufyEventsCard extends HTMLElement {
           let fresh: StoredEvent[] | undefined;
           try { fresh = await this.dayList(date, new AbortController().signal); } catch { stale = true; }
           // A newer load started while the day loaded again, and shows the day it chose.
-          if (this.recordsVersion !== before) { done(); this.renderSelection(); return; }
+          if (this.recordsVersion !== before) { yielded(); return; }
           if (fresh) { for (const url of this.urls.values()) URL.revokeObjectURL(url); this.urls.clear(); this.records = fresh; this.recordsVersion++; this.types(); follow(true); }
           this.notice = notice;
         }
         done();
         if (stale) this.offer(true);
         const tile = (this.shadowRoot!.activeElement?.closest('.tiles .event') as HTMLElement | null) ?? null;
+        // A newer action that ended without a stop, such as a recording that closed, leaves the previews to the delete.
+        if (this.controller !== controller && this.controller?.signal.aborted && !this.halted) { mine = this.controller = new AbortController(); this.active = true; }
         // A newer action loads the previews itself, and a stop, such as a hidden page, keeps saying Stopped.
-        if (this.controller !== controller || controller.signal.aborted) { notice.stopped = this.controller === controller || this.halted; this.renderList(); this.handBack(tile); return; }
-        const rendering = this.renderEvents(controller.signal);
+        if (this.controller !== mine || mine.signal.aborted) { notice.stopped = this.controller === mine || this.halted; this.renderList(); this.handBack(tile); return; }
+        const rendering = this.renderEvents(mine.signal);
         this.handBack(tile);
-        try { await rendering; } catch (error) { if (!controller.signal.aborted) this.q('.status').textContent = this.failure(error); }
-      } finally { if (this.controller === controller) this.active = false; }
+        try { await rendering; } catch (error) { if (!mine.signal.aborted) this.q('.status').textContent = this.failure(error); }
+      } finally { if (this.controller === mine) this.active = false; }
     });
   }
   /** #499: a focused tile that a render replaced hands the focus to its new tile, or to the status when its recording left. */

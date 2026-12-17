@@ -1959,7 +1959,44 @@ test('a recording opened while a failed delete loads the day again closes with t
  release();
  await expect(page.locator('.status')).toHaveText(/^Not every recording could be deleted · 106 recordings/);
  await expect(page.locator('dialog:not(.confirm)').first()).not.toBeVisible();
+ // The closed recording leaves the previews of the new list to the delete.
+ await expect(page.locator('.preview img')).toHaveCount(12);
  expect(sent).toHaveLength(1);
+});
+test('Show recordings of the same day during a delete keeps its outcome, also while a failed delete loads the day again, and after a stop',async({page})=>{
+ await deleter(page,{route:false});
+ let fail=true,releaseDelete;let heldDelete=Promise.resolve();
+ await page.route('**/api/eufy_viewer/events/delete',async r=>{await heldDelete;await r.fulfill(fail?{status:503,json:{error:'recording_delete_failed'}}:{json:{deleted:JSON.parse(r.request().postData()).recordings.length}});});
+ let lists=0,releaseList;const heldList=new Promise(resolve=>releaseList=resolve);
+ await page.route('**/api/eufy_viewer/events?**',async r=>{const url=new URL(r.request().url());if(url.searchParams.has('month'))return r.fallback();lists++;if(lists===2)await heldList;return r.fallback();});
+ const remove=async()=>{await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();};
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ // Show recordings while the failed delete loads the day again.
+ await remove();await expect.poll(()=>lists).toBe(2);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();releaseList();
+ await expect.poll(()=>lists).toBe(3);
+ await expect(page.locator('.status')).toHaveText(/^Not every recording could be deleted · 105 recordings/);
+ // Show recordings during a delete, then a stop.
+ fail=false;heldDelete=new Promise(resolve=>releaseDelete=resolve);
+ await remove();await expect(page.locator('.status')).toHaveText('Deleting recordings…');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));releaseDelete();
+ await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
+});
+test('a stop during a delete and then a page turn shows the outcome with the count, and a camera that arrives keeps Deleting',async({page})=>{
+ await deleter(page,{route:false});
+ let release;const held=new Promise(resolve=>release=resolve);
+ await page.route('**/api/eufy_viewer/events/delete',async r=>{await held;await r.fulfill({json:{deleted:JSON.parse(r.request().postData()).recordings.length}});});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText('Deleting recordings…');
+ await page.evaluate(()=>{card.hass={...card.ha,states:{...card.ha.states,'camera.side':{state:'idle',attributes:{viewer_card:true,friendly_name:'Side',viewer_recording_delete:true}}}};});
+ await expect(page.locator('.status')).toHaveText('Deleting recordings…');
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');
+ await page.getByRole('button',{name:'Next page',exact:true}).click();release();
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);
+ await expect(page.locator('.preview img')).toHaveCount(12);
 });
 test('a stop after the user turned the page during a delete, or a camera that leaves during its previews, keeps the outcome with Stopped',async({page})=>{
  await deleter(page,{route:false});

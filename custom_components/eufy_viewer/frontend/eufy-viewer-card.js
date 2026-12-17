@@ -2364,8 +2364,11 @@ export class EufyEventsCard extends HTMLElement {
         this.lastCameras = current;
         const currentSet = new Set(current);
         const removed = previous.some(id => !currentSet.has(id)), interrupted = removed && (this.active && !this.controller?.signal.aborted && !this.q('dialog').open || this.linkPending());
+        const kept = this.notice?.stopped;
         if (removed)
             this.stop(false);
+        if (removed && !interrupted && this.notice && kept !== undefined)
+            this.notice.stopped = kept;
         if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) {
             this.autoPending = true;
             this.outageArmed = true;
@@ -2830,7 +2833,7 @@ export class EufyEventsCard extends HTMLElement {
             this.q('.status').textContent = this.text.stopped;
             this.offer(true);
         }
-        else if (this.previewing)
+        else if (this.previewing || this.deleting)
             this.offer(true);
         this.marked = '';
         this.run(async (signal) => {
@@ -2907,7 +2910,7 @@ export class EufyEventsCard extends HTMLElement {
         root.replaceChildren();
         this.renderedCameras = this.cameras().join();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
-        this.q('.status').textContent = this.listStatus(records);
+        this.q('.status').textContent = this.deleting ? this.text.deleting : this.listStatus(records);
         this.q('.pagination').hidden = records.length <= 12;
         this.q('.page-info').textContent = `${this.page + 1} / ${Math.max(1, Math.ceil(records.length / 12))}`;
         this.q('.page-prev').disabled = this.page === 0;
@@ -3095,7 +3098,7 @@ export class EufyEventsCard extends HTMLElement {
         const version = this.recordsVersion;
         this.job = this.job.catch(() => { }).then(async () => {
             const removed = new Set();
-            let failure;
+            let failure, mine = controller;
             try {
                 if (settling)
                     this.settleUntil = Math.max(this.settleUntil, performance.now() + 750);
@@ -3137,9 +3140,10 @@ export class EufyEventsCard extends HTMLElement {
                         this.playerButtons();
                     }
                 };
+                const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (this.halted && status.textContent === this.text.stopped)
+                    status.textContent = this.stoppedText(); };
                 if (this.recordsVersion !== version) {
-                    done();
-                    this.renderSelection();
+                    yielded();
                     return;
                 }
                 if (removed.size) {
@@ -3166,8 +3170,7 @@ export class EufyEventsCard extends HTMLElement {
                         stale = true;
                     }
                     if (this.recordsVersion !== before) {
-                        done();
-                        this.renderSelection();
+                        yielded();
                         return;
                     }
                     if (fresh) {
@@ -3185,24 +3188,28 @@ export class EufyEventsCard extends HTMLElement {
                 if (stale)
                     this.offer(true);
                 const tile = this.shadowRoot.activeElement?.closest('.tiles .event') ?? null;
-                if (this.controller !== controller || controller.signal.aborted) {
-                    notice.stopped = this.controller === controller || this.halted;
+                if (this.controller !== controller && this.controller?.signal.aborted && !this.halted) {
+                    mine = this.controller = new AbortController();
+                    this.active = true;
+                }
+                if (this.controller !== mine || mine.signal.aborted) {
+                    notice.stopped = this.controller === mine || this.halted;
                     this.renderList();
                     this.handBack(tile);
                     return;
                 }
-                const rendering = this.renderEvents(controller.signal);
+                const rendering = this.renderEvents(mine.signal);
                 this.handBack(tile);
                 try {
                     await rendering;
                 }
                 catch (error) {
-                    if (!controller.signal.aborted)
+                    if (!mine.signal.aborted)
                         this.q('.status').textContent = this.failure(error);
                 }
             }
             finally {
-                if (this.controller === controller)
+                if (this.controller === mine)
                     this.active = false;
             }
         });
