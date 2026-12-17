@@ -306,7 +306,9 @@ time, such as `front_door_2026-09-05_12-06-33.mp4`.
 From integration 0.8.71 with bridge 0.8.62 the Eufy Events card and the camera
 card's **Recordings** can delete recordings from the HomeBase
 ([issue #499](https://github.com/keesmod/ha-eufy-cam/issues/499)). Deleting is
-experimental and not yet confirmed on hardware.
+experimental. A HomeBase 3 on the maintainer bench deleted one recording, see
+[compatibility](COMPATIBILITY.md#community-results). A delete of several
+recordings at once is not confirmed on hardware.
 
 - Only a Home Assistant administrator sees **Select** and the player's
   **Delete**. The integration refuses a delete from any other user.
