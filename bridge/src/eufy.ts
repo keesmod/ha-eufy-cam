@@ -87,6 +87,7 @@ export class Eufy extends EventEmitter {
     calendar: unavailable,
     thumbnail: unavailable,
     video: unavailable,
+    delete: unavailable,
     close() {},
   };
   get recordings() {

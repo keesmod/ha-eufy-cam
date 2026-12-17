@@ -159,7 +159,7 @@ test('the Recordings dialog closes with the camera, its recordings capability or
   await page.locator('.event').click();
   await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
   await page.waitForTimeout(300);
-  await expect(events(page).locator('dialog')).toBeVisible();
+  await expect(events(page).locator('dialog:not(.confirm)')).toBeVisible();
   // A card that is no longer rendered, here after it already left the view, closes Recordings, so no hidden modal blocks the page.
   await page.evaluate(()=>{ card.style.display='none'; });
   await expect(page.locator('.record-dialog')).toBeHidden();await expect(events(page)).toHaveCount(0);
@@ -188,7 +188,7 @@ test('Escape closes the type list first, then the player, then Recordings, and t
   await page.locator('.event').click();
   await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
-  await expect(events(page).locator('dialog')).toBeHidden();
+  await expect(events(page).locator('dialog:not(.confirm)')).toBeHidden();
   await expect(page.locator('.record-dialog')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
   await page.keyboard.press('Escape');
@@ -212,11 +212,11 @@ test('scrolling past the end of a long Recordings list keeps the page, so Record
   // The same for the player on top of it.
   await page.locator('.event').last().click();
   await expect.poll(()=>video(page).evaluate(v=>v.currentTime)).toBeGreaterThan(0);
-  await events(page).locator('dialog').hover();
+  await events(page).locator('dialog:not(.confirm)').hover();
   for (let n=0;n<6;n++) await page.mouse.wheel(0,2000);
   await page.waitForTimeout(300);
   expect(await page.evaluate(()=>scrollY)).toBe(0);
-  await expect(events(page).locator('dialog')).toBeVisible();
+  await expect(events(page).locator('dialog:not(.confirm)')).toBeVisible();
   await expect(page.locator('.record-dialog')).toBeVisible();
 });
 

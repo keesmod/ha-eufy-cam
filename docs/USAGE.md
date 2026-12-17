@@ -301,6 +301,30 @@ time, such as `front_door_2026-09-05_12-06-33.mp4`.
   Mac mini ([issue #387](https://github.com/keesmod/ha-eufy-cam/issues/387)).
   Whether that was a browser or the Home Assistant Companion app was not given.
 
+### Delete recordings
+
+From integration 0.8.71 with bridge 0.8.62 the Eufy Events card and the camera
+card's **Recordings** can delete recordings from the HomeBase
+([issue #499](https://github.com/keesmod/ha-eufy-cam/issues/499)). Deleting is
+experimental and not yet confirmed on hardware.
+
+- Only a Home Assistant administrator sees **Select** and the player's
+  **Delete**. The integration refuses a delete from any other user.
+- **Select** above the recordings lets you tick recordings, also across pages.
+  **Select all** ticks every recording the filters show. **Delete** then deletes
+  the ticked recordings. The player's **Delete** deletes the recording that
+  plays.
+- A confirmation comes first. **Cancel** or Escape keeps the recordings.
+- A deleted recording is gone from the HomeBase storage and cannot be restored.
+- Before it deletes, the bridge reads the day again. When a recording changed or
+  went since the list loaded, nothing is deleted and the card asks you to check
+  the list.
+- A failure can leave some recordings deleted. The card then loads the day
+  again, so the list shows what remains.
+- Like loading recordings, a delete is refused while live view or another
+  recording runs on the HomeBase, and the card says why. Nothing is deleted
+  then.
+
 ## What it does
 
 - UI-only integration setup, reauthentication, endpoint reconfiguration, verification-code and captcha flows.

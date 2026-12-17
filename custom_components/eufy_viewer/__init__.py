@@ -19,7 +19,7 @@ from .const import CARD_URL, CONF_TOKEN, CONF_URL, DOMAIN
 from .coordinator import EufyConfigEntry, EufyCoordinator
 from .migration import prepare_migration
 from .playback import PlaybackDownloadView, PlaybackView, PreparePlaybackView
-from .recordings import EventsView, RecordingsView
+from .recordings import EventsDeleteView, EventsView, RecordingsView
 from .resources import async_register_card
 from .viewers import async_register_commands
 
@@ -54,6 +54,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(PlaybackDownloadView(playback))
     hass.http.register_view(RecordingsView())
     hass.http.register_view(EventsView())
+    hass.http.register_view(EventsDeleteView())
     async_register_commands(hass)
     hass.data[DOMAIN] = {"viewers": {}, "talkers": {}, "playback": playback}
     await async_register_card(hass)

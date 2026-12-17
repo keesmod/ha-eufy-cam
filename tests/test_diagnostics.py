@@ -1073,7 +1073,7 @@ def test_recording_query_fields_keep_their_bounds_and_drop_hostile_values():
     for edges in (highs, lows):
         assert _fields({**row, **edges}) == {**row, **edges}
     for key, values in {
-        "query": ["list", "calendar", "thumbnail", "download", "probe"],
+        "query": ["list", "calendar", "thumbnail", "download", "probe", "delete"],
         "owner": ["standalone", "station"],
         "status": ["completed", "error"],
         "query_stage": ["admission", "connect", "query", "validate", "transfer"],
@@ -1093,7 +1093,17 @@ def test_recording_query_fields_keep_their_bounds_and_drop_hostile_values():
         **{key: [-1, 10001, *integers] for key in _QUERY_ROWS},
         "session_open": [1, 0, "true", "PRIVATE", None],
         "query_answered": [1, 0, "false", "PRIVATE", None],
-        "query": ["LIST", "list ", "history", "PROBE", "probe ", "PRIVATE", 1, None],
+        "query": [
+            "LIST",
+            "list ",
+            "history",
+            "PROBE",
+            "probe ",
+            "DELETE",
+            "PRIVATE",
+            1,
+            None,
+        ],
         "owner": ["homebase", "camera", "PRIVATE_T8410", 1, None],
         "status": ["failed", "Completed", "PRIVATE", 1, None],
         "query_stage": ["download", "lookup", "PRIVATE", 1, None],

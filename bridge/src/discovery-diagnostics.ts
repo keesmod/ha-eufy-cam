@@ -77,8 +77,8 @@ export function connectionAttempt(): {
     },
   };
 }
-/** A recording request of the bridge, by the client operation it uses (#152). */
-export type RecordingQuery = 'list' | 'calendar' | 'thumbnail' | 'download';
+/** A recording request of the bridge, by the client operation it uses (#152). `delete` since #499. */
+export type RecordingQuery = 'list' | 'calendar' | 'thumbnail' | 'download' | 'delete';
 /** One recording operation of the bridge for the recording_query record (#152). */
 export interface RecordingQueryReport {
   /** `probe` is the opt-in standalone recording probe of the login discovery (#178). */
@@ -227,7 +227,7 @@ const integer = (value: unknown, min: number, max: number): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
     ? value
     : null;
-const recordingQueries: ReadonlySet<unknown> = new Set(['list', 'calendar', 'thumbnail', 'download', 'probe']);
+const recordingQueries: ReadonlySet<unknown> = new Set(['list', 'calendar', 'thumbnail', 'download', 'probe', 'delete']);
 // #283: client 0.31.3 reasons and station relations of a push that produced no event.
 const unroutedReasons: ReadonlySet<unknown> = new Set([
   'no_serial',

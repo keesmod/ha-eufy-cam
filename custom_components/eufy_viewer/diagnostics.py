@@ -67,7 +67,8 @@ _ENUMS = {
     "arch": {"x64", "arm64", "arm", "other"},
     # A recording query of the bridge, its owner and how far it got, bridge 0.8.39.
     # A probe is the opt-in standalone recording probe at login, issue #178.
-    "query": {"list", "calendar", "thumbnail", "download", "probe"},
+    # A delete deletes listed recordings, bridge 0.8.62 (#499).
+    "query": {"list", "calendar", "thumbnail", "download", "probe", "delete"},
     "owner": {"standalone", "station"},
     "query_stage": set("admission connect query validate transfer".split()),
     # Why the session dropped a download's media stream, bridge 0.8.57 (#403).

@@ -1,4 +1,4 @@
-interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean }>; viewer_card?: boolean; friendly_name?: string; serial?: string } }
+interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean }>; viewer_card?: boolean; viewer_recording_delete?: boolean; friendly_name?: string; serial?: string } }
 interface EventsHA { user?: { is_admin?: boolean }; config?: { time_zone?: string }; callWS(message: Record<string, unknown>): Promise<unknown>; language: string; states: Record<string, EventCamera>; connection: EventTarget; fetchWithAuth(path: string, init?: RequestInit): Promise<Response> }
 /** #432: the recording a link asks for. `wall` is its moment on the HomeBase clock, as milliseconds of that local time read as UTC. `before` is the day before, for a moment just after midnight. */
 interface RecordingLink { entity: string; wall: number; until: number; before?: string }
@@ -80,9 +80,21 @@ const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
   en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
 };
 const EVENTS_TEXT = {
-  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.' },
-  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.', sound:'Enable sound', muted:'Playing without sound.' }
+  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.', select:'Selecteren', selectAll:'Alles selecteren', selectNone:'Niets selecteren', selected:'{n} geselecteerd', delete:'Verwijderen', deleteTitle:'Deze opname van de HomeBase verwijderen', cancel:'Annuleren', deleteOne:'Deze opname verwijderen?', deleteMany:'{n} opnames verwijderen?', deleteWarning:'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting:'Opnames verwijderen…', deleted:'{n} verwijderd', deleteFailed:'Niet alle opnames konden worden verwijderd.', deleteChanged:'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone:'Er is niets verwijderd. Probeer het opnieuw.' },
+  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.', sound:'Enable sound', muted:'Playing without sound.', select:'Select', selectAll:'Select all', selectNone:'Select none', selected:'{n} selected', delete:'Delete', deleteTitle:'Delete this recording from the HomeBase', cancel:'Cancel', deleteOne:'Delete this recording?', deleteMany:'Delete {n} recordings?', deleteWarning:'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting:'Deleting recordings…', deleted:'{n} deleted', deleteFailed:'Not every recording could be deleted.', deleteChanged:'The list had changed, so nothing was deleted. Check it and try again.', deleteNone:'Nothing was deleted. Try again.' }
 };
+/** #499: the most recordings one delete request takes. A larger selection is sent in parts of this size, one after the other. */
+const DELETE_LIMIT = 100;
+/** #499: the texts that name the outcome of a delete. */
+type NoticeKey = 'deleted' | 'deleteFailed' | 'deleteNone' | 'deleteChanged' | 'live' | 'stopping' | 'busy';
+interface DeleteNotice { date: string; key: NoticeKey; n: number; stopped: boolean }
+/** #499: the check mark of a selected tile. The tile is a toggle button, so the mark is hidden from assistive technology. */
+function checkBadge() {
+  const badge=document.createElement('span');badge.className='check';badge.setAttribute('aria-hidden','true');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('focusable','false');
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z');
+  svg.append(path);badge.append(svg);return badge;
+}
 /** #358: a day arrow waits this long for another click before it loads, so a run of clicks sends one HomeBase query. A cancelled query still gets the 750 ms settle. */
 const DAY_STEP_WAIT = 500;
 /** #432: a link finds its recording by the rule that gives a recording the type of a notification (recording_types.py): the newest recording of the camera that started at most LINK_EARLY after the moment, if the moment came at most LINK_LATE after it ended. While the card waits, the moment must come at most LINK_EARLY after the end. */
@@ -240,6 +252,24 @@ export class EufyEventsCard extends HTMLElement {
   private labelLang = '';
   private recordsVersion = 0;
   private typesKey = '';
+  /** #499: the tiles toggle a selection instead of playing, for Delete. */
+  private selecting = false;
+  /** #499: the IDs of the selected recordings, across pages. */
+  private chosen = new Set<string>();
+  /** #499: a delete runs. Its buttons are off until it ends. */
+  private deleting = false;
+  /** #499: whether the user may delete, and the cameras whose bridge offers it, as the Select bar last showed them. */
+  private deleteKey = '';
+  /** #499: the recordings the open confirmation would delete, and whether it came from the player. */
+  private pendingDelete?: { records: StoredEvent[]; player: boolean };
+  /** #499: the outcome of the latest delete, by text and count. The status names it with the count of its day, or with Stopped after a stop, until the next action of the user. */
+  private notice?: DeleteNotice;
+  /** #499: the recording the player shows, which its Delete removes. */
+  private showing?: StoredEvent;
+  /** #499: a stop ended the running work since the latest action, so a delete that ends later says Stopped. */
+  private halted = false;
+  /** #499: a delete ended while a recording was open, and the previews of the list wait for the player to close. */
+  private owed = false;
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.followLink(); this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
@@ -317,10 +347,11 @@ export class EufyEventsCard extends HTMLElement {
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.status:focus-visible,.player-status:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
       .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.choice-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its filter within the card instead of covering the type filter. */.choice-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters .date,.filters .choice,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370, #463: the camera and type filters draw their own arrow and match the date field, also in WebKit. */.filters .choice{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters .choice:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters .choice{padding-right:8px;background-image:none}.filters .choice:dir(rtl){padding-left:8px}.choice:after{content:'▾'}}/* #463: each filter is a button that opens a list to tick. The list lies over the card below the button, within the card. */.choice{display:flex;align-items:center;gap:6px;text-align:start}/* A long choice ends in an ellipsis, the list shows it in full. */.filters .choice{max-width:min(100%,16em)}.choice-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.choice-filter{position:relative}.choices{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2)}.filters .choices label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}.choices label:hover{background:var(--secondary-background-color,#f2f5f6)}.choices input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}.day-nav>.day-today{width:auto;padding:8px 13px;font-size:inherit;line-height:normal}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}/* #502: each detection type starts with its icon in its colour. The icon never parts from the first letter of its type, a long word or name still wraps within the tile, and right to left the icon stays at the start of its type. The colour also wins over a theme that colours all icons. */.kind{unicode-bidi:isolate}.kind-lead,.kind-tail{white-space:nowrap}.kind-icon{display:inline-flex;width:1.25em;height:1.25em;margin-inline-end:.3em;vertical-align:-.25em;--mdc-icon-size:1.25em;color:var(--kind-color);--icon-primary-color:var(--kind-color)}/* In forced colours a tile is a button, so its text and the icons take the button text colour. */@media(forced-colors:active){.kind-icon{color:ButtonText;--icon-primary-color:ButtonText}}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
       dialog{width:min(1000px,95vw);max-width:95vw;overscroll-behavior:contain;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-actions{display:flex;gap:10px;margin-inline-start:auto}.player-status{padding:4px 16px 12px}.player-status:focus-visible{outline-offset:-3px}video{display:block;width:100%;max-height:65vh;background:#10161e}/* #432: Enable sound leads the player bar while the player had to start a recording muted. It stays off the video, where Safari draws its own buttons. */.player-actions{flex-wrap:wrap;justify-content:flex-end}.sound{display:flex;align-items:center;gap:6px;background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.sound svg{flex:none;width:20px;height:20px;fill:currentColor}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
+      /* #499: Select turns the tiles into toggles for Delete. A selected tile has a check mark and a frame. Delete asks first in its own dialog. */.select-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}.select-count{font-size:13px;color:var(--secondary-text-color,#56656b)}.danger{background:var(--error-color,#db4437);color:#fff;border-color:transparent}.event[aria-pressed]{outline-offset:-3px}.event[aria-pressed=true]{outline:3px solid var(--primary-color,#008c96)}.check{position:absolute;top:8px;inset-inline-end:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:2px solid #fff;border-radius:50%;background:rgba(16,22,30,.55);color:#fff;pointer-events:none}.check svg{width:18px;height:18px;fill:currentColor;visibility:hidden}.event[aria-pressed=true] .check{background:var(--primary-color,#008c96)}.event[aria-pressed=true] .check svg{visibility:visible}@media(forced-colors:active){.event[aria-pressed=true]{outline-color:Highlight}.check{border-color:ButtonText;background:Canvas;color:ButtonText}.event[aria-pressed=true] .check{background:Highlight;color:HighlightText}}dialog.confirm{width:min(440px,92vw);padding:20px}.confirm-title{margin:0 0 8px;font-size:18px;font-weight:600}.confirm-text{margin:0 0 18px}.confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
       @media(max-width:450px){.ring-badge{top:6px;inset-inline-start:6px;width:24px;height:24px}.ring-badge svg{width:15px;height:15px}.rung .preview{padding-inline:32px}ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>.camera-filter{flex:1;min-width:130px}.filters>.camera-filter .choice{max-width:100%}.event-time,.event-type{font-size:11px}}
       /* #371: inside the camera card's Recordings dialog, which names the camera, the card has no heading, frame or camera filter. */
       :host([embedded]) ha-card{padding:0 16px 16px;border:0;border-radius:0;box-shadow:none;background:none}:host([embedded]) h2,:host([embedded]) .camera-filter{display:none}
-    </style><ha-card><h2></h2><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9zm14 1.6 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4z"/></svg><span data-text="sound"></span></button><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog>`;
+    </style><ha-card><h2></h2><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="select-bar" hidden><button class="select-toggle" type="button" data-text="select"></button><span class="select-count"></span><button class="select-all" type="button"></button><button class="delete-selected danger" type="button" data-text="delete"></button><button class="select-cancel" type="button" data-text="cancel"></button></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9zm14 1.6 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4z"/></svg><span data-text="sound"></span></button><button class="delete-one" type="button" data-text="delete" hidden></button><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog><dialog class="confirm" aria-labelledby="events-confirm-title" aria-describedby="events-confirm-text"><p class="confirm-title" id="events-confirm-title"></p><p class="confirm-text" id="events-confirm-text" data-text="deleteWarning"></p><div class="confirm-actions"><button class="confirm-cancel" type="button" data-text="cancel"></button><button class="confirm-delete danger" type="button" data-text="delete"></button></div></dialog>`;
     // The diagnostics below ask for the ticked camera at once, so the filters come first.
     this.dataTextEls = Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('[data-text]'));
     this.cameraList = new EufyChoiceList(this.q('.camera-filter'), this.q('ha-card'), () => this.filterChanged(), () => this.typeList.show(false));
@@ -355,6 +386,15 @@ export class EufyEventsCard extends HTMLElement {
     this.q('video').addEventListener('volumechange',()=>this.soundButton());
     // While a failed playback releases, the sound is already on and the failure follows, so a tap waits for it with the focus on the button.
     this.q('.sound').onclick=()=>{if(!this.playback.current)return;const focused=this.shadowRoot!.activeElement===this.q('.sound');this.playback.unmute();if(focused)this.q('video').focus({preventScroll:true});this.soundButton();};
+    // #499: Select, Delete and the confirmation.
+    this.q('.select-toggle').onclick = () => { this.selecting = true; this.chosen.clear(); this.renderSelection(true); this.q('.select-cancel').focus({preventScroll:true}); };
+    this.q('.select-cancel').onclick = () => this.endSelection(true);
+    this.q('.select-all').onclick = () => { const records = this.deletable(this.filtered()); if (records.every(r => this.chosen.has(r.id))) this.chosen.clear(); else for (const r of records) this.chosen.add(r.id); this.renderSelection(true); };
+    this.q('.delete-selected').onclick = () => { const records = this.filtered().filter(r => this.chosen.has(r.id)); if (records.length) this.askDelete(records, false); };
+    this.q('.delete-one').onclick = () => { const record = this.showing; if (record && this.deletable([record]).length) this.askDelete([record], true); };
+    this.q('.confirm-cancel').onclick = () => this.q<HTMLDialogElement>('.confirm').close();
+    this.q('.confirm').addEventListener('close', () => { this.pendingDelete = undefined; });
+    this.q('.confirm-delete').onclick = () => { const pending = this.pendingDelete; this.q<HTMLDialogElement>('.confirm').close(); if (pending) this.deleteRecords(pending.records, pending.player); };
     this.labels(); this.q('.status').textContent=this.text.hint;
   }
   setConfig(config: EventsConfig) {
@@ -382,7 +422,10 @@ export class EufyEventsCard extends HTMLElement {
     this.lastCameras = current;
     const currentSet = new Set(current);
     const removed = previous.some(id => !currentSet.has(id)), interrupted = removed && (this.active && !this.controller?.signal.aborted && !this.q<HTMLDialogElement>('dialog').open || this.linkPending());
+    const kept = this.notice?.stopped;
     if (removed) this.stop(false);
+    // #499: a delete's outcome says Stopped only when the list was interrupted.
+    if (removed && !interrupted && this.notice && kept !== undefined) this.notice.stopped = kept;
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
     if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
     const hassKey = `${value.language ?? ''}|${this.today()}|${current.map(id => `${id}\0${this.name(id)}`).join('\x01')}`;
@@ -396,8 +439,11 @@ export class EufyEventsCard extends HTMLElement {
     if (previous.join() !== current.join() && this.records.length && !this.waiting) {
       const playing = this.q<HTMLDialogElement>('dialog').open;
       if (playing) this.closed();
-      if (removed || playing || !this.previewing) { this.renderList(); if (interrupted) this.q('.status').textContent=this.text.stopped; }
+      if (removed || playing || !this.previewing) { this.renderList(); if (interrupted) this.q('.status').textContent=this.stoppedText(); }
     }
+    // #499: the Select bar follows the user's role and the cameras' delete support.
+    const deleteKey = `${value.user?.is_admin === true}|${current.filter(id => value.states[id]?.attributes.viewer_recording_delete === true).join()}`;
+    if (deleteKey !== this.deleteKey) { this.deleteKey = deleteKey; this.renderSelection(true); }
     // A link waits for its camera, for example while the bridge restarts as the app opens.
     this.followLink();
     this.autoLoad(current);
@@ -424,7 +470,7 @@ export class EufyEventsCard extends HTMLElement {
     if (lang !== this.labelLang) {
       this.labelLang = lang;
       for(const element of this.dataTextEls)element.textContent=this.text[element.dataset.text as keyof typeof this.text];
-      this.q('.download').title=this.text.downloadTitle;
+      this.q('.download').title=this.text.downloadTitle;this.q('.delete-one').title=this.text.deleteTitle;
       this.q('.month').setAttribute('aria-label',this.text.month);
       for(const [selector,key] of [['.day-prev','dayPrev'],['.day-next','dayNext']] as const){const button=this.q(selector);button.setAttribute('aria-label',this.text[key]);button.title=this.text[key];}
     }
@@ -444,6 +490,8 @@ export class EufyEventsCard extends HTMLElement {
     this.types();
     // The muted status follows the language (#432).
     this.soundButton();
+    // #499: the Select bar follows the cameras, their delete support and the language.
+    this.renderSelection(true);
     if (before) { this.relabel(before); this.diagnostics.relabel(); this.listDiagnostics.relabel(); }
     // The weekdays of a drawn calendar follow the language, also one with the English texts of the card. A closed one too, which a reopening that stops early would show. Its days are whole dates, so they mark no day of another month.
     if (this.calendarLanguage && this.calendarLanguage !== (this.ha?.language ?? '')) { const focused = this.shadowRoot!.activeElement, day = focused?.classList.contains('day') ? focused.textContent : undefined; this.renderCalendar(); if (day) [...this.q('.days').querySelectorAll<HTMLButtonElement>('.day')].find(button => button.textContent === day)?.focus(); }
@@ -460,7 +508,7 @@ export class EufyEventsCard extends HTMLElement {
     const shown = this.filtered(), status = this.q('.status'), record = shown[this.selected], keys = Object.keys(before) as (keyof typeof before)[];
     // A status of the card's own texts, such as the hint, Stopped or a failure, takes the same text in the new language.
     for (const element of [status, this.q('.player-status'), this.q('.legend')]) { const key = keys.find(key => before[key] === element.textContent); if (key) element.textContent = this.text[key]; else if (element.textContent === RECORDING_TEXT[old].codec) element.textContent = this.controls.codecError(); }
-    if (status.textContent === this.countText(shown, before)) status.textContent = this.countText(shown);
+    if (status.textContent === this.listStatus(shown, before)) status.textContent = this.listStatus(shown);
     if (record && !this.waiting && this.q<HTMLDialogElement>('dialog').open) this.q('.player-title').textContent = this.playerTitle(record);
   }
   /** A camera or type filter change shows the loaded day with it. While a day loads, the load applies it. */
@@ -506,15 +554,15 @@ export class EufyEventsCard extends HTMLElement {
   /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
   private keepPlayerFocus(focused:Element|null) {if(focused instanceof HTMLButtonElement&&focused.disabled)this.q('.player-status').focus({preventScroll:true});}
   /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
-  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
-  /** Close or Escape in the player. After a recording link, the previews it skipped load (#432). */
-  private closed() {const linked=this.linked&&this.filtered().length>0;this.linked=false;this.closePlayer();if(linked)this.run(signal=>this.renderEvents(signal));}
+  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.showing=undefined;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  /** Close or Escape in the player. After a recording link, or a delete that ended while it was open, the previews it skipped load (#432, #499). */
+  private closed() {const linked=this.linked&&this.filtered().length>0,owed=this.owed;this.linked=false;this.closePlayer();if(linked||owed)this.run(signal=>this.renderEvents(signal),0,owed&&!linked);}
   /** #432: a recording link still waits, or its day's previews wait for the player to close. */
   private linkPending() {return this.waiting||this.linked&&this.filtered().length>0;}
-  /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
-  private stop(all=true) {const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
-  private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
-    const settling=this.active;this.controller?.abort();this.clearVideo();
+  /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link, or previews that wait for an open player after a delete, count as interrupted work, so the card offers Show recordings (#432, #499). */
+  private stop(all=true) {const owed=this.owed&&this.q<HTMLDialogElement>('dialog').open;this.owed=false;const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending()||owed;this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.halted=true;this.q('.status').textContent=this.stoppedText();this.offer(true);}}
+  private run(action: (signal:AbortSignal)=>Promise<void>, wait=0, keep=false) {
+    const settling=this.active;this.controller?.abort();this.clearVideo();if(!keep)this.dismiss();this.halted=false;
     const controller=this.controller=new AbortController();this.active=true;
     this.job=this.job.catch(()=>{}).then(async()=>{
       try{
@@ -537,7 +585,7 @@ export class EufyEventsCard extends HTMLElement {
   /** Loads the chosen day. A wait, for a day arrow, sends the request after it. A recording link plays its recording in the open player, and loads the day again while that recording is not there yet (#432). */
   private load(wait=0, link?: RecordingLink) {
     if (!this.cameras().length) { this.dayButtons(); return; }
-    this.linked=false;this.closePlayer();this.records=[];this.recordsVersion++;this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);
+    this.linked=false;this.owed=false;this.closePlayer();this.records=[];this.recordsVersion++;this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);this.endSelection(false);
     for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();
     this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;
     // An arrow, or an auto_load card whose Show recordings may hide, shows the loading status at once, before a control hands its focus to it.
@@ -607,7 +655,8 @@ export class EufyEventsCard extends HTMLElement {
     this.q('.player-title').textContent=`${this.name(entity)} · ${local.replace('T',' ')}`;
     this.q('.player-status').textContent=this.text.loading;
     this.q<HTMLButtonElement>('.previous').disabled=this.q<HTMLButtonElement>('.next').disabled=true;
-    this.waiting=true;
+    this.q('.delete-one').hidden=true;
+    this.waiting=true;this.renderSelection();
   }
   /** #432: the newest shown recording of the link's camera that started at most LINK_EARLY after its moment, or -1. */
   private linkCandidate(link: RecordingLink) {
@@ -664,8 +713,8 @@ export class EufyEventsCard extends HTMLElement {
   private loadCalendar() {
     if (!this.cameras().length) return;
     const month=this.q<HTMLInputElement>('.month').value;
-    // The calendar cancels a day list that has not arrived, or previews still loading. Show recordings continues them.
-    if(this.pendingLoad&&!this.pendingLoad.signal.aborted){this.q('.status').textContent=this.text.stopped;this.offer(true);}else if(this.previewing)this.offer(true);
+    // The calendar cancels a day list that has not arrived, previews still loading, or the previews after a running delete. Show recordings continues them.
+    if(this.pendingLoad&&!this.pendingLoad.signal.aborted){this.q('.status').textContent=this.text.stopped;this.offer(true);}else if(this.previewing||this.deleting)this.offer(true);
     this.marked='';
     this.run(async signal=>{
       this.days.clear();this.renderCalendar();this.q('.legend').textContent=this.text.loading;
@@ -682,23 +731,44 @@ export class EufyEventsCard extends HTMLElement {
     for(let n=1;n<=count;n++){const day=`${month}-${String(n).padStart(2,'0')}`,button=document.createElement('button');button.className='day'+(this.days.has(day)?' marked':'')+(this.q<HTMLInputElement>('.date').value===day?' chosen':'');button.textContent=String(n);button.setAttribute('aria-label',day+(this.days.has(day)?` · ${this.text.results}`:''));button.onclick=()=>{this.q<HTMLInputElement>('.date').value=day;this.renderCalendar();this.load();};root.append(button);}
   }
   /** The status of the shown list: its count and day, or why it is empty. */
+  /** The list's status: its count, after the outcome of a delete of this day (#499). */
+  private listStatus(records: StoredEvent[], text = this.text, shown = this.notice) {
+    const notice = shown?.date === this.loadedDate ? shown : undefined;
+    if (!notice) return this.countText(records, text);
+    return `${text[notice.key].replace('{n}', String(notice.n)).replace(/\.$/, '')} · ${notice.stopped ? text.stopped : this.countText(records, text)}`;
+  }
+  /** #499: Stopped, after the outcome of a delete that the status names. */
+  private stoppedText() {
+    const notice = this.notice?.date === this.loadedDate ? this.notice : undefined;
+    if (!notice) return this.text.stopped;
+    notice.stopped = true; return this.listStatus(this.filtered());
+  }
+  /** #499: the next action ends a delete's outcome. A status that still names it reads as it would without it. */
+  private dismiss() {
+    const notice = this.notice; this.notice = undefined;
+    if (!notice) return;
+    const status = this.q('.status'), records = this.filtered();
+    if (status.textContent === this.listStatus(records, this.text, notice)) status.textContent = notice.stopped ? this.text.stopped : this.countText(records);
+  }
   private countText(records: StoredEvent[], text = this.text) {return records.length?`${records.length} ${text.results} · ${this.loadedDate} · ${text.time}`:this.typeList.chosen.length&&this.records.length?this.typeList.chosen.length>1?text.noneTypes:text.noneType:text.none;}
   /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
   private renderList() {
     const records=this.filtered(),root=this.q('.tiles');root.replaceChildren();this.renderedCameras=this.cameras().join();this.page=Math.max(0,Math.min(this.page,Math.ceil(records.length/12)-1));
-    this.q('.status').textContent=this.countText(records);
+    this.q('.status').textContent=this.deleting?this.text.deleting:this.listStatus(records);
     this.q('.pagination').hidden=records.length<=12;this.q('.page-info').textContent=`${this.page+1} / ${Math.max(1,Math.ceil(records.length/12))}`;
     this.q<HTMLButtonElement>('.page-prev').disabled=this.page===0;this.q<HTMLButtonElement>('.page-next').disabled=(this.page+1)*12>=records.length;
     const pending:{record:StoredEvent;preview:HTMLElement}[]=[];
     for(const record of records.slice(this.page*12,(this.page+1)*12)){
       const button=document.createElement('button');button.className='event';button.dataset.id=record.id;const preview=document.createElement('span');preview.className='preview';if(!record.thumbnail)preview.textContent=this.text.noThumb;
-      const meta=document.createElement('span');meta.className='meta';const name=document.createElement('span');name.className='camera-name';name.textContent=this.name(record.entity_id);const time=document.createElement('span');time.className='event-time';time.textContent=`▶ ${record.start.slice(11)} – ${record.end.slice(11)}`;meta.append(name,time);if(record.detections?.length)meta.append(this.kindLine(record));button.append(preview,meta);if(record.detections?.includes('ring')){button.classList.add('rung');button.append(ringBadge());}button.onclick=()=>this.play(this.filtered().indexOf(record));root.append(button);
+      const meta=document.createElement('span');meta.className='meta';const name=document.createElement('span');name.className='camera-name';name.textContent=this.name(record.entity_id);const time=document.createElement('span');time.className='event-time';time.textContent=`▶ ${record.start.slice(11)} – ${record.end.slice(11)}`;meta.append(name,time);if(record.detections?.length)meta.append(this.kindLine(record));button.append(preview,meta);if(record.detections?.includes('ring')){button.classList.add('rung');button.append(ringBadge());}button.onclick=()=>{if(this.selecting){this.choose(record);return;}this.play(this.filtered().indexOf(record));};root.append(button);
       const url=this.urls.get(record.id);if(url){this.urls.delete(record.id);this.urls.set(record.id,url);const image=document.createElement('img');image.alt='';image.src=url;preview.replaceChildren(image);}else if(record.thumbnail)pending.push({record,preview});
     }
+    this.renderSelection(true);
     return pending;
   }
+  /** Renders the current page and loads its previews. */
   private async renderEvents(signal:AbortSignal) {
-    this.previewing=true;
+    this.previewing=true;this.owed=false;
     try{for(const {record,preview} of this.renderList()){
       signal.throwIfAborted();
       try{let url=this.urls.get(record.id);if(!url){const response=await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`,signal);if(!response.headers.get('content-type')?.startsWith('image/jpeg')){preview.textContent=this.text.noThumb;continue;}const blob=await response.blob();signal.throwIfAborted();if(!blob.size||blob.size>2*1024*1024){preview.textContent=this.text.noThumb;continue;}url=URL.createObjectURL(blob);this.urls.set(record.id,url);while(this.urls.size>24){const first=this.urls.keys().next().value!;URL.revokeObjectURL(this.urls.get(first)!);this.urls.delete(first);}}
@@ -710,16 +780,146 @@ export class EufyEventsCard extends HTMLElement {
       if(this.records.length&&this.renderedCameras!==this.cameras().join()){const status=this.q('.status').textContent;this.renderList();if(signal.aborted&&this.controller?.signal.aborted&&status===this.text.stopped)this.q('.status').textContent=status;}
     }
   }
+  /** #499: the recordings that Delete may remove: for an administrator, those of cameras whose bridge offers it. */
+  private deletable(records: StoredEvent[]) {
+    if (this.ha?.user?.is_admin !== true) return [];
+    return records.filter(record => this.ha!.states[record.entity_id]?.attributes.viewer_recording_delete === true);
+  }
+  /** #499: the Select bar. It shows Select while the shown list has a recording to delete, and while selecting the count, Select all or none, Delete and Cancel. A selection keeps only shown recordings that can be deleted, across pages. With tiles, the tiles of the page follow it. */
+  private renderSelection(tiles = false) {
+    const records = this.deletable(this.filtered()), allowed = new Set(records.map(record => record.id)), bar = this.q('.select-bar'), focused = this.shadowRoot!.activeElement;
+    for (const id of this.chosen) if (!allowed.has(id)) this.chosen.delete(id);
+    if (!records.length || this.waiting) this.selecting = false;
+    if (!this.selecting) this.chosen.clear();
+    bar.hidden = !records.length || this.waiting;
+    const toggle = this.q<HTMLButtonElement>('.select-toggle'), all = this.q<HTMLButtonElement>('.select-all'), remove = this.q<HTMLButtonElement>('.delete-selected');
+    toggle.hidden = this.selecting;
+    for (const element of [this.q('.select-count'), all, remove, this.q('.select-cancel')]) element.hidden = !this.selecting;
+    this.q('.select-count').textContent = this.text.selected.replace('{n}', String(this.chosen.size));
+    all.textContent = records.length && records.every(record => this.chosen.has(record.id)) ? this.text.selectNone : this.text.selectAll;
+    toggle.disabled = all.disabled = this.deleting; remove.disabled = this.deleting || !this.chosen.size;
+    if (tiles) for (const tile of this.shadowRoot!.querySelectorAll<HTMLButtonElement>('.tiles .event')) {
+      const id = tile.dataset.id ?? '', can = this.selecting && allowed.has(id), check = tile.querySelector('.check');
+      if (can) tile.setAttribute('aria-pressed', String(this.chosen.has(id))); else tile.removeAttribute('aria-pressed');
+      if (can && !check) tile.append(checkBadge()); else if (!can) check?.remove();
+      // While selecting, a recording that cannot be deleted does not play either.
+      tile.disabled = this.selecting && !can;
+    }
+    // A Select bar button that hides or turns off under keyboard focus hands the focus to the status, as Show recordings does.
+    if (focused instanceof HTMLButtonElement && bar.contains(focused) && (focused.hidden || focused.disabled || bar.hidden)) this.keepFocus();
+  }
+  /** #499: a tile tap while selecting ticks or clears its recording. */
+  private choose(record: StoredEvent) {
+    if (!this.deletable([record]).length) return;
+    if (this.chosen.has(record.id)) this.chosen.delete(record.id); else this.chosen.add(record.id);
+    this.renderSelection(true);
+  }
+  /** #499: ends selecting and clears the selection. With focus, Select takes the focus back. */
+  private endSelection(focus: boolean) {
+    this.selecting = false; this.chosen.clear(); this.renderSelection(true);
+    const toggle = this.q<HTMLButtonElement>('.select-toggle');
+    if (focus && !toggle.hidden && !this.q('.select-bar').hidden) toggle.focus({ preventScroll: true });
+  }
+  /** #499: Delete first asks in its own dialog, with Cancel focused. */
+  private askDelete(records: StoredEvent[], player: boolean) {
+    if (this.deleting) return;
+    this.pendingDelete = { records, player };
+    this.q('.confirm-title').textContent = records.length === 1 ? this.text.deleteOne : this.text.deleteMany.replace('{n}', String(records.length));
+    const dialog = this.q<HTMLDialogElement>('.confirm'); if (!dialog.open) dialog.showModal();
+    this.q('.confirm-cancel').focus();
+  }
+  /** #499: deletes the confirmed recordings, at most DELETE_LIMIT per request, one request after the other. A sent request is never recalled or repeated, and no other action skips a confirmed delete: it is its own job in the card's chain, without an abort signal, and the next action waits for its answer.
+   * The deleted recordings leave the list. A failure may have deleted some recordings, so the shown day loads again. The status names the outcome until the next action of the user. */
+  private deleteRecords(records: StoredEvent[], player: boolean) {
+    records = this.deletable(records);
+    if (this.deleting || !records.length || !this.ha) return;
+    const ha = this.ha, date = this.loadedDate;
+    if (player) { this.linked = false; this.closePlayer(); }
+    // A running job, such as loading previews, ends first, and the HomeBase gets the usual settle time.
+    const settling = this.active; this.controller?.abort(); this.dismiss(); this.halted = false;
+    const controller = this.controller = new AbortController(); this.active = true;
+    this.deleting = true; this.renderSelection(); this.q('.status').textContent = this.text.deleting;
+    const version = this.recordsVersion;
+    this.job = this.job.catch(() => {}).then(async () => {
+      const removed = new Set<string>(); let failure: string | undefined, mine = controller;
+      try {
+        if (settling) this.settleUntil = Math.max(this.settleUntil, performance.now() + 750);
+        const delay = this.settleUntil - performance.now();
+        if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+        for (let i = 0; i < records.length; i += DELETE_LIMIT) {
+          const part = records.slice(i, i + DELETE_LIMIT);
+          const response = await ha.fetchWithAuth('/api/eufy_viewer/events/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recordings: part.map(record => ({ entity_id: record.entity_id, id: record.id })) }) });
+          if (!response.ok) { const data = await response.json().catch(() => ({})); failure = typeof data?.error === 'string' ? data.error : ''; break; }
+          for (const record of part) removed.add(record.id);
+        }
+      } catch { failure = ''; }
+      try {
+        // Busy and live refusals of the first request say why, and so does a list that changed since it loaded. Another refusal of the first request deleted nothing either.
+        const refused: Record<string, NoticeKey> = { live_busy: 'live', live_stopping: 'stopping', recording_busy: 'busy', recording_expired: 'deleteChanged' };
+        const key: NoticeKey = failure === undefined ? 'deleted'
+          : !removed.size && refused[failure] ? refused[failure]
+          : !removed.size && failure && failure !== 'recording_delete_failed' ? 'deleteNone' : 'deleteFailed';
+        const notice: DeleteNotice = { date, key, n: removed.size, stopped: false }; this.notice = notice;
+        const done = () => { this.deleting = false; this.selecting = false; if (this.q<HTMLDialogElement>('dialog').open) this.playerButtons(); };
+        // A recording that opened meanwhile keeps its place, unless it is gone or the day loaded again.
+        const follow = (again: boolean) => {
+          if (!this.showing || !this.q<HTMLDialogElement>('dialog').open) return;
+          const index = again ? -1 : this.filtered().indexOf(this.showing);
+          if (index < 0) this.closePlayer(); else { this.selected = index; this.playerButtons(); }
+        };
+        // A newer load replaced the list and shows the day as it is now, with the outcome. A newer load that stopped, for example for the calendar, names the outcome with Stopped.
+        const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (status.textContent === this.text.stopped && !(this.pendingLoad && !this.pendingLoad.signal.aborted)) status.textContent = this.stoppedText(); };
+        if (this.recordsVersion !== version) { yielded(); return; }
+        if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
+        follow(false);
+        let stale = false;
+        if (failure !== undefined) {
+          // Delete stays off while the day loads again, and an action meanwhile does not end the outcome, which the user has not seen yet.
+          const before = this.recordsVersion;
+          let fresh: StoredEvent[] | undefined;
+          try { fresh = await this.dayList(date, new AbortController().signal); } catch { stale = true; }
+          // A newer load started while the day loaded again, and shows the day it chose.
+          if (this.recordsVersion !== before) { yielded(); return; }
+          if (fresh) { for (const url of this.urls.values()) URL.revokeObjectURL(url); this.urls.clear(); this.records = fresh; this.recordsVersion++; this.types(); follow(true); }
+          this.notice = notice;
+        }
+        done();
+        if (stale) this.offer(true);
+        const tile = (this.shadowRoot!.activeElement?.closest('.tiles .event') as HTMLElement | null) ?? null;
+        // A newer action that ended without a stop, such as a recording that closed, leaves the previews to the delete.
+        if (this.controller !== controller && this.controller?.signal.aborted && !this.halted) { mine = this.controller = new AbortController(); this.active = true; }
+        // A newer action loads the previews itself, and a stop, such as a hidden page, keeps saying Stopped.
+        // A recording that is still open loads the previews when it closes.
+        if (this.controller !== mine || mine.signal.aborted) { notice.stopped = this.controller === mine || this.halted; const pending = this.renderList(); this.owed = !notice.stopped && pending.length > 0 && this.q<HTMLDialogElement>('dialog').open; this.handBack(tile); return; }
+        const rendering = this.renderEvents(mine.signal);
+        this.handBack(tile);
+        try { await rendering; } catch (error) { if (!mine.signal.aborted) this.q('.status').textContent = this.failure(error); }
+      } finally { if (this.controller === mine) this.active = false; }
+    });
+  }
+  /** #499: a focused tile that a render replaced hands the focus to its new tile, or to the status when its recording left. */
+  private handBack(tile: HTMLElement | null) {
+    if (!tile || tile.isConnected) return;
+    const again = this.shadowRoot!.querySelector<HTMLElement>(`.tiles .event[data-id="${tile.dataset.id ?? ''}"]`);
+    if (again) again.focus({ preventScroll: true }); else this.keepFocus();
+  }
+  /** The player's Previous, Next and Delete for the selected recording. */
+  private playerButtons() {
+    const records = this.filtered(), record = this.showing;
+    this.q<HTMLButtonElement>('.previous').disabled = this.selected <= 0; this.q<HTMLButtonElement>('.next').disabled = this.selected >= records.length - 1;
+    // #499: Delete removes the shown recording, for an administrator with a bridge that offers it.
+    const remove = this.q<HTMLButtonElement>('.delete-one'); remove.hidden = !record || !this.deletable([record]).length; remove.disabled = this.deleting;
+  }
   private playerTitle(record: StoredEvent) {return [this.name(record.entity_id),record.start.replace('T',' '),this.kinds(record)].filter(Boolean).join(' · ');}
   private play(index:number, restore?:RecordingPosition) {
-    const records=this.filtered(),record=records[index];if(!record || !this.cameras().includes(record.entity_id))return;this.selected=index;
+    const records=this.filtered(),record=records[index];if(!record || !this.cameras().includes(record.entity_id))return;this.selected=index;this.showing=record;
     // Each recording starts without the diagnostics of an earlier failure, as each day load does.
     this.diagnostics.update(false);
     const dialog=this.q<HTMLDialogElement>('dialog');if(!dialog.open)dialog.showModal();
     this.q('.player-title').textContent=this.playerTitle(record);
     // The status reads the new state before a focus hand-off lands on it.
     const focused=this.shadowRoot!.activeElement;this.q('.player-status').textContent=this.text.preparing;
-    this.q<HTMLButtonElement>('.previous').disabled=index<=0;this.q<HTMLButtonElement>('.next').disabled=index>=records.length-1;
+    this.playerButtons();
     this.keepPlayerFocus(focused);
     this.run(async signal=>{
       this.q('.player-status').textContent=this.text.preparing;

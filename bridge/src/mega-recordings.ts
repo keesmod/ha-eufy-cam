@@ -17,7 +17,7 @@ import {
 import { RecordingError } from './errors.js';
 import { RecordingTranscoder, VideoFrameLog, type RecordingFormat, type RecordingResult } from './recording-media.js';
 import { AudioFrameLog } from './eld-audio.js';
-import type { BackendRecordings, Recording } from './backend.js';
+import type { BackendRecordings, Recording, RecordingRef } from './backend.js';
 import {
   connectionAttempt,
   type RecordingQuery,
@@ -34,6 +34,11 @@ interface RecordingCall {
   observation?: RecordingObservation;
 }
 const elapsed = (from: number) => Math.min(3600000, Math.max(0, Math.round(performance.now() - from)));
+/** #499: the most recordings one delete request takes, the client's own bound. */
+export const DELETE_LIMIT = 100;
+const RECORDING_ID = /^[a-f0-9]{32}$/;
+/** The HomeBase database delete command, the only page of a delete that can remove a recording. */
+const DELETE_COMMAND = 10001;
 /**
  * Whether a list read its capped HomeBase 3 day page by page with 10011 (#380).
  * Client 0.31.10 reports these pages as historyPages, an older client nothing.
@@ -165,8 +170,9 @@ export class MegaRecordings implements BackendRecordings {
   /**
    * Records the client operations of one request (#152): each operation on an
    * experimental standalone owner except a successful thumbnail, each failed
-   * operation on any owner, and each list that read a capped HomeBase 3 day page
-   * by page (#380), so a successful paged read shows in the log. A generic
+   * operation on any owner, each list that read a capped HomeBase 3 day page
+   * by page (#380), so a successful paged read shows in the log, and each
+   * delete (#499), so the log shows every delete sent to a HomeBase. A generic
    * recording_unavailable that no client report explains is recorded with the
    * bridge's own reason.
    */
@@ -184,7 +190,8 @@ export class MegaRecordings implements BackendRecordings {
       if (
         observation.code !== null ||
         (observation.owner === 'standalone' && query !== 'thumbnail') ||
-        pagedDay(query, observation)
+        pagedDay(query, observation) ||
+        query === 'delete'
       )
         this.record(owner, { query, observation, connection, returned, camera });
     }
@@ -317,6 +324,62 @@ export class MegaRecordings implements BackendRecordings {
     if (!ref || ref.record.deviceId !== serial || ref.expires <= Date.now())
       throw new RecordingError('recording_expired', 410);
     return ref.record;
+  }
+  /**
+   * #499: deletes 1 to DELETE_LIMIT recordings of bridge lists from their
+   * HomeBase storage, with one client delete per HomeBase, one after the other,
+   * and never again. Each confirmed HomeBase drops the IDs of its recordings.
+   * A failure after a delete command was sent, also on an earlier HomeBase,
+   * answers recording_delete_failed, because recordings may be gone.
+   */
+  async delete(items: RecordingRef[], signal: AbortSignal): Promise<{ deleted: number }> {
+    if (
+      !Array.isArray(items) ||
+      items.length < 1 ||
+      items.length > DELETE_LIMIT ||
+      items.some((item) => typeof item?.serial !== 'string' || typeof item.id !== 'string' || !RECORDING_ID.test(item.id)) ||
+      new Set(items.map((item) => item.id)).size !== items.length
+    )
+      throw new RecordingError('recording_unavailable', 400);
+    const serials = [...new Set(items.map((item) => item.serial))];
+    return this.run(signal, 'delete', this.owners(serials), async (client, _abort, options) => {
+      for (const serial of serials) await this.checkCapability(serial);
+      const byStation = new Map<string, { bridge: string[]; client: string[] }>();
+      for (const { serial, id } of items) {
+        const record = this.reference(serial, id);
+        let group = byStation.get(record.stationId);
+        if (!group) byStation.set(record.stationId, (group = { bridge: [], client: [] }));
+        group.bridge.push(id);
+        group.client.push(record.id);
+      }
+      let deleted = 0, sent = false;
+      for (const [station, group] of byStation) {
+        const settings = options(station), observe = settings.onObservation;
+        let commands = 0;
+        settings.onObservation = (observation) => {
+          // The client reads the days again before its delete commands, so the
+          // bounded page list always keeps the last delete command sent.
+          commands = Array.isArray(observation.pages)
+            ? observation.pages.filter((page) => page.command === DELETE_COMMAND).length : 0;
+          observe?.(observation);
+        };
+        try {
+          deleted += (await client.deleteRecordings(group.client, settings)).deleted;
+        } catch (error) {
+          if (sent || commands > 0) {
+            const failed = new RecordingError('recording_delete_failed', 503);
+            failed.cause = error;
+            throw failed;
+          }
+          if (error instanceof EufyError && error.code === 'recording_expired')
+            throw new RecordingError('recording_expired', 410);
+          throw error;
+        }
+        sent = true;
+        for (const id of group.bridge) this.references.delete(id);
+      }
+      return { deleted };
+    });
   }
   async thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer> {
     return this.run(signal, 'thumbnail', this.owners([serial]), async (client, _abort, options) => {

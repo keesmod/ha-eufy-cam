@@ -54,6 +54,7 @@ class EufyCamera(EufyEntity, Camera):
             data.auth == "connected",
             data.webrtc,
             data.talkback,
+            data.recording_delete,
             self.info,
         )
 
@@ -70,6 +71,8 @@ class EufyCamera(EufyEntity, Camera):
             "viewer_late_audio": data.webrtc,
             # The card offers Talk only with the bridge's talkback route (#434).
             "viewer_talkback": data.talkback,
+            # The card offers Delete only with the bridge's delete route (#499).
+            "viewer_recording_delete": data.recording_delete,
             # A recording link names the camera by the serial of its events (#432).
             "serial": self.serial,
         }
