@@ -979,10 +979,12 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   0.31.17 an administrator can delete recordings from the HomeBase in the Eufy
   Events card ([issue #499](https://github.com/keesmod/ha-eufy-cam/issues/499)).
   Experimental. On 2026-12-17 the maintainer bench HomeBase 3 `T8030` with
-  firmware 3.8.9.4 deleted one recording of a `T8160` through the bridge, with
-  integration 0.8.71-beta.1, bridge 0.8.62-beta.1 and client 0.31.17-beta.1.
-  The recording was gone from the next list of that day, see the
+  firmware 3.8.9.4 deleted one recording of a `T8160` through the bridge, and
+  later two recordings, of a `T8213` and the `T8160`, with one request through
+  Home Assistant, with integration 0.8.71-beta.1, bridge 0.8.62-beta.1 and
+  client 0.31.17-beta.1. The deleted recordings were gone from the next list of
+  that day, see the
   [model matrix](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#t8030-recording-delete-2026-12-17),
-  confirmed on hardware for that camera. A delete of several recordings at once
-  and other HomeBase models are not confirmed. See
+  confirmed on hardware for those cameras. A delete of more than two recordings
+  at once and other HomeBase models are not confirmed. See
   [delete recordings](USAGE.md#delete-recordings).
