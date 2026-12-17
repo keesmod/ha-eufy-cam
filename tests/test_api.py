@@ -507,3 +507,32 @@ def test_rolling_upgrade_of_the_camera_own_live_bound():
     assert old.live_bound_seconds("LISTED") == 120
     assert old.live_bound_seconds("MAINS") == 1800
     assert old.live_ceiling_seconds() == 1800
+
+
+async def test_delete_recordings_posts_once_and_checks_the_count():
+    from unittest.mock import AsyncMock as _AsyncMock
+
+    from custom_components.eufy_viewer.api import BridgeClient, BridgeError
+
+    client = BridgeClient(None, "http://bridge.local:8063", "token")
+    items = [{"serial": "CAM123", "id": "a" * 32}]
+    client.request = _AsyncMock(return_value={"deleted": 1})
+    assert await client.delete_recordings(items) == 1
+    client.request.assert_awaited_once_with(
+        "POST", "/v1/recordings/delete", {"recordings": items}
+    )
+    for answer in ({"deleted": 2}, {"deleted": -1}, {"deleted": True}, {}, None):
+        client.request = _AsyncMock(return_value=answer)
+        with pytest.raises(BridgeError):
+            await client.delete_recordings(items)
+
+
+def test_state_reads_the_recording_delete_route():
+    from custom_components.eufy_viewer.api import BridgeState
+
+    base = {"protocol": 1, "bridge_id": "b", "auth": "connected", "cameras": []}
+    assert BridgeState.parse({**base, "recording_delete": 1}).recording_delete
+    for value in (None, 0, 2, True, "1"):
+        assert not BridgeState.parse(
+            {**base, "recording_delete": value}
+        ).recording_delete

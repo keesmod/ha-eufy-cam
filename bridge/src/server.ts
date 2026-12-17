@@ -69,7 +69,7 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
       if (ws.readyState === WebSocket.OPEN) ws.close(4000, error instanceof TalkbackError ? error.code : "talkback_not_started");
     });
   };
-  const state = () => ({ protocol: 1, recording_playback: 1, snapshot_refresh: 1, preset_move: 1, pan_tilt: 1, talkback: 1, light_switch: 1, camera_switch: 1, migration: { version: 1, error: eufy.migrationError }, backend: eufy.backendName, transports: ["jpeg", "webrtc"], live_max_streams_per_station: eufy.liveStreamsPerStation, live_max_seconds_mains: eufy.liveMaxSecondsMains, bridge_id: bridgeId, auth: eufy.auth.state, notification_metrics: eufy.notifications?.metrics, cameras: eufy.inventory(), stations: eufy.stations?.inventory() ?? [], accessories: eufy.accessories(), alarm_metrics: eufy.stations?.metrics, preset_metrics: eufy.presets?.metrics, pan_tilt_metrics: eufy.panTilts?.metrics, talkback_metrics: eufy.talkbacks?.metrics, light_metrics: eufy.lights?.metrics, enable_metrics: eufy.enables?.metrics, recording_metrics: eufy.recordings ? { ...eufy.recordings.metrics, active: eufy.recordings.busy } : undefined, stream_metrics: { ...eufy.metrics, ...eufy.hub.recoveryMetrics, active_cameras: eufy.hub.active, quarantined: eufy.hub.quarantined } });
+  const state = () => ({ protocol: 1, recording_playback: 1, recording_delete: 1, snapshot_refresh: 1, preset_move: 1, pan_tilt: 1, talkback: 1, light_switch: 1, camera_switch: 1, migration: { version: 1, error: eufy.migrationError }, backend: eufy.backendName, transports: ["jpeg", "webrtc"], live_max_streams_per_station: eufy.liveStreamsPerStation, live_max_seconds_mains: eufy.liveMaxSecondsMains, bridge_id: bridgeId, auth: eufy.auth.state, notification_metrics: eufy.notifications?.metrics, cameras: eufy.inventory(), stations: eufy.stations?.inventory() ?? [], accessories: eufy.accessories(), alarm_metrics: eufy.stations?.metrics, preset_metrics: eufy.presets?.metrics, pan_tilt_metrics: eufy.panTilts?.metrics, talkback_metrics: eufy.talkbacks?.metrics, light_metrics: eufy.lights?.metrics, enable_metrics: eufy.enables?.metrics, recording_metrics: eufy.recordings ? { ...eufy.recordings.metrics, active: eufy.recordings.busy } : undefined, stream_metrics: { ...eufy.metrics, ...eufy.hub.recoveryMetrics, active_cameras: eufy.hub.active, quarantined: eufy.hub.quarantined } });
   const eventClients = new Set<WebSocket>();
   const notificationClients = new Set<WebSocket>();
   const sendEventFrame = (ws: WebSocket, payload: string) => {
@@ -161,6 +161,15 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
           if (!response.destroyed) json(response, 200, data);
         } finally { response.off("close", abort); }
         return;
+      }
+      if (request.method === "POST" && url.pathname === "/v1/recordings/delete") {
+        // #499: { recordings: [{ serial, id }] } of bridge lists. A sent delete cannot be recalled,
+        // so a client that leaves does not cancel it, like /preset. The operation keeps its own bound.
+        const input = (await body(request, 16384)).recordings;
+        if (!Array.isArray(input) || input.some(item => !item || typeof item !== "object" || typeof item.serial !== "string" || !SERIAL_RE.test(item.serial) || !eufy.hasCamera(item.serial) || typeof item.id !== "string"))
+          throw new Error("Invalid recordings");
+        const items = input.map(item => ({ serial: item.serial as string, id: item.id as string }));
+        json(response, 200, await eufy.recordings.delete(items, new AbortController().signal)); return;
       }
       const recording = RECORDING_RE.exec(url.pathname);
       if (request.method === "GET" && recording && eufy.hasCamera(recording[1]!)) {

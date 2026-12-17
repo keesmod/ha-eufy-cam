@@ -106,6 +106,8 @@ _RECORDING_ERROR_STATUSES = {
     "history_incomplete": 503,
     "thumbnail_unavailable": 503,
     "capability_unavailable": 503,
+    # #499: a delete that may have reached the HomeBase but was not confirmed.
+    "recording_delete_failed": 503,
 }
 
 
@@ -650,6 +652,7 @@ class BridgeState:
     camera_switch: bool = False
     pan_tilt: bool = False
     talkback: bool = False
+    recording_delete: bool = False
 
     def live_bound_seconds(self, serial: str) -> int:
         """Mirror the bridge's cap for one camera.
@@ -896,6 +899,8 @@ class BridgeState:
                 and data["camera_switch"] == 1,
                 pan_tilt=type(data.get("pan_tilt")) is int and data["pan_tilt"] == 1,
                 talkback=type(data.get("talkback")) is int and data["talkback"] == 1,
+                recording_delete=type(data.get("recording_delete")) is int
+                and data["recording_delete"] == 1,
             )
         except (KeyError, TypeError, ValueError) as err:
             raise BridgeError("Invalid bridge protocol") from err
@@ -1096,6 +1101,20 @@ class BridgeClient:
         )
         if not isinstance(result, dict) or result.get("accepted") is not True:
             raise BridgeError("The camera switch command was not confirmed")
+
+    async def delete_recordings(self, recordings: list[dict[str, str]]) -> int:
+        """Delete listed recordings from their HomeBase storage once (#499).
+
+        The bridge answers once every HomeBase confirmed its delete commands. It
+        never retries and bounds the operation inside this request's timeout.
+        """
+        result = await self.request(
+            "POST", "/v1/recordings/delete", {"recordings": recordings}
+        )
+        deleted = result.get("deleted") if isinstance(result, dict) else None
+        if type(deleted) is not int or not 0 <= deleted <= len(recordings):
+            raise BridgeError("Invalid recording delete response")
+        return deleted
 
     async def recording_thumbnail(self, serial: str, recording_id: str) -> bytes:
         """Thumbnails retain their small independent response budget."""

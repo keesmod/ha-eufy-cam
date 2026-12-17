@@ -23,6 +23,8 @@ RECORDING_ID_RE = re.compile(r"[a-f0-9]{32}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MONTH_RE = re.compile(r"\d{4}-\d{2}")
 ENTITY_ID_RE = re.compile(r"camera\.[a-z0-9_]+")
+# #499: the most recordings one delete request takes, the bridge's own bound.
+DELETE_LIMIT = 100
 
 
 def camera_access(
@@ -335,3 +337,70 @@ class EventsView(HomeAssistantView):
             )
 
         return await serve(request, fetch())
+
+
+class EventsDeleteView(HomeAssistantView):
+    """#499: delete listed recordings of readable cameras, for administrators only.
+
+    The body is {"recordings": [{"entity_id", "id"}]}, 1 to DELETE_LIMIT
+    recordings of the events list. Each bridge receives its recordings once,
+    one bridge after the other, and nothing is retried. A browser that leaves
+    does not cancel a delete, because a sent delete cannot be recalled.
+    """
+
+    url = "/api/eufy_viewer/events/delete"
+    name = "api:eufy_viewer:events:delete"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.StreamResponse:
+        """Answer {"deleted": n} once every bridge confirmed its recordings."""
+        if not request[KEY_HASS_USER].is_admin:
+            raise web.HTTPForbidden
+        try:
+            data = await request.json()
+        except ValueError as err:
+            raise web.HTTPBadRequest from err
+        items = data.get("recordings") if isinstance(data, dict) else None
+        if (
+            not isinstance(items, list)
+            or not 1 <= len(items) <= DELETE_LIMIT
+            or any(
+                not isinstance(item, dict)
+                or not isinstance(item.get("entity_id"), str)
+                or not ENTITY_ID_RE.fullmatch(item["entity_id"])
+                or not isinstance(item.get("id"), str)
+                or not RECORDING_ID_RE.fullmatch(item["id"])
+                for item in items
+            )
+            or len({item["id"] for item in items}) != len(items)
+        ):
+            raise web.HTTPBadRequest
+        groups: dict[EufyCoordinator, list[dict[str, str]]] = {}
+        for item in items:
+            coordinator, serial = camera_access(request, item["entity_id"])
+            if not coordinator.data.recording_delete:
+                return _no_store({"error": "capability_unavailable"}, 503)
+            groups.setdefault(coordinator, []).append(
+                {"serial": serial, "id": item["id"]}
+            )
+        deleted = 0
+        sent = False
+        for coordinator, recordings in groups.items():
+            try:
+                deleted += await coordinator.api.delete_recordings(recordings)
+            except BridgeRecordingError as err:
+                # After an earlier bridge deleted, any failure is a partial delete.
+                if sent or err.code == "recording_delete_failed":
+                    return _no_store({"error": "recording_delete_failed"}, 503)
+                return _no_store({"error": err.code}, err.status)
+            except BridgeError, aiohttp.ClientError, TimeoutError:
+                # The bridge may have received the delete. Its answer is unknown.
+                return _no_store({"error": "recording_delete_failed"}, 503)
+            sent = True
+        return _no_store({"deleted": deleted}, 200)
+
+
+def _no_store(value: dict[str, Any], status: int) -> web.Response:
+    return web.json_response(
+        value, status=status, headers={"Cache-Control": "no-store"}
+    )

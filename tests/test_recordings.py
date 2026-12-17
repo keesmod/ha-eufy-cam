@@ -383,3 +383,115 @@ async def test_multi_bridge_events_cancels_sibling_on_failure(
         assert response.status == 409
         assert await response.json() == {"error": "recording_busy"}
         assert sibling_cancelled.is_set()
+
+
+DELETE = "/api/eufy_viewer/events/delete"
+
+
+def delete_ready(setup, ready=True):
+    from dataclasses import replace
+
+    coordinator = setup.runtime_data
+    coordinator.async_set_updated_data(
+        replace(coordinator.data, recording_delete=ready)
+    )
+    return coordinator
+
+
+async def test_delete_sends_listed_recordings_once_to_their_bridge(
+    hass, hass_client, viewer_setup
+):
+    coordinator = delete_ready(viewer_setup)
+    client = await hass_client()
+    other = "b" * 32
+    with patch.object(
+        coordinator.api, "delete_recordings", AsyncMock(return_value=2)
+    ) as delete:
+        response = await client.post(
+            DELETE,
+            json={
+                "recordings": [
+                    {"entity_id": "camera.front_door", "id": CLIP},
+                    {"entity_id": "camera.front_door", "id": other},
+                ]
+            },
+        )
+        assert response.status == 200
+        assert response.headers["Cache-Control"] == "no-store"
+        assert await response.json() == {"deleted": 2}
+        delete.assert_awaited_once_with(
+            [{"serial": "CAM123", "id": CLIP}, {"serial": "CAM123", "id": other}]
+        )
+    state = hass.states.get("camera.front_door")
+    assert state.attributes["viewer_recording_delete"] is True
+
+
+async def test_delete_is_for_administrators_and_valid_recordings_only(
+    hass, hass_client, hass_read_only_access_token, viewer_setup
+):
+    coordinator = delete_ready(viewer_setup)
+    item = {"entity_id": "camera.front_door", "id": CLIP}
+    with patch.object(coordinator.api, "delete_recordings", AsyncMock()) as delete:
+        reader = await hass_client(hass_read_only_access_token)
+        assert (await reader.post(DELETE, json={"recordings": [item]})).status == 403
+        client = await hass_client()
+        for body, status in [
+            ({}, 400),
+            ({"recordings": []}, 400),
+            ({"recordings": [item, item]}, 400),
+            ({"recordings": [{**item, "id": "x"}]}, 400),
+            ({"recordings": [{**item, "entity_id": "sensor.front_door"}]}, 400),
+            ({"recordings": [item] * 101}, 400),
+            ({"recordings": [{**item, "entity_id": "camera.unknown"}]}, 404),
+        ]:
+            assert (await client.post(DELETE, json=body)).status == status
+        assert (await client.post(DELETE, data="not json")).status == 400
+        permissions = Mock()
+        permissions.check_entity.return_value = False
+        with patch(
+            "homeassistant.auth.models.User.permissions",
+            new_callable=PropertyMock,
+            return_value=permissions,
+        ):
+            assert (
+                await client.post(DELETE, json={"recordings": [item]})
+            ).status == 403
+        delete.assert_not_called()
+    # A bridge without the delete route offers no delete.
+    delete_ready(viewer_setup, False)
+    with patch.object(coordinator.api, "delete_recordings", AsyncMock()) as delete:
+        response = await client.post(DELETE, json={"recordings": [item]})
+        assert response.status == 503
+        assert await response.json() == {"error": "capability_unavailable"}
+        delete.assert_not_called()
+    assert (
+        hass.states.get("camera.front_door").attributes["viewer_recording_delete"]
+        is False
+    )
+
+
+async def test_delete_failures_never_claim_success(hass, hass_client, viewer_setup):
+    from custom_components.eufy_viewer.api import BridgeRecordingError
+
+    coordinator = delete_ready(viewer_setup)
+    client = await hass_client()
+    body = {"recordings": [{"entity_id": "camera.front_door", "id": CLIP}]}
+    for error, status, code in [
+        (BridgeRecordingError("recording_expired", 410), 410, "recording_expired"),
+        (BridgeRecordingError("recording_busy", 409), 409, "recording_busy"),
+        (
+            BridgeRecordingError("recording_delete_failed", 503),
+            503,
+            "recording_delete_failed",
+        ),
+        # The bridge may have received the delete. Its answer is unknown.
+        (BridgeError("secret detail"), 503, "recording_delete_failed"),
+        (TimeoutError(), 503, "recording_delete_failed"),
+    ]:
+        with patch.object(
+            coordinator.api, "delete_recordings", AsyncMock(side_effect=error)
+        ) as delete:
+            response = await client.post(DELETE, json=body)
+            assert response.status == status
+            assert await response.json() == {"error": code}
+            delete.assert_awaited_once()

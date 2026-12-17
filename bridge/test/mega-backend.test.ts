@@ -122,6 +122,109 @@ test('a listed recording passes on the doorbell press of its HomeBase row (#400)
       [['2026-12-03T10:00:04', false], ['2026-12-03T10:00:03', false], ['2026-12-03T10:00:02', false], ['2026-12-03T10:00:01', true]],
     );
 });
+// #499: deleting listed recordings through the client, one delete per HomeBase.
+const deleteDevices: Device[] = [
+  ...devices,
+  { id: 'BASE2', stationId: 'BASE2', kind: 'station', model: 'T8030', name: 'HomeBase 2', hardware: '1', firmware: '3.8.6.0', battery: null },
+  { id: 'CAM2', stationId: 'BASE2', kind: 'camera', model: 'T8160', name: 'Camera 2', hardware: '1', firmware: '3.4.3.0', battery: 90 },
+];
+function deleteClient(remove: (ids: string[], options: RecordingOperationOptions) => Promise<{ deleted: number }>) {
+  const calls: { ids: string[]; options: RecordingOperationOptions }[] = [];
+  const row = (id: string, deviceId: string, stationId: string) => ({
+    id, deviceId, stationId, start: `2026-12-16T10:00:0${id.slice(-1)}`, end: '2026-12-16T10:00:30', bytes: 1, thumbnail: false, ring: false,
+  });
+  const client = {
+    connected: true,
+    listRecordings: async (station: string) => ({
+      complete: true,
+      returned: 2,
+      recordings: station === 'BASE' ? [row('c1', 'CAM', 'BASE'), row('c2', 'CAM', 'BASE')] : [row('c3', 'CAM2', 'BASE2')],
+    }),
+    deleteRecordings: async (ids: string[], options: RecordingOperationOptions) => {
+      calls.push({ ids, options });
+      return remove(ids, options);
+    },
+  };
+  const reports: { owner: string; query: string; returned?: number }[] = [];
+  const recordings = new MegaRecordings(() => client as unknown as EufyMegaClient, () => deleteDevices, () => false, async () => {}, undefined,
+    (owner, report) => reports.push({ owner, query: report.query, returned: report.returned }));
+  return { recordings, calls, reports };
+}
+/** The client's delete observation: one day read page 10006, then `pages` delete commands 10001. */
+const deleteObserved = (options: RecordingOperationOptions, pages: number, code: string | null = null) =>
+  options.onObservation?.({ operation: 'delete', owner: 'station', sessionOpen: true, stage: 'validate', code, remoteCode: null, elapsedMs: 1,
+    pages: [10006, ...Array.from({ length: pages }, () => 10001)].map((command) =>
+      ({ command, limit: command === 10006 ? 100 : 1, elapsedMs: 1, answered: true, ackCode: null, resultCode: 0, rows: 0 })),
+    historyPages: 0, unhandledReplies: 0, unhandledReason: null, unhandledResultCode: null, rowClasses: null, transfer: null } as RecordingObservation);
+test('a delete sends one client delete per HomeBase and drops the deleted IDs (#499)', async () => {
+  const { recordings, calls, reports } = deleteClient(async (ids, options) => {
+    deleteObserved(options, 1);
+    return { deleted: ids.length };
+  });
+  const signal = new AbortController().signal;
+  const listed = (await recordings.timeline(['CAM', 'CAM2'], '2026-12-16', signal)).recordings;
+  const items = listed.map((recording) => ({ serial: recording.serial, id: recording.id }));
+  assert.deepEqual(await recordings.delete(items, signal), { deleted: 3 });
+  assert.deepEqual(calls.map((call) => call.ids.sort()).sort(), [['c1', 'c2'], ['c3']]);
+  assert.equal(recordings.busy, false);
+  // Every delete is recorded for the support report, also a successful one.
+  assert.deepEqual(reports.filter((report) => report.query === 'delete').map((report) => report.owner).sort(), ['BASE', 'BASE2']);
+  assert.ok(reports.every((report) => report.returned === 200));
+  // A deleted recording's ID is gone, so a second delete or a thumbnail is refused before the client.
+  await assert.rejects(recordings.delete([items[0]!], signal), { code: 'recording_expired', status: 410 });
+  await assert.rejects(recordings.thumbnail(items[0]!.serial, items[0]!.id, signal), { code: 'recording_expired', status: 410 });
+  assert.equal(calls.length, 2);
+});
+test('a delete refuses an invalid selection or another camera before any client delete (#499)', async () => {
+  const { recordings, calls } = deleteClient(async (ids) => ({ deleted: ids.length }));
+  const signal = new AbortController().signal;
+  const [first] = (await recordings.list('CAM', '2026-12-16', signal)).recordings;
+  const item = { serial: 'CAM', id: first!.id };
+  const many = Array.from({ length: 101 }, (_, i) => ({ serial: 'CAM', id: i.toString(16).padStart(32, '0') }));
+  for (const items of [[], [item, item], [{ serial: 'CAM', id: 'X' }], many, 'x'] as unknown[])
+    await assert.rejects(recordings.delete(items as never, signal), { code: 'recording_unavailable', status: 400 });
+  // The recording of another camera, and an unknown ID, are expired for this camera.
+  await assert.rejects(recordings.delete([{ serial: 'CAM2', id: first!.id }], signal), { code: 'recording_expired', status: 410 });
+  await assert.rejects(recordings.delete([{ serial: 'CAM', id: 'a'.repeat(32) }], signal), { code: 'recording_expired', status: 410 });
+  assert.equal(calls.length, 0);
+});
+test('a delete that may have reached a HomeBase answers recording_delete_failed and keeps no confirmed ID (#499)', async () => {
+  const signal = new AbortController().signal;
+  // The first HomeBase confirms, the second fails before its command: recordings are already gone.
+  let calls = 0;
+  const later = deleteClient(async (ids, options) => {
+    if (++calls === 2) { deleteObserved(options, 0, 'station_busy'); throw new EufyError('station_busy'); }
+    deleteObserved(options, 1);
+    return { deleted: ids.length };
+  });
+  let listed = (await later.recordings.timeline(['CAM', 'CAM2'], '2026-12-16', signal)).recordings;
+  await assert.rejects(later.recordings.delete(listed.map((r) => ({ serial: r.serial, id: r.id })), signal), { code: 'recording_delete_failed', status: 503 });
+  // The IDs of the confirmed HomeBase are gone, those of the failed one stay.
+  const [confirmed, failed] = later.calls.map((call) => listed.find((r) => r.serial === (call.ids[0] === 'c3' ? 'CAM2' : 'CAM'))!);
+  await assert.rejects(later.recordings.delete([{ serial: confirmed!.serial, id: confirmed!.id }], signal), { code: 'recording_expired', status: 410 });
+  calls = 10;
+  assert.deepEqual(await later.recordings.delete([{ serial: failed!.serial, id: failed!.id }], signal), { deleted: 1 });
+  // A failure after the client sent a command.
+  const sent = deleteClient(async (_ids, options) => {
+    deleteObserved(options, 1, 'device_request_timeout');
+    throw new EufyError('device_request_timeout');
+  });
+  listed = (await sent.recordings.list('CAM', '2026-12-16', signal)).recordings;
+  await assert.rejects(sent.recordings.delete([{ serial: 'CAM', id: listed[0]!.id }], signal), { code: 'recording_delete_failed', status: 503 });
+  // A refusal before any delete command, also after the day read, keeps the usual answers.
+  for (const [code, expected] of [
+    ['recording_expired', { code: 'recording_expired', status: 410 }],
+    ['station_busy', { code: 'recording_unavailable', status: 503 }],
+    ['history_rejected', { code: 'recording_unavailable', status: 503 }],
+  ] as const) {
+    const refused = deleteClient(async (_ids, options) => {
+      deleteObserved(options, 0, code);
+      throw new EufyError(code);
+    });
+    listed = (await refused.recordings.list('CAM', '2026-12-16', signal)).recordings;
+    await assert.rejects(refused.recordings.delete([{ serial: 'CAM', id: listed[0]!.id }], signal), expected);
+  }
+});
 function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts, cameras?: ReadonlyMap<string, number>) {
   const calls: string[] = [];
   // Each standalone recording probe the backend asks the client for (#178).

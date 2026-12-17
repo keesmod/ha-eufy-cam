@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.71 - Unreleased
+
+- An administrator can delete recordings from the HomeBase in the Eufy Events card, one from the player or several with **Select**, after a confirmation ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#delete-recordings)), experimental, not yet confirmed on hardware.
+- Updated the client to 0.31.17-beta.1 ([eufy-mega-client#393](https://github.com/keesmod/eufy-mega-client/pull/393)).
+
+Upgrade: update the bridge app to 0.8.62 first, then the integration. Rollback: 0.8.70 with bridge 0.8.61.
+
 ## 0.8.70 - 2026-12-15
 
 - Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), confirmed on the bench.

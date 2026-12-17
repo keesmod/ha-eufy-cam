@@ -224,6 +224,30 @@ test('timeline, calendar and stored thumbnails require auth and known camera IDs
   }finally{server.emit('shutdown');server.close();await once(server,'close');}
 });
 
+test('recording delete requires auth, known cameras and a recordings list, and is not cancelled by a leaving client (#499)', async () => {
+  const calls: unknown[] = [];
+  const hub = new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} });
+  const fake = Object.assign(new EventEmitter(), { auth: { state: 'connected' }, inventory: () => [], accessories: () => [], hasCamera: (s: string) => s === 'CAM123', hub, recordings: {
+    delete: async (items: unknown, signal: AbortSignal) => { calls.push(items); assert.equal(signal.aborted, false); return { deleted: 1 }; },
+  } });
+  const server = createBridge(fake as unknown as Eufy, token, 'fixture'); server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const url = `http://127.0.0.1:${address.port}/v1/recordings/delete`, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const post = (value: unknown, auth = true) => fetch(url, { method: 'POST', headers: auth ? headers : { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+  const id = 'a'.repeat(32);
+  try {
+    assert.equal((await post({ recordings: [{ serial: 'CAM123', id }] }, false)).status, 401);
+    for (const invalid of [{}, { recordings: 'x' }, { recordings: [{ serial: 'UNKNOWN', id }] }, { recordings: [{ serial: 'CAM123' }] }, { recordings: [null] }])
+      assert.equal((await post(invalid)).status, 400);
+    assert.deepEqual(calls, []);
+    const done = await post({ recordings: [{ serial: 'CAM123', id, extra: true }] });
+    assert.equal(done.status, 200);
+    assert.deepEqual(await done.json(), { deleted: 1 });
+    assert.deepEqual(calls, [[{ serial: 'CAM123', id }]]);
+    const state = await (await fetch(`http://127.0.0.1:${address.port}/v1/state`, { headers })).json();
+    assert.equal(state.recording_delete, 1);
+  } finally { server.emit('shutdown'); server.close(); await once(server, 'close'); }
+});
 test('notification frames require opt-in and subscriptions are removed on disconnect', async () => {
   const hub = new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} });
   const fake = Object.assign(new EventEmitter(), {auth: {state: 'connected'}, inventory: () => [], accessories: () => [], hub});
