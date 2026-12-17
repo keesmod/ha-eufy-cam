@@ -85,6 +85,9 @@ const EVENTS_TEXT = {
 };
 /** #499: the most recordings one delete request takes. A larger selection is sent in parts of this size, one after the other. */
 const DELETE_LIMIT = 100;
+/** #499: the texts that name the outcome of a delete. */
+type NoticeKey = 'deleted' | 'deleteFailed' | 'deleteNone' | 'deleteChanged' | 'live' | 'stopping' | 'busy';
+interface DeleteNotice { date: string; key: NoticeKey; n: number; stopped: boolean }
 /** #499: the check mark of a selected tile. The tile is a toggle button, so the mark is hidden from assistive technology. */
 function checkBadge() {
   const badge=document.createElement('span');badge.className='check';badge.setAttribute('aria-hidden','true');
@@ -259,8 +262,8 @@ export class EufyEventsCard extends HTMLElement {
   private deleteKey = '';
   /** #499: the recordings the open confirmation would delete, and whether it came from the player. */
   private pendingDelete?: { records: StoredEvent[]; player: boolean };
-  /** #499: the outcome of the latest delete. The status names it with the count of its day until the next action of the user. */
-  private notice?: { date: string; text: string };
+  /** #499: the outcome of the latest delete, by text and count. The status names it with the count of its day, or with Stopped after a stop, until the next action of the user. */
+  private notice?: DeleteNotice;
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.followLink(); this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
@@ -496,7 +499,7 @@ export class EufyEventsCard extends HTMLElement {
     const shown = this.filtered(), status = this.q('.status'), record = shown[this.selected], keys = Object.keys(before) as (keyof typeof before)[];
     // A status of the card's own texts, such as the hint, Stopped or a failure, takes the same text in the new language.
     for (const element of [status, this.q('.player-status'), this.q('.legend')]) { const key = keys.find(key => before[key] === element.textContent); if (key) element.textContent = this.text[key]; else if (element.textContent === RECORDING_TEXT[old].codec) element.textContent = this.controls.codecError(); }
-    if (status.textContent === this.countText(shown, before)) status.textContent = this.countText(shown);
+    if (status.textContent === this.listStatus(shown, before)) status.textContent = this.listStatus(shown);
     if (record && !this.waiting && this.q<HTMLDialogElement>('dialog').open) this.q('.player-title').textContent = this.playerTitle(record);
   }
   /** A camera or type filter change shows the loaded day with it. While a day loads, the load applies it. */
@@ -548,7 +551,7 @@ export class EufyEventsCard extends HTMLElement {
   /** #432: a recording link still waits, or its day's previews wait for the player to close. */
   private linkPending() {return this.waiting||this.linked&&this.filtered().length>0;}
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
-  private stop(all=true) {const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  private stop(all=true) {const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){const notice=this.notice?.date===this.loadedDate?this.notice:undefined;if(notice)notice.stopped=true;this.q('.status').textContent=notice?this.listStatus(this.records):this.text.stopped;this.offer(true);}}
   private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
     const settling=this.active;this.controller?.abort();this.clearVideo();this.notice=undefined;
     const controller=this.controller=new AbortController();this.active=true;
@@ -719,13 +722,17 @@ export class EufyEventsCard extends HTMLElement {
     for(let n=1;n<=count;n++){const day=`${month}-${String(n).padStart(2,'0')}`,button=document.createElement('button');button.className='day'+(this.days.has(day)?' marked':'')+(this.q<HTMLInputElement>('.date').value===day?' chosen':'');button.textContent=String(n);button.setAttribute('aria-label',day+(this.days.has(day)?` · ${this.text.results}`:''));button.onclick=()=>{this.q<HTMLInputElement>('.date').value=day;this.renderCalendar();this.load();};root.append(button);}
   }
   /** The status of the shown list: its count and day, or why it is empty. */
+  /** The list's status: its count, after the outcome of a delete of this day (#499). */
+  private listStatus(records: StoredEvent[], text = this.text) {
+    const notice = this.notice?.date === this.loadedDate ? this.notice : undefined;
+    if (!notice) return this.countText(records, text);
+    return `${text[notice.key].replace('{n}', String(notice.n)).replace(/\.$/, '')} · ${notice.stopped ? text.stopped : this.countText(records, text)}`;
+  }
   private countText(records: StoredEvent[], text = this.text) {return records.length?`${records.length} ${text.results} · ${this.loadedDate} · ${text.time}`:this.typeList.chosen.length&&this.records.length?this.typeList.chosen.length>1?text.noneTypes:text.noneType:text.none;}
   /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
   private renderList() {
     const records=this.filtered(),root=this.q('.tiles');root.replaceChildren();this.renderedCameras=this.cameras().join();this.page=Math.max(0,Math.min(this.page,Math.ceil(records.length/12)-1));
-    // #499: the outcome of a delete stays with the count of its day.
-    const notice=this.notice?.date===this.loadedDate?this.notice.text:undefined;
-    this.q('.status').textContent=notice?`${notice.replace(/\.$/,'')} · ${this.countText(records)}`:this.countText(records);
+    this.q('.status').textContent=this.listStatus(records);
     this.q('.pagination').hidden=records.length<=12;this.q('.page-info').textContent=`${this.page+1} / ${Math.max(1,Math.ceil(records.length/12))}`;
     this.q<HTMLButtonElement>('.page-prev').disabled=this.page===0;this.q<HTMLButtonElement>('.page-next').disabled=(this.page+1)*12>=records.length;
     const pending:{record:StoredEvent;preview:HTMLElement}[]=[];
@@ -827,31 +834,41 @@ export class EufyEventsCard extends HTMLElement {
       try {
         this.deleting = false; this.selecting = false;
         // Busy and live refusals of the first request say why, and so does a list that changed since it loaded. Another refusal of the first request deleted nothing either.
-        const refused: Record<string, string> = { live_busy: this.text.live, live_stopping: this.text.stopping, recording_busy: this.text.busy, recording_expired: this.text.deleteChanged };
-        const text = failure === undefined ? this.text.deleted.replace('{n}', String(removed.size))
+        const refused: Record<string, NoticeKey> = { live_busy: 'live', live_stopping: 'stopping', recording_busy: 'busy', recording_expired: 'deleteChanged' };
+        const key: NoticeKey = failure === undefined ? 'deleted'
           : !removed.size && refused[failure] ? refused[failure]
-          : !removed.size && failure && failure !== 'recording_delete_failed' ? this.text.deleteNone : this.text.deleteFailed;
-        this.notice = { date, text };
+          : !removed.size && failure && failure !== 'recording_delete_failed' ? 'deleteNone' : 'deleteFailed';
+        const notice: DeleteNotice = { date, key, n: removed.size, stopped: false }; this.notice = notice;
         // A newer load replaced the list and shows the day as it is now.
         if (this.recordsVersion !== version) { this.renderSelection(); return; }
         const dialog = this.q<HTMLDialogElement>('dialog'), shown = dialog.open ? this.filtered()[this.selected] : undefined;
         if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
         let reloaded = false, stale = false;
         if (failure !== undefined) {
-          try { const fresh = await this.dayList(date, new AbortController().signal); for (const url of this.urls.values()) URL.revokeObjectURL(url); this.urls.clear(); this.records = fresh; this.recordsVersion++; this.types(); reloaded = true; }
-          catch { stale = true; }
+          const before = this.recordsVersion;
+          let fresh: StoredEvent[] | undefined;
+          try { fresh = await this.dayList(date, new AbortController().signal); } catch { stale = true; }
+          // A newer load started while the day loaded again, and shows the day it chose.
+          if (this.recordsVersion !== before) { this.renderSelection(); return; }
+          if (fresh) { for (const url of this.urls.values()) URL.revokeObjectURL(url); this.urls.clear(); this.records = fresh; this.recordsVersion++; this.types(); reloaded = true; }
         }
         // A recording that opened meanwhile keeps its place, unless it is gone or the day loaded again.
         if (shown && dialog.open) { const index = reloaded ? -1 : this.filtered().indexOf(shown); if (index < 0) this.closePlayer(); else { this.selected = index; this.playerButtons(); } }
         if (stale) this.offer(true);
-        // A newer action, or a stop such as a hidden page, loads the previews itself.
-        if (this.controller !== controller || controller.signal.aborted) { this.renderList(); return; }
-        // Tiles render anew, so a tile that had the focus hands it to the status.
-        const focused = this.shadowRoot!.activeElement;
-        await this.renderEvents(controller.signal);
-        if (focused instanceof HTMLElement && !focused.isConnected) this.keepFocus();
+        const tile = (this.shadowRoot!.activeElement?.closest('.tiles .event') as HTMLElement | null) ?? null;
+        // A newer action loads the previews itself, and a stop, such as a hidden page, keeps saying Stopped.
+        if (this.controller !== controller || controller.signal.aborted) { notice.stopped = this.controller === controller; this.renderList(); this.handBack(tile); return; }
+        const rendering = this.renderEvents(controller.signal);
+        this.handBack(tile);
+        try { await rendering; } catch (error) { if (!controller.signal.aborted) this.q('.status').textContent = this.failure(error); }
       } finally { if (this.controller === controller) this.active = false; }
     });
+  }
+  /** #499: a focused tile that a render replaced hands the focus to its new tile, or to the status when its recording left. */
+  private handBack(tile: HTMLElement | null) {
+    if (!tile || tile.isConnected) return;
+    const again = this.shadowRoot!.querySelector<HTMLElement>(`.tiles .event[data-id="${tile.dataset.id ?? ''}"]`);
+    if (again) again.focus({ preventScroll: true }); else this.keepFocus();
   }
   /** The player's Previous, Next and Delete for the selected recording. */
   private playerButtons() {

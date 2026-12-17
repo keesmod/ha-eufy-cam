@@ -2492,8 +2492,8 @@ export class EufyEventsCard extends HTMLElement {
             else if (element.textContent === RECORDING_TEXT[old].codec)
                 element.textContent = this.controls.codecError();
         }
-        if (status.textContent === this.countText(shown, before))
-            status.textContent = this.countText(shown);
+        if (status.textContent === this.listStatus(shown, before))
+            status.textContent = this.listStatus(shown);
         if (record && !this.waiting && this.q('dialog').open)
             this.q('.player-title').textContent = this.playerTitle(record);
     }
@@ -2568,7 +2568,10 @@ export class EufyEventsCard extends HTMLElement {
             URL.revokeObjectURL(url);
             this.urls.delete(id);
         } if (interrupted) {
-        this.q('.status').textContent = this.text.stopped;
+        const notice = this.notice?.date === this.loadedDate ? this.notice : undefined;
+        if (notice)
+            notice.stopped = true;
+        this.q('.status').textContent = notice ? this.listStatus(this.records) : this.text.stopped;
         this.offer(true);
     } }
     run(action, wait = 0) {
@@ -2875,14 +2878,19 @@ export class EufyEventsCard extends HTMLElement {
             root.append(button);
         }
     }
+    listStatus(records, text = this.text) {
+        const notice = this.notice?.date === this.loadedDate ? this.notice : undefined;
+        if (!notice)
+            return this.countText(records, text);
+        return `${text[notice.key].replace('{n}', String(notice.n)).replace(/\.$/, '')} · ${notice.stopped ? text.stopped : this.countText(records, text)}`;
+    }
     countText(records, text = this.text) { return records.length ? `${records.length} ${text.results} · ${this.loadedDate} · ${text.time}` : this.typeList.chosen.length && this.records.length ? this.typeList.chosen.length > 1 ? text.noneTypes : text.noneType : text.none; }
     renderList() {
         const records = this.filtered(), root = this.q('.tiles');
         root.replaceChildren();
         this.renderedCameras = this.cameras().join();
         this.page = Math.max(0, Math.min(this.page, Math.ceil(records.length / 12) - 1));
-        const notice = this.notice?.date === this.loadedDate ? this.notice.text : undefined;
-        this.q('.status').textContent = notice ? `${notice.replace(/\.$/, '')} · ${this.countText(records)}` : this.countText(records);
+        this.q('.status').textContent = this.listStatus(records);
         this.q('.pagination').hidden = records.length <= 12;
         this.q('.page-info').textContent = `${this.page + 1} / ${Math.max(1, Math.ceil(records.length / 12))}`;
         this.q('.page-prev').disabled = this.page === 0;
@@ -3094,11 +3102,12 @@ export class EufyEventsCard extends HTMLElement {
             try {
                 this.deleting = false;
                 this.selecting = false;
-                const refused = { live_busy: this.text.live, live_stopping: this.text.stopping, recording_busy: this.text.busy, recording_expired: this.text.deleteChanged };
-                const text = failure === undefined ? this.text.deleted.replace('{n}', String(removed.size))
+                const refused = { live_busy: 'live', live_stopping: 'stopping', recording_busy: 'busy', recording_expired: 'deleteChanged' };
+                const key = failure === undefined ? 'deleted'
                     : !removed.size && refused[failure] ? refused[failure]
-                        : !removed.size && failure && failure !== 'recording_delete_failed' ? this.text.deleteNone : this.text.deleteFailed;
-                this.notice = { date, text };
+                        : !removed.size && failure && failure !== 'recording_delete_failed' ? 'deleteNone' : 'deleteFailed';
+                const notice = { date, key, n: removed.size, stopped: false };
+                this.notice = notice;
                 if (this.recordsVersion !== version) {
                     this.renderSelection();
                     return;
@@ -3118,8 +3127,19 @@ export class EufyEventsCard extends HTMLElement {
                 }
                 let reloaded = false, stale = false;
                 if (failure !== undefined) {
+                    const before = this.recordsVersion;
+                    let fresh;
                     try {
-                        const fresh = await this.dayList(date, new AbortController().signal);
+                        fresh = await this.dayList(date, new AbortController().signal);
+                    }
+                    catch {
+                        stale = true;
+                    }
+                    if (this.recordsVersion !== before) {
+                        this.renderSelection();
+                        return;
+                    }
+                    if (fresh) {
                         for (const url of this.urls.values())
                             URL.revokeObjectURL(url);
                         this.urls.clear();
@@ -3127,9 +3147,6 @@ export class EufyEventsCard extends HTMLElement {
                         this.recordsVersion++;
                         this.types();
                         reloaded = true;
-                    }
-                    catch {
-                        stale = true;
                     }
                 }
                 if (shown && dialog.open) {
@@ -3143,20 +3160,37 @@ export class EufyEventsCard extends HTMLElement {
                 }
                 if (stale)
                     this.offer(true);
+                const tile = this.shadowRoot.activeElement?.closest('.tiles .event') ?? null;
                 if (this.controller !== controller || controller.signal.aborted) {
+                    notice.stopped = this.controller === controller;
                     this.renderList();
+                    this.handBack(tile);
                     return;
                 }
-                const focused = this.shadowRoot.activeElement;
-                await this.renderEvents(controller.signal);
-                if (focused instanceof HTMLElement && !focused.isConnected)
-                    this.keepFocus();
+                const rendering = this.renderEvents(controller.signal);
+                this.handBack(tile);
+                try {
+                    await rendering;
+                }
+                catch (error) {
+                    if (!controller.signal.aborted)
+                        this.q('.status').textContent = this.failure(error);
+                }
             }
             finally {
                 if (this.controller === controller)
                     this.active = false;
             }
         });
+    }
+    handBack(tile) {
+        if (!tile || tile.isConnected)
+            return;
+        const again = this.shadowRoot.querySelector(`.tiles .event[data-id="${tile.dataset.id ?? ''}"]`);
+        if (again)
+            again.focus({ preventScroll: true });
+        else
+            this.keepFocus();
     }
     playerButtons() {
         const records = this.filtered(), record = records[this.selected];

@@ -267,7 +267,7 @@ test('recording delete requires auth, known cameras and a recordings list, and i
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(finished, 2);
     assert.equal(calls.length, 2);
-  } finally { server.emit('shutdown'); server.close(); await once(server, 'close'); }
+  } finally { server.emit('shutdown'); server.close(); server.closeAllConnections(); await once(server, 'close'); }
 });
 test('notification frames require opt-in and subscriptions are removed on disconnect', async () => {
   const hub = new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} });

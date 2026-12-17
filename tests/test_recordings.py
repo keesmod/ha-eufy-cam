@@ -547,7 +547,9 @@ async def test_delete_after_another_bridge_deleted_reports_a_partial_delete(
     client = await hass_client()
     # The second bridge refuses before any delete, but the first one deleted.
     with (
-        patch.object(first.api, "delete_recordings", AsyncMock(return_value=1)),
+        patch.object(
+            first.api, "delete_recordings", AsyncMock(return_value=1)
+        ) as earlier,
         patch.object(
             second.runtime_data.api,
             "delete_recordings",
@@ -557,6 +559,7 @@ async def test_delete_after_another_bridge_deleted_reports_a_partial_delete(
         response = await client.post(DELETE, json=body)
         assert response.status == 503
         assert await response.json() == {"error": "recording_delete_failed"}
+        earlier.assert_awaited_once_with([{"serial": "CAM123", "id": CLIP}])
         later.assert_awaited_once_with([{"serial": "CAM456", "id": "b" * 32}])
     # Both bridges confirm.
     with (

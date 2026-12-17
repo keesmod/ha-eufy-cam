@@ -1875,11 +1875,67 @@ test('a delete that fails while the user turns the page loads the day again and 
  await expect(page.locator('.status')).toHaveText(/^Not every recording could be deleted · 105 recordings/);expect(lists).toBe(2);
  await expect(page.locator('.select-count')).toBeHidden();
 });
-test('after a delete from the player the keyboard focus goes to the status',async({page})=>{
+/** Previews that take a while: a job stays active until they load. */
+const slowPreviews=page=>page.evaluate(()=>{const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>path.endsWith('/thumbnail')?new Promise((resolve,reject)=>{const timer=setTimeout(()=>resolve(original(path,init)),1500);init?.signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'));});}):original(path,init);});
+test('after a delete from the player the keyboard focus goes to the status at once, and stays where the user moves it',async({page})=>{
  await deleter(page);
- await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ await slowPreviews(page);
  await tile(page,0).focus();await page.keyboard.press('Enter');
  const remove=page.locator('.delete-one');await expect(remove).toBeVisible();await remove.focus();await page.keyboard.press('Enter');
  await expect(page.locator('.confirm-cancel')).toBeFocused();await page.keyboard.press('Tab');await expect(page.locator('.confirm-delete')).toBeFocused();await page.keyboard.press('Enter');
- await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);await expect(page.locator('.status')).toBeFocused();
+ // The previews of the new tiles still load, and the status already has the focus.
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);await expect(page.locator('.status')).toBeFocused({timeout:1000});
+ await expect(page.locator('.preview img')).toHaveCount(11);
+ // Focus the user moves elsewhere stays there when the previews arrive.
+ await page.locator('.date').focus();await expect(page.locator('.preview img')).toHaveCount(12);await expect(page.locator('.date')).toBeFocused();
+});
+test('a stop during a delete or its previews keeps saying Stopped, names the outcome and leaves no unhandled error',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await deleter(page,{route:false});
+ let release;let held=new Promise(resolve=>release=resolve);
+ await page.route('**/api/eufy_viewer/events/delete',async r=>{await held;await r.fulfill({json:{deleted:JSON.parse(r.request().postData()).recordings.length}});});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText('Deleting recordings…');
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));release();
+ await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
+ await expect(page.getByRole('button',{name:'Show recordings',exact:true})).toBeVisible();
+ // A stop while the previews after a delete load. The test server keeps every recording.
+ held=Promise.resolve();await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.preview img')).toHaveCount(12);
+ await slowPreviews(page);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);await expect(page.locator('.preview img')).toHaveCount(11);
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
+ await page.waitForTimeout(1700);
+ await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
+ expect(errors).toEqual([]);
+});
+test('a failed delete whose day loads again while the user picks another day shows only the new day',async({page})=>{
+ await deleter(page,{route:false});
+ await page.route('**/api/eufy_viewer/events/delete',r=>r.fulfill({status:503,json:{error:'recording_delete_failed'}}));
+ const dates=[];let holdOld,holdNew;const holds={};
+ await page.route('**/api/eufy_viewer/events?**',async r=>{const date=new URL(r.request().url()).searchParams.get('date');if(date)dates.push(date);const hold=date&&holds[date];if(hold)await hold;return r.fallback();});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ const day=dates.at(-1);let releaseOld,releaseNew;holds[day]=new Promise(resolve=>releaseOld=resolve);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ // The day loads again after the failure, and meanwhile the user picks the day before.
+ await expect.poll(()=>dates.length).toBe(2);
+ const before=await page.evaluate(day=>{const d=new Date(`${day}T12:00:00`);d.setDate(d.getDate()-1);return d.toISOString().slice(0,10);},day);
+ holds[before]=new Promise(resolve=>releaseNew=resolve);
+ await page.getByRole('button',{name:'Previous day',exact:true}).click();
+ releaseOld();await page.waitForTimeout(200);
+ // The old day's answer shows nothing while the new day loads.
+ await expect(page.locator('.event')).toHaveCount(0);
+ await expect.poll(()=>dates.at(-1)).toBe(before);releaseNew();
+ await expect(page.locator('.status')).toContainText(`105 recordings · ${before}`);
+});
+test('the outcome of a delete follows a language change',async({page})=>{
+ await deleter(page);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);
+ await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
+ await expect(page.locator('.status')).toHaveText(/^1 verwijderd · 104 opnames/);
 });
