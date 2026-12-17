@@ -2566,7 +2566,7 @@ export class EufyEventsCard extends HTMLElement {
         this.offer(true);
     } }
     closed() { const linked = this.linked && this.filtered().length > 0, owed = this.owed; this.linked = false; this.closePlayer(); if (linked || owed)
-        this.run(signal => this.renderEvents(signal)); }
+        this.run(signal => this.renderEvents(signal), 0, owed && !linked); }
     linkPending() { return this.waiting || this.linked && this.filtered().length > 0; }
     stop(all = true) { this.owed = false; const confirm = this.q('.confirm'); if (confirm.open)
         confirm.close(); const interrupted = this.active || this.linkPending(); this.linked = false; this.closePlayer(); const keep = all ? null : (() => { const allowed = new Set(this.cameras()); return new Set(this.records.filter(r => allowed.has(r.entity_id)).map(r => r.id)); })(); for (const [id, url] of this.urls)
@@ -2578,11 +2578,12 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.status').textContent = this.stoppedText();
         this.offer(true);
     } }
-    run(action, wait = 0) {
+    run(action, wait = 0, keep = false) {
         const settling = this.active;
         this.controller?.abort();
         this.clearVideo();
-        this.dismiss();
+        if (!keep)
+            this.dismiss();
         this.halted = false;
         const controller = this.controller = new AbortController();
         this.active = true;
@@ -2626,6 +2627,7 @@ export class EufyEventsCard extends HTMLElement {
             return;
         }
         this.linked = false;
+        this.owed = false;
         this.closePlayer();
         this.records = [];
         this.recordsVersion++;
@@ -3142,7 +3144,7 @@ export class EufyEventsCard extends HTMLElement {
                         this.playerButtons();
                     }
                 };
-                const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (status.textContent === this.text.stopped)
+                const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (status.textContent === this.text.stopped && !(this.pendingLoad && !this.pendingLoad.signal.aborted))
                     status.textContent = this.stoppedText(); };
                 if (this.recordsVersion !== version) {
                     yielded();

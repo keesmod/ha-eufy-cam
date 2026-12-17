@@ -556,13 +556,13 @@ export class EufyEventsCard extends HTMLElement {
   /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
   private closePlayer() {const waiting=this.waiting;this.waiting=false;this.showing=undefined;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   /** Close or Escape in the player. After a recording link, or a delete that ended while it was open, the previews it skipped load (#432, #499). */
-  private closed() {const linked=this.linked&&this.filtered().length>0,owed=this.owed;this.linked=false;this.closePlayer();if(linked||owed)this.run(signal=>this.renderEvents(signal));}
+  private closed() {const linked=this.linked&&this.filtered().length>0,owed=this.owed;this.linked=false;this.closePlayer();if(linked||owed)this.run(signal=>this.renderEvents(signal),0,owed&&!linked);}
   /** #432: a recording link still waits, or its day's previews wait for the player to close. */
   private linkPending() {return this.waiting||this.linked&&this.filtered().length>0;}
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
   private stop(all=true) {this.owed=false;const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.halted=true;this.q('.status').textContent=this.stoppedText();this.offer(true);}}
-  private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
-    const settling=this.active;this.controller?.abort();this.clearVideo();this.dismiss();this.halted=false;
+  private run(action: (signal:AbortSignal)=>Promise<void>, wait=0, keep=false) {
+    const settling=this.active;this.controller?.abort();this.clearVideo();if(!keep)this.dismiss();this.halted=false;
     const controller=this.controller=new AbortController();this.active=true;
     this.job=this.job.catch(()=>{}).then(async()=>{
       try{
@@ -585,7 +585,7 @@ export class EufyEventsCard extends HTMLElement {
   /** Loads the chosen day. A wait, for a day arrow, sends the request after it. A recording link plays its recording in the open player, and loads the day again while that recording is not there yet (#432). */
   private load(wait=0, link?: RecordingLink) {
     if (!this.cameras().length) { this.dayButtons(); return; }
-    this.linked=false;this.closePlayer();this.records=[];this.recordsVersion++;this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);this.endSelection(false);
+    this.linked=false;this.owed=false;this.closePlayer();this.records=[];this.recordsVersion++;this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);this.endSelection(false);
     for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();
     this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;
     // An arrow, or an auto_load card whose Show recordings may hide, shows the loading status at once, before a control hands its focus to it.
@@ -868,7 +868,7 @@ export class EufyEventsCard extends HTMLElement {
           if (index < 0) this.closePlayer(); else { this.selected = index; this.playerButtons(); }
         };
         // A newer load replaced the list and shows the day as it is now, with the outcome. A newer load that stopped, for example for the calendar, names the outcome with Stopped.
-        const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (status.textContent === this.text.stopped) status.textContent = this.stoppedText(); };
+        const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (status.textContent === this.text.stopped && !(this.pendingLoad && !this.pendingLoad.signal.aborted)) status.textContent = this.stoppedText(); };
         if (this.recordsVersion !== version) { yielded(); return; }
         if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
         follow(false);
