@@ -805,7 +805,7 @@ const lookupNames = {
   inventoryAddressOnSubnet: 'inventory_address_on_subnet', inventoryAddressShared: 'inventory_address_shared',
 } as const;
 /** The inner database command of a query's pages, client 0.31.10. */
-const queryCommands: Record<string, number> = { list: 10006, calendar: 10008, probe: 10017 };
+const queryCommands: Record<string, number> = { list: 10006, calendar: 10008, probe: 10017, delete: 10001 };
 /** The client observation and connection a fixture row stands for, in the client's own names. */
 function queryReport(row: QueryRow): RecordingQueryReport {
   // A paged HomeBase 3 day (#380) reports two 10006 pages, then its last two 10011 pages.

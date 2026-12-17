@@ -858,6 +858,20 @@ The record is written when the day is read, so later log lines can push it out
 of view. Search the full bridge log for `recording_query` after opening such a
 day. **Download diagnostics** also keeps it in `support.recent_events`.
 
+### Deleted recordings
+
+From bridge 0.8.62 with client 0.31.17-beta.1 every delete from the Eufy Events
+card leaves a `recording_query` record with `query=delete`, also when it
+succeeds ([issue #499](https://github.com/keesmod/ha-eufy-cam/issues/499)).
+The client first reads the days of the recordings again, then sends delete
+commands of at most 20 records. `pages` counts both, at most 4. The last page is
+the last delete command: `query_limit` is its number of records,
+`query_result_code` its database result and `ack_code` its command result when
+that came before the answer. A delete that found a changed or missing recording
+has `reason=recording_expired` and a day read as its last page, and deleted
+nothing. Integration 0.8.70 or older shows `query=null` for these records in
+the download, and the log lines carry them with any integration.
+
 ### Standalone recording probe
 
 With the app option `standalone_recording_probe` on, bridge 0.8.39 with client
