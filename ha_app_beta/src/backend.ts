@@ -111,6 +111,11 @@ export interface Picture {
   mime: string;
   received: string;
 }
+/** #499: a recording of a bridge list, by its camera and ID. */
+export interface RecordingRef {
+  serial: string;
+  id: string;
+}
 export interface Recording {
   id: string;
   serial: string;
@@ -146,6 +151,12 @@ export interface BackendRecordings {
   video(serial: string, id: string, signal: AbortSignal,
     consume: (result: RecordingResult, signal: AbortSignal) => Promise<void>,
     format?: RecordingFormat, hevcSupported?: boolean, started?: (attempt: number) => void): Promise<void>;
+  /**
+   * #499: deletes listed recordings from their HomeBase storage. Each item names
+   * a camera and a recording ID of a bridge list. Resolves with the number of
+   * records deleted once every HomeBase confirmed its delete commands.
+   */
+  delete(items: RecordingRef[], signal: AbortSignal): Promise<{ deleted: number }>;
   close(): void;
 }
 export interface BackendStations {
