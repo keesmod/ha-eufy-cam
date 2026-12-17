@@ -264,6 +264,10 @@ export class EufyEventsCard extends HTMLElement {
   private pendingDelete?: { records: StoredEvent[]; player: boolean };
   /** #499: the outcome of the latest delete, by text and count. The status names it with the count of its day, or with Stopped after a stop, until the next action of the user. */
   private notice?: DeleteNotice;
+  /** #499: the recording the player shows, which its Delete removes. */
+  private showing?: StoredEvent;
+  /** #499: a stop ended the running work since the latest action, so a delete that ends later says Stopped. */
+  private halted = false;
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.followLink(); this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
@@ -385,7 +389,7 @@ export class EufyEventsCard extends HTMLElement {
     this.q('.select-cancel').onclick = () => this.endSelection(true);
     this.q('.select-all').onclick = () => { const records = this.deletable(this.filtered()); if (records.every(r => this.chosen.has(r.id))) this.chosen.clear(); else for (const r of records) this.chosen.add(r.id); this.renderSelection(true); };
     this.q('.delete-selected').onclick = () => { const records = this.filtered().filter(r => this.chosen.has(r.id)); if (records.length) this.askDelete(records, false); };
-    this.q('.delete-one').onclick = () => { const record = this.filtered()[this.selected]; if (record && this.deletable([record]).length) this.askDelete([record], true); };
+    this.q('.delete-one').onclick = () => { const record = this.showing; if (record && this.deletable([record]).length) this.askDelete([record], true); };
     this.q('.confirm-cancel').onclick = () => this.q<HTMLDialogElement>('.confirm').close();
     this.q('.confirm').addEventListener('close', () => { this.pendingDelete = undefined; });
     this.q('.confirm-delete').onclick = () => { const pending = this.pendingDelete; this.q<HTMLDialogElement>('.confirm').close(); if (pending) this.deleteRecords(pending.records, pending.player); };
@@ -430,7 +434,7 @@ export class EufyEventsCard extends HTMLElement {
     if (previous.join() !== current.join() && this.records.length && !this.waiting) {
       const playing = this.q<HTMLDialogElement>('dialog').open;
       if (playing) this.closed();
-      if (removed || playing || !this.previewing) { this.renderList(); if (interrupted) this.q('.status').textContent=this.text.stopped; }
+      if (removed || playing || !this.previewing) { this.renderList(); if (interrupted) this.q('.status').textContent=this.stoppedText(); }
     }
     // #499: the Select bar follows the user's role and the cameras' delete support.
     const deleteKey = `${value.user?.is_admin === true}|${current.filter(id => value.states[id]?.attributes.viewer_recording_delete === true).join()}`;
@@ -545,15 +549,15 @@ export class EufyEventsCard extends HTMLElement {
   /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
   private keepPlayerFocus(focused:Element|null) {if(focused instanceof HTMLButtonElement&&focused.disabled)this.q('.player-status').focus({preventScroll:true});}
   /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
-  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.showing=undefined;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   /** Close or Escape in the player. After a recording link, the previews it skipped load (#432). */
   private closed() {const linked=this.linked&&this.filtered().length>0;this.linked=false;this.closePlayer();if(linked)this.run(signal=>this.renderEvents(signal));}
   /** #432: a recording link still waits, or its day's previews wait for the player to close. */
   private linkPending() {return this.waiting||this.linked&&this.filtered().length>0;}
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
-  private stop(all=true) {const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){const notice=this.notice?.date===this.loadedDate?this.notice:undefined;if(notice)notice.stopped=true;this.q('.status').textContent=notice?this.listStatus(this.records):this.text.stopped;this.offer(true);}}
+  private stop(all=true) {const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.halted=true;this.q('.status').textContent=this.stoppedText();this.offer(true);}}
   private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
-    const settling=this.active;this.controller?.abort();this.clearVideo();this.notice=undefined;
+    const settling=this.active;this.controller?.abort();this.clearVideo();this.dismiss();this.halted=false;
     const controller=this.controller=new AbortController();this.active=true;
     this.job=this.job.catch(()=>{}).then(async()=>{
       try{
@@ -723,10 +727,23 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** The status of the shown list: its count and day, or why it is empty. */
   /** The list's status: its count, after the outcome of a delete of this day (#499). */
-  private listStatus(records: StoredEvent[], text = this.text) {
-    const notice = this.notice?.date === this.loadedDate ? this.notice : undefined;
+  private listStatus(records: StoredEvent[], text = this.text, shown = this.notice) {
+    const notice = shown?.date === this.loadedDate ? shown : undefined;
     if (!notice) return this.countText(records, text);
     return `${text[notice.key].replace('{n}', String(notice.n)).replace(/\.$/, '')} · ${notice.stopped ? text.stopped : this.countText(records, text)}`;
+  }
+  /** #499: Stopped, after the outcome of a delete that the status names. */
+  private stoppedText() {
+    const notice = this.notice?.date === this.loadedDate ? this.notice : undefined;
+    if (!notice) return this.text.stopped;
+    notice.stopped = true; return this.listStatus(this.filtered());
+  }
+  /** #499: the next action ends a delete's outcome. A status that still names it reads as it would without it. */
+  private dismiss() {
+    const notice = this.notice; this.notice = undefined;
+    if (!notice) return;
+    const status = this.q('.status'), records = this.filtered();
+    if (status.textContent === this.listStatus(records, this.text, notice)) status.textContent = notice.stopped ? this.text.stopped : this.countText(records);
   }
   private countText(records: StoredEvent[], text = this.text) {return records.length?`${records.length} ${text.results} · ${this.loadedDate} · ${text.time}`:this.typeList.chosen.length&&this.records.length?this.typeList.chosen.length>1?text.noneTypes:text.noneType:text.none;}
   /** Renders the current page from the loaded recordings without a request, with the cached previews. It returns the previews still to fetch. */
@@ -814,7 +831,7 @@ export class EufyEventsCard extends HTMLElement {
     const ha = this.ha, date = this.loadedDate;
     if (player) { this.linked = false; this.closePlayer(); }
     // A running job, such as loading previews, ends first, and the HomeBase gets the usual settle time.
-    const settling = this.active; this.controller?.abort(); this.notice = undefined;
+    const settling = this.active; this.controller?.abort(); this.dismiss(); this.halted = false;
     const controller = this.controller = new AbortController(); this.active = true;
     this.deleting = true; this.renderSelection(); this.q('.status').textContent = this.text.deleting;
     const version = this.recordsVersion;
@@ -832,32 +849,39 @@ export class EufyEventsCard extends HTMLElement {
         }
       } catch { failure = ''; }
       try {
-        this.deleting = false; this.selecting = false;
         // Busy and live refusals of the first request say why, and so does a list that changed since it loaded. Another refusal of the first request deleted nothing either.
         const refused: Record<string, NoticeKey> = { live_busy: 'live', live_stopping: 'stopping', recording_busy: 'busy', recording_expired: 'deleteChanged' };
         const key: NoticeKey = failure === undefined ? 'deleted'
           : !removed.size && refused[failure] ? refused[failure]
           : !removed.size && failure && failure !== 'recording_delete_failed' ? 'deleteNone' : 'deleteFailed';
         const notice: DeleteNotice = { date, key, n: removed.size, stopped: false }; this.notice = notice;
+        const done = () => { this.deleting = false; this.selecting = false; if (this.q<HTMLDialogElement>('dialog').open) this.playerButtons(); };
+        // A recording that opened meanwhile keeps its place, unless it is gone or the day loaded again.
+        const follow = (again: boolean) => {
+          if (!this.showing || !this.q<HTMLDialogElement>('dialog').open) return;
+          const index = again ? -1 : this.filtered().indexOf(this.showing);
+          if (index < 0) this.closePlayer(); else { this.selected = index; this.playerButtons(); }
+        };
         // A newer load replaced the list and shows the day as it is now.
-        if (this.recordsVersion !== version) { this.renderSelection(); return; }
-        const dialog = this.q<HTMLDialogElement>('dialog'), shown = dialog.open ? this.filtered()[this.selected] : undefined;
+        if (this.recordsVersion !== version) { done(); this.renderSelection(); return; }
         if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
-        let reloaded = false, stale = false;
+        follow(false);
+        let stale = false;
         if (failure !== undefined) {
+          // Delete stays off while the day loads again, and an action meanwhile does not end the outcome, which the user has not seen yet.
           const before = this.recordsVersion;
           let fresh: StoredEvent[] | undefined;
           try { fresh = await this.dayList(date, new AbortController().signal); } catch { stale = true; }
           // A newer load started while the day loaded again, and shows the day it chose.
-          if (this.recordsVersion !== before) { this.renderSelection(); return; }
-          if (fresh) { for (const url of this.urls.values()) URL.revokeObjectURL(url); this.urls.clear(); this.records = fresh; this.recordsVersion++; this.types(); reloaded = true; }
+          if (this.recordsVersion !== before) { done(); this.renderSelection(); return; }
+          if (fresh) { for (const url of this.urls.values()) URL.revokeObjectURL(url); this.urls.clear(); this.records = fresh; this.recordsVersion++; this.types(); follow(true); }
+          this.notice = notice;
         }
-        // A recording that opened meanwhile keeps its place, unless it is gone or the day loaded again.
-        if (shown && dialog.open) { const index = reloaded ? -1 : this.filtered().indexOf(shown); if (index < 0) this.closePlayer(); else { this.selected = index; this.playerButtons(); } }
+        done();
         if (stale) this.offer(true);
         const tile = (this.shadowRoot!.activeElement?.closest('.tiles .event') as HTMLElement | null) ?? null;
         // A newer action loads the previews itself, and a stop, such as a hidden page, keeps saying Stopped.
-        if (this.controller !== controller || controller.signal.aborted) { notice.stopped = this.controller === controller; this.renderList(); this.handBack(tile); return; }
+        if (this.controller !== controller || controller.signal.aborted) { notice.stopped = this.controller === controller || this.halted; this.renderList(); this.handBack(tile); return; }
         const rendering = this.renderEvents(controller.signal);
         this.handBack(tile);
         try { await rendering; } catch (error) { if (!controller.signal.aborted) this.q('.status').textContent = this.failure(error); }
@@ -872,14 +896,14 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** The player's Previous, Next and Delete for the selected recording. */
   private playerButtons() {
-    const records = this.filtered(), record = records[this.selected];
+    const records = this.filtered(), record = this.showing;
     this.q<HTMLButtonElement>('.previous').disabled = this.selected <= 0; this.q<HTMLButtonElement>('.next').disabled = this.selected >= records.length - 1;
     // #499: Delete removes the shown recording, for an administrator with a bridge that offers it.
     const remove = this.q<HTMLButtonElement>('.delete-one'); remove.hidden = !record || !this.deletable([record]).length; remove.disabled = this.deleting;
   }
   private playerTitle(record: StoredEvent) {return [this.name(record.entity_id),record.start.replace('T',' '),this.kinds(record)].filter(Boolean).join(' · ');}
   private play(index:number, restore?:RecordingPosition) {
-    const records=this.filtered(),record=records[index];if(!record || !this.cameras().includes(record.entity_id))return;this.selected=index;
+    const records=this.filtered(),record=records[index];if(!record || !this.cameras().includes(record.entity_id))return;this.selected=index;this.showing=record;
     // Each recording starts without the diagnostics of an earlier failure, as each day load does.
     this.diagnostics.update(false);
     const dialog=this.q<HTMLDialogElement>('dialog');if(!dialog.open)dialog.showModal();

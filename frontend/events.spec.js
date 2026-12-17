@@ -1922,7 +1922,7 @@ test('a failed delete whose day loads again while the user picks another day sho
  await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
  // The day loads again after the failure, and meanwhile the user picks the day before.
  await expect.poll(()=>dates.length).toBe(2);
- const before=await page.evaluate(day=>{const d=new Date(`${day}T12:00:00`);d.setDate(d.getDate()-1);return d.toISOString().slice(0,10);},day);
+ const before=await page.evaluate(day=>{const d=new Date(`${day}T12:00:00`);d.setDate(d.getDate()-1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;},day);
  holds[before]=new Promise(resolve=>releaseNew=resolve);
  await page.getByRole('button',{name:'Previous day',exact:true}).click();
  releaseOld();await page.waitForTimeout(200);
@@ -1938,4 +1938,46 @@ test('the outcome of a delete follows a language change',async({page})=>{
  await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);
  await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
  await expect(page.locator('.status')).toHaveText(/^1 verwijderd · 104 opnames/);
+ // The next action ends the outcome, and the status keeps following the language.
+ await tile(page,0).click();await expect(page.locator('dialog:not(.confirm)').first()).toBeVisible();await expect(page.locator('.status')).toHaveText(/^104 opnames/);
+ await page.getByRole('button',{name:'Sluiten',exact:true}).click();
+ await page.evaluate(()=>{card.hass={...card.ha,language:'en'};});
+ await expect(page.locator('.status')).toHaveText(/^104 recordings/);
+});
+test('a recording opened while a failed delete loads the day again closes with the new list, and Delete stays off until then',async({page})=>{
+ await deleter(page,{route:false});
+ const sent=[];await page.route('**/api/eufy_viewer/events/delete',r=>{sent.push(JSON.parse(r.request().postData()).recordings);return r.fulfill({status:503,json:{error:'recording_delete_failed'}});});
+ let lists=0,release;const held=new Promise(resolve=>release=resolve);
+ // The day that loads again has one more recording before the others.
+ await page.route('**/api/eufy_viewer/events?**',async r=>{const url=new URL(r.request().url());if(url.searchParams.has('month'))return r.fallback();lists++;if(lists<2)return r.fallback();await held;return r.fulfill({json:{recordings:[{...rows[0],id:'f'.repeat(32)},...rows],complete:true}});});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await tile(page,0).click();await page.locator('.delete-one').click();await page.locator('.confirm-delete').click();
+ await expect.poll(()=>lists).toBe(2);
+ // A tap while the day loads again opens a recording of the old list.
+ await tile(page,3).click();await expect(page.locator('dialog:not(.confirm)').first()).toBeVisible();
+ await expect(page.locator('.delete-one')).toBeDisabled();await expect(page.locator('.select-toggle')).toBeDisabled();
+ release();
+ await expect(page.locator('.status')).toHaveText(/^Not every recording could be deleted · 106 recordings/);
+ await expect(page.locator('dialog:not(.confirm)').first()).not.toBeVisible();
+ expect(sent).toHaveLength(1);
+});
+test('a stop after the user turned the page during a delete, or a camera that leaves during its previews, keeps the outcome with Stopped',async({page})=>{
+ await deleter(page,{route:false});
+ let release;const held=new Promise(resolve=>release=resolve);
+ await page.route('**/api/eufy_viewer/events/delete',async r=>{await held;await r.fulfill({json:{deleted:JSON.parse(r.request().postData()).recordings.length}});});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText('Deleting recordings…');
+ await page.getByRole('button',{name:'Next page',exact:true}).click();
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));release();
+ await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
+ await page.waitForTimeout(300);await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
+ await expect(page.getByRole('button',{name:'Show recordings',exact:true})).toBeVisible();
+ // A camera that leaves while the previews after a delete load.
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ await slowPreviews(page);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);
+ await page.evaluate(()=>{const states={...card.ha.states};delete states['camera.garden'];card.hass={...card.ha,states};});
+ await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
 });
