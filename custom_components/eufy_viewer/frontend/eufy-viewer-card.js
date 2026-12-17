@@ -2568,8 +2568,8 @@ export class EufyEventsCard extends HTMLElement {
     closed() { const linked = this.linked && this.filtered().length > 0, owed = this.owed; this.linked = false; this.closePlayer(); if (linked || owed)
         this.run(signal => this.renderEvents(signal), 0, owed && !linked); }
     linkPending() { return this.waiting || this.linked && this.filtered().length > 0; }
-    stop(all = true) { this.owed = false; const confirm = this.q('.confirm'); if (confirm.open)
-        confirm.close(); const interrupted = this.active || this.linkPending(); this.linked = false; this.closePlayer(); const keep = all ? null : (() => { const allowed = new Set(this.cameras()); return new Set(this.records.filter(r => allowed.has(r.entity_id)).map(r => r.id)); })(); for (const [id, url] of this.urls)
+    stop(all = true) { const owed = this.owed && this.q('dialog').open; this.owed = false; const confirm = this.q('.confirm'); if (confirm.open)
+        confirm.close(); const interrupted = this.active || this.linkPending() || owed; this.linked = false; this.closePlayer(); const keep = all ? null : (() => { const allowed = new Set(this.cameras()); return new Set(this.records.filter(r => allowed.has(r.entity_id)).map(r => r.id)); })(); for (const [id, url] of this.urls)
         if (!keep || !keep.has(id)) {
             URL.revokeObjectURL(url);
             this.urls.delete(id);

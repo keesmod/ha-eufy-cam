@@ -2109,3 +2109,17 @@ for(const how of ['fails','waits'])test(`a recording link that ${how} after a de
  await expect(page.locator('.status')).toHaveText(how==='fails'?'The complete day could not be confirmed. Try again.':'Stopped. Tap Show recordings to continue.');
  expect(errors).toEqual([]);
 });
+test('a stop while a recording stays open after a delete says Stopped and offers the missing previews',async({page})=>{
+ await deleter(page,{route:false});const release=await holdDelete(page);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ const player=page.locator('dialog:not(.confirm)').first();
+ await tile(page,0).click();await page.locator('.delete-one').click();await page.locator('.confirm-delete').click();
+ await tile(page,3).click();await expect(player).toBeVisible();
+ release();await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);await expect(page.locator('.preview img')).toHaveCount(11);
+ // The recording plays, so no job runs any more.
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await expect(player).toBeHidden();
+ await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+});
