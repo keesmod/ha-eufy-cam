@@ -9,7 +9,8 @@ export class RecordingError extends Error {
       | 'recording_expired'
       | 'history_incomplete'
       | 'thumbnail_unavailable'
-      | 'capability_unavailable',
+      | 'capability_unavailable'
+      | 'recording_delete_failed',
     readonly status: number,
   ) {
     super(code);
