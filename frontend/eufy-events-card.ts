@@ -268,6 +268,8 @@ export class EufyEventsCard extends HTMLElement {
   private showing?: StoredEvent;
   /** #499: a stop ended the running work since the latest action, so a delete that ends later says Stopped. */
   private halted = false;
+  /** #499: a delete ended while a recording was open, and the previews of the list wait for the player to close. */
+  private owed = false;
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.followLink(); this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
@@ -553,12 +555,12 @@ export class EufyEventsCard extends HTMLElement {
   private keepPlayerFocus(focused:Element|null) {if(focused instanceof HTMLButtonElement&&focused.disabled)this.q('.player-status').focus({preventScroll:true});}
   /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
   private closePlayer() {const waiting=this.waiting;this.waiting=false;this.showing=undefined;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
-  /** Close or Escape in the player. After a recording link, the previews it skipped load (#432). */
-  private closed() {const linked=this.linked&&this.filtered().length>0;this.linked=false;this.closePlayer();if(linked)this.run(signal=>this.renderEvents(signal));}
+  /** Close or Escape in the player. After a recording link, or a delete that ended while it was open, the previews it skipped load (#432, #499). */
+  private closed() {const linked=this.linked&&this.filtered().length>0,owed=this.owed;this.linked=false;this.closePlayer();if(linked||owed)this.run(signal=>this.renderEvents(signal));}
   /** #432: a recording link still waits, or its day's previews wait for the player to close. */
   private linkPending() {return this.waiting||this.linked&&this.filtered().length>0;}
   /** Ends the current work. Without all, it keeps the previews of loaded recordings whose camera is still available. A pending recording link counts as interrupted work, so the card offers Show recordings (#432). */
-  private stop(all=true) {const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.halted=true;this.q('.status').textContent=this.stoppedText();this.offer(true);}}
+  private stop(all=true) {this.owed=false;const confirm=this.q<HTMLDialogElement>('.confirm');if(confirm.open)confirm.close();const interrupted=this.active||this.linkPending();this.linked=false;this.closePlayer();const keep=all?null:(()=>{const allowed=new Set(this.cameras());return new Set(this.records.filter(r=>allowed.has(r.entity_id)).map(r=>r.id));})();for(const [id,url] of this.urls)if(!keep||!keep.has(id)){URL.revokeObjectURL(url);this.urls.delete(id);}if(interrupted){this.halted=true;this.q('.status').textContent=this.stoppedText();this.offer(true);}}
   private run(action: (signal:AbortSignal)=>Promise<void>, wait=0) {
     const settling=this.active;this.controller?.abort();this.clearVideo();this.dismiss();this.halted=false;
     const controller=this.controller=new AbortController();this.active=true;
@@ -766,7 +768,7 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** Renders the current page and loads its previews. */
   private async renderEvents(signal:AbortSignal) {
-    this.previewing=true;
+    this.previewing=true;this.owed=false;
     try{for(const {record,preview} of this.renderList()){
       signal.throwIfAborted();
       try{let url=this.urls.get(record.id);if(!url){const response=await this.fetch(`/api/eufy_viewer/recordings/${record.entity_id}/${record.id}/thumbnail`,signal);if(!response.headers.get('content-type')?.startsWith('image/jpeg')){preview.textContent=this.text.noThumb;continue;}const blob=await response.blob();signal.throwIfAborted();if(!blob.size||blob.size>2*1024*1024){preview.textContent=this.text.noThumb;continue;}url=URL.createObjectURL(blob);this.urls.set(record.id,url);while(this.urls.size>24){const first=this.urls.keys().next().value!;URL.revokeObjectURL(this.urls.get(first)!);this.urls.delete(first);}}
@@ -865,8 +867,8 @@ export class EufyEventsCard extends HTMLElement {
           const index = again ? -1 : this.filtered().indexOf(this.showing);
           if (index < 0) this.closePlayer(); else { this.selected = index; this.playerButtons(); }
         };
-        // A newer load replaced the list and shows the day as it is now, with the outcome. A stop of that load names the outcome with Stopped.
-        const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (this.halted && status.textContent === this.text.stopped) status.textContent = this.stoppedText(); };
+        // A newer load replaced the list and shows the day as it is now, with the outcome. A newer load that stopped, for example for the calendar, names the outcome with Stopped.
+        const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (status.textContent === this.text.stopped) status.textContent = this.stoppedText(); };
         if (this.recordsVersion !== version) { yielded(); return; }
         if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
         follow(false);
@@ -887,7 +889,8 @@ export class EufyEventsCard extends HTMLElement {
         // A newer action that ended without a stop, such as a recording that closed, leaves the previews to the delete.
         if (this.controller !== controller && this.controller?.signal.aborted && !this.halted) { mine = this.controller = new AbortController(); this.active = true; }
         // A newer action loads the previews itself, and a stop, such as a hidden page, keeps saying Stopped.
-        if (this.controller !== mine || mine.signal.aborted) { notice.stopped = this.controller === mine || this.halted; this.renderList(); this.handBack(tile); return; }
+        // A recording that is still open loads the previews when it closes.
+        if (this.controller !== mine || mine.signal.aborted) { notice.stopped = this.controller === mine || this.halted; const pending = this.renderList(); this.owed = !notice.stopped && pending.length > 0 && this.q<HTMLDialogElement>('dialog').open; this.handBack(tile); return; }
         const rendering = this.renderEvents(mine.signal);
         this.handBack(tile);
         try { await rendering; } catch (error) { if (!mine.signal.aborted) this.q('.status').textContent = this.failure(error); }

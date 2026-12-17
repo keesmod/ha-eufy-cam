@@ -2160,6 +2160,7 @@ export class EufyEventsCard extends HTMLElement {
     notice;
     showing;
     halted = false;
+    owed = false;
     visibilityChanged = () => { if (document.visibilityState !== 'visible')
         this.stop();
     else {
@@ -2564,10 +2565,10 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.status').textContent = this.text.stopped;
         this.offer(true);
     } }
-    closed() { const linked = this.linked && this.filtered().length > 0; this.linked = false; this.closePlayer(); if (linked)
+    closed() { const linked = this.linked && this.filtered().length > 0, owed = this.owed; this.linked = false; this.closePlayer(); if (linked || owed)
         this.run(signal => this.renderEvents(signal)); }
     linkPending() { return this.waiting || this.linked && this.filtered().length > 0; }
-    stop(all = true) { const confirm = this.q('.confirm'); if (confirm.open)
+    stop(all = true) { this.owed = false; const confirm = this.q('.confirm'); if (confirm.open)
         confirm.close(); const interrupted = this.active || this.linkPending(); this.linked = false; this.closePlayer(); const keep = all ? null : (() => { const allowed = new Set(this.cameras()); return new Set(this.records.filter(r => allowed.has(r.entity_id)).map(r => r.id)); })(); for (const [id, url] of this.urls)
         if (!keep || !keep.has(id)) {
             URL.revokeObjectURL(url);
@@ -2962,6 +2963,7 @@ export class EufyEventsCard extends HTMLElement {
     }
     async renderEvents(signal) {
         this.previewing = true;
+        this.owed = false;
         try {
             for (const { record, preview } of this.renderList()) {
                 signal.throwIfAborted();
@@ -3140,7 +3142,7 @@ export class EufyEventsCard extends HTMLElement {
                         this.playerButtons();
                     }
                 };
-                const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (this.halted && status.textContent === this.text.stopped)
+                const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (status.textContent === this.text.stopped)
                     status.textContent = this.stoppedText(); };
                 if (this.recordsVersion !== version) {
                     yielded();
@@ -3194,7 +3196,8 @@ export class EufyEventsCard extends HTMLElement {
                 }
                 if (this.controller !== mine || mine.signal.aborted) {
                     notice.stopped = this.controller === mine || this.halted;
-                    this.renderList();
+                    const pending = this.renderList();
+                    this.owed = !notice.stopped && pending.length > 0 && this.q('dialog').open;
                     this.handBack(tile);
                     return;
                 }

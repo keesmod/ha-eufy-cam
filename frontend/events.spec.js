@@ -1765,6 +1765,8 @@ const deleter=async(page,{admin=true,route=true,language='en'}={})=>{
  return deletes;
 };
 const tile=(page,n)=>page.locator('.event').nth(n);
+/** A delete that answers when the spec releases it. */
+const holdDelete=async(page,fail=false)=>{let release;const held=new Promise(resolve=>release=resolve);await page.route('**/api/eufy_viewer/events/delete',async r=>{await held;await r.fulfill(fail?{status:503,json:{error:'recording_delete_failed'}}:{json:{deleted:JSON.parse(r.request().postData()).recordings.length}});});return release;};
 test('an administrator selects recordings across pages, confirms, and the deleted recordings leave the list',async({page})=>{
  const deletes=await deleter(page);
  await page.evaluate(()=>{const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>{if(path.endsWith('/events/delete'))window.deleteInit=init;return original(path,init);};});
@@ -2017,4 +2019,51 @@ test('a stop after the user turned the page during a delete, or a camera that le
  await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);
  await page.evaluate(()=>{const states={...card.ha.states};delete states['camera.garden'];card.hass={...card.ha,states};});
  await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
+});
+for(const fail of [false,true])test(`the calendar that stops a newer load during a delete keeps the outcome with Stopped${fail?', also after a failure':''}`,async({page})=>{
+ await deleter(page,{route:false});const release=await holdDelete(page,fail);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText('Deleting recordings…');
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+ await page.locator('summary').click();await expect(page.locator('.status')).toHaveText('Stopped. Tap Show recordings to continue.');
+ release();
+ await expect(page.locator('.status')).toHaveText(`${fail?'Not every recording could be deleted':'1 deleted'} · Stopped. Tap Show recordings to continue.`);
+});
+test('a recording that stays open through a delete loads the previews as it closes, and a camera that leaves after a delete keeps the count',async({page})=>{
+ await deleter(page,{route:false});let release=await holdDelete(page);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ const player=page.locator('dialog:not(.confirm)').first();
+ await tile(page,0).click();await page.locator('.delete-one').click();await page.locator('.confirm-delete').click();
+ await tile(page,3).click();await expect(player).toBeVisible();
+ release();await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);
+ await expect(page.locator('.preview img')).toHaveCount(11);
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ await expect(page.locator('.preview img')).toHaveCount(12);
+ // A recording that closes during the delete leaves the previews to the delete, which then ends its work.
+ await page.unroute('**/api/eufy_viewer/events/delete');release=await holdDelete(page);
+ await tile(page,0).click();await page.locator('.delete-one').click();await page.locator('.confirm-delete').click();
+ await tile(page,3).click();await expect(player).toBeVisible();await page.getByRole('button',{name:'Close',exact:true}).click();
+ release();await expect(page.locator('.status')).toHaveText(/^1 deleted · 103 recordings/);await expect(page.locator('.preview img')).toHaveCount(12);
+ await page.evaluate(()=>{const states={...card.ha.states};delete states['camera.garden'];card.hass={...card.ha,states};});
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · \d+ recordings/);
+});
+test('a camera that leaves while a recording opened during a delete prepares keeps the outcome with the count',async({page})=>{
+ await deleter(page,{route:false});const release=await holdDelete(page);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ // A recording that never finishes preparing keeps its job running.
+ await page.route('**/recordings/**/playback',()=>{});
+ await tile(page,0).click();await page.locator('.delete-one').click();await page.locator('.confirm-delete').click();
+ await tile(page,3).click();await expect(page.locator('dialog:not(.confirm)').first()).toBeVisible();
+ release();await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);
+ await page.evaluate(()=>{const states={...card.ha.states};delete states['camera.garden'];card.hass={...card.ha,states};});
+ await expect(page.locator('.status')).toHaveText(/^1 deleted · \d+ recordings/);
+});
+test('with auto_load, the calendar opened during a delete offers Show recordings',async({page})=>{
+ await deleter(page,{route:false});await autoCard(page);await expect(page.locator('.status')).toContainText('105 recordings');await expect(page.locator('.show')).toBeHidden();
+ const release=await holdDelete(page);await expect(page.locator('.preview img')).toHaveCount(12);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await tile(page,0).click();await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText('Deleting recordings…');
+ await page.locator('summary').click();await expect(page.locator('.show')).toBeVisible();
+ release();await expect(page.locator('.status')).toHaveText(/^1 deleted · 104 recordings/);await expect(page.locator('.show')).toBeVisible();
 });
