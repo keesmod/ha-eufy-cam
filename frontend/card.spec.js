@@ -772,7 +772,7 @@ test('card editor offers the live mode and stores the default as an absent key',
     schema: [
       { name: 'live_mode', selector: { select: { mode: 'dropdown', options: [{ value: 'dialog', label: 'Popup dialog (default)' }, { value: 'inline', label: 'Inside the card, for several live cameras' }] } } },
       { name: 'layout', selector: { select: { mode: 'dropdown', options: [{ value: 'default', label: 'Standard (default)' }, { value: 'answer', label: 'Answer doorbell (Talk and Hang up)' }] } } },
-      { name: 'lens', selector: { select: { mode: 'dropdown', options: [{ value: 'full', label: 'Full image (default)' }, { value: 'top', label: 'Top lens only (dual-camera doorbell)' }] } } },
+      { name: 'lens', selector: { select: { mode: 'dropdown', options: [{ value: 'full', label: 'Full image (default)' }, { value: 'top', label: 'Top lens only (dual-camera doorbell)' }, { value: 'bottom', label: 'Bottom lens only (SoloCam S340 double view)' }] } } },
     ],
     data: { live_mode: 'dialog', layout: 'default', lens: 'full' }, label: 'Live view', picker: 'camera.front', filtered: false,
   });

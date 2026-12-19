@@ -272,7 +272,7 @@ test('#431 answer layout and top lens validate config, start with live sound on,
     try { card.setConfig(cfg); return null; } catch (error) { return error.message; }
   }, config);
   expect(await rejected({ entity: 'camera.front', layout: 'compact' })).toBe('layout must be "default" or "answer"');
-  expect(await rejected({ entity: 'camera.front', lens: 'bottom' })).toBe('lens must be "full" or "top"');
+  expect(await rejected({ entity: 'camera.front', lens: 'middle' })).toBe('lens must be "full", "top" or "bottom"');
   for (const hangup_action of ['/lovelace/door', null, [], { navigation_path: '/lovelace/door' }]) {
     expect(await rejected({ entity: 'camera.front', layout: 'answer', hangup_action })).toBe('hangup_action must be an action with an action key, such as action: navigate');
   }
@@ -632,6 +632,236 @@ test('#431 card editor stores layout and lens only when non-default and preserve
     { entity: 'camera.front', live_mode: 'inline', live_autostart: true, lens: 'top' },
     { entity: 'camera.front', live_mode: 'inline', live_autostart: true },
   ]);
+});
+
+// #430: a frame with two equal lenses stacked, as a SoloCam S340 in double view sends it, the wide-angle lens on top and
+// the telephoto lens below. The top lens is red. The bottom lens is blue with a yellow first and a green last tenth, so
+// the colours down the middle of a box show where its crop starts and ends.
+const installStacked = page => page.evaluate(() => {
+  window.stackedCanvas = (width, height, canvas = document.createElement('canvas')) => {
+    canvas.width = width; canvas.height = height;
+    const context = canvas.getContext('2d'), half = height / 2, band = half / 10;
+    context.fillStyle = '#ff0000'; context.fillRect(0, 0, width, half);
+    context.fillStyle = '#0000ff'; context.fillRect(0, half, width, half);
+    context.fillStyle = '#ffff00'; context.fillRect(0, half, width, band);
+    context.fillStyle = '#00ff00'; context.fillRect(0, height - band, width, band);
+    context.fillStyle = '#ffffff'; context.font = `bold ${Math.round(half / 6)}px sans-serif`; context.textBaseline = 'middle';
+    context.fillText('WIDE', width * 0.04, half / 2); context.fillText('TELE', width * 0.04, half * 1.5);
+    return canvas;
+  };
+});
+/** Delivers a stacked JPEG live frame and waits until the card acknowledged it. */
+async function stackedFrame(page, width, height) {
+  const before = await page.evaluate(() => acks.filter(message => message.type === 'eufy_viewer/ack').length);
+  await page.evaluate(({ width, height }) => {
+    window.sequence = (window.sequence ?? 0) + 1;
+    receive({ type: 'frame', subscription: 9, sequence, jpeg: stackedCanvas(width, height).toDataURL('image/jpeg', 0.92).split(',')[1] });
+  }, { width, height });
+  await expect.poll(() => page.evaluate(() => acks.filter(message => message.type === 'eufy_viewer/ack').length)).toBe(before + 1);
+}
+/** The colours down the middle of an element as the page shows it, at fractions of its height. */
+async function colours(page, locator, rows) {
+  const png = (await locator.screenshot()).toString('base64');
+  return page.evaluate(async ({ png, rows }) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    const named = { red: [255, 0, 0], blue: [0, 0, 255], yellow: [255, 255, 0], green: [0, 255, 0], none: [16, 22, 30] };
+    return rows.map(row => {
+      const [r, g, b] = context.getImageData(Math.floor(bitmap.width / 2), Math.min(bitmap.height - 1, Math.floor(bitmap.height * row)), 1, 1).data;
+      const distance = ([x, y, z]) => Math.hypot(x - r, y - g, z - b);
+      return Object.keys(named).reduce((best, name) => distance(named[name]) < distance(named[best]) ? name : best);
+    });
+  }, { png, rows });
+}
+const LENS_ROWS = [0.03, 0.3, 0.7, 0.97];
+const LENS_VIEW = {
+  // The whole frame, letterboxed into 16:9.
+  full: { fit: 'contain', position: '50% 50%', shape: 9 / 16, colours: ['red', 'red', 'blue', 'green'] },
+  // The doorbell's 4:3 box from the top, which on this frame shows the top lens and the top of the bottom lens.
+  top: { fit: 'cover', position: '50% 0%', shape: 3 / 4, colours: ['red', 'red', 'red', 'blue'] },
+  // Exactly the bottom lens, from its yellow first to its green last tenth.
+  bottom: { fit: 'cover', position: '50% 100%', shape: 9 / 16, colours: ['yellow', 'blue', 'blue', 'green'] },
+};
+/** Checks the box of a snapshot, live image or video against a lens: its CSS, its shape on the page and what it shows. */
+async function expectLens(page, selector, lens, half) {
+  const view = LENS_VIEW[lens];
+  const element = page.locator(`eufy-viewer-card ${selector}`);
+  const box = await element.evaluate(element => {
+    const style = getComputedStyle(element), rect = element.getBoundingClientRect();
+    return { ratio: style.aspectRatio, fit: style.objectFit, position: style.objectPosition, shape: rect.height / rect.width };
+  });
+  expect({ ...box, shape: undefined }).toEqual({ ratio: { full: '16 / 9', top: '4 / 3', bottom: half }[lens], fit: view.fit, position: view.position, shape: undefined });
+  expect(box.shape).toBeCloseTo(view.shape, 2);
+  expect(await colours(page, element, LENS_ROWS)).toEqual(view.colours);
+  // Nothing of the top lens shows in the bottom lens box.
+  if (lens === 'bottom') expect(await colours(page, element, Array.from({ length: 50 }, (_, i) => 0.01 + i * 0.02))).not.toContain('red');
+}
+/** A WebRTC fixture whose video track shows a stacked frame. */
+const installStackedWebRTC = (page, width, height) => page.evaluate(({ width, height }) => {
+  window.peers = [];
+  window.RTCPeerConnection = class {
+    connectionState = 'connected'; iceConnectionState = 'connected'; iceGatheringState = 'complete';
+    localDescription = null; remoteDescription = null;
+    constructor() { peers.push(this); }
+    addTransceiver() {}
+    getReceivers() { return []; }
+    async createOffer() { return { sdp: 'v=0', type: 'offer' }; }
+    async setLocalDescription(d) { this.localDescription = d; }
+    async setRemoteDescription(d) { this.remoteDescription = d; }
+    async addIceCandidate() {}
+    close() {}
+  };
+  const canvas = stackedCanvas(width, height);
+  clearInterval(window.redraw); window.redraw = setInterval(() => stackedCanvas(width, height, canvas), 100);
+  // Closing live view stops the element's tracks, so each session gets its own.
+  window.stackedTrack = () => canvas.captureStream(10).getVideoTracks()[0];
+  const states = { ...card._hass.states };
+  states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, viewer_webrtc: true } };
+  card.hass = { ...card._hass, states };
+}, { width, height });
+async function watchStackedWebRTC(page) {
+  const count = await page.evaluate(() => peers.length);
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await page.evaluate(() => receive({ type: 'ready', subscription: 30, fallback: true }));
+  await expect.poll(() => page.evaluate(() => peers.length)).toBe(count + 1);
+  await page.evaluate(() => peers.at(-1).ontrack({ track: stackedTrack() }));
+  await expect(page.locator('.loader')).toBeHidden();
+}
+const showSnapshot = (page, width, height) => page.evaluate(async ({ width, height }) => {
+  window.snapshotPng = stackedCanvas(width, height).toDataURL('image/png').split(',')[1];
+  const states = { ...card._hass.states };
+  states['camera.front'] = { ...states['camera.front'], attributes: { ...states['camera.front'].attributes, entity_picture: '/api/camera_proxy/camera.front?token=fixture', snapshot_received_at: `2026-12-19T15:00:${String(width % 60).padStart(2, '0')}Z` } };
+  card.hass = { ...card._hass, states };
+}, { width, height });
+const routeSnapshot = page => page.route('**/api/camera_proxy/**', async route => route.fulfill({ contentType: 'image/png', body: Buffer.from(await page.evaluate(() => snapshotPng), 'base64') }));
+
+test('#430 lens: bottom shows only the lower of two stacked lenses on the snapshot and in live view, while full and top keep their view', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 1100 });
+  await installStacked(page);
+  await routeSnapshot(page);
+  await page.evaluate(() => { card.style.width = '480px'; });
+  // The S340's double view: snapshot 960×1080, live 1280×1440, each lens 16:9.
+  await showSnapshot(page, 960, 1080);
+  await expect(page.locator('.snapshot')).toBeVisible();
+  for (const lens of ['full', 'top', 'bottom']) {
+    await page.evaluate(lens => card.setConfig({ entity: 'camera.front', lens }), lens);
+    await expectLens(page, '.snapshot', lens, '960 / 540');
+    // JPEG live view in the popup.
+    await page.getByRole('button', { name: 'Watch live' }).click();
+    await stackedFrame(page, 1280, 1440);
+    await expect(page.locator('.loader')).toBeHidden();
+    await expectLens(page, 'img.live', lens, '1280 / 720');
+    await page.getByRole('button', { name: 'Close live view' }).click();
+    await expect(page.locator('dialog:not(.record-dialog)')).toBeHidden();
+  }
+  // WebRTC video, inside the card and in the popup.
+  await installStackedWebRTC(page, 1280, 1440);
+  for (const live_mode of ['inline', 'dialog']) {
+    for (const lens of ['full', 'top', 'bottom']) {
+      await page.evaluate(config => card.setConfig({ entity: 'camera.front', ...config }), { live_mode, lens });
+      await watchStackedWebRTC(page);
+      await expectLens(page, 'video.live', lens, '1280 / 720');
+      await page.getByRole('button', { name: 'Close live view' }).click();
+      await expect(page.locator('.stage .stop')).toBeHidden();
+    }
+  }
+});
+
+test('#430 a bottom lens box is 16:9 until a frame size is known, then follows the snapshot, so it does not jump', async ({ page }) => {
+  await installStacked(page);
+  await routeSnapshot(page);
+  await page.evaluate(() => { card.style.width = '480px'; card.setConfig({ entity: 'camera.front', live_mode: 'inline', lens: 'bottom' }); });
+  const box = selector => page.evaluate(selector => {
+    const element = card.shadowRoot.querySelector(selector);
+    return { ratio: getComputedStyle(element).aspectRatio, height: Math.round(element.getBoundingClientRect().height) };
+  }, selector);
+  // No snapshot and no frame yet: the placeholder and the live boxes keep the 16:9 shape of one S340 lens.
+  expect(await box('.empty')).toEqual({ ratio: '16 / 9', height: 270 });
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  expect(await box('img.live')).toEqual({ ratio: '16 / 9', height: 270 });
+  expect(await page.evaluate(() => getComputedStyle(card._video).aspectRatio)).toBe('16 / 9');
+  // The first S340 frame keeps that height.
+  await stackedFrame(page, 1280, 1440);
+  expect(await box('img.live')).toEqual({ ratio: '1280 / 720', height: 270 });
+  await page.getByRole('button', { name: 'Close live view' }).click();
+
+  // A camera whose stacked lenses are 8:5: the live view takes the snapshot's shape before its own first frame.
+  await page.evaluate(() => {
+    const hass = card._hass; card.remove();
+    window.card = document.createElement('eufy-viewer-card');
+    card.style.width = '480px';
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline', lens: 'bottom' });
+    card.hass = hass;
+    document.body.append(card);
+  });
+  await showSnapshot(page, 960, 1200);
+  await expect(page.locator('.snapshot')).toBeVisible();
+  expect(await box('.snapshot')).toEqual({ ratio: '960 / 600', height: 300 });
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  expect(await box('img.live')).toEqual({ ratio: '960 / 600', height: 300 });
+  expect(await page.evaluate(() => getComputedStyle(card._video).aspectRatio)).toBe('960 / 600');
+  await stackedFrame(page, 640, 800);
+  expect(await box('img.live')).toEqual({ ratio: '640 / 400', height: 300 });
+  await page.getByRole('button', { name: 'Close live view' }).click();
+  // The next live view of the same camera starts in the shape of its last frame.
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  expect(await box('img.live')).toEqual({ ratio: '640 / 400', height: 300 });
+  await page.getByRole('button', { name: 'Close live view' }).click();
+
+  // Another camera without a snapshot does not take the shapes of the previous one.
+  await page.evaluate(() => {
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'camera.back': { state: 'idle', attributes: { friendly_name: 'Back', viewer_card: true } } } };
+    card.setConfig({ entity: 'camera.back', live_mode: 'inline', lens: 'bottom' });
+  });
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  expect(await box('img.live')).toEqual({ ratio: '16 / 9', height: 270 });
+  expect(await page.evaluate(() => getComputedStyle(card._video).aspectRatio)).toBe('16 / 9');
+  await page.getByRole('button', { name: 'Close live view' }).click();
+});
+
+test('#430 the card accepts lens: bottom, and the card editor offers it and stores it', async ({ page }) => {
+  const rejected = config => page.evaluate(cfg => {
+    try { card.setConfig(cfg); return null; } catch (error) { return error.message; }
+  }, config);
+  expect(await rejected({ entity: 'camera.front', lens: 'middle' })).toBe('lens must be "full", "top" or "bottom"');
+  expect(await rejected({ entity: 'camera.front', lens: 'bottom' })).toBe(null);
+  expect(await page.evaluate(() => ({
+    card: [...card.shadowRoot.querySelector('ha-card').classList].filter(name => name.startsWith('lens-')),
+    stage: [...card._stage.classList].filter(name => name.startsWith('lens-')),
+  }))).toEqual({ card: ['lens-bottom'], stage: ['lens-bottom'] });
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('eufy-viewer-card-editor');
+    const editor = document.createElement('eufy-viewer-card-editor');
+    const events = [];
+    editor.addEventListener('config-changed', event => events.push(event.detail.config));
+    document.body.append(editor);
+    editor.setConfig({ entity: 'camera.front', lens: 'bottom' });
+    editor.hass = card._hass;
+    const form = editor.querySelector('ha-form');
+    const lensField = () => form.schema.find(field => field.name === 'lens').selector.select.options;
+    const english = { options: lensField(), data: form.data.lens };
+    const change = value => form.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
+    change({ lens: 'top' });
+    change({ lens: 'bottom' });
+    const stored = form.data.lens;
+    change({ lens: 'full' });
+    change({ lens: 'bottom' });
+    editor.hass = { ...card._hass, language: 'nl' };
+    return { english, stored, events, dutch: lensField().map(option => option.label) };
+  });
+  expect(result.english).toEqual({
+    options: [{ value: 'full', label: 'Full image (default)' }, { value: 'top', label: 'Top lens only (dual-camera doorbell)' }, { value: 'bottom', label: 'Bottom lens only (SoloCam S340 double view)' }],
+    data: 'bottom',
+  });
+  expect(result.stored).toBe('bottom');
+  expect(result.events).toEqual([
+    { entity: 'camera.front', lens: 'top' },
+    { entity: 'camera.front', lens: 'bottom' },
+    { entity: 'camera.front' },
+    { entity: 'camera.front', lens: 'bottom' },
+  ]);
+  expect(result.dutch).toEqual(['Volledig beeld (standaard)', "Alleen bovenste lens (deurbel met twee camera's)", 'Alleen onderste lens (SoloCam S340 dubbel beeld)']);
 });
 
 test('#431 hangup_action runs after Hang up through Home Assistant, ends talk and live view first, and runs for nothing else', async ({ page }) => {
