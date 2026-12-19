@@ -2435,7 +2435,7 @@ export class EufyEventsCard extends HTMLElement {
             if (this.isConnected)
                 value.connection.addEventListener('disconnected', this.leave);
         }
-        const previous = this.lastCameras, registry = this.ha?.entities;
+        const previous = this.lastCameras, registry = this.ha?.entities, devices = this.ha?.devices;
         this.ha = value;
         const current = this.cameras();
         this.lastCameras = current;
@@ -2470,7 +2470,7 @@ export class EufyEventsCard extends HTMLElement {
             this.deleteKey = deleteKey;
             this.renderSelection(true);
         }
-        if (this.config.mode_changes === true && value.entities !== registry && this.modes && this.modes.key !== this.modeEntities(this.cameras()).join())
+        if (this.config.mode_changes === true && this.modes && (value.entities !== registry || value.devices !== devices))
             this.placeModes();
         this.followLink();
         this.autoLoad(current);

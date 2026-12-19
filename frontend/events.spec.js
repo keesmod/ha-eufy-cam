@@ -2335,7 +2335,7 @@ test('while a recording link waits for its recording, a recorder answer adds no 
  await page.evaluate(()=>answer());await page.waitForTimeout(100);await expect(page.locator('.tiles > *')).toHaveCount(0);
  await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('.status')).toContainText('Stopped');await expect(page.locator('.tiles > *')).toHaveCount(0);
 });
-test('a list that loaded before the entity registry arrived gets its guard mode rows when the registry comes (#509)',async({page})=>{
+test('a list that loaded before the registries arrived gets its guard mode rows when they come, and a renamed HomeBase renames its rows (#509)',async({page})=>{
  await autoCard(page,{layout:'list',mode_changes:true});await modeHass(page);
  await page.evaluate(()=>{window.registry=card.ha.entities;card.hass={...card.ha,entities:undefined};});
  await showModeDay(page);await expect(page.locator('.preview img')).toHaveCount(5);await page.waitForTimeout(100);
@@ -2345,4 +2345,8 @@ test('a list that loaded before the entity registry arrived gets its guard mode 
  // Other updates of Home Assistant ask the recorder nothing more.
  await page.evaluate(()=>{card.hass={...card.ha};card.hass={...card.ha,entities:{...registry}};});await page.waitForTimeout(100);
  expect(await page.evaluate(()=>window.recorder.length)).toBe(1);await expect(page.locator('.mode-change')).toHaveCount(4);
+ // A device registry that arrives later, or a renamed HomeBase, names the rows without a request.
+ await page.evaluate(()=>{window.devices=card.ha.devices;card.hass={...card.ha,devices:undefined};});await expect(page.locator('.mode-change .mode-name').first()).toHaveText('select.homebase_2_guard_mode · Away');
+ await page.evaluate(()=>{card.hass={...card.ha,devices:{...devices,'dev-hb':{...devices['dev-hb'],name_by_user:'Huis'}}};});
+ await expect(page.locator('.mode-change .mode-name')).toHaveText(['HomeBase 2 · Away','Huis · Away','Huis · Off','Huis · Home']);expect(await page.evaluate(()=>window.recorder.length)).toBe(1);
 });
