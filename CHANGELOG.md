@@ -3,7 +3,8 @@
 ## 0.8.71 - Unreleased
 
 - An administrator can delete recordings from the HomeBase in the Eufy Events card, one from the player or several with **Select**, after a confirmation ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#delete-recordings)), experimental, not yet confirmed on hardware.
-- The Eufy Events card has a list layout, `layout: list`, with one row per recording as in the Eufy app ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#list-layout)), not yet confirmed by the reporter.
+- The Eufy Events card has a list layout, `layout: list`, with one row per recording as in the Eufy app ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#list-layout)), reported working.
+- New Eufy Events card option `mode_changes` shows the HomeBase guard mode changes, such as Away or Home, between the rows of the list layout ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#guard-mode-changes-in-the-list)), not yet confirmed by the reporter.
 - New card option `lens: bottom` shows only the lower half of the image, the telephoto lens of a SoloCam S340 `T8170` in double view ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed by the reporter.
 - Updated the client to 0.31.17-beta.1 ([eufy-mega-client#393](https://github.com/keesmod/eufy-mega-client/pull/393)).
 

@@ -2194,3 +2194,131 @@ test('in the list layout an administrator selects and deletes rows, the bell and
  await expect(page.locator('.tiles.list .event')).toHaveCount(12);await expect(tile(page,0)).not.toHaveAttribute('aria-pressed',/.*/);
  await tile(page,0).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:01 · Pet');
 });
+// #509: mode_changes. Home Assistant's registries: camera.front connects through HomeBase 3 with the Guard Mode select.homebase_guard_mode, and camera.garden through HomeBase 2 with select.homebase_2_guard_mode. The other two selects are no Guard Mode of Eufy Viewer.
+// The recordings of 5 September, newest first as the integration sends them, and the recorder's history in Home Assistant's compressed form, with moments in seconds. The HomeBase time is that of Europe/Amsterdam, UTC+2 in September.
+const at=local=>Date.parse(`${local}+02:00`)/1000;
+const modeRows=[['camera.front','12:10'],['camera.garden','12:08'],['camera.front','12:06'],['camera.garden','12:04'],['camera.front','12:02']].map(([entity_id,time],i)=>({id:(0xa0+i).toString(16).padStart(32,'0'),entity_id,start:`2026-09-05T${time}:00`,end:`2026-09-05T${time}:40`,thumbnail:true,detections:['person']}));
+// HomeBase 3: Home before the day, Away the evening before, then Home, Off, Off again across unavailable and unknown, Away twice, and Home the next day. HomeBase 2: Disarmed before the day, then Away.
+const modeAnswer={
+ 'select.homebase_guard_mode':[['Home','2026-09-04T08:00:00'],['Away','2026-09-04T23:30:00'],['Home','2026-09-05T11:00:00'],['Off','2026-09-05T12:03:00'],['unavailable','2026-09-05T12:05:00'],['Off','2026-09-05T12:05:30'],['unknown','2026-09-05T12:06:30'],['Away','2026-09-05T12:09:00'],['Away','2026-09-05T12:09:30'],['Home','2026-09-06T00:30:00']].map(([s,time],i)=>i?{s,lu:at(time)}:{s,a:{},lu:at(time)}),
+ 'select.homebase_2_guard_mode':[{s:'Disarmed',a:{},lu:at('2026-09-04T08:00:00')},{s:'Away',lu:at('2026-09-05T12:20:00')}]
+};
+const modeHass=(page,{answer=modeAnswer,via=true}={})=>page.evaluate(({answer,via})=>{window.recorder=[];const entity=(id,device,platform='eufy_viewer',translation_key)=>[id,{entity_id:id,device_id:device,platform,...(translation_key?{translation_key}:{})}];
+ card.hass={...card.ha,config:{time_zone:'Europe/Amsterdam'},
+  entities:Object.fromEntries([entity('camera.front','dev-front'),entity('camera.garden','dev-garden'),entity('select.homebase_guard_mode','dev-hb','eufy_viewer','guard_mode'),entity('select.homebase_2_guard_mode','dev-hb2','eufy_viewer','guard_mode'),entity('select.homebase_alarm_tone','dev-hb','eufy_viewer','alarm_tone'),entity('select.other_guard_mode','dev-other','other','guard_mode')]),
+  devices:{'dev-front':{name:'Front',name_by_user:null,via_device_id:via?'dev-hb':null},'dev-hb':{name:'HomeBase 3',name_by_user:'Thuisbasis',via_device_id:null},'dev-garden':{name:'Garden',name_by_user:null,via_device_id:'dev-hb2'},'dev-hb2':{name:'HomeBase 2',name_by_user:null,via_device_id:null},'dev-other':{name:'Other',name_by_user:null,via_device_id:null}},
+  callWS:async message=>{window.recorder.push(message);if(message.type!=='history/history_during_period')throw new Error('unexpected');return answer;}};},{answer,via});
+// Loads 5 September with these recordings.
+const showModeDay=async(page,recordings=modeRows)=>{await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings,complete:true}}));await page.evaluate(()=>{card.shadowRoot.querySelector('.date').value='2026-09-05';});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText(`${recordings.length} recordings`);};
+// The list from top to bottom: a guard mode row as its HomeBase, mode and time, a recording as its start time.
+const listOrder=page=>page.locator('.tiles > *').evaluateAll(list=>list.map(row=>row.classList.contains('mode-change')?`${row.querySelector('.mode-name').textContent} ${row.querySelector('.mode-time').textContent}`:row.querySelector('.event-time').textContent.slice(2,10)));
+const allModes=['HomeBase 2 · Away 12:20:00','12:10:00','Thuisbasis · Away 12:09:00','12:08:00','12:06:00','12:04:00','Thuisbasis · Off 12:03:00','12:02:00','Thuisbasis · Home 11:00:00'];
+test('mode_changes shows the guard mode changes of the HomeBases between the rows in time order, from the recorder history of the day (#509)',async({page})=>{
+ await autoCard(page,{layout:'list',mode_changes:true});await modeHass(page);await showModeDay(page);
+ await expect(page.locator('.mode-change')).toHaveCount(4);await expect.poll(()=>listOrder(page)).toEqual(allModes);
+ await expect(page.locator('.status')).toHaveText('5 recordings · 2026-09-05 · HomeBase time');
+ // One request to the recorder, for the Guard Mode entities of the cameras' HomeBases, over a span that holds the whole HomeBase day.
+ const asked=await page.evaluate(()=>window.recorder);expect(asked).toHaveLength(1);
+ const {start_time,end_time,...rest}=asked[0];
+ expect(rest).toEqual({type:'history/history_during_period',entity_ids:['select.homebase_2_guard_mode','select.homebase_guard_mode'],minimal_response:true,no_attributes:true,significant_changes_only:false,include_start_time_state:true});
+ expect(Date.parse(start_time)).toBeLessThanOrEqual(Date.parse('2026-09-04T22:00:00Z'));expect(Date.parse(end_time)).toBeGreaterThanOrEqual(Date.parse('2026-09-05T22:00:00Z'));
+ // A row has the shield, hidden from assistive technology, the HomeBase with its mode, Guard mode and the time. It is no button and takes no focus.
+ const row=page.locator('.mode-change').nth(1);
+ await expect(row.locator('.mode-name')).toHaveText('Thuisbasis · Away');await expect(row.locator('.mode-label')).toHaveText('Guard mode');await expect(row.locator('.mode-time')).toHaveText('12:09:00');
+ expect(await row.evaluate(r=>[r.localName,r.tabIndex,r.querySelectorAll('button,a,input,[tabindex]').length,r.querySelector('.mode-icon').getAttribute('aria-hidden')])).toEqual(['div',-1,0,'true']);
+ // A tap on a row plays nothing, the keyboard goes from recording to recording, and the player steps through the recordings only.
+ await row.click();await expect(page.locator('dialog:not(.confirm)')).not.toBeVisible();
+ await tile(page,0).focus();await page.keyboard.press('Tab');expect(await page.evaluate(()=>card.shadowRoot.activeElement.dataset.id)).toBe(modeRows[1].id);
+ await tile(page,0).click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:10:00 · Person');
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:08:00 · Person');
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ // The camera filter shows the HomeBase of each ticked camera.
+ await chooseCameras(page,'camera.garden');await expect.poll(()=>listOrder(page)).toEqual(['HomeBase 2 · Away 12:20:00','12:08:00','12:04:00']);
+ await chooseCameras(page,'camera.front');await expect.poll(()=>listOrder(page)).toEqual(['12:10:00','Thuisbasis · Away 12:09:00','12:06:00','Thuisbasis · Off 12:03:00','12:02:00','Thuisbasis · Home 11:00:00']);
+ // A camera whose HomeBase Home Assistant does not know shows the changes of every HomeBase.
+ await page.evaluate(()=>{card.hass={...card.ha,devices:{...card.ha.devices,'dev-front':{name:'Front',name_by_user:null,via_device_id:null}}};});
+ await chooseCameras(page);await chooseCameras(page,'camera.front');await expect.poll(()=>listOrder(page)).toEqual(['HomeBase 2 · Away 12:20:00','12:10:00','Thuisbasis · Away 12:09:00','12:06:00','Thuisbasis · Off 12:03:00','12:02:00','Thuisbasis · Home 11:00:00']);
+ // In Dutch the rows name the mode and Guard mode in Dutch, in place.
+ await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
+ await expect(page.locator('.mode-change .mode-name')).toHaveText(['HomeBase 2 · Afwezig','Thuisbasis · Afwezig','Thuisbasis · Uit','Thuisbasis · Thuis']);await expect(page.locator('.mode-change .mode-label')).toHaveText(Array(4).fill('Beveiligingsmodus'));
+ expect(await page.evaluate(()=>window.recorder.length)).toBe(1);
+});
+test('guard mode rows do not count toward the 12 recordings of a page: a row goes with the recording after it, and the changes after the last recording follow it on the last page (#509)',async({page})=>{
+ const fourteen=Array.from({length:14},(_,i)=>({id:(0xb0+i).toString(16).padStart(32,'0'),entity_id:i%2?'camera.garden':'camera.front',start:`2026-09-05T12:${String(13-i).padStart(2,'0')}:00`,end:`2026-09-05T12:${String(13-i).padStart(2,'0')}:30`,thumbnail:true}));
+ await autoCard(page,{layout:'list',mode_changes:true});
+ await modeHass(page,{answer:{'select.homebase_guard_mode':[{s:'Home',a:{},lu:at('2026-09-04T08:00:00')},{s:'Away',lu:at('2026-09-05T11:00:00')},{s:'Home',lu:at('2026-09-05T12:01:30')},{s:'Away',lu:at('2026-09-05T12:20:00')}]}});
+ await showModeDay(page,fourteen);
+ const firstPage=['Thuisbasis · Away 12:20:00',...Array.from({length:12},(_,i)=>`12:${String(13-i).padStart(2,'0')}:00`)];
+ await expect(page.locator('.mode-change')).toHaveCount(1);await expect.poll(()=>listOrder(page)).toEqual(firstPage);await expect(page.locator('.page-info')).toHaveText('1 / 2');
+ await page.getByRole('button',{name:'Next page',exact:true}).click();await expect(page.locator('.page-info')).toHaveText('2 / 2');
+ await expect(page.locator('.mode-change')).toHaveCount(2);await expect.poll(()=>listOrder(page)).toEqual(['Thuisbasis · Home 12:01:30','12:01:00','12:00:00','Thuisbasis · Away 11:00:00']);
+ await page.getByRole('button',{name:'Previous page',exact:true}).click();await expect(page.locator('.page-info')).toHaveText('1 / 2');await expect.poll(()=>listOrder(page)).toEqual(firstPage);
+ // Paging asks the recorder nothing more.
+ expect(await page.evaluate(()=>window.recorder.length)).toBe(1);
+});
+test('mode_changes needs layout list, the grid asks the recorder nothing, and turning the option off and on changes the shown list without a request (#509)',async({page})=>{
+ const error=config=>page.evaluate(config=>{try{document.createElement('eufy-events-card').setConfig(config);return 'ok';}catch(error){return error.message;}},config);
+ for(const value of ['true',1,null,[],{}])expect(await error({layout:'list',mode_changes:value})).toBe('mode_changes must be true or false');
+ for(const config of [{mode_changes:true},{layout:'grid',mode_changes:true}])expect(await error(config)).toBe('mode_changes needs layout: list');
+ for(const config of [{mode_changes:false},{layout:'grid',mode_changes:false},{layout:'list',mode_changes:false},{layout:'list',mode_changes:true}])expect(await error(config)).toBe('ok');
+ // The default grid and the list without the option leave the recorder alone.
+ await modeHass(page);await showModeDay(page);await expect(page.locator('.preview img')).toHaveCount(5);
+ await expect(page.locator('.tiles')).not.toHaveClass(/\blist\b/);await expect(page.locator('.mode-change')).toHaveCount(0);
+ await page.evaluate(()=>card.setConfig({layout:'list'}));await expect(page.locator('.mode-change')).toHaveCount(0);
+ expect(await page.evaluate(()=>window.recorder.length)).toBe(0);
+ // On a shown list the option asks the recorder once. Off and on again shows the same rows without a request, also without a recordings request.
+ const count=await page.evaluate(()=>urls.length);
+ await page.evaluate(()=>card.setConfig({layout:'list',mode_changes:true}));await expect(page.locator('.mode-change')).toHaveCount(4);await expect.poll(()=>listOrder(page)).toEqual(allModes);
+ await page.evaluate(()=>card.setConfig({layout:'list'}));await expect(page.locator('.mode-change')).toHaveCount(0);
+ // The last row then has no line below it.
+ expect(await page.locator('.tiles > *').evaluateAll(list=>list.map(row=>getComputedStyle(row).borderBottomWidth))).toEqual(['1px','1px','1px','1px','0px']);
+ await page.evaluate(()=>card.setConfig({layout:'list',mode_changes:true}));await expect(page.locator('.mode-change')).toHaveCount(4);
+ expect(await page.locator('.tiles > *').evaluateAll(list=>list.map(row=>getComputedStyle(row).borderBottomWidth))).toEqual([...Array(8).fill('1px'),'0px']);
+ // An invalid edit keeps the rows.
+ expect(await page.evaluate(()=>{try{card.setConfig({layout:'grid',mode_changes:true});}catch(error){return error.message;}})).toBe('mode_changes needs layout: list');await expect(page.locator('.mode-change')).toHaveCount(4);
+ expect(await page.evaluate(()=>window.recorder.length)).toBe(1);expect(await page.evaluate(()=>urls.length)).toBe(count);
+ // Back to the grid removes the rows.
+ await page.evaluate(()=>card.setConfig({}));await expect(page.locator('.mode-change')).toHaveCount(0);await expect(page.locator('.event')).toHaveCount(5);
+});
+test('without an answer from the recorder the list shows its recordings as before, and a late answer adds the rows without rendering the recordings again (#509)',async({page})=>{
+ await autoCard(page,{layout:'list',mode_changes:true});await modeHass(page);
+ // No recorder, a failing call, a call that throws at once, no callWS, and answers that hold no states.
+ const failures=[()=>{card.hass={...card.ha,callWS:async()=>{throw {code:'unknown_command',message:'Unknown command.'};}};},()=>{card.hass={...card.ha,callWS:()=>{throw new Error('closed');}};},()=>{const {callWS,...ha}=card.ha;card.hass=ha;},()=>{card.hass={...card.ha,callWS:async()=>null};},()=>{card.hass={...card.ha,callWS:async()=>({'select.homebase_guard_mode':'Away','select.homebase_2_guard_mode':[{s:1,lu:'x'},{s:'Away'},{lu:5}]})};}];
+ for(const failure of failures){
+  await page.evaluate(failure);await page.unroute('**/api/eufy_viewer/events?**');await showModeDay(page);
+  await expect(page.locator('.status')).toHaveText('5 recordings · 2026-09-05 · HomeBase time');await expect(page.locator('.event')).toHaveCount(5);await expect(page.locator('.preview img')).toHaveCount(5);
+  await page.waitForTimeout(100);await expect(page.locator('.mode-change')).toHaveCount(0);
+ }
+ // An answer that comes after the recordings adds its rows between them. The recordings, their previews and the focus stay.
+ await page.evaluate(answer=>{card.hass={...card.ha,callWS:()=>new Promise(resolve=>{window.answer=()=>resolve(answer);})};},modeAnswer);
+ await page.unroute('**/api/eufy_viewer/events?**');await showModeDay(page);await expect(page.locator('.preview img')).toHaveCount(5);
+ await page.evaluate(()=>{window.kept=[...card.shadowRoot.querySelectorAll('.event')];window.kept[2].focus();});const thumbs=await page.evaluate(()=>urls.filter(u=>u.endsWith('/thumbnail')).length);
+ await page.evaluate(()=>answer());await expect(page.locator('.mode-change')).toHaveCount(4);await expect.poll(()=>listOrder(page)).toEqual(allModes);
+ expect(await page.evaluate(()=>{const now=[...card.shadowRoot.querySelectorAll('.event')];return now.length===kept.length&&now.every((tile,i)=>tile===kept[i])&&card.shadowRoot.activeElement===kept[2];})).toBe(true);
+ await expect(page.locator('.preview img')).toHaveCount(5);expect(await page.evaluate(()=>urls.filter(u=>u.endsWith('/thumbnail')).length)).toBe(thumbs);
+ // An answer for a day the card no longer shows adds nothing.
+ await page.evaluate(answer=>{card.hass={...card.ha,callWS:()=>new Promise(resolve=>{window.answer=()=>resolve(answer);})};},modeAnswer);
+ await page.unroute('**/api/eufy_viewer/events?**');await showModeDay(page);await page.evaluate(()=>{window.late=answer;});
+ await page.evaluate(()=>{card.shadowRoot.querySelector('.date').value='2026-09-06';});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('2026-09-06');
+ await page.evaluate(()=>late());await page.waitForTimeout(100);await expect(page.locator('.mode-change')).toHaveCount(0);
+});
+test('Select, Delete and the player leave the guard mode rows out, the rows keep their place after a delete, and a recording link plays its recording (#509)',async({page})=>{
+ await autoCard(page,{layout:'list',mode_changes:true});const deletes=await deleter(page);await modeHass(page);await showModeDay(page);
+ await expect(page.locator('.mode-change')).toHaveCount(4);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await expect(tile(page,0)).toHaveAttribute('aria-pressed','false');
+ await expect(page.locator('.mode-change[aria-pressed], .mode-change .check, .mode-change[disabled]')).toHaveCount(0);
+ await page.getByRole('button',{name:'Select all',exact:true}).click();await expect(page.locator('.select-count')).toHaveText('5 selected');
+ await page.locator('.mode-change').first().click();await expect(page.locator('.select-count')).toHaveText('5 selected');
+ await page.getByRole('button',{name:'Select none',exact:true}).click();await tile(page,0).click();await tile(page,2).click();await expect(page.locator('.select-count')).toHaveText('2 selected');
+ await page.locator('.delete-selected').click();await expect(page.locator('.confirm-title')).toHaveText('Delete 2 recordings?');await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText(/^2 deleted · 3 recordings/);
+ expect(deletes).toEqual([[modeRows[0],modeRows[2]].map(({entity_id,id})=>({entity_id,id}))]);
+ await expect(page.locator('.event')).toHaveCount(3);await expect.poll(()=>listOrder(page)).toEqual(['HomeBase 2 · Away 12:20:00','Thuisbasis · Away 12:09:00','12:08:00','12:04:00','Thuisbasis · Off 12:03:00','12:02:00','Thuisbasis · Home 11:00:00']);
+ expect(await page.evaluate(()=>window.recorder.length)).toBe(1);
+ // A recording link opens its recording with only its camera ticked. Closing the player shows the rows of that camera's HomeBase.
+ await page.evaluate(()=>{const front=card.ha.states['camera.front'];card.hass={...card.ha,states:{...card.ha.states,'camera.front':{...front,attributes:{...front.attributes,serial:'FRONT1'}}}};});
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T12:06:20%2B02:00');
+ await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:06:00 · Person');
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ await expect.poll(()=>listOrder(page)).toEqual(['12:10:00','Thuisbasis · Away 12:09:00','12:06:00','Thuisbasis · Off 12:03:00','12:02:00','Thuisbasis · Home 11:00:00']);
+});
