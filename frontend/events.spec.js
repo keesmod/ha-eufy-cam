@@ -2322,3 +2322,14 @@ test('Select, Delete and the player leave the guard mode rows out, the rows keep
  await page.getByRole('button',{name:'Close',exact:true}).click();
  await expect.poll(()=>listOrder(page)).toEqual(['12:10:00','Thuisbasis · Away 12:09:00','12:06:00','Thuisbasis · Off 12:03:00','12:02:00','Thuisbasis · Home 11:00:00']);
 });
+test('while a recording link waits for its recording, a recorder answer adds no rows to the list it has not shown, also after the player closes (#509)',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-09-05T12:15:00+02:00'));
+ await autoCard(page,{layout:'list',mode_changes:true});await modeHass(page);
+ await page.evaluate(answer=>{const front=card.ha.states['camera.front'];card.hass={...card.ha,states:{...card.ha.states,'camera.front':{...front,attributes:{...front.attributes,serial:'FRONT1'}}},callWS:()=>new Promise(resolve=>{window.answer=()=>resolve(answer);})};},modeAnswer);
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:modeRows,complete:true}}));
+ // The front camera has no recording of 12:14 yet, so the link waits for it.
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T12:14:00%2B02:00');
+ await expect(page.locator('.player-status')).toHaveText('Waiting for the recording to finish…');await expect.poll(()=>page.evaluate(()=>typeof window.answer)).toBe('function');
+ await page.evaluate(()=>answer());await page.waitForTimeout(100);await expect(page.locator('.tiles > *')).toHaveCount(0);
+ await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('.status')).toContainText('Stopped');await expect(page.locator('.tiles > *')).toHaveCount(0);
+});

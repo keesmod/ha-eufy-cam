@@ -3144,14 +3144,14 @@ export class EufyEventsCard extends HTMLElement {
         const start = (record) => record.start.slice(0, 19), newest = start(records[0]) >= start(records[records.length - 1]);
         const changes = this.modes.changes.filter(change => shown.has(change.entity));
         const first = this.page * 12, end = Math.min(records.length, first + 12);
+        const tiles = Array.from(root.querySelectorAll(':scope > .event'));
+        if (tiles.length !== end - first || tiles.some((tile, index) => tile.dataset.id !== records[first + index].id))
+            return;
         for (const change of newest ? changes.reverse() : changes) {
             const found = records.findIndex(record => newest ? start(record) < change.wall : start(record) > change.wall), slot = found < 0 ? records.length : found;
             if (slot < first || slot > end || slot === end && end < records.length)
                 continue;
-            const next = slot < end ? root.querySelector(`:scope > .event[data-id="${records[slot].id}"]`) : null;
-            if (slot < end && !next)
-                continue;
-            root.insertBefore(this.modeRow(change), next);
+            root.insertBefore(this.modeRow(change), slot < end ? tiles[slot - first] : null);
         }
     }
     modeRow(change) {
