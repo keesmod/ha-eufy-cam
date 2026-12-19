@@ -2159,8 +2159,10 @@ test('the default layout stays the grid, the layout option rearranges the shown 
  await page.evaluate(()=>card.setConfig({layout:'grid'}));expect(await rowsShown()).toBeLessThan(12);
  expect(await page.evaluate(()=>urls.length)).toBe(count);
  for(const layout of ['List','rows','tiles','',1,true,null,['list'],{}])expect(await page.evaluate(layout=>{try{document.createElement('eufy-events-card').setConfig({layout});}catch(error){return error.message;}},layout)).toBe('layout must be grid or list');
- // An invalid edit keeps the shown layout.
- expect(await page.evaluate(()=>{try{card.setConfig({layout:'rows'});}catch(error){return error.message;}})).toBe('layout must be grid or list');expect(await rowsShown()).toBeLessThan(12);
+ // An invalid edit keeps the shown layout, also the list.
+ await page.evaluate(()=>card.setConfig({layout:'list'}));expect(await rowsShown()).toBe(12);
+ expect(await page.evaluate(()=>{try{card.setConfig({layout:'rows'});}catch(error){return error.message;}})).toBe('layout must be grid or list');expect(await rowsShown()).toBe(12);
+ expect(await page.evaluate(()=>urls.length)).toBe(count);
 });
 test('in the list layout an administrator selects and deletes rows, the bell and the check mark lie on the preview, and a phone shows the rows without scrolling (#509)',async({page})=>{
  await autoCard(page,{layout:'list'});const deletes=await deleter(page);
