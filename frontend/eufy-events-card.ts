@@ -459,8 +459,8 @@ export class EufyEventsCard extends HTMLElement {
     // #509: the list layout arranges the same tiles as rows, also the shown ones, without a request.
     this.q('.tiles').classList.toggle('list', config.layout === 'list');
     if (changed) { this.typeList.chosen=detection; this.page=0; }
-    // The guard mode rows follow mode_changes, also on a shown list. A list without them asks the recorder once.
-    else this.placeModes();
+    // The guard mode rows follow mode_changes, also on a shown list. A list without them asks the recorder once. Other detection types remove them until the list renders again.
+    this.placeModes();
     // An attached card that never loaded and has no automatic load armed, for example after an edit that adds auto_load, keeps Show recordings.
     if (this.isConnected && !this.autoPending && !this.loadedDate) this.retry=true;
     this.labels();

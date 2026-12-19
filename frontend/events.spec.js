@@ -2279,6 +2279,10 @@ test('mode_changes needs layout list, the grid asks the recorder nothing, and tu
  expect(await page.evaluate(()=>window.recorder.length)).toBe(1);expect(await page.evaluate(()=>urls.length)).toBe(count);
  // Back to the grid removes the rows.
  await page.evaluate(()=>card.setConfig({}));await expect(page.locator('.mode-change')).toHaveCount(0);await expect(page.locator('.event')).toHaveCount(5);
+ // An edit that also chooses other detection types removes the rows at once, also on its way to the grid.
+ await page.evaluate(()=>card.setConfig({layout:'list',mode_changes:true}));await expect(page.locator('.mode-change')).toHaveCount(4);
+ expect(await page.evaluate(()=>{card.setConfig({detection:'person'});return card.shadowRoot.querySelectorAll('.mode-change').length;})).toBe(0);
+ await expect(page.locator('.event')).toHaveCount(5);await page.waitForTimeout(1000);await expect(page.locator('.mode-change')).toHaveCount(0);
 });
 test('without an answer from the recorder the list shows its recordings as before, and a late answer adds the rows without rendering the recordings again (#509)',async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));

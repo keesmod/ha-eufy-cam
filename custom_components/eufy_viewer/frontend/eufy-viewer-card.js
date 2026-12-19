@@ -2419,8 +2419,7 @@ export class EufyEventsCard extends HTMLElement {
             this.typeList.chosen = detection;
             this.page = 0;
         }
-        else
-            this.placeModes();
+        this.placeModes();
         if (this.isConnected && !this.autoPending && !this.loadedDate)
             this.retry = true;
         this.labels();
