@@ -1997,9 +1997,50 @@ const DETECTION_TEXT = {
     en: { person: 'Person', known_person: 'Known person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion' }
 };
 const EVENTS_TEXT = {
-    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', today: 'Vandaag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting: 'Wachten tot de opname klaar is…', notFound: 'Geen opname van deze camera op dat moment.', linkTime: 'Deze opnamelink heeft geen geldige tijd.', sound: 'Geluid aan', muted: 'Speelt af zonder geluid.', select: 'Selecteren', selectAll: 'Alles selecteren', selectNone: 'Niets selecteren', selected: '{n} geselecteerd', delete: 'Verwijderen', deleteTitle: 'Deze opname van de HomeBase verwijderen', cancel: 'Annuleren', deleteOne: 'Deze opname verwijderen?', deleteMany: '{n} opnames verwijderen?', deleteWarning: 'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting: 'Opnames verwijderen…', deleted: '{n} verwijderd', deleteFailed: 'Niet alle opnames konden worden verwijderd.', deleteChanged: 'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone: 'Er is niets verwijderd. Probeer het opnieuw.' },
-    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noneType: 'No recordings of this type for this camera and day.', noneTypes: 'No recordings of these types for this camera and day.', dayPrev: 'Previous day', dayNext: 'Next day', today: 'Today', download: 'Download', downloadTitle: 'Save this recording as an MP4 file', downloadExpired: 'The download link expired. Open the recording again to download it.', waiting: 'Waiting for the recording to finish…', notFound: 'No recording of this camera at that moment.', linkTime: 'This recording link has no valid time.', sound: 'Enable sound', muted: 'Playing without sound.', select: 'Select', selectAll: 'Select all', selectNone: 'Select none', selected: '{n} selected', delete: 'Delete', deleteTitle: 'Delete this recording from the HomeBase', cancel: 'Cancel', deleteOne: 'Delete this recording?', deleteMany: 'Delete {n} recordings?', deleteWarning: 'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting: 'Deleting recordings…', deleted: '{n} deleted', deleteFailed: 'Not every recording could be deleted.', deleteChanged: 'The list had changed, so nothing was deleted. Check it and try again.', deleteNone: 'Nothing was deleted. Try again.' }
+    nl: { storage: 'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title: 'Gebeurtenissen', all: 'Alle camera’s', camera: 'Camera', date: 'Datum', show: 'Opnames tonen', hint: 'Kies een dag en toon de bestaande HomeBase-opnames.', loading: 'Opnames laden…', preparing: 'Opname voorbereiden…', calendar: 'Kalender', month: 'Maand', calendarHint: '• Opnames op deze HomeBase (alle camera’s)', calendarError: 'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev: 'Vorige opname', next: 'Volgende opname', close: 'Sluiten', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina', none: 'Geen opnames op deze dag voor deze camera.', results: 'opnames', time: 'HomeBase-tijd', noThumb: 'Geen voorbeeldbeeld', expired: 'Opnamelink verlopen. Laad de datum opnieuw.', error: 'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete: 'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live: 'Sluit de livebeelden voordat je opnames laadt.', stopping: 'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy: 'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped: 'Gestopt. Tik op Opnames tonen om verder te kijken.', type: 'Type', allTypes: 'Alle typen', noneType: 'Geen opnames van dit type op deze dag voor deze camera.', noneTypes: 'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev: 'Vorige dag', dayNext: 'Volgende dag', today: 'Vandaag', download: 'Downloaden', downloadTitle: 'Deze opname als MP4-bestand opslaan', downloadExpired: 'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting: 'Wachten tot de opname klaar is…', notFound: 'Geen opname van deze camera op dat moment.', linkTime: 'Deze opnamelink heeft geen geldige tijd.', sound: 'Geluid aan', muted: 'Speelt af zonder geluid.', select: 'Selecteren', selectAll: 'Alles selecteren', selectNone: 'Niets selecteren', selected: '{n} geselecteerd', delete: 'Verwijderen', deleteTitle: 'Deze opname van de HomeBase verwijderen', cancel: 'Annuleren', deleteOne: 'Deze opname verwijderen?', deleteMany: '{n} opnames verwijderen?', deleteWarning: 'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting: 'Opnames verwijderen…', deleted: '{n} verwijderd', deleteFailed: 'Niet alle opnames konden worden verwijderd.', deleteChanged: 'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone: 'Er is niets verwijderd. Probeer het opnieuw.', guardMode: 'Beveiligingsmodus' },
+    en: { storage: 'Not enough recording storage. Close other recordings or try Native.', title: 'Events', all: 'All cameras', camera: 'Camera', date: 'Date', show: 'Show recordings', hint: 'Choose a day to view existing HomeBase recordings.', loading: 'Loading recordings…', preparing: 'Preparing recording…', calendar: 'Calendar', month: 'Month', calendarHint: '• Recordings on this HomeBase (all cameras)', calendarError: 'Recording days unavailable for this user or HomeBase.', prev: 'Previous recording', next: 'Next recording', close: 'Close', pagePrev: 'Previous page', pageNext: 'Next page', none: 'No recordings for this camera and day.', results: 'recordings', time: 'HomeBase time', noThumb: 'No preview available', expired: 'Recording link expired. Load the date again.', error: 'Recordings unavailable. Load the date again.', incomplete: 'The complete day could not be confirmed. Try again.', live: 'Close live viewers before loading recordings.', stopping: 'The previous live session is still stopping. Try again shortly.', busy: 'Another recording is being prepared. Try again shortly.', stopped: 'Stopped. Tap Show recordings to continue.', type: 'Type', allTypes: 'All types', noneType: 'No recordings of this type for this camera and day.', noneTypes: 'No recordings of these types for this camera and day.', dayPrev: 'Previous day', dayNext: 'Next day', today: 'Today', download: 'Download', downloadTitle: 'Save this recording as an MP4 file', downloadExpired: 'The download link expired. Open the recording again to download it.', waiting: 'Waiting for the recording to finish…', notFound: 'No recording of this camera at that moment.', linkTime: 'This recording link has no valid time.', sound: 'Enable sound', muted: 'Playing without sound.', select: 'Select', selectAll: 'Select all', selectNone: 'Select none', selected: '{n} selected', delete: 'Delete', deleteTitle: 'Delete this recording from the HomeBase', cancel: 'Cancel', deleteOne: 'Delete this recording?', deleteMany: 'Delete {n} recordings?', deleteWarning: 'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting: 'Deleting recordings…', deleted: '{n} deleted', deleteFailed: 'Not every recording could be deleted.', deleteChanged: 'The list had changed, so nothing was deleted. Check it and try again.', deleteNone: 'Nothing was deleted. Try again.', guardMode: 'Guard mode' }
 };
+const MODE_TEXT_NL = { Away: 'Afwezig', Home: 'Thuis', Schedule: 'Schema', 'Custom 1': 'Aangepast 1', 'Custom 2': 'Aangepast 2', 'Custom 3': 'Aangepast 3', Off: 'Uit', Geofencing: 'Geofencing', Disarmed: 'Uitgeschakeld' };
+const MODE_ROWS = 5000;
+const MODE_TIME_LIMIT = 8.64e12;
+const DAY_BEFORE = 14 * 3_600_000, DAY_AFTER = 36 * 3_600_000;
+function modeHistory(result, entities, day, zone) {
+    const changes = [];
+    if (!result || typeof result !== 'object')
+        return changes;
+    for (const entity of entities) {
+        const rows = result[entity];
+        if (!Array.isArray(rows))
+            continue;
+        let known;
+        for (const row of rows.slice(0, MODE_ROWS)) {
+            const state = row?.s, time = typeof row?.lc === 'number' ? row.lc : row?.lu;
+            if (typeof state !== 'string' || !state || state === 'unknown' || state === 'unavailable' || typeof time !== 'number' || !(Math.abs(time) <= MODE_TIME_LIMIT))
+                continue;
+            const before = known;
+            known = state;
+            if (before === undefined || before === state)
+                continue;
+            const local = wallClock(time * 1000, zone);
+            if (local.startsWith(`${day}T`))
+                changes.push({ entity, wall: local, state: state.slice(0, 64) });
+        }
+    }
+    return changes.sort((a, b) => a.wall < b.wall ? -1 : a.wall > b.wall ? 1 : 0);
+}
+function shieldIcon() {
+    const icon = document.createElement('span');
+    icon.className = 'mode-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('focusable', 'false');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M12 2 4 5v6c0 5.2 3.4 10 8 11.3 4.6-1.3 8-6.1 8-11.3V5z');
+    svg.append(path);
+    icon.append(svg);
+    return icon;
+}
 const DELETE_LIMIT = 100;
 function checkBadge() {
     const badge = document.createElement('span');
@@ -2183,6 +2224,7 @@ export class EufyEventsCard extends HTMLElement {
     showing;
     halted = false;
     owed = false;
+    modes;
     visibilityChanged = () => { if (document.visibilityState !== 'visible')
         this.stop();
     else {
@@ -2290,7 +2332,8 @@ export class EufyEventsCard extends HTMLElement {
       /* #499: Select turns the tiles into toggles for Delete. A selected tile has a check mark and a frame. Delete asks first in its own dialog. */.select-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}.select-count{font-size:13px;color:var(--secondary-text-color,#56656b)}.danger{background:var(--error-color,#db4437);color:#fff;border-color:transparent}.event[aria-pressed]{outline-offset:-3px}.event[aria-pressed=true]{outline:3px solid var(--primary-color,#008c96)}.check{position:absolute;top:8px;inset-inline-end:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:2px solid #fff;border-radius:50%;background:rgba(16,22,30,.55);color:#fff;pointer-events:none}.check svg{width:18px;height:18px;fill:currentColor;visibility:hidden}.event[aria-pressed=true] .check{background:var(--primary-color,#008c96)}.event[aria-pressed=true] .check svg{visibility:visible}@media(forced-colors:active){.event[aria-pressed=true]{outline-color:Highlight}.check{border-color:ButtonText;background:Canvas;color:ButtonText}.event[aria-pressed=true] .check{background:Highlight;color:HighlightText}}dialog.confirm{width:min(440px,92vw);padding:20px}.confirm-title{margin:0 0 8px;font-size:18px;font-weight:600}.confirm-text{margin:0 0 18px}.confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
       @media(max-width:450px){.ring-badge{top:6px;inset-inline-start:6px;width:24px;height:24px}.ring-badge svg{width:15px;height:15px}.rung .preview{padding-inline:32px}ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>.camera-filter{flex:1;min-width:130px}.filters>.camera-filter .choice{max-width:100%}.event-time,.event-type{font-size:11px}}
       /* #509: layout: list shows one recording per row, as in the Eufy app: the preview at the start, the camera with its detection types below it, and the time at the end. The rows are the same tiles, so playing, paging, Select and the keyboard work as in the grid. A thin line separates the rows. A narrow card shrinks the preview and puts the time under the types. */
-      .tiles.list{grid-template-columns:minmax(0,1fr);gap:0;container-type:inline-size}.tiles.list .event{--preview-width:clamp(112px,30%,192px);grid-template-columns:var(--preview-width) minmax(0,1fr);align-items:center;column-gap:14px;padding:10px 0;border-width:0 0 1px;border-radius:0}.tiles.list .event:last-child{border-bottom-width:0}.tiles.list .preview{align-self:start;border-radius:8px;font-size:11px}.tiles.list .meta{padding:0;padding-inline-end:6px;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name time' 'type time';gap:4px 12px}.tiles.list .camera-name{grid-area:name}.tiles.list .event-type{grid-area:type}.tiles.list .event-time{grid-area:time;align-self:center;text-align:end}.tiles.list .event-time,.tiles.list .event-type{font-size:13px}/* The bell and the check mark lie in the top corners of the preview, which starts at the top of the row. A button lays out its grid inside an inner box, so they take their place from the preview width. The text of a missing preview moves below them. */.tiles.list .ring-badge,.tiles.list .check{top:16px;width:24px;height:24px}.tiles.list .ring-badge{inset-inline-start:6px}.tiles.list .check{inset-inline:calc(var(--preview-width) - 30px) auto}.tiles.list .ring-badge svg,.tiles.list .check svg{width:15px;height:15px}.tiles.list .rung .preview,.tiles.list .event[aria-pressed] .preview{padding:30px 6px 4px}@container (max-width:420px){.tiles.list .meta{grid-template-columns:minmax(0,1fr);grid-template-areas:'name' 'type' 'time'}.tiles.list .event-time{text-align:start}}
+      .tiles.list{grid-template-columns:minmax(0,1fr);gap:0;container-type:inline-size}.tiles.list .event{--preview-width:clamp(112px,30%,192px);grid-template-columns:var(--preview-width) minmax(0,1fr);align-items:center;column-gap:14px;padding:10px 0;border-width:0 0 1px;border-radius:0}.tiles.list>:last-child{border-bottom-width:0}.tiles.list .preview{align-self:start;border-radius:8px;font-size:11px}.tiles.list .meta{padding:0;padding-inline-end:6px;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name time' 'type time';gap:4px 12px}.tiles.list .camera-name{grid-area:name}.tiles.list .event-type{grid-area:type}.tiles.list .event-time{grid-area:time;align-self:center;text-align:end}.tiles.list .event-time,.tiles.list .event-type{font-size:13px}/* The bell and the check mark lie in the top corners of the preview, which starts at the top of the row. A button lays out its grid inside an inner box, so they take their place from the preview width. The text of a missing preview moves below them. */.tiles.list .ring-badge,.tiles.list .check{top:16px;width:24px;height:24px}.tiles.list .ring-badge{inset-inline-start:6px}.tiles.list .check{inset-inline:calc(var(--preview-width) - 30px) auto}.tiles.list .ring-badge svg,.tiles.list .check svg{width:15px;height:15px}.tiles.list .rung .preview,.tiles.list .event[aria-pressed] .preview{padding:30px 6px 4px}@container (max-width:420px){.tiles.list .meta{grid-template-columns:minmax(0,1fr);grid-template-areas:'name' 'type' 'time'}.tiles.list .event-time{text-align:start}}
+      /* #509: mode_changes puts the HomeBase guard mode changes between the rows. A mode row lines up with the recordings: a shield where they have the preview, the HomeBase with its mode and Guard mode below it, and the time at the end. It is lower than a recording, and a narrow card puts its time below as well. */.tiles.list .mode-change{--preview-width:clamp(112px,30%,192px);display:grid;grid-template-columns:var(--preview-width) minmax(0,1fr);align-items:center;column-gap:14px;padding:8px 0;border-bottom:1px solid var(--divider-color,#d4dadd)}.tiles.list .mode-change:last-child{border-bottom-width:0}.mode-icon{justify-self:center;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--secondary-background-color,#e9eff0);color:var(--primary-color,#008c96)}.mode-icon svg{width:18px;height:18px;fill:currentColor}.mode-meta{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name time' 'label time';gap:2px 12px;padding-inline-end:6px;overflow-wrap:anywhere}.mode-name{grid-area:name;font-weight:600;font-size:14px}.mode-label{grid-area:label;font-size:13px;color:var(--secondary-text-color,#56656b)}.mode-time{grid-area:time;align-self:center;text-align:end;font-size:13px;opacity:.8}@container (max-width:420px){.mode-meta{grid-template-columns:minmax(0,1fr);grid-template-areas:'name' 'label' 'time'}.mode-time{text-align:start}}@media(forced-colors:active){.mode-icon{background:Canvas;color:CanvasText;border:1px solid CanvasText}}
       /* #371: inside the camera card's Recordings dialog, which names the camera, the card has no heading, frame or camera filter. */
       :host([embedded]) ha-card{padding:0 16px 16px;border:0;border-radius:0;box-shadow:none;background:none}:host([embedded]) h2,:host([embedded]) .camera-filter{display:none}
     </style><ha-card><h2></h2><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><input class="month" type="month"><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="select-bar" hidden><button class="select-toggle" type="button" data-text="select"></button><span class="select-count"></span><button class="select-all" type="button"></button><button class="delete-selected danger" type="button" data-text="delete"></button><button class="select-cancel" type="button" data-text="cancel"></button></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9zm14 1.6 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4z"/></svg><span data-text="sound"></span></button><button class="delete-one" type="button" data-text="delete" hidden></button><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog><dialog class="confirm" aria-labelledby="events-confirm-title" aria-describedby="events-confirm-text"><p class="confirm-title" id="events-confirm-title"></p><p class="confirm-text" id="events-confirm-text" data-text="deleteWarning"></p><div class="confirm-actions"><button class="confirm-cancel" type="button" data-text="cancel"></button><button class="confirm-delete danger" type="button" data-text="delete"></button></div></dialog>`;
@@ -2358,6 +2401,10 @@ export class EufyEventsCard extends HTMLElement {
             throw new Error('detection must be a detection type such as person or motion, or a list of them');
         if (config.layout !== undefined && config.layout !== 'grid' && config.layout !== 'list')
             throw new Error('layout must be grid or list');
+        if (config.mode_changes !== undefined && typeof config.mode_changes !== 'boolean')
+            throw new Error('mode_changes must be true or false');
+        if (config.mode_changes === true && config.layout !== 'list')
+            throw new Error('mode_changes needs layout: list');
         const styles = detectionStyles(config.detection_styles);
         const detection = chosenTypes(config.detection), changed = detection.join() !== chosenTypes(this.config.detection).join();
         this.stop();
@@ -2372,6 +2419,7 @@ export class EufyEventsCard extends HTMLElement {
             this.typeList.chosen = detection;
             this.page = 0;
         }
+        this.placeModes();
         if (this.isConnected && !this.autoPending && !this.loadedDate)
             this.retry = true;
         this.labels();
@@ -2380,13 +2428,16 @@ export class EufyEventsCard extends HTMLElement {
     }
     set hass(value) {
         const sameHass = this.ha === value;
+        const newSession = this.modes && (this.modes.connection !== value.connection || this.modes.userId !== value.user?.id || this.modes.admin !== value.user?.is_admin);
+        if (newSession)
+            this.modes = undefined;
         if (this.ha?.connection !== value.connection) {
             this.stop();
             this.ha?.connection.removeEventListener('disconnected', this.leave);
             if (this.isConnected)
                 value.connection.addEventListener('disconnected', this.leave);
         }
-        const previous = this.lastCameras;
+        const previous = this.lastCameras, registry = this.ha?.entities, devices = this.ha?.devices;
         this.ha = value;
         const current = this.cameras();
         this.lastCameras = current;
@@ -2421,6 +2472,8 @@ export class EufyEventsCard extends HTMLElement {
             this.deleteKey = deleteKey;
             this.renderSelection(true);
         }
+        if (newSession || (this.config.mode_changes === true && this.modes && (value.entities !== registry || value.devices !== devices)))
+            this.placeModes();
         this.followLink();
         this.autoLoad(current);
     }
@@ -2529,6 +2582,7 @@ export class EufyEventsCard extends HTMLElement {
             status.textContent = this.listStatus(shown);
         if (record && !this.waiting && this.q('dialog').open)
             this.q('.player-title').textContent = this.playerTitle(record);
+        this.placeModes();
     }
     filterChanged() { this.page = 0; if (this.pendingLoad && !this.pendingLoad.signal.aborted)
         return; this.run(signal => this.renderEvents(signal)); }
@@ -2666,6 +2720,7 @@ export class EufyEventsCard extends HTMLElement {
         for (const url of this.urls.values())
             URL.revokeObjectURL(url);
         this.urls.clear();
+        this.modes = undefined;
         this.loadedDate = this.q('.date').value;
         const date = this.loadedDate;
         if (wait || this.config.auto_load === true)
@@ -2675,6 +2730,7 @@ export class EufyEventsCard extends HTMLElement {
         this.run(async (signal) => {
             try {
                 this.q('.status').textContent = this.text.loading;
+                this.requestModes(date);
                 for (;;) {
                     this.records = await this.dayList(date, signal);
                     this.recordsVersion++;
@@ -2987,6 +3043,7 @@ export class EufyEventsCard extends HTMLElement {
             else if (record.thumbnail)
                 pending.push({ record, preview });
         }
+        this.placeModes(records);
         this.renderSelection(true);
         return pending;
     }
@@ -3041,6 +3098,83 @@ export class EufyEventsCard extends HTMLElement {
                     this.q('.status').textContent = status;
             }
         }
+    }
+    modeEntities(cameras) {
+        const entities = this.ha?.entities, devices = this.ha?.devices;
+        if (!entities || typeof entities !== 'object')
+            return [];
+        const all = new Map(), byDevice = new Map();
+        for (const [id, entry] of Object.entries(entities)) {
+            if (!entry || entry.platform !== 'eufy_viewer' || entry.translation_key !== 'guard_mode' || !/^select\.[a-z0-9_]+$/.test(id))
+                continue;
+            all.set(id, id);
+            if (entry.device_id)
+                byDevice.set(entry.device_id, id);
+        }
+        const found = new Set();
+        for (const camera of cameras) {
+            const device = entities[camera]?.device_id, via = device ? devices?.[device]?.via_device_id : undefined, mode = via ? byDevice.get(via) : undefined;
+            if (!mode)
+                return [...all.keys()].sort();
+            found.add(mode);
+        }
+        return [...found].sort();
+    }
+    requestModes(date) {
+        const ha = this.ha, day = wall(`${date}T00:00:00`);
+        if (this.config.mode_changes !== true || !ha || !Number.isFinite(day))
+            return;
+        const entities = this.modeEntities(this.cameras()), key = entities.join();
+        if (this.modes?.date === date && this.modes.key === key)
+            return;
+        const modes = this.modes = { date, key, connection: ha.connection, userId: ha.user?.id, admin: ha.user?.is_admin, changes: [] };
+        if (!entities.length)
+            return;
+        Promise.resolve().then(() => ha.callWS({ type: 'history/history_during_period', start_time: new Date(day - DAY_BEFORE).toISOString(), end_time: new Date(day + DAY_AFTER).toISOString(), entity_ids: entities, minimal_response: true, no_attributes: true, significant_changes_only: false, include_start_time_state: true }))
+            .then(result => { if (this.modes !== modes)
+            return; modes.changes = modeHistory(result, entities, date, ha.config?.time_zone); if (modes.changes.length)
+            this.placeModes(); }, () => { });
+    }
+    placeModes(records = this.filtered()) {
+        const root = this.q('.tiles');
+        for (const row of root.querySelectorAll(':scope > .mode-change'))
+            row.remove();
+        if (this.config.mode_changes !== true || !this.loadedDate || !records.length)
+            return;
+        if (this.modes?.date !== this.loadedDate || this.modes.key !== this.modeEntities(this.cameras()).join()) {
+            this.requestModes(this.loadedDate);
+            return;
+        }
+        const available = this.cameras(), ticked = this.cameraList.chosen.filter(id => available.includes(id)), shown = new Set(this.modeEntities(ticked.length ? ticked : available));
+        const start = (record) => record.start.slice(0, 19), newest = start(records[0]) >= start(records[records.length - 1]);
+        const changes = this.modes.changes.filter(change => shown.has(change.entity));
+        const first = this.page * 12, end = Math.min(records.length, first + 12);
+        const tiles = Array.from(root.querySelectorAll(':scope > .event'));
+        if (tiles.length !== end - first || tiles.some((tile, index) => tile.dataset.id !== records[first + index].id))
+            return;
+        for (const change of newest ? changes.reverse() : changes) {
+            const found = records.findIndex(record => newest ? start(record) < change.wall : start(record) > change.wall), slot = found < 0 ? records.length : found;
+            if (slot < first || slot > end || slot === end && end < records.length)
+                continue;
+            root.insertBefore(this.modeRow(change), slot < end ? tiles[slot - first] : null);
+        }
+    }
+    modeRow(change) {
+        const row = document.createElement('div'), meta = document.createElement('span'), name = document.createElement('span'), label = document.createElement('span'), time = document.createElement('span');
+        row.className = 'mode-change';
+        row.dataset.entity = change.entity;
+        meta.className = 'mode-meta';
+        name.className = 'mode-name';
+        label.className = 'mode-label';
+        time.className = 'mode-time';
+        const ha = this.ha, device = ha?.devices?.[ha.entities?.[change.entity]?.device_id ?? ''];
+        const homebase = device?.name_by_user || device?.name || ha?.states[change.entity]?.attributes.friendly_name || change.entity;
+        name.textContent = `${homebase} · ${ha?.language?.startsWith('nl') ? MODE_TEXT_NL[change.state] ?? change.state : change.state}`;
+        label.textContent = this.text.guardMode;
+        time.textContent = change.wall.slice(11);
+        meta.append(name, label, time);
+        row.append(shieldIcon(), meta);
+        return row;
     }
     deletable(records) {
         if (this.ha?.user?.is_admin !== true)

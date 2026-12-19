@@ -171,7 +171,7 @@ the bridge host.
 
 ## Beta testing
 
-Betas are prereleases such as `v0.8.47-beta.1` for opt-in testing before a stable release. They can still contain faults. Their [release notes](https://github.com/keesmod/ha-eufy-cam/releases) name the issues they address and the bridge version they need. Test a beta only with a recent backup, and report the result on that issue.
+Betas are prereleases such as `v0.8.47-beta.1` for opt-in testing before a stable release. They can still contain faults. Their [release notes](https://github.com/keesmod/ha-eufy-cam/releases) name the issues they address and the bridge version they need. Make sure you have a recent backup before installing a beta.
 
 ### Integration beta through HACS
 
