@@ -1,5 +1,5 @@
 interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean }>; viewer_card?: boolean; viewer_recording_delete?: boolean; friendly_name?: string; serial?: string } }
-interface EventsHA { user?: { is_admin?: boolean }; config?: { time_zone?: string }; callWS(message: Record<string, unknown>): Promise<unknown>; language: string; states: Record<string, EventCamera>; connection: EventTarget; fetchWithAuth(path: string, init?: RequestInit): Promise<Response>; entities?: Record<string, RegistryEntity | undefined>; devices?: Record<string, RegistryDevice | undefined> }
+interface EventsHA { user?: { id?: string; is_admin?: boolean }; config?: { time_zone?: string }; callWS(message: Record<string, unknown>): Promise<unknown>; language: string; states: Record<string, EventCamera>; connection: EventTarget; fetchWithAuth(path: string, init?: RequestInit): Promise<Response>; entities?: Record<string, RegistryEntity | undefined>; devices?: Record<string, RegistryDevice | undefined> }
 /** #509: an entity and a device of Home Assistant's registries, as the frontend has them. */
 interface RegistryEntity { entity_id?: string; device_id?: string | null; platform?: string; translation_key?: string | null }
 interface RegistryDevice { name?: string | null; name_by_user?: string | null; via_device_id?: string | null }
@@ -312,7 +312,7 @@ export class EufyEventsCard extends HTMLElement {
   /** #499: a delete ended while a recording was open, and the previews of the list wait for the player to close. */
   private owed = false;
   /** #509: the guard mode changes of a day for these Guard Mode entities, from the recorder. The changes stay empty while the request runs and after it failed. */
-  private modes?: { date: string; key: string; changes: ModeChange[] };
+  private modes?: { date: string; key: string; connection: EventTarget; userId?: string; admin?: boolean; changes: ModeChange[] };
   private visibilityChanged = () => { if (document.visibilityState !== 'visible') this.stop(); else { this.autoPending = true; this.outageArmed = false; this.followLink(); this.autoLoad(); } };
   private leave = () => this.stop();
   private q<T extends HTMLElement>(selector: string) { return this.shadowRoot!.querySelector<T>(selector)!; }
@@ -468,6 +468,9 @@ export class EufyEventsCard extends HTMLElement {
   }
   set hass(value: EventsHA) {
     const sameHass = this.ha === value;
+    // History is permission-filtered. Discard both cached rows and outstanding answers when the session changes, even with an identical registry.
+    const newSession = this.modes && (this.modes.connection !== value.connection || this.modes.userId !== value.user?.id || this.modes.admin !== value.user?.is_admin);
+    if (newSession) this.modes = undefined;
     if (this.ha?.connection !== value.connection) { this.stop(); this.ha?.connection.removeEventListener('disconnected',this.leave); if(this.isConnected)value.connection.addEventListener('disconnected',this.leave); }
     const previous = this.lastCameras, registry = this.ha?.entities, devices = this.ha?.devices;
     this.ha=value;
@@ -498,7 +501,7 @@ export class EufyEventsCard extends HTMLElement {
     const deleteKey = `${value.user?.is_admin === true}|${current.filter(id => value.states[id]?.attributes.viewer_recording_delete === true).join()}`;
     if (deleteKey !== this.deleteKey) { this.deleteKey = deleteKey; this.renderSelection(true); }
     // #509: registries that arrive or change after a day loaded, such as after an early auto_load, give the guard mode rows their HomeBases and names. Placing the rows asks the recorder only for other Guard Mode entities.
-    if (this.config.mode_changes === true && this.modes && (value.entities !== registry || value.devices !== devices)) this.placeModes();
+    if (newSession || (this.config.mode_changes === true && this.modes && (value.entities !== registry || value.devices !== devices))) this.placeModes();
     // A link waits for its camera, for example while the bridge restarts as the app opens.
     this.followLink();
     this.autoLoad(current);
@@ -862,7 +865,7 @@ export class EufyEventsCard extends HTMLElement {
     if (this.config.mode_changes !== true || !ha || !Number.isFinite(day)) return;
     const entities = this.modeEntities(this.cameras()), key = entities.join();
     if (this.modes?.date === date && this.modes.key === key) return;
-    const modes = this.modes = { date, key, changes: [] as ModeChange[] };
+    const modes = this.modes = { date, key, connection: ha.connection, userId: ha.user?.id, admin: ha.user?.is_admin, changes: [] as ModeChange[] };
     if (!entities.length) return;
     Promise.resolve().then(() => ha.callWS({ type: 'history/history_during_period', start_time: new Date(day - DAY_BEFORE).toISOString(), end_time: new Date(day + DAY_AFTER).toISOString(), entity_ids: entities, minimal_response: true, no_attributes: true, significant_changes_only: false, include_start_time_state: true }))
       .then(result => { if (this.modes !== modes) return; modes.changes = modeHistory(result, entities, date, ha.config?.time_zone); if (modes.changes.length) this.placeModes(); }, () => {});

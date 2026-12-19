@@ -302,17 +302,15 @@ recording**, **Select** and **Delete**, and recording links. On a narrow card,
 such as on a phone, the preview gets smaller and the time moves below the
 detection types. The **Recordings** dialog of the camera card keeps the tiles.
 On 2026-12-19 the reporter
-[reported](https://github.com/keesmod/ha-eufy-cam/issues/509#issuecomment-7869106626)
-the list layout working, on integration 0.8.71-beta.2, the only build with it,
-inferred because the reporter named no version.
+[confirmed the list layout works](https://github.com/keesmod/ha-eufy-cam/issues/509#issuecomment-7869106626)
+without specifying the version.
 
 #### Guard mode changes in the list
 
-From integration 0.8.71 the option `mode_changes: true` adds the guard mode
-changes of the HomeBase to the list, such as Away, Home or Off, as the Eufy app
-shows them between its recordings
-([issue #509](https://github.com/keesmod/ha-eufy-cam/issues/509)). It works
-only with `layout: list`:
+From integration 0.8.71, set `mode_changes: true` with `layout: list` to see
+when a HomeBase switched to Away, Home, Off or another guard mode
+([issue #509](https://github.com/keesmod/ha-eufy-cam/issues/509)).
+The option is off by default.
 
 ```yaml
 type: custom:eufy-events-card
@@ -320,34 +318,22 @@ layout: list
 mode_changes: true
 ```
 
-Each change gets a row between the recordings, in time order: a shield where a
-recording has its preview, the HomeBase with its new mode, such as **HomeBase 3
-· Away**, then **Guard mode**, and the time. When Home Assistant uses Dutch,
-the card names the mode in Dutch, such as **Afwezig**.
+Look for a shield between the recordings. Each row shows the HomeBase, its new
+mode and the time Home Assistant recorded the change. For example, **HomeBase 3
+· Away** appears as **HomeBase 3 · Afwezig** when Home Assistant uses Dutch.
 
-- The card reads the changes from the history that the Home Assistant recorder
-  keeps of the HomeBase's **Guard Mode** entity. It sends no request to the
-  HomeBase for them. The time is when Home Assistant received the change,
-  normally within seconds of the change on the HomeBase.
-- Only real changes show. A mode that stays the same, also when the entity was
-  unavailable for a moment, such as during a restart, gets no row.
-- The recorder keeps 10 days of history by default (its `purge_keep_days`
-  setting), so older days show no guard mode changes. Without the recorder, or
-  when the recorder excludes the Guard Mode entity, the list shows its
-  recordings without these rows.
-- The rows are not recordings. They do not play and cannot be selected or
-  deleted. They do not count toward the 12 recordings per page: a change shows
-  on the page of the recording after it in the list, and the changes after the
-  last recording follow it on the last page. A day or a filter without
-  recordings shows no changes either.
-- Eufy Viewer does not link a camera to its HomeBase in Home Assistant, so the
-  card shows the changes of every HomeBase of Eufy Viewer, and each row names
-  its HomeBase.
-- The rows show the changes up to the moment the day loaded. Loading the day
-  again shows newer changes, with **Show recordings** or, with `auto_load`, by
-  opening the view again.
-
-Guard mode changes in the list are not yet confirmed by the reporter.
+- The card reads the history of the **Guard Mode** entity from Home Assistant.
+  The recorder keeps 10 days by default (`purge_keep_days`). If history is
+  unavailable, the recordings still appear. A restart that brings back the
+  same mode adds no row.
+- A day or filter with no recordings shows no changes. Mode rows cannot be
+  played, selected or deleted. Each page still holds up to 12 recordings.
+  A change appears on the page of the next recording in the list. Any changes
+  below the last recording appear on the last page.
+- If Home Assistant has no link between a camera and its HomeBase, the list
+  includes changes from all Eufy Viewer HomeBases you can see.
+- To see newer changes, choose **Show recordings** or reopen the view if
+  you use `auto_load`.
 
 ### Download a recording
 

@@ -2354,3 +2354,29 @@ test('a list that loaded before the registries arrived gets its guard mode rows 
  await page.evaluate(()=>{card.hass={...card.ha,devices:{...devices,'dev-hb':{...devices['dev-hb'],name_by_user:'Huis'}}};});
  await expect(page.locator('.mode-change .mode-name')).toHaveText(['HomeBase 2 · Away','Huis · Away','Huis · Off','Huis · Home']);expect(await page.evaluate(()=>window.recorder.length)).toBe(1);
 });
+test('a different Home Assistant connection or user cannot reuse cached or pending guard mode history (#509)',async({page})=>{
+ await autoCard(page,{layout:'list',mode_changes:true});await modeHass(page);
+ await page.evaluate(()=>{card.hass={...card.ha,user:{id:'first'}};});
+ await showModeDay(page);await expect(page.locator('.mode-change')).toHaveCount(4);
+ // The new connection sees the same registry. Its own history request is still pending.
+ const remaining=await page.evaluate(()=>{
+  card.ha.connection.dispatchEvent(new Event('disconnected'));
+  card.hass={...card.ha,connection:new EventTarget(),callWS:()=>new Promise(resolve=>{window.lateHistory=resolve;})};
+  return card.shadowRoot.querySelectorAll('.mode-change').length;
+ });
+ expect(remaining).toBe(0);
+ await expect.poll(()=>page.evaluate(()=>typeof window.lateHistory)).toBe('function');
+ // While the answer is on its way, another user gets a permission-filtered answer.
+ await page.evaluate(async answer=>{
+  window.reads=0;
+  card.hass={...card.ha,user:{id:'second'},callWS:async()=>{reads++;return {};}};
+  lateHistory(answer);
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+ },modeAnswer);
+ expect(await page.evaluate(()=>reads)).toBe(1);
+ await expect(page.locator('.mode-change')).toHaveCount(0);
+ await expect(page.locator('.event')).toHaveCount(5);
+ // An ordinary update for this user keeps the answer, even when it was empty.
+ await page.evaluate(()=>{card.hass={...card.ha,user:{id:'second'},entities:{...card.ha.entities}};});
+ expect(await page.evaluate(()=>reads)).toBe(1);
+});

@@ -2428,6 +2428,9 @@ export class EufyEventsCard extends HTMLElement {
     }
     set hass(value) {
         const sameHass = this.ha === value;
+        const newSession = this.modes && (this.modes.connection !== value.connection || this.modes.userId !== value.user?.id || this.modes.admin !== value.user?.is_admin);
+        if (newSession)
+            this.modes = undefined;
         if (this.ha?.connection !== value.connection) {
             this.stop();
             this.ha?.connection.removeEventListener('disconnected', this.leave);
@@ -2469,7 +2472,7 @@ export class EufyEventsCard extends HTMLElement {
             this.deleteKey = deleteKey;
             this.renderSelection(true);
         }
-        if (this.config.mode_changes === true && this.modes && (value.entities !== registry || value.devices !== devices))
+        if (newSession || (this.config.mode_changes === true && this.modes && (value.entities !== registry || value.devices !== devices)))
             this.placeModes();
         this.followLink();
         this.autoLoad(current);
@@ -3124,7 +3127,7 @@ export class EufyEventsCard extends HTMLElement {
         const entities = this.modeEntities(this.cameras()), key = entities.join();
         if (this.modes?.date === date && this.modes.key === key)
             return;
-        const modes = this.modes = { date, key, changes: [] };
+        const modes = this.modes = { date, key, connection: ha.connection, userId: ha.user?.id, admin: ha.user?.is_admin, changes: [] };
         if (!entities.length)
             return;
         Promise.resolve().then(() => ha.callWS({ type: 'history/history_during_period', start_time: new Date(day - DAY_BEFORE).toISOString(), end_time: new Date(day + DAY_AFTER).toISOString(), entity_ids: entities, minimal_response: true, no_attributes: true, significant_changes_only: false, include_start_time_state: true }))
