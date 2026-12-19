@@ -26,6 +26,7 @@ auto_load: true
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
 | `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion`, or a list of them | Optional. Opens the card with these types chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
 | `detection_styles` | per detection type, or `known_person`, an `icon`, a `color` or both | Optional. Changes the icon and color that each tile shows before a detection type, see [icons and colors of detection types](#icons-and-colors-of-detection-types). |
+| `layout` | `grid` or `list` | Optional. `list` shows one recording per row, see [list layout](#list-layout). The default is `grid`, the tiles. |
 
 From integration 0.8.62 the **‹** and **›** buttons next to the date step one
 day back or forward and load that day, like a date change
@@ -278,6 +279,28 @@ detection_styles:
   way round.
 - In a forced colors mode, such as Windows High Contrast, the icons take the
   text color.
+
+### List layout
+
+From integration 0.8.71 the card option `layout: list` shows the recordings as
+a list with one recording per row, as in the Eufy app
+([issue #509](https://github.com/keesmod/ha-eufy-cam/issues/509)). Each row
+shows the preview at the start, the camera with its detection types below it,
+and the time at the end. A tap on a row plays the recording. The default is
+`grid`, the tiles. The card has no visual editor, so set the option in its code
+editor:
+
+```yaml
+type: custom:eufy-events-card
+layout: list
+```
+
+The rows show the same information as the tiles and work the same way: 12
+recordings per page, the player with **Previous recording** and **Next
+recording**, **Select** and **Delete**, and recording links. On a narrow card,
+such as on a phone, the preview gets smaller and the time moves below the
+detection types. The **Recordings** dialog of the camera card keeps the tiles.
+The reporter has not yet confirmed the list layout.
 
 ### Download a recording
 

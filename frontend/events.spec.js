@@ -2123,3 +2123,74 @@ test('a stop while a recording stays open after a delete says Stopped and offers
  await expect(page.locator('.status')).toHaveText('1 deleted · Stopped. Tap Show recordings to continue.');
  await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
 });
+// #509: layout list arranges the same tiles as rows, one recording per row, as in the Eufy app. Per row its box, the boxes of its parts and its borders.
+const rowBoxes=page=>page.locator('.tiles.list .event').evaluateAll(list=>list.map(tile=>{const box=element=>{const r=element.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};},style=getComputedStyle(tile);return {...box(tile),list:tile.parentElement.getBoundingClientRect().width,preview:box(tile.querySelector('.preview')),name:box(tile.querySelector('.camera-name')),type:box(tile.querySelector('.event-type')),time:box(tile.querySelector('.event-time')),borders:[style.borderTopWidth,style.borderInlineStartWidth,style.borderInlineEndWidth,style.borderBottomWidth]};}));
+test('layout list shows one recording per row with its preview, camera, types and time, and a tap or Enter plays that recording (#509)',async({page})=>{
+ await autoCard(page,{layout:'list'});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('105 recordings');
+ const tiles=page.locator('.tiles.list .event');await expect(tiles).toHaveCount(12);await expect(page.locator('.preview img')).toHaveCount(12);
+ expect((await page.evaluate(()=>urls)).filter(u=>u.includes('thumbnail')).length).toBe(12);
+ await expect(tiles.nth(0).locator('.camera-name')).toHaveText('Front');await expect(tiles.nth(0).locator('.event-type')).toHaveText('Person');await expect(tiles.nth(0).locator('.event-time')).toHaveText('▶ 12:00:00 – 12:03:00');
+ const boxes=await rowBoxes(page);
+ boxes.forEach((row,i)=>{
+  // Each row fills the list, below the row before it, and a thin line separates it from the next row.
+  expect(Math.abs(row.width-row.list)).toBeLessThan(1);expect(row.left).toBeCloseTo(boxes[0].left,0);if(i)expect(row.top).toBeGreaterThanOrEqual(boxes[i-1].bottom-.5);
+  expect(row.borders).toEqual(['0px','0px','0px',i<11?'1px':'0px']);
+  // The preview at the start keeps 16:9. The camera follows it with its types below, and the time at the end is centred on both.
+  expect(Math.abs(row.preview.width/row.preview.height-16/9)).toBeLessThan(.03);expect(row.preview.left).toBeCloseTo(row.left,0);
+  expect(row.name.left).toBeGreaterThan(row.preview.right);expect(row.type.left).toBeCloseTo(row.name.left,0);expect(row.type.top).toBeGreaterThanOrEqual(row.name.bottom-.5);
+  expect(row.time.left).toBeGreaterThan(row.name.right);expect(row.time.right).toBeLessThanOrEqual(row.right);expect(Math.abs((row.time.top+row.time.bottom)/2-(row.name.top+row.type.bottom)/2)).toBeLessThan(2);
+ });
+ await tiles.nth(1).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:01 · Pet');await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(page.locator('.player-title')).toHaveText('Front · 2026-09-05 12:00:02 · Motion');
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ // The keyboard plays a row as it plays a tile, and the pages keep 12 rows with their previews.
+ await tiles.nth(3).focus();await page.keyboard.press('Enter');await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:03 · Person');await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Next page',exact:true}).click();await expect(page.locator('.page-info')).toHaveText('2 / 9');await expect(tiles).toHaveCount(12);await expect(page.locator('.preview img')).toHaveCount(12);
+ await expect(tiles.nth(0).locator('.event-time')).toHaveText('▶ 12:00:12 – 12:03:00');
+});
+test('the default layout stays the grid, the layout option rearranges the shown tiles without a request, and another value is an error (#509)',async({page})=>{
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.preview img')).toHaveCount(12);
+ const rowsShown=()=>page.locator('.event').evaluateAll(list=>new Set(list.map(tile=>Math.round(tile.getBoundingClientRect().top))).size);
+ // The grid puts several tiles on each row.
+ await expect(page.locator('.tiles')).not.toHaveClass(/\blist\b/);expect(await rowsShown()).toBeLessThan(12);
+ const count=await page.evaluate(()=>urls.length);
+ await page.evaluate(()=>card.setConfig({layout:'list'}));expect(await rowsShown()).toBe(12);await expect(page.locator('.preview img')).toHaveCount(12);
+ await page.evaluate(()=>card.setConfig({layout:'grid'}));expect(await rowsShown()).toBeLessThan(12);
+ expect(await page.evaluate(()=>urls.length)).toBe(count);
+ for(const layout of ['List','rows','tiles','',1,true,null,['list'],{}])expect(await page.evaluate(layout=>{try{document.createElement('eufy-events-card').setConfig({layout});}catch(error){return error.message;}},layout)).toBe('layout must be grid or list');
+ // An invalid edit keeps the shown layout, also the list.
+ await page.evaluate(()=>card.setConfig({layout:'list'}));expect(await rowsShown()).toBe(12);
+ expect(await page.evaluate(()=>{try{card.setConfig({layout:'rows'});}catch(error){return error.message;}})).toBe('layout must be grid or list');expect(await rowsShown()).toBe(12);
+ expect(await page.evaluate(()=>urls.length)).toBe(count);
+});
+test('in the list layout an administrator selects and deletes rows, the bell and the check mark lie on the preview, and a phone shows the rows without scrolling (#509)',async({page})=>{
+ await autoCard(page,{layout:'list'});const deletes=await deleter(page);
+ await page.evaluate(()=>{card.ha.states['camera.front'].attributes.friendly_name='Einfahrtsüberwachungskamera';card.hass={...card.ha};});
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:[{...rows[0],detections:['ring'],thumbnail:false},...rows.slice(1,20)],complete:true}}));
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('20 recordings');
+ await page.getByRole('button',{name:'Select',exact:true}).click();await expect(tile(page,0)).toHaveAttribute('aria-pressed','false');
+ const ids=[await tile(page,0).getAttribute('data-id'),await tile(page,2).getAttribute('data-id')];
+ await tile(page,0).click();await tile(page,2).click();await expect(page.locator('.select-count')).toHaveText('2 selected');await expect(tile(page,0)).toHaveAttribute('aria-pressed','true');
+ // A tap while selecting plays nothing.
+ await expect(page.locator('dialog:not(.confirm)').first()).not.toBeVisible();
+ // The bell lies in the top start corner of the preview and the check mark in its top end corner, also right to left. The text of the missing preview lies below them.
+ const corners=()=>tile(page,0).evaluate(t=>{const r=e=>e.getBoundingClientRect(),p=r(t.querySelector('.preview')),bell=r(t.querySelector('.ring-badge')),check=r(t.querySelector('.check')),rtl=getComputedStyle(t).direction==='rtl',range=document.createRange();range.selectNodeContents(t.querySelector('.preview'));const text=[...range.getClientRects()];
+  return {bell:[Math.round(rtl?p.right-bell.right:bell.left-p.left),Math.round(bell.top-p.top)],check:[Math.round(rtl?check.left-p.left:p.right-check.right),Math.round(check.top-p.top)],text:text.length>0&&text.every(x=>x.top>=Math.max(bell.bottom,check.bottom)-.5&&x.bottom<=p.bottom+.5&&x.left>=p.left-.5&&x.right<=p.right+.5)};});
+ const placed={bell:[6,6],check:[6,6],text:true};
+ expect(await corners()).toEqual(placed);
+ // On a phone the rows stay one column within the screen. The preview shrinks, the time moves below the types, and a long camera name wraps within its row.
+ const outside=()=>page.locator('.event').evaluateAll(list=>list.flatMap((tile,index)=>{const t=tile.getBoundingClientRect(),within=r=>r.left>=t.left-.5&&r.right<=t.right+.5;return [['preview',tile.querySelector('.preview').getBoundingClientRect()],...[...tile.querySelectorAll('.meta>span')].flatMap(span=>{const range=document.createRange();range.selectNodeContents(span);return [...range.getClientRects()].map(r=>[span.className,r]);})].filter(([,r])=>!within(r)).map(([name])=>`${index}:${name}`);}));
+ await page.setViewportSize({width:360,height:800});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);expect(await outside()).toEqual([]);expect(await corners()).toEqual(placed);
+ for(const row of await rowBoxes(page)){expect(Math.round(row.preview.width)).toBe(112);expect(row.name.left).toBeGreaterThan(row.preview.right);expect(row.time.top).toBeGreaterThanOrEqual(row.type.bottom-.5);expect(row.time.left).toBeCloseTo(row.name.left,0);}
+ await page.evaluate(()=>card.setAttribute('dir','rtl'));expect(await outside()).toEqual([]);expect(await corners()).toEqual(placed);
+ await page.evaluate(()=>card.removeAttribute('dir'));await page.setViewportSize({width:1280,height:720});
+ await page.locator('.delete-selected').click();await expect(page.locator('.confirm-title')).toHaveText('Delete 2 recordings?');await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText(/^2 deleted · 18 recordings/);
+ expect(deletes).toEqual([ids.map(id=>({entity_id:rows.find(r=>r.id===id).entity_id,id}))]);
+ for(const id of ids)await expect(page.locator(`.event[data-id="${id}"]`)).toHaveCount(0);
+ // Selecting ended, so a tap plays the tapped row again.
+ await expect(page.locator('.tiles.list .event')).toHaveCount(12);await expect(tile(page,0)).not.toHaveAttribute('aria-pressed',/.*/);
+ await tile(page,0).click();await expect(page.locator('.player-title')).toHaveText('Garden · 2026-09-05 12:00:01 · Pet');
+});
