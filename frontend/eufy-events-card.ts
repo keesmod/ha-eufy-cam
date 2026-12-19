@@ -469,7 +469,7 @@ export class EufyEventsCard extends HTMLElement {
   set hass(value: EventsHA) {
     const sameHass = this.ha === value;
     if (this.ha?.connection !== value.connection) { this.stop(); this.ha?.connection.removeEventListener('disconnected',this.leave); if(this.isConnected)value.connection.addEventListener('disconnected',this.leave); }
-    const previous = this.lastCameras;
+    const previous = this.lastCameras, registry = this.ha?.entities;
     this.ha=value;
     const current = this.cameras();
     this.lastCameras = current;
@@ -497,6 +497,8 @@ export class EufyEventsCard extends HTMLElement {
     // #499: the Select bar follows the user's role and the cameras' delete support.
     const deleteKey = `${value.user?.is_admin === true}|${current.filter(id => value.states[id]?.attributes.viewer_recording_delete === true).join()}`;
     if (deleteKey !== this.deleteKey) { this.deleteKey = deleteKey; this.renderSelection(true); }
+    // #509: an entity registry that arrives or changes after a day loaded, such as one that came after an early auto_load, gets the guard mode rows of its HomeBases.
+    if (this.config.mode_changes === true && value.entities !== registry && this.modes && this.modes.key !== this.modeEntities(this.cameras()).join()) this.placeModes();
     // A link waits for its camera, for example while the bridge restarts as the app opens.
     this.followLink();
     this.autoLoad(current);

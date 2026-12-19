@@ -2335,3 +2335,14 @@ test('while a recording link waits for its recording, a recorder answer adds no 
  await page.evaluate(()=>answer());await page.waitForTimeout(100);await expect(page.locator('.tiles > *')).toHaveCount(0);
  await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('.status')).toContainText('Stopped');await expect(page.locator('.tiles > *')).toHaveCount(0);
 });
+test('a list that loaded before the entity registry arrived gets its guard mode rows when the registry comes (#509)',async({page})=>{
+ await autoCard(page,{layout:'list',mode_changes:true});await modeHass(page);
+ await page.evaluate(()=>{window.registry=card.ha.entities;card.hass={...card.ha,entities:undefined};});
+ await showModeDay(page);await expect(page.locator('.preview img')).toHaveCount(5);await page.waitForTimeout(100);
+ await expect(page.locator('.mode-change')).toHaveCount(0);expect(await page.evaluate(()=>window.recorder.length)).toBe(0);
+ await page.evaluate(()=>{card.hass={...card.ha,entities:registry};});
+ await expect(page.locator('.mode-change')).toHaveCount(4);await expect.poll(()=>listOrder(page)).toEqual(allModes);expect(await page.evaluate(()=>window.recorder.length)).toBe(1);
+ // Other updates of Home Assistant ask the recorder nothing more.
+ await page.evaluate(()=>{card.hass={...card.ha};card.hass={...card.ha,entities:{...registry}};});await page.waitForTimeout(100);
+ expect(await page.evaluate(()=>window.recorder.length)).toBe(1);await expect(page.locator('.mode-change')).toHaveCount(4);
+});
