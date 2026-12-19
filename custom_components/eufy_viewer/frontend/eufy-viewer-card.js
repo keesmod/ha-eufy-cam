@@ -2002,6 +2002,7 @@ const EVENTS_TEXT = {
 };
 const MODE_TEXT_NL = { Away: 'Afwezig', Home: 'Thuis', Schedule: 'Schema', 'Custom 1': 'Aangepast 1', 'Custom 2': 'Aangepast 2', 'Custom 3': 'Aangepast 3', Off: 'Uit', Geofencing: 'Geofencing', Disarmed: 'Uitgeschakeld' };
 const MODE_ROWS = 5000;
+const MODE_TIME_LIMIT = 8.64e12;
 const DAY_BEFORE = 14 * 3_600_000, DAY_AFTER = 36 * 3_600_000;
 function modeHistory(result, entities, day, zone) {
     const changes = [];
@@ -2014,7 +2015,7 @@ function modeHistory(result, entities, day, zone) {
         let known;
         for (const row of rows.slice(0, MODE_ROWS)) {
             const state = row?.s, time = typeof row?.lc === 'number' ? row.lc : row?.lu;
-            if (typeof state !== 'string' || !state || state === 'unknown' || state === 'unavailable' || typeof time !== 'number' || !Number.isFinite(time))
+            if (typeof state !== 'string' || !state || state === 'unknown' || state === 'unavailable' || typeof time !== 'number' || !(Math.abs(time) <= MODE_TIME_LIMIT))
                 continue;
             const before = known;
             known = state;

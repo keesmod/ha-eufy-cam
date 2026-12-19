@@ -343,8 +343,9 @@ the card names the mode in Dutch, such as **Afwezig**.
 - Eufy Viewer does not link a camera to its HomeBase in Home Assistant, so the
   card shows the changes of every HomeBase of Eufy Viewer, and each row names
   its HomeBase.
-- The rows show the changes up to the moment the day loaded. **Show
-  recordings** loads them again.
+- The rows show the changes up to the moment the day loaded. Loading the day
+  again shows newer changes, with **Show recordings** or, with `auto_load`, by
+  opening the view again.
 
 Guard mode changes in the list are not yet confirmed by the reporter.
 

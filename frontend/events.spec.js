@@ -2281,9 +2281,10 @@ test('mode_changes needs layout list, the grid asks the recorder nothing, and tu
  await page.evaluate(()=>card.setConfig({}));await expect(page.locator('.mode-change')).toHaveCount(0);await expect(page.locator('.event')).toHaveCount(5);
 });
 test('without an answer from the recorder the list shows its recordings as before, and a late answer adds the rows without rendering the recordings again (#509)',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await autoCard(page,{layout:'list',mode_changes:true});await modeHass(page);
  // No recorder, a failing call, a call that throws at once, no callWS, and answers that hold no states.
- const failures=[()=>{card.hass={...card.ha,callWS:async()=>{throw {code:'unknown_command',message:'Unknown command.'};}};},()=>{card.hass={...card.ha,callWS:()=>{throw new Error('closed');}};},()=>{const {callWS,...ha}=card.ha;card.hass=ha;},()=>{card.hass={...card.ha,callWS:async()=>null};},()=>{card.hass={...card.ha,callWS:async()=>({'select.homebase_guard_mode':'Away','select.homebase_2_guard_mode':[{s:1,lu:'x'},{s:'Away'},{lu:5}]})};}];
+ const failures=[()=>{card.hass={...card.ha,callWS:async()=>{throw {code:'unknown_command',message:'Unknown command.'};}};},()=>{card.hass={...card.ha,callWS:()=>{throw new Error('closed');}};},()=>{const {callWS,...ha}=card.ha;card.hass=ha;},()=>{card.hass={...card.ha,callWS:async()=>null};},()=>{card.hass={...card.ha,callWS:async()=>({'select.homebase_guard_mode':'Away','select.homebase_2_guard_mode':[{s:1,lu:'x'},{s:'Away'},{lu:5},{s:'Home',a:{},lu:1788595200},{s:'Away',lu:1e20},{s:'Off',lu:NaN}]})};}];
  for(const failure of failures){
   await page.evaluate(failure);await page.unroute('**/api/eufy_viewer/events?**');await showModeDay(page);
   await expect(page.locator('.status')).toHaveText('5 recordings · 2026-09-05 · HomeBase time');await expect(page.locator('.event')).toHaveCount(5);await expect(page.locator('.preview img')).toHaveCount(5);
@@ -2301,6 +2302,7 @@ test('without an answer from the recorder the list shows its recordings as befor
  await page.unroute('**/api/eufy_viewer/events?**');await showModeDay(page);await page.evaluate(()=>{window.late=answer;});
  await page.evaluate(()=>{card.shadowRoot.querySelector('.date').value='2026-09-06';});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText('2026-09-06');
  await page.evaluate(()=>late());await page.waitForTimeout(100);await expect(page.locator('.mode-change')).toHaveCount(0);
+ expect(errors).toEqual([]);
 });
 test('Select, Delete and the player leave the guard mode rows out, the rows keep their place after a delete, and a recording link plays its recording (#509)',async({page})=>{
  await autoCard(page,{layout:'list',mode_changes:true});const deletes=await deleter(page);await modeHass(page);await showModeDay(page);

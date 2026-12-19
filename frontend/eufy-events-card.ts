@@ -93,6 +93,8 @@ const EVENTS_TEXT = {
 const MODE_TEXT_NL: Record<string, string> = { Away:'Afwezig', Home:'Thuis', Schedule:'Schema', 'Custom 1':'Aangepast 1', 'Custom 2':'Aangepast 2', 'Custom 3':'Aangepast 3', Off:'Uit', Geofencing:'Geofencing', Disarmed:'Uitgeschakeld' };
 /** #509: the most states of one Guard Mode entity that the card reads from a history answer. */
 const MODE_ROWS = 5000;
+/** #509: the largest moment in seconds that a Date holds, so a moment beyond it is no moment. */
+const MODE_TIME_LIMIT = 8.64e12;
 /** #509: a HomeBase day starts at most 14 hours before and ends at most 36 hours after its midnight read as UTC, in any time zone. The card asks the recorder for that span and keeps the changes of the day itself. */
 const DAY_BEFORE = 14 * 3_600_000, DAY_AFTER = 36 * 3_600_000;
 /** #509: the guard mode changes of one HomeBase day in a recorder history answer, in time order. The first known state of an entity, from before the day, is no change. Unknown and unavailable are no state, so a state equal to the known one before it, also across unavailable, is no change either. */
@@ -106,7 +108,7 @@ function modeHistory(result: unknown, entities: string[], day: string, zone?: st
     for (const row of rows.slice(0, MODE_ROWS) as { s?: unknown; lc?: unknown; lu?: unknown }[]) {
       // The compressed history format: s is the state, lu the moment in seconds, and lc the moment of the state change where it differs.
       const state = row?.s, time = typeof row?.lc === 'number' ? row.lc : row?.lu;
-      if (typeof state !== 'string' || !state || state === 'unknown' || state === 'unavailable' || typeof time !== 'number' || !Number.isFinite(time)) continue;
+      if (typeof state !== 'string' || !state || state === 'unknown' || state === 'unavailable' || typeof time !== 'number' || !(Math.abs(time) <= MODE_TIME_LIMIT)) continue;
       const before = known; known = state;
       if (before === undefined || before === state) continue;
       const local = wallClock(time * 1000, zone);
