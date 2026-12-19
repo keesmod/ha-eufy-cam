@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.71-beta.2";
+const EUFY_VIEWER_CARD_VERSION = "0.8.71-beta.3";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -410,8 +410,8 @@ const TALK_WORKLET = `class EufyTalk extends AudioWorkletProcessor {
 }
 registerProcessor("eufy-talk", EufyTalk);`;
 const TEXT = {
-    en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", hangUp: "Hang up", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", layoutLabel: "Layout", layoutDefault: "Standard (default)", layoutAnswer: "Answer doorbell (Talk and Hang up)", lensLabel: "Camera view", lensFull: "Full image (default)", lensTop: "Top lens only (dual-camera doorbell)", hangupAction: "Action after Hang up", hangupActionHelper: "For example, go back to the door view.", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", home: "Home (preset 1)", presets: "Presets", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no audio arrived for 3 seconds.", talkStarting: "Starting to talk…", talkRefused: "The camera refused talking." },
-    nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", hangUp: "Ophangen", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", layoutLabel: "Indeling", layoutDefault: "Standaard", layoutAnswer: "Deurbel beantwoorden (Praten en Ophangen)", lensLabel: "Camerabeeld", lensFull: "Volledig beeld (standaard)", lensTop: "Alleen bovenste lens (deurbel met twee camera's)", hangupAction: "Actie na Ophangen", hangupActionHelper: "Bijvoorbeeld terug naar de weergave van de deur.", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", home: "Thuis (voorinstelling 1)", presets: "Voorinstellingen", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staan browsers en de Home Assistant-app alleen toe via HTTPS.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat er 3 seconden geen geluid binnenkwam.", talkStarting: "Praten starten…", talkRefused: "De camera weigerde het praten." },
+    en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", hangUp: "Hang up", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", layoutLabel: "Layout", layoutDefault: "Standard (default)", layoutAnswer: "Answer doorbell (Talk and Hang up)", lensLabel: "Camera view", lensFull: "Full image (default)", lensTop: "Top lens only (dual-camera doorbell)", lensBottom: "Bottom lens only (SoloCam S340 double view)", hangupAction: "Action after Hang up", hangupActionHelper: "For example, go back to the door view.", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", home: "Home (preset 1)", presets: "Presets", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no audio arrived for 3 seconds.", talkStarting: "Starting to talk…", talkRefused: "The camera refused talking." },
+    nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", hangUp: "Ophangen", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", layoutLabel: "Indeling", layoutDefault: "Standaard", layoutAnswer: "Deurbel beantwoorden (Praten en Ophangen)", lensLabel: "Camerabeeld", lensFull: "Volledig beeld (standaard)", lensTop: "Alleen bovenste lens (deurbel met twee camera's)", lensBottom: "Alleen onderste lens (SoloCam S340 dubbel beeld)", hangupAction: "Actie na Ophangen", hangupActionHelper: "Bijvoorbeeld terug naar de weergave van de deur.", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", home: "Thuis (voorinstelling 1)", presets: "Voorinstellingen", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staan browsers en de Home Assistant-app alleen toe via HTTPS.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat er 3 seconden geen geluid binnenkwam.", talkStarting: "Praten starten…", talkRefused: "De camera weigerde het praten." },
 };
 export class EufyViewerCard extends HTMLElement {
     _config;
@@ -531,6 +531,7 @@ export class EufyViewerCard extends HTMLElement {
         .capability{padding:10px 16px;color:var(--secondary-text-color);font-size:12px;line-height:1.5}.capability:empty{display:none}
         .snapshot,.live{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#10161e}
         .lens-top .snapshot,.lens-top .live,.lens-top .empty{aspect-ratio:4/3}.lens-top .snapshot,.lens-top .live{object-fit:cover;object-position:top}
+        .lens-bottom .snapshot,.lens-bottom .live{aspect-ratio:var(--eufy-half,16/9);object-fit:cover;object-position:bottom}
         .stage.answer.inline .bar{gap:8px}.stage.answer.inline .close{flex:1 1 0;padding:12px 14px;font-weight:500}
         .stage.answer .talk[aria-pressed=true]{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);font-weight:600}.stage.answer .talk[aria-pressed=true]:focus-visible{outline-color:var(--text-primary-color,#fff)}@media (forced-colors:active){.stage.answer .talk[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}.stage.answer .talk[aria-pressed=true]:focus-visible{outline-color:HighlightText}}
         .snapshot[hidden],.empty[hidden],.live[hidden],.sound[hidden],.talk[hidden],.pause[hidden],.halt[hidden],.record-open[hidden]{display:none}.empty{display:grid;place-items:center;aspect-ratio:16/9;padding:24px;color:var(--secondary-text-color);font-size:13px;background:var(--secondary-background-color,#18212b)}
@@ -630,7 +631,15 @@ export class EufyViewerCard extends HTMLElement {
                 this._hangUp();
         } });
         this._snapshot.addEventListener("error", () => { this._snapshot.hidden = true; this._emptyEl.hidden = false; });
-        this._snapshot.addEventListener("load", () => { this._snapshot.hidden = false; this._emptyEl.hidden = true; });
+        this._snapshot.addEventListener("load", () => {
+            const { naturalWidth: width, naturalHeight: height } = this._snapshot;
+            this._halfFrame(this._snapshot, width, height);
+            this._halfFrame(this._stage, width, height);
+            this._snapshot.hidden = false;
+            this._emptyEl.hidden = true;
+        });
+        for (const type of ["loadedmetadata", "resize"])
+            this._video.addEventListener(type, () => this._halfFrame(this._video, this._video.videoWidth, this._video.videoHeight));
     }
     setConfig(config) {
         if (!config.entity?.startsWith("camera."))
@@ -644,8 +653,8 @@ export class EufyViewerCard extends HTMLElement {
             throw new Error('live_autostart requires live_mode "inline"');
         if (config.layout !== undefined && !["default", "answer"].includes(config.layout))
             throw new Error('layout must be "default" or "answer"');
-        if (config.lens !== undefined && !["full", "top"].includes(config.lens))
-            throw new Error('lens must be "full" or "top"');
+        if (config.lens !== undefined && !["full", "top", "bottom"].includes(config.lens))
+            throw new Error('lens must be "full", "top" or "bottom"');
         const hangup = config.hangup_action;
         if (hangup !== undefined && (typeof hangup !== "object" || hangup === null || Array.isArray(hangup) || typeof hangup.action !== "string"))
             throw new Error("hangup_action must be an action with an action key, such as action: navigate");
@@ -654,6 +663,8 @@ export class EufyViewerCard extends HTMLElement {
         if (this._config?.entity !== config.entity) {
             this._stop();
             this._closeRecordings();
+            for (const element of [this._stage, this._live, this._video])
+                element.style.removeProperty("--eufy-half");
         }
         if ((this._config?.layout ?? "default") !== (config.layout ?? "default") && this._talk)
             this._stopTalk();
@@ -711,6 +722,13 @@ export class EufyViewerCard extends HTMLElement {
         this._snapshot.src = this._pendingSnapshotSrc;
         this._pendingSnapshotSrc = undefined;
     }
+    _halfFrame(element, width, height) {
+        if (!(width > 0 && height > 0))
+            return;
+        const ratio = `${width} / ${height / 2}`;
+        if (element.style.getPropertyValue("--eufy-half") !== ratio)
+            element.style.setProperty("--eufy-half", ratio);
+    }
     getCardSize() { return 4; }
     getGridOptions() { return { columns: 12, rows: "auto", min_columns: 6 }; }
     connectedCallback() {
@@ -762,9 +780,11 @@ export class EufyViewerCard extends HTMLElement {
         const capabilities = state?.attributes.capabilities;
         this._preview.disabled = !available || capabilities?.live?.available === false;
         const answer = this._answerLayout();
-        const topLens = this._config.lens === "top";
-        this._card.classList.toggle("lens-top", topLens);
-        this._stage.classList.toggle("lens-top", topLens);
+        const lens = this._config.lens;
+        for (const element of [this._card, this._stage]) {
+            element.classList.toggle("lens-top", lens === "top");
+            element.classList.toggle("lens-bottom", lens === "bottom");
+        }
         this._stage.classList.toggle("answer", answer);
         this._recordOpen.hidden = answer || capabilities?.recordings?.available === false;
         this._recordOpen.disabled = !available || this._recordOpen.hidden;
@@ -1016,6 +1036,7 @@ export class EufyViewerCard extends HTMLElement {
                 this._startup = undefined;
             }
             const old = this._frameUrl;
+            this._halfFrame(this._live, image.naturalWidth, image.naturalHeight);
             this._frameUrl = url;
             this._live.src = url;
             if (old)
@@ -1850,10 +1871,11 @@ class EufyViewerCardEditor extends HTMLElement {
                 const inline = "live_mode" in value ? value.live_mode === "inline" : live_mode === "inline";
                 const autostart = inline && ("live_autostart" in value ? value.live_autostart === true : live_autostart === true);
                 const answer = "layout" in value ? value.layout === "answer" : layout === "answer";
-                const topLens = "lens" in value ? value.lens === "top" : lens === "top";
+                const pickedLens = "lens" in value ? value.lens : lens;
+                const oneLens = pickedLens === "top" || pickedLens === "bottom" ? pickedLens : undefined;
                 const action = "hangup_action" in value ? value.hangup_action : hangup_action;
                 const hangup = answer && action && typeof action.action === "string" && action.action !== "none" ? action : undefined;
-                const next = { ...rest, ...(inline ? { live_mode: "inline" } : {}), ...(autostart ? { live_autostart: true } : {}), ...(answer ? { layout: "answer" } : {}), ...(topLens ? { lens: "top" } : {}), ...(hangup ? { hangup_action: hangup } : {}) };
+                const next = { ...rest, ...(inline ? { live_mode: "inline" } : {}), ...(autostart ? { live_autostart: true } : {}), ...(answer ? { layout: "answer" } : {}), ...(oneLens ? { lens: oneLens } : {}), ...(hangup ? { hangup_action: hangup } : {}) };
                 if (next.live_mode !== live_mode || next.live_autostart !== live_autostart || next.layout !== layout || next.lens !== lens || next.hangup_action !== hangup_action)
                     this._emit(next);
             });
@@ -1873,7 +1895,7 @@ class EufyViewerCardEditor extends HTMLElement {
                 ...(inline ? [{ name: "live_autostart", selector: { boolean: {} } }] : []),
                 { name: "layout", selector: { select: { mode: "dropdown", options: [{ value: "default", label: text.layoutDefault }, { value: "answer", label: text.layoutAnswer }] } } },
                 ...(answer ? [{ name: "hangup_action", selector: { ui_action: { actions: ["navigate", "url", "perform-action", "none"], default_action: "none" } } }] : []),
-                { name: "lens", selector: { select: { mode: "dropdown", options: [{ value: "full", label: text.lensFull }, { value: "top", label: text.lensTop }] } } },
+                { name: "lens", selector: { select: { mode: "dropdown", options: [{ value: "full", label: text.lensFull }, { value: "top", label: text.lensTop }, { value: "bottom", label: text.lensBottom }] } } },
             ];
         }
         if (this._config !== this._renderedConfig) {
@@ -1884,7 +1906,7 @@ class EufyViewerCardEditor extends HTMLElement {
                 ...(inline ? { live_autostart: this._config.live_autostart === true } : {}),
                 layout: answer ? "answer" : "default",
                 ...(answer && this._config.hangup_action ? { hangup_action: this._config.hangup_action } : {}),
-                lens: this._config.lens === "top" ? "top" : "full",
+                lens: this._config.lens === "top" || this._config.lens === "bottom" ? this._config.lens : "full",
             };
         }
     }

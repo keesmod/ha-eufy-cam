@@ -805,8 +805,19 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   15 degrees, and the camera was back in its default view 45 seconds after a
   step. The same user
   [reported](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490560254)
-  the arrows showing below the video in the card's popup. Steps during live
-  view are not yet confirmed. See [pan and tilt steps](USAGE.md#pan-and-tilt-steps).
+  the arrows showing below the video in the card's popup. The same user
+  reported a step during live view turning the camera, on 2026-12-08
+  [in the JPEG fallback](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7510512905)
+  and on 2026-12-19 [over WebRTC](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7869431022).
+  See [pan and tilt steps](USAGE.md#pan-and-tilt-steps).
+  In that 2026-12-19 report, with integration 0.8.70 and bridge 0.8.61 in
+  headless Chromium on the Home Assistant host, WebRTC live view worked in
+  three of three starts and a live audio track arrived with the video. How the
+  camera sound sounds, and laptop and phone browsers, are not yet reported.
+  With **Display mode** set to double view the camera stacks both lenses in
+  one image, and the card's `lens: bottom` shows the telephoto lens (from
+  integration 0.8.71), not yet confirmed by the reporter. See
+  [card options](USAGE.md#card-options).
   It also gets the card's experimental **Talk** button, see
   [talkback](USAGE.md#talkback), reported working on the same `T8170`.
   Reported, not independently reproduced.
