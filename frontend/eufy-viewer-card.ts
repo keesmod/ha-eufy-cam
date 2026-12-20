@@ -742,8 +742,11 @@ export class EufyViewerCard extends HTMLElement {
     const hidden = document.visibilityState !== "visible";
     try { await document.exitFullscreen(); }
     catch {
-      // The visible event may have arrived while this request was still pending.
-      if (hidden && document.visibilityState === "visible") queueMicrotask(this._exitStoppedFullscreen);
+      // Autostart may already have reopened the player while the hidden request was pending.
+      // Retry once on return, only if the original target is still on top.
+      if (hidden && document.visibilityState === "visible" && this.shadowRoot!.fullscreenElement === target) {
+        await document.exitFullscreen().catch(() => {});
+      }
     } finally { this._exitingFullscreen = false; }
   };
   private _closeRTC() {

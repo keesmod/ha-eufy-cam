@@ -1663,9 +1663,10 @@ const startInlineVideo = async page => {
   await expect(page.locator('.loader')).toBeHidden();
 };
 
-for (const exit of ['allowed', 'refused', 'late refusal']) test(`a brief page hide in fullscreen releases live video and restores taps (exit: ${exit}) (#517)`, async ({ page }) => {
+for (const [exit, autostart] of [['allowed', false], ['refused', false], ['late refusal', false], ['late refusal', true]]) test(`a brief page hide in fullscreen releases live video and restores taps (exit: ${exit}, autostart: ${autostart}) (#517)`, async ({ page }) => {
   await startInlineVideo(page);
-  await page.evaluate(async exit => {
+  await page.evaluate(async ({ exit, autostart }) => {
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: autostart });
     const button = document.createElement('button');
     button.textContent = 'Other control';
     button.onclick = () => { button.textContent = 'Pressed'; };
@@ -1679,7 +1680,7 @@ for (const exit of ['allowed', 'refused', 'late refusal']) test(`a brief page hi
       };
     }
     await card._video.requestFullscreen();
-  }, exit);
+  }, { exit, autostart });
   expect(await page.evaluate(() => card.shadowRoot.fullscreenElement === card._video)).toBe(true);
   await page.evaluate(() => {
     window.visibility = state => {
@@ -1694,7 +1695,7 @@ for (const exit of ['allowed', 'refused', 'late refusal']) test(`a brief page hi
   await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
   await page.getByRole('button', { name: 'Other control' }).click();
   await expect(page.getByRole('button', { name: 'Pressed' })).toBeVisible();
-  await page.getByRole('button', { name: 'Watch live' }).click();
+  if (!autostart) await page.getByRole('button', { name: 'Watch live' }).click();
   await page.getByRole('button', { name: 'Close live view' }).click();
   await expect.poll(() => page.evaluate(() => [calls.length, closeCount])).toEqual([2, 2]);
 });

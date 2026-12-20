@@ -1236,8 +1236,9 @@ export class EufyViewerCard extends HTMLElement {
             await document.exitFullscreen();
         }
         catch {
-            if (hidden && document.visibilityState === "visible")
-                queueMicrotask(this._exitStoppedFullscreen);
+            if (hidden && document.visibilityState === "visible" && this.shadowRoot.fullscreenElement === target) {
+                await document.exitFullscreen().catch(() => { });
+            }
         }
         finally {
             this._exitingFullscreen = false;
