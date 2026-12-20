@@ -131,7 +131,7 @@ export class EufyViewerCard extends HTMLElement {
   private _dialog: HTMLDialogElement;
   /** The live view elements. Inline mode moves them from the modal dialog into the card. */
   private _stage: HTMLElement;
-  private _exitingFullscreen = false;
+  private _fullscreenExit?: { target: Element };
   private _stopButton: HTMLButtonElement;
   private _pauseButton: HTMLButtonElement;
   private _haltButton: HTMLButtonElement;
@@ -734,20 +734,23 @@ export class EufyViewerCard extends HTMLElement {
    * Check inside this shadow root so a fullscreen card, dashboard or other player stays put. */
   private _exitStoppedFullscreen = async () => {
     const target = this.shadowRoot!.fullscreenElement;
-    if (!target || !this._stage.contains(target) || this._exitingFullscreen) return;
+    // Never pop two layers for one stop. A change of target invalidates the pending
+    // retry even if a later session puts the same video element back on top.
+    if (this._fullscreenExit?.target === target) return;
+    this._fullscreenExit = undefined;
+    if (!target || !this._stage.contains(target)) return;
     const videoStopped = target === this._video && (this._fallbackPending || this._jpegFallback);
     if (this._open && !videoStopped) return;
-    // Two simultaneous exits could also dismiss the fullscreen element underneath.
-    this._exitingFullscreen = true;
+    const exit = this._fullscreenExit = { target };
     const hidden = document.visibilityState !== "visible";
     try { await document.exitFullscreen(); }
     catch {
       // Autostart may already have reopened the player while the hidden request was pending.
       // Retry once on return, only if the original target is still on top.
-      if (hidden && document.visibilityState === "visible" && this.shadowRoot!.fullscreenElement === target) {
+      if (hidden && document.visibilityState === "visible" && this._fullscreenExit === exit && this.shadowRoot!.fullscreenElement === target) {
         await document.exitFullscreen().catch(() => {});
       }
-    } finally { this._exitingFullscreen = false; }
+    } finally { if (this._fullscreenExit === exit) this._fullscreenExit = undefined; }
   };
   private _closeRTC() {
     void this._exitStoppedFullscreen();

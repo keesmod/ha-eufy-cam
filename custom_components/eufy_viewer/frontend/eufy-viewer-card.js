@@ -481,7 +481,7 @@ export class EufyViewerCard extends HTMLElement {
     _playback;
     _dialog;
     _stage;
-    _exitingFullscreen = false;
+    _fullscreenExit;
     _stopButton;
     _pauseButton;
     _haltButton;
@@ -1225,23 +1225,27 @@ export class EufyViewerCard extends HTMLElement {
     }
     _exitStoppedFullscreen = async () => {
         const target = this.shadowRoot.fullscreenElement;
-        if (!target || !this._stage.contains(target) || this._exitingFullscreen)
+        if (this._fullscreenExit?.target === target)
+            return;
+        this._fullscreenExit = undefined;
+        if (!target || !this._stage.contains(target))
             return;
         const videoStopped = target === this._video && (this._fallbackPending || this._jpegFallback);
         if (this._open && !videoStopped)
             return;
-        this._exitingFullscreen = true;
+        const exit = this._fullscreenExit = { target };
         const hidden = document.visibilityState !== "visible";
         try {
             await document.exitFullscreen();
         }
         catch {
-            if (hidden && document.visibilityState === "visible" && this.shadowRoot.fullscreenElement === target) {
+            if (hidden && document.visibilityState === "visible" && this._fullscreenExit === exit && this.shadowRoot.fullscreenElement === target) {
                 await document.exitFullscreen().catch(() => { });
             }
         }
         finally {
-            this._exitingFullscreen = false;
+            if (this._fullscreenExit === exit)
+                this._fullscreenExit = undefined;
         }
     };
     _closeRTC() {

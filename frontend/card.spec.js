@@ -1663,7 +1663,7 @@ const startInlineVideo = async page => {
   await expect(page.locator('.loader')).toBeHidden();
 };
 
-for (const [exit, autostart] of [['allowed', false], ['refused', false], ['late refusal', false], ['late refusal', true]]) test(`a brief page hide in fullscreen releases live video and restores taps (exit: ${exit}, autostart: ${autostart}) (#517)`, async ({ page }) => {
+const hideFullscreenVideo = async (page, exit, autostart) => {
   await startInlineVideo(page);
   await page.evaluate(async ({ exit, autostart }) => {
     card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: autostart });
@@ -1690,6 +1690,11 @@ for (const [exit, autostart] of [['allowed', false], ['refused', false], ['late 
     visibility('hidden');
   });
   await expect.poll(() => page.evaluate(() => [closeCount, videoTrack.readyState])).toEqual([1, 'ended']);
+};
+
+const fullscreenExits = [['allowed', false], ['refused', false], ['late refusal', false], ['late refusal', true]];
+for (const [exit, autostart] of fullscreenExits) test(`a brief page hide in fullscreen releases live video and restores taps (exit: ${exit}, autostart: ${autostart}) (#517)`, async ({ page }) => {
+  await hideFullscreenVideo(page, exit, autostart);
   if (exit === 'allowed') await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
   await page.evaluate(exit => { visibility('visible'); if (exit === 'late refusal') refuse(); }, exit);
   await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
@@ -1698,6 +1703,25 @@ for (const [exit, autostart] of [['allowed', false], ['refused', false], ['late 
   if (!autostart) await page.getByRole('button', { name: 'Watch live' }).click();
   await page.getByRole('button', { name: 'Close live view' }).click();
   await expect.poll(() => page.evaluate(() => [calls.length, closeCount])).toEqual([2, 2]);
+});
+
+test('a late exit refusal cannot dismiss a new fullscreen session on the same live video (#517)', async ({ page }) => {
+  await hideFullscreenVideo(page, 'late refusal', true);
+  await page.evaluate(async () => {
+    visibility('visible');
+    const left = new Promise(resolve => document.addEventListener('fullscreenchange', () => resolve(), { once: true }));
+    await Promise.all([left, document.exitFullscreen()]);
+  });
+  expect(await page.evaluate(() => [calls.length, closeCount])).toEqual([2, 1]);
+  expect(await page.evaluate(() => !document.fullscreenElement)).toBe(true);
+  await page.evaluate(() => card._video.requestFullscreen());
+  await page.evaluate(() => {
+    refuse();
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  expect(await page.evaluate(() => card.shadowRoot.fullscreenElement === card._video)).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await page.getByRole('button', { name: 'Close live view' }).click();
 });
 
 test('fullscreen that finishes entering after the live view ends is dismissed (#517)', async ({ page }) => {
