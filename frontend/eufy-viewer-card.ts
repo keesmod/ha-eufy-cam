@@ -168,7 +168,12 @@ export class EufyViewerCard extends HTMLElement {
     this._unsubscribe = null;
     this._frameUrl = null;
     this._snapshotKey = null;
-    this._visibility = () => { if (document.visibilityState !== "visible") { this._stop(); this._closeRecordings(); } else { this._applySnapshot(); this._autostartPending = true; this._autostart(); } };
+    this._visibility = () => {
+      if (document.visibilityState !== "visible") { this._stop(); this._closeRecordings(); return; }
+      // A WebView may have refused to exit fullscreen while hidden.
+      this._exitStoppedFullscreen();
+      this._applySnapshot(); this._autostartPending = true; this._autostart();
+    };
     this._pagehide = () => { this._stop(); this._closeRecordings(); };
     this._disconnected = () => { this._stop("ended"); this._closeRecordings(); };
     // Static markup only. Entity names and all remote strings use textContent.
@@ -246,6 +251,8 @@ export class EufyViewerCard extends HTMLElement {
     });
     this._dialog = this.shadowRoot!.querySelector<HTMLDialogElement>("dialog")!;
     this._stage = this.shadowRoot!.querySelector<HTMLElement>(".stage")!;
+    // A fullscreen request can finish after the page hide has already stopped live view.
+    this._stage.addEventListener("fullscreenchange", () => this._exitStoppedFullscreen());
     this._stopButton = this.shadowRoot!.querySelector<HTMLButtonElement>(".stop")!;
     this._pauseButton = this.shadowRoot!.querySelector<HTMLButtonElement>(".stage .pause")!;
     this._haltButton = this.shadowRoot!.querySelector<HTMLButtonElement>(".stage .halt")!;
@@ -721,7 +728,16 @@ export class EufyViewerCard extends HTMLElement {
     offered = true;
     pending.splice(0).forEach(send);
   }
+  /** #517: a hidden fullscreen element can still intercept every tap on the dashboard.
+   * Check inside this shadow root so a fullscreen card, dashboard or other player stays put. */
+  private _exitStoppedFullscreen() {
+    const target = this.shadowRoot!.fullscreenElement;
+    if (!target || !this._stage.contains(target)) return;
+    const videoStopped = target === this._video && (this._fallbackPending || this._jpegFallback);
+    if (!this._open || videoStopped) void document.exitFullscreen().catch(() => {});
+  }
   private _closeRTC() {
+    this._exitStoppedFullscreen();
     this._closeAudio();
     clearTimeout(this._diagnosticTimer);
     clearTimeout(this._audioDiagnosticTimer);

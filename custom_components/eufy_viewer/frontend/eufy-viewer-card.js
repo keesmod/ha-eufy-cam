@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.71-beta.3";
+const EUFY_VIEWER_CARD_VERSION = "0.8.71-beta.4";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -512,15 +512,17 @@ export class EufyViewerCard extends HTMLElement {
         this._unsubscribe = null;
         this._frameUrl = null;
         this._snapshotKey = null;
-        this._visibility = () => { if (document.visibilityState !== "visible") {
-            this._stop();
-            this._closeRecordings();
-        }
-        else {
+        this._visibility = () => {
+            if (document.visibilityState !== "visible") {
+                this._stop();
+                this._closeRecordings();
+                return;
+            }
+            this._exitStoppedFullscreen();
             this._applySnapshot();
             this._autostartPending = true;
             this._autostart();
-        } };
+        };
         this._pagehide = () => { this._stop(); this._closeRecordings(); };
         this._disconnected = () => { this._stop("ended"); this._closeRecordings(); };
         this.shadowRoot.innerHTML = `
@@ -596,6 +598,7 @@ export class EufyViewerCard extends HTMLElement {
         });
         this._dialog = this.shadowRoot.querySelector("dialog");
         this._stage = this.shadowRoot.querySelector(".stage");
+        this._stage.addEventListener("fullscreenchange", () => this._exitStoppedFullscreen());
         this._stopButton = this.shadowRoot.querySelector(".stop");
         this._pauseButton = this.shadowRoot.querySelector(".stage .pause");
         this._haltButton = this.shadowRoot.querySelector(".stage .halt");
@@ -1218,7 +1221,16 @@ export class EufyViewerCard extends HTMLElement {
         offered = true;
         pending.splice(0).forEach(send);
     }
+    _exitStoppedFullscreen() {
+        const target = this.shadowRoot.fullscreenElement;
+        if (!target || !this._stage.contains(target))
+            return;
+        const videoStopped = target === this._video && (this._fallbackPending || this._jpegFallback);
+        if (!this._open || videoStopped)
+            void document.exitFullscreen().catch(() => { });
+    }
     _closeRTC() {
+        this._exitStoppedFullscreen();
         this._closeAudio();
         clearTimeout(this._diagnosticTimer);
         clearTimeout(this._audioDiagnosticTimer);
