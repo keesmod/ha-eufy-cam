@@ -131,6 +131,7 @@ export class EufyViewerCard extends HTMLElement {
   private _dialog: HTMLDialogElement;
   /** The live view elements. Inline mode moves them from the modal dialog into the card. */
   private _stage: HTMLElement;
+  private _exitingFullscreen = false;
   private _stopButton: HTMLButtonElement;
   private _pauseButton: HTMLButtonElement;
   private _haltButton: HTMLButtonElement;
@@ -171,7 +172,7 @@ export class EufyViewerCard extends HTMLElement {
     this._visibility = () => {
       if (document.visibilityState !== "visible") { this._stop(); this._closeRecordings(); return; }
       // A WebView may have refused to exit fullscreen while hidden.
-      this._exitStoppedFullscreen();
+      void this._exitStoppedFullscreen();
       this._applySnapshot(); this._autostartPending = true; this._autostart();
     };
     this._pagehide = () => { this._stop(); this._closeRecordings(); };
@@ -251,8 +252,6 @@ export class EufyViewerCard extends HTMLElement {
     });
     this._dialog = this.shadowRoot!.querySelector<HTMLDialogElement>("dialog")!;
     this._stage = this.shadowRoot!.querySelector<HTMLElement>(".stage")!;
-    // A fullscreen request can finish after the page hide has already stopped live view.
-    this._stage.addEventListener("fullscreenchange", () => this._exitStoppedFullscreen());
     this._stopButton = this.shadowRoot!.querySelector<HTMLButtonElement>(".stop")!;
     this._pauseButton = this.shadowRoot!.querySelector<HTMLButtonElement>(".stage .pause")!;
     this._haltButton = this.shadowRoot!.querySelector<HTMLButtonElement>(".stage .halt")!;
@@ -366,6 +365,8 @@ export class EufyViewerCard extends HTMLElement {
   getGridOptions() { return { columns: 12, rows: "auto", min_columns: 6 }; }
   connectedCallback() {
     document.addEventListener("visibilitychange", this._visibility);
+    // Entry can finish after stop. Leaving another fullscreen element can also uncover our stopped video.
+    document.addEventListener("fullscreenchange", this._exitStoppedFullscreen);
     window.addEventListener("pagehide", this._pagehide);
     this._hass?.connection?.addEventListener("disconnected", this._disconnected);
     // Attaching the card again, for example when the view opens, clears a stop and a pause. The observer's first report arms autostart, which fires once the card is in view.
@@ -387,6 +388,7 @@ export class EufyViewerCard extends HTMLElement {
   disconnectedCallback() {
     this._stop(); this._closeRecordings(); this._observer?.disconnect(); this._rendered?.disconnect();
     document.removeEventListener("visibilitychange", this._visibility);
+    document.removeEventListener("fullscreenchange", this._exitStoppedFullscreen);
     window.removeEventListener("pagehide", this._pagehide);
     this._hass?.connection?.removeEventListener("disconnected", this._disconnected);
   }
@@ -730,14 +732,22 @@ export class EufyViewerCard extends HTMLElement {
   }
   /** #517: a hidden fullscreen element can still intercept every tap on the dashboard.
    * Check inside this shadow root so a fullscreen card, dashboard or other player stays put. */
-  private _exitStoppedFullscreen() {
+  private _exitStoppedFullscreen = async () => {
     const target = this.shadowRoot!.fullscreenElement;
-    if (!target || !this._stage.contains(target)) return;
+    if (!target || !this._stage.contains(target) || this._exitingFullscreen) return;
     const videoStopped = target === this._video && (this._fallbackPending || this._jpegFallback);
-    if (!this._open || videoStopped) void document.exitFullscreen().catch(() => {});
-  }
+    if (this._open && !videoStopped) return;
+    // Two simultaneous exits could also dismiss the fullscreen element underneath.
+    this._exitingFullscreen = true;
+    const hidden = document.visibilityState !== "visible";
+    try { await document.exitFullscreen(); }
+    catch {
+      // The visible event may have arrived while this request was still pending.
+      if (hidden && document.visibilityState === "visible") queueMicrotask(this._exitStoppedFullscreen);
+    } finally { this._exitingFullscreen = false; }
+  };
   private _closeRTC() {
-    this._exitStoppedFullscreen();
+    void this._exitStoppedFullscreen();
     this._closeAudio();
     clearTimeout(this._diagnosticTimer);
     clearTimeout(this._audioDiagnosticTimer);

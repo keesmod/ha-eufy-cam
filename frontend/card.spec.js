@@ -1663,19 +1663,23 @@ const startInlineVideo = async page => {
   await expect(page.locator('.loader')).toBeHidden();
 };
 
-for (const refuseHidden of [false, true]) test(`a brief page hide in fullscreen releases live video and restores taps (exit refused while hidden: ${refuseHidden}) (#517)`, async ({ page }) => {
+for (const exit of ['allowed', 'refused', 'late refusal']) test(`a brief page hide in fullscreen releases live video and restores taps (exit: ${exit}) (#517)`, async ({ page }) => {
   await startInlineVideo(page);
-  await page.evaluate(async refuseHidden => {
+  await page.evaluate(async exit => {
     const button = document.createElement('button');
     button.textContent = 'Other control';
     button.onclick = () => { button.textContent = 'Pressed'; };
     document.body.prepend(button);
-    if (refuseHidden) {
-      const exit = document.exitFullscreen.bind(document);
-      document.exitFullscreen = () => document.visibilityState === 'hidden' ? Promise.reject(new TypeError()) : exit();
+    if (exit !== 'allowed') {
+      const leave = document.exitFullscreen.bind(document);
+      document.exitFullscreen = () => {
+        if (document.visibilityState === 'visible') return leave();
+        if (exit === 'refused') return Promise.reject(new TypeError());
+        return new Promise((_, reject) => { window.refuse = () => reject(new TypeError()); });
+      };
     }
     await card._video.requestFullscreen();
-  }, refuseHidden);
+  }, exit);
   expect(await page.evaluate(() => card.shadowRoot.fullscreenElement === card._video)).toBe(true);
   await page.evaluate(() => {
     window.visibility = state => {
@@ -1685,8 +1689,8 @@ for (const refuseHidden of [false, true]) test(`a brief page hide in fullscreen 
     visibility('hidden');
   });
   await expect.poll(() => page.evaluate(() => [closeCount, videoTrack.readyState])).toEqual([1, 'ended']);
-  if (!refuseHidden) await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
-  await page.evaluate(() => visibility('visible'));
+  if (exit === 'allowed') await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
+  await page.evaluate(exit => { visibility('visible'); if (exit === 'late refusal') refuse(); }, exit);
   await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
   await page.getByRole('button', { name: 'Other control' }).click();
   await expect(page.getByRole('button', { name: 'Pressed' })).toBeVisible();
@@ -1705,6 +1709,40 @@ test('fullscreen that finishes entering after the live view ends is dismissed (#
   await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
   await expect(page.getByRole('button', { name: 'Watch live' })).toBeVisible();
   expect(await page.evaluate(() => closeCount)).toBe(1);
+});
+
+test('a stopped video under another fullscreen element exits only when uncovered (#517)', async ({ page }) => {
+  await startInlineVideo(page);
+  await page.evaluate(() => card._video.requestFullscreen());
+  await page.evaluate(() => {
+    window.other = document.createElement('div');
+    document.body.append(other);
+    // Both entry events must have reached their targets before the camera stops.
+    const entered = new Promise(resolve => other.addEventListener('fullscreenchange', () => resolve(), { once: true }));
+    return Promise.all([entered, other.requestFullscreen()]);
+  });
+  await page.evaluate(() => receive({ type: 'ended' }));
+  await expect.poll(() => page.evaluate(() => closeCount)).toBe(1);
+  expect(await page.evaluate(() => document.fullscreenElement === other)).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
+  await page.getByRole('button', { name: 'Watch live' }).click();
+  await page.getByRole('button', { name: 'Close live view' }).click();
+});
+
+test('two stop signals leave the fullscreen card underneath the video intact (#517)', async ({ page }) => {
+  await startInlineVideo(page);
+  await page.evaluate(() => card.requestFullscreen());
+  await page.evaluate(() => card._video.requestFullscreen());
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('pagehide'));
+  });
+  await expect.poll(() => page.evaluate(() => !card.shadowRoot.fullscreenElement)).toBe(true);
+  expect(await page.evaluate(() => document.fullscreenElement === card)).toBe(true);
+  expect(await page.evaluate(() => closeCount)).toBe(1);
+  await page.evaluate(() => document.exitFullscreen());
 });
 
 test('JPEG fallback exits video fullscreen, keeps the watch and respects fullscreen on the whole card (#517)', async ({ page }) => {

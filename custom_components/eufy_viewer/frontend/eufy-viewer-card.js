@@ -481,6 +481,7 @@ export class EufyViewerCard extends HTMLElement {
     _playback;
     _dialog;
     _stage;
+    _exitingFullscreen = false;
     _stopButton;
     _pauseButton;
     _haltButton;
@@ -518,7 +519,7 @@ export class EufyViewerCard extends HTMLElement {
                 this._closeRecordings();
                 return;
             }
-            this._exitStoppedFullscreen();
+            void this._exitStoppedFullscreen();
             this._applySnapshot();
             this._autostartPending = true;
             this._autostart();
@@ -598,7 +599,6 @@ export class EufyViewerCard extends HTMLElement {
         });
         this._dialog = this.shadowRoot.querySelector("dialog");
         this._stage = this.shadowRoot.querySelector(".stage");
-        this._stage.addEventListener("fullscreenchange", () => this._exitStoppedFullscreen());
         this._stopButton = this.shadowRoot.querySelector(".stop");
         this._pauseButton = this.shadowRoot.querySelector(".stage .pause");
         this._haltButton = this.shadowRoot.querySelector(".stage .halt");
@@ -736,6 +736,7 @@ export class EufyViewerCard extends HTMLElement {
     getGridOptions() { return { columns: 12, rows: "auto", min_columns: 6 }; }
     connectedCallback() {
         document.addEventListener("visibilitychange", this._visibility);
+        document.addEventListener("fullscreenchange", this._exitStoppedFullscreen);
         window.addEventListener("pagehide", this._pagehide);
         this._hass?.connection?.addEventListener("disconnected", this._disconnected);
         this._autostartBlocked = false;
@@ -765,6 +766,7 @@ export class EufyViewerCard extends HTMLElement {
         this._observer?.disconnect();
         this._rendered?.disconnect();
         document.removeEventListener("visibilitychange", this._visibility);
+        document.removeEventListener("fullscreenchange", this._exitStoppedFullscreen);
         window.removeEventListener("pagehide", this._pagehide);
         this._hass?.connection?.removeEventListener("disconnected", this._disconnected);
     }
@@ -1221,16 +1223,28 @@ export class EufyViewerCard extends HTMLElement {
         offered = true;
         pending.splice(0).forEach(send);
     }
-    _exitStoppedFullscreen() {
+    _exitStoppedFullscreen = async () => {
         const target = this.shadowRoot.fullscreenElement;
-        if (!target || !this._stage.contains(target))
+        if (!target || !this._stage.contains(target) || this._exitingFullscreen)
             return;
         const videoStopped = target === this._video && (this._fallbackPending || this._jpegFallback);
-        if (!this._open || videoStopped)
-            void document.exitFullscreen().catch(() => { });
-    }
+        if (this._open && !videoStopped)
+            return;
+        this._exitingFullscreen = true;
+        const hidden = document.visibilityState !== "visible";
+        try {
+            await document.exitFullscreen();
+        }
+        catch {
+            if (hidden && document.visibilityState === "visible")
+                queueMicrotask(this._exitStoppedFullscreen);
+        }
+        finally {
+            this._exitingFullscreen = false;
+        }
+    };
     _closeRTC() {
-        this._exitStoppedFullscreen();
+        void this._exitStoppedFullscreen();
         this._closeAudio();
         clearTimeout(this._diagnosticTimer);
         clearTimeout(this._audioDiagnosticTimer);
