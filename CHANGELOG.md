@@ -1,13 +1,13 @@
 # Changelog
 
-## 0.8.71 - Unreleased
+## 0.8.71 - 2026-12-21
 
+- Administrators can permanently [delete recordings](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#delete-recordings) from HomeBase storage after confirmation ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.
+- The Eufy Events card shows one recording per row with [`layout: list`](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#list-layout) ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509)), reported working.
+- Show HomeBase guard mode changes in the Events list with [`mode_changes: true`](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#guard-mode-changes-in-the-list) ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509)), software-verified.
+- Use `lens: bottom` to show the telephoto image in SoloCam S340 double view ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on the S340.
 - The viewer exits fullscreen when live video stops so the dashboard responds to taps again ([#517](https://github.com/keesmod/ha-eufy-cam/issues/517)), not yet confirmed on Android.
-- An administrator can delete recordings from the HomeBase in the Eufy Events card, one from the player or several with **Select**, after a confirmation ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#delete-recordings)), experimental, not yet confirmed on hardware.
-- The Eufy Events card has a list layout, `layout: list`, with one row per recording as in the Eufy app ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#list-layout)), reported working.
-- The Events list can show HomeBase guard mode changes with `mode_changes: true` ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509), [how to](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#guard-mode-changes-in-the-list)), software-verified.
-- New card option `lens: bottom` shows only the lower half of the image, the telephoto lens of a SoloCam S340 `T8170` in double view ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed by the reporter.
-- Updated the client to 0.31.17-beta.1 ([eufy-mega-client#393](https://github.com/keesmod/eufy-mega-client/pull/393)).
+- Updated the client to 0.31.17 ([eufy-mega-client#393](https://github.com/keesmod/eufy-mega-client/pull/393)).
 
 Upgrade: update the bridge app to 0.8.62 first, then the integration. Rollback: 0.8.70 with bridge 0.8.61.
 

@@ -1,7 +1,14 @@
 # Changelog
 
-## 0.8.61
-2026-12-15
+## 0.8.62
+2026-12-21
+
+- Administrators can permanently delete recordings from HomeBase storage through Eufy Security Viewer ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.
+- Updated the client to 0.31.17 ([eufy-mega-client#393](https://github.com/keesmod/eufy-mega-client/pull/393)).
+
+Upgrade: update the bridge first, then install integration 0.8.71. Rollback: bridge 0.8.61 with integration 0.8.70.
+
+## 0.8.61 - 2026-12-15
 
 - Improved live WebRTC audio/video sync by aligning paced audio to the camera's video clock instead of adding a second 700 ms buffer ([#500](https://github.com/keesmod/ha-eufy-cam/pull/500)), confirmed on the bench.
 - Aligned recording playback audio and video using the camera's video and audio frame timestamps so recordings where audio starts after video no longer play audio early ([#505](https://github.com/keesmod/ha-eufy-cam/pull/505)), confirmed on the bench.

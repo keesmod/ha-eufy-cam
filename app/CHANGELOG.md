@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.8.62 - Unreleased
+## 0.8.62 - 2026-12-21
 
-- New route that deletes listed recordings from the HomeBase for the Eufy Events card ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, not yet confirmed on hardware.
-- Updated the client to 0.31.17-beta.1 ([eufy-mega-client#393](https://github.com/keesmod/eufy-mega-client/pull/393)).
+- Administrators can permanently delete recordings from HomeBase storage through Eufy Security Viewer ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.
+- Updated the client to 0.31.17 ([eufy-mega-client#393](https://github.com/keesmod/eufy-mega-client/pull/393)).
 
-Upgrade: no changes needed. Rollback: bridge 0.8.61.
+Upgrade: update the bridge first, then install integration 0.8.71. Rollback: bridge 0.8.61 with integration 0.8.70.
 
 ## 0.8.61 - 2026-12-15
 
