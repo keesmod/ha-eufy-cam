@@ -23,11 +23,27 @@ auto_load: true
 |---|---|---|
 | `entities` | a list of up to 100 Eufy Viewer camera entities | Optional. Limits the timeline and the camera filter to these cameras. The default is every Viewer camera whose recordings are available. |
 | `title` | text | Optional heading. The default is **Events**, or **Gebeurtenissen** when Home Assistant uses Dutch. |
+| `show_title` | `true` or `false` | Set to `false` to hide the heading, including a custom title. The default is `true`. |
+| `show_calendar` | `true` or `false` | Set to `false` to hide the recording calendar. The date field, day arrows and **Today** stay available. The default is `true`. |
+| `inline_select` | `true` or `false` | Set to `true` to place [**Select**](#delete-recordings) at the end of the filters when you can delete recordings. It wraps on narrow cards. The default is `false`. |
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
 | `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion`, or a list of them | Optional. Opens the card with these types chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
 | `detection_styles` | per detection type, or `known_person`, an `icon`, a `color` or both | Optional. Changes the icon and color that each tile shows before a detection type, see [icons and colors of detection types](#icons-and-colors-of-detection-types). |
 | `layout` | `grid` or `list` | Optional. `list` shows one recording per row, see [list layout](#list-layout). The default is `grid`, the tiles. |
 | `mode_changes` | `true` or `false` | Optional, only with `layout: list`. `true` shows the HomeBase guard mode changes, such as Away or Home, between the rows, see [guard mode changes in the list](#guard-mode-changes-in-the-list). The default is `false`. |
+
+From integration 0.8.72 you can use these three options independently.
+For example, to leave more room for recordings on a tablet, add these lines
+to your Eufy Events card in either grid or list layout.
+
+```yaml
+show_title: false
+show_calendar: false
+inline_select: true
+```
+
+When you start selecting, the selection count and actions still appear above
+the recordings.
 
 From integration 0.8.62 the **‹** and **›** buttons next to the date step one
 day back or forward and load that day, like a date change

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.72 - Unreleased
+
+- The Eufy Events card can hide the title and calendar and put **Select** beside the filters ([#519](https://github.com/keesmod/ha-eufy-cam/issues/519)), software-verified.
+
+Upgrade: update the integration and refresh the dashboard. Rollback: 0.8.71 with bridge 0.8.62.
+
 ## 0.8.71 - 2026-12-21
 
 - Administrators can permanently [delete recordings](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#delete-recordings) from HomeBase storage after confirmation ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.

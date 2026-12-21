@@ -1,6 +1,6 @@
 [project]
 name = "eufy-security-viewer"
-version = "0.8.71"
+version = "0.8.72-beta.1"
 requires-python = ">=3.14.2"
 dependencies = []
 
