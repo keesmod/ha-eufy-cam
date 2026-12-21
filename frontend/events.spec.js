@@ -1767,6 +1767,51 @@ const deleter=async(page,{admin=true,route=true,language='en'}={})=>{
 const tile=(page,n)=>page.locator('.event').nth(n);
 /** A delete that answers when the spec releases it. */
 const holdDelete=async(page,fail=false)=>{let release;const held=new Promise(resolve=>release=resolve);await page.route('**/api/eufy_viewer/events/delete',async r=>{await held;await r.fulfill(fail?{status:503,json:{error:'recording_delete_failed'}}:{json:{deleted:JSON.parse(r.request().postData()).recordings.length}});});return release;};
+test('the heading and calendar can be hidden independently without losing date navigation (#519)',async({page})=>{
+ await expect(page.locator('h2')).toHaveText('Events');
+ await page.evaluate(()=>card.setConfig({show_title:false}));
+ await expect(page.locator('h2')).toBeHidden();
+ await page.locator('summary').click();
+ await expect(page.locator('.day').first()).toBeVisible();
+ await page.evaluate(()=>card.setConfig({title:'Garden',show_calendar:false}));
+ await expect(page.getByRole('heading',{name:'Garden'})).toBeVisible();
+ await expect(page.locator('details')).toBeHidden();
+ await expect(page.locator('details')).toHaveJSProperty('open',false);
+ await page.locator('.day-prev').click();
+ await expect(page.locator('.status')).toContainText('105 recordings');
+ expect(await page.evaluate(()=>urls.filter(url=>url.includes('month=')))).toHaveLength(1);
+ await page.evaluate(()=>card.setConfig({}));
+ await expect(page.locator('summary')).toBeVisible();
+ await expect(page.locator('.month')).toBeHidden();
+ for(const key of ['show_title','show_calendar','inline_select']){
+  await expect(page.evaluate(key=>card.setConfig({[key]:'false'}),key)).rejects.toThrow(key+' must be true or false');
+ }
+});
+test('inline Select saves space, wraps on phones and follows permissions and keyboard focus (#519)',async({page})=>{
+ await deleter(page,{language:'nl'});
+ await autoCard(page,{auto_load:true,layout:'list',show_title:false,show_calendar:false,inline_select:true});
+ const select=page.getByRole('button',{name:'Selecteren',exact:true});
+ await expect(select).toBeVisible();
+ await expect(page.locator('h2')).toBeHidden();
+ await expect(page.locator('summary')).toBeHidden();
+ await expect(page.locator('.select-bar')).toBeHidden();
+ const [filters,today,button]=await Promise.all(['.filters','.day-today','.select-toggle'].map(s=>page.locator(s).boundingBox()));
+ expect(button.y+button.height).toBeCloseTo(today.y+today.height,0);
+ expect(button.x+button.width).toBeCloseTo(filters.x+filters.width,0);
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ await select.press('Enter');
+ await expect(page.locator('.select-cancel')).toBeFocused();
+ await tile(page,0).click();
+ await expect(page.locator('.select-count')).toHaveText('1 geselecteerd');
+ await page.locator('.select-cancel').press('Enter');
+ await expect(select).toBeFocused();
+ await page.evaluate(()=>card.hass={...card.ha,user:{is_admin:false}});
+ await expect(page.locator('.select-toggle')).toBeHidden();
+ await expect(page.locator('.status')).toBeFocused();
+ await page.evaluate(()=>{card.hass={...card.ha,user:{is_admin:true}};card.setConfig({});});
+ await expect(page.locator('.select-bar .select-toggle')).toBeVisible();
+});
 test('an administrator selects recordings across pages, confirms, and the deleted recordings leave the list',async({page})=>{
  const deletes=await deleter(page);
  await page.evaluate(()=>{const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>{if(path.endsWith('/events/delete'))window.deleteInit=init;return original(path,init);};});

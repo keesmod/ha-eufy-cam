@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.71";
+const EUFY_VIEWER_CARD_VERSION = "0.8.72-beta.1";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -2360,6 +2360,7 @@ export class EufyEventsCard extends HTMLElement {
       h2{font-size:21px;margin:0 0 16px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:42px;padding:8px 13px;border:1px solid var(--divider-color,#d4dadd);border-radius:9px;background:var(--secondary-background-color,#f2f5f6)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.status:focus-visible,.player-status:focus-visible{outline:3px solid var(--primary-color,#008c96);outline-offset:2px}
       .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filters label,.choice-filter{display:grid;gap:5px;font-size:13px}/* A long camera name shortens its filter within the card instead of covering the type filter. */.choice-filter{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.filters .date,.filters .choice,.month{min-height:42px;max-width:100%;padding:8px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff)}/* #370, #463: the camera and type filters draw their own arrow and match the date field, also in WebKit. */.filters .choice{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}/* An engine without :dir() keeps the arrow and its room on the right. */.filters .choice:dir(rtl){padding-right:8px;padding-left:30px;background-position:left 12px center,left 17px center}@media(forced-colors:active){.filters .choice{padding-right:8px;background-image:none}.filters .choice:dir(rtl){padding-left:8px}.choice:after{content:'▾'}}/* #463: each filter is a button that opens a list to tick. The list lies over the card below the button, within the card. */.choice{display:flex;align-items:center;gap:6px;text-align:start}/* A long choice ends in an ellipsis, the list shows it in full. */.filters .choice{max-width:min(100%,16em)}.choice-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.choice-filter{position:relative}.choices{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:2;display:grid;min-width:100%;width:max-content;max-height:min(60vh,360px);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--divider-color,#d4dadd);border-radius:8px;background:var(--card-background-color,#fff);box-shadow:0 6px 20px rgba(0,0,0,.2)}.filters .choices label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}.choices label:hover{background:var(--secondary-background-color,#f2f5f6)}.choices input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary-color,#008c96)}.show{background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.day-nav{display:flex;flex-wrap:wrap;align-items:end;gap:6px}.day-nav>button{width:42px;padding:0;font-size:22px;line-height:1}.day-nav>.day-today{width:auto;padding:8px 13px;font-size:inherit;line-height:normal}summary{cursor:pointer;padding:14px 0;width:max-content}.calendar{max-width:360px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.day{padding:6px;position:relative}.day.marked:after{content:'•';position:absolute;bottom:0;left:0;right:0;color:var(--primary-color,#008c96)}.day.chosen{outline:2px solid var(--primary-color,#008c96)}.weekday{text-align:center;font-size:12px;opacity:.65}.legend,.status,.page-info{font-size:13px;color:var(--secondary-text-color,#56656b)}.status{margin:16px 0;min-height:18px}.list-diagnostics .diagnostic-controls{padding:0!important}.list-diagnostics .diagnostic-controls:has(.diagnostic-download:not([hidden])){padding-bottom:12px!important}.list-diagnostics .diagnostic-status:not(:empty){display:block;margin-top:6px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}/* #412: a button centers its content, so a tile keeps it at the top, and a taller tile does not move the previews of its row. Its column keeps a long camera name from widening the preview. */.event{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:0;overflow:hidden;text-align:start;background:transparent}/* #400: a bell on the preview of a doorbell press. Outside .preview, which a loaded image replaces. */.ring-badge{position:absolute;top:8px;inset-inline-start:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid transparent;border-radius:50%;background:rgba(16,22,30,.72);color:#fff;pointer-events:none}.ring-badge svg{width:18px;height:18px;fill:currentColor}/* The text of a missing preview keeps clear of the bell. */.rung .preview{padding-inline:40px}.preview{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;text-align:center;overflow-wrap:anywhere;background:var(--secondary-background-color,#e9eff0);font-size:12px;color:var(--secondary-text-color,#56656b)}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#10161e}/* A long unbroken name breaks within the tile instead of running out of view. */.meta{padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere}.camera-name{font-weight:600;font-size:14px}.event-time{font-size:13px;opacity:.8}.event-type{font-size:13px;font-weight:600;color:var(--secondary-text-color,#56656b)}/* #502: each detection type starts with its icon in its colour. The icon never parts from the first letter of its type, a long word or name still wraps within the tile, and right to left the icon stays at the start of its type. The colour also wins over a theme that colours all icons. */.kind{unicode-bidi:isolate}.kind-lead,.kind-tail{white-space:nowrap}.kind-icon{display:inline-flex;width:1.25em;height:1.25em;margin-inline-end:.3em;vertical-align:-.25em;--mdc-icon-size:1.25em;color:var(--kind-color);--icon-primary-color:var(--kind-color)}/* In forced colours a tile is a button, so its text and the icons take the button text colour. */@media(forced-colors:active){.kind-icon{color:ButtonText;--icon-primary-color:ButtonText}}.pagination{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
       dialog{width:min(1000px,95vw);max-width:95vw;overscroll-behavior:contain;padding:0;border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#152028)}dialog::backdrop{background:#000b}.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap}.player-title{font-weight:600}.player-actions{display:flex;gap:10px;margin-inline-start:auto}.player-status{padding:4px 16px 12px}.player-status:focus-visible{outline-offset:-3px}video{display:block;width:100%;max-height:65vh;background:#10161e}/* #432: Enable sound leads the player bar while the player had to start a recording muted. It stays off the video, where Safari draws its own buttons. */.player-actions{flex-wrap:wrap;justify-content:flex-end}.sound{display:flex;align-items:center;gap:6px;background:var(--primary-color,#008c96);color:var(--text-primary-color,#fff);border-color:transparent}.sound svg{flex:none;width:20px;height:20px;fill:currentColor}.player-nav{display:flex;gap:10px;justify-content:center;padding:14px}
+      .filters>.select-toggle{margin-inline-start:auto}
       /* #499: Select turns the tiles into toggles for Delete. A selected tile has a check mark and a frame. Delete asks first in its own dialog. */.select-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}.select-count{font-size:13px;color:var(--secondary-text-color,#56656b)}.danger{background:var(--error-color,#db4437);color:#fff;border-color:transparent}.event[aria-pressed]{outline-offset:-3px}.event[aria-pressed=true]{outline:3px solid var(--primary-color,#008c96)}.check{position:absolute;top:8px;inset-inline-end:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:2px solid #fff;border-radius:50%;background:rgba(16,22,30,.55);color:#fff;pointer-events:none}.check svg{width:18px;height:18px;fill:currentColor;visibility:hidden}.event[aria-pressed=true] .check{background:var(--primary-color,#008c96)}.event[aria-pressed=true] .check svg{visibility:visible}@media(forced-colors:active){.event[aria-pressed=true]{outline-color:Highlight}.check{border-color:ButtonText;background:Canvas;color:ButtonText}.event[aria-pressed=true] .check{background:Highlight;color:HighlightText}}dialog.confirm{width:min(440px,92vw);padding:20px}.confirm-title{margin:0 0 8px;font-size:18px;font-weight:600}.confirm-text{margin:0 0 18px}.confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
       @media(max-width:450px){.ring-badge{top:6px;inset-inline-start:6px;width:24px;height:24px}.ring-badge svg{width:15px;height:15px}.rung .preview{padding-inline:32px}ha-card{padding:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>.camera-filter{flex:1;min-width:130px}.filters>.camera-filter .choice{max-width:100%}.event-time,.event-type{font-size:11px}}
       /* #509: layout: list shows one recording per row, as in the Eufy app: the preview at the start, the camera with its detection types below it, and the time at the end. The rows are the same tiles, so playing, paging, Select and the keyboard work as in the grid. A thin line separates the rows. A narrow card shrinks the preview and puts the time under the types. */
@@ -2426,8 +2427,10 @@ export class EufyEventsCard extends HTMLElement {
     setConfig(config) {
         if (config.entities && (!Array.isArray(config.entities) || config.entities.length > 100 || config.entities.some(id => !/^camera\.[a-z0-9_]+$/.test(id))))
             throw new Error('Select Eufy Viewer camera entities');
-        if (config.auto_load !== undefined && typeof config.auto_load !== 'boolean')
-            throw new Error('auto_load must be true or false');
+        for (const key of ['auto_load', 'show_title', 'show_calendar', 'inline_select']) {
+            if (config[key] !== undefined && typeof config[key] !== 'boolean')
+                throw new Error(`${key} must be true or false`);
+        }
         if (config.detection !== undefined && !(Array.isArray(config.detection) ? config.detection.every(detectionValue) : detectionValue(config.detection)))
             throw new Error('detection must be a detection type such as person or motion, or a list of them');
         if (config.layout !== undefined && config.layout !== 'grid' && config.layout !== 'list')
@@ -2442,6 +2445,16 @@ export class EufyEventsCard extends HTMLElement {
         this.config = { ...config };
         this.lastHassKey = '';
         this.labelLang = '';
+        this.q('h2').hidden = config.show_title === false;
+        const calendar = this.q('details');
+        calendar.hidden = config.show_calendar === false;
+        if (calendar.hidden)
+            calendar.open = false;
+        const toggle = this.q('.select-toggle'), bar = this.q('.select-bar');
+        if (config.inline_select && bar.contains(toggle))
+            this.q('.filters').append(toggle);
+        else if (!config.inline_select && !bar.contains(toggle))
+            bar.prepend(toggle);
         this.styles = styles;
         for (const chip of this.shadowRoot.querySelectorAll('.tiles .kind'))
             this.decorate(chip);
@@ -2943,7 +2956,7 @@ export class EufyEventsCard extends HTMLElement {
         show.hidden = hide;
     }
     loadCalendar() {
-        if (!this.cameras().length)
+        if (this.config.show_calendar === false || !this.cameras().length)
             return;
         const month = this.q('.month').value;
         if (this.pendingLoad && !this.pendingLoad.signal.aborted) {
@@ -3221,9 +3234,9 @@ export class EufyEventsCard extends HTMLElement {
             this.selecting = false;
         if (!this.selecting)
             this.chosen.clear();
-        bar.hidden = !records.length || this.waiting;
         const toggle = this.q('.select-toggle'), all = this.q('.select-all'), remove = this.q('.delete-selected');
-        toggle.hidden = this.selecting;
+        toggle.hidden = this.selecting || !records.length || this.waiting;
+        bar.hidden = !this.selecting && (toggle.hidden || this.config.inline_select === true);
         for (const element of [this.q('.select-count'), all, remove, this.q('.select-cancel')])
             element.hidden = !this.selecting;
         this.q('.select-count').textContent = this.text.selected.replace('{n}', String(this.chosen.size));
@@ -3243,7 +3256,7 @@ export class EufyEventsCard extends HTMLElement {
                     check?.remove();
                 tile.disabled = this.selecting && !can;
             }
-        if (focused instanceof HTMLButtonElement && bar.contains(focused) && (focused.hidden || focused.disabled || bar.hidden))
+        if (focused instanceof HTMLButtonElement && (focused === toggle || bar.contains(focused)) && (focused.hidden || focused.disabled))
             this.keepFocus();
     }
     choose(record) {
@@ -3260,7 +3273,7 @@ export class EufyEventsCard extends HTMLElement {
         this.chosen.clear();
         this.renderSelection(true);
         const toggle = this.q('.select-toggle');
-        if (focus && !toggle.hidden && !this.q('.select-bar').hidden)
+        if (focus && !toggle.hidden)
             toggle.focus({ preventScroll: true });
     }
     askDelete(records, player) {
