@@ -2406,7 +2406,7 @@ export class EufyEventsCard extends HTMLElement {
         this.q('.sound').onclick = () => { if (!this.playback.current)
             return; const focused = this.shadowRoot.activeElement === this.q('.sound'); this.playback.unmute(); if (focused)
             this.q('video').focus({ preventScroll: true }); this.soundButton(); };
-        this.q('.select-toggle').onclick = () => { this.selecting = true; this.chosen.clear(); this.renderSelection(true); this.q('.select-cancel').focus({ preventScroll: true }); };
+        this.q('.select-toggle').onclick = () => { this.selecting = true; this.chosen.clear(); this.renderSelection(true); this.q('.select-cancel').focus({ preventScroll: !this.config.inline_select }); };
         this.q('.select-cancel').onclick = () => this.endSelection(true);
         this.q('.select-all').onclick = () => { const records = this.deletable(this.filtered()); if (records.every(r => this.chosen.has(r.id)))
             this.chosen.clear();
@@ -3274,7 +3274,7 @@ export class EufyEventsCard extends HTMLElement {
         this.renderSelection(true);
         const toggle = this.q('.select-toggle');
         if (focus && !toggle.hidden)
-            toggle.focus({ preventScroll: true });
+            toggle.focus({ preventScroll: !this.config.inline_select });
     }
     askDelete(records, player) {
         if (this.deleting)

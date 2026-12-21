@@ -1812,6 +1812,21 @@ test('inline Select saves space, wraps on phones and follows permissions and key
  await page.evaluate(()=>{card.hass={...card.ha,user:{is_admin:true}};card.setConfig({});});
  await expect(page.locator('.select-bar .select-toggle')).toBeVisible();
 });
+test('inline Select and Cancel stay in view with the calendar open (#519)',async({page})=>{
+ await page.setViewportSize({width:900,height:390});
+ await deleter(page);
+ await autoCard(page,{auto_load:true,inline_select:true});
+ const select=page.locator('.select-toggle'), cancel=page.locator('.select-cancel');
+ await expect(select).toBeVisible();
+ await page.locator('summary').click();
+ await expect(page.locator('.day').first()).toBeVisible();
+ await select.press('Enter');
+ await expect(cancel).toBeFocused();
+ await expect(cancel).toBeInViewport({ratio:1,timeout:1500});
+ await page.keyboard.press('Enter');
+ await expect(select).toBeFocused();
+ await expect(select).toBeInViewport({ratio:1,timeout:1500});
+});
 test('an administrator selects recordings across pages, confirms, and the deleted recordings leave the list',async({page})=>{
  const deletes=await deleter(page);
  await page.evaluate(()=>{const original=card.ha.fetchWithAuth;card.ha.fetchWithAuth=(path,init)=>{if(path.endsWith('/events/delete'))window.deleteInit=init;return original(path,init);};});

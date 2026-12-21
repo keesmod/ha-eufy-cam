@@ -434,7 +434,7 @@ export class EufyEventsCard extends HTMLElement {
     // While a failed playback releases, the sound is already on and the failure follows, so a tap waits for it with the focus on the button.
     this.q('.sound').onclick=()=>{if(!this.playback.current)return;const focused=this.shadowRoot!.activeElement===this.q('.sound');this.playback.unmute();if(focused)this.q('video').focus({preventScroll:true});this.soundButton();};
     // #499: Select, Delete and the confirmation.
-    this.q('.select-toggle').onclick = () => { this.selecting = true; this.chosen.clear(); this.renderSelection(true); this.q('.select-cancel').focus({preventScroll:true}); };
+    this.q('.select-toggle').onclick = () => { this.selecting = true; this.chosen.clear(); this.renderSelection(true); this.q('.select-cancel').focus({ preventScroll: !this.config.inline_select }); };
     this.q('.select-cancel').onclick = () => this.endSelection(true);
     this.q('.select-all').onclick = () => { const records = this.deletable(this.filtered()); if (records.every(r => this.chosen.has(r.id))) this.chosen.clear(); else for (const r of records) this.chosen.add(r.id); this.renderSelection(true); };
     this.q('.delete-selected').onclick = () => { const records = this.filtered().filter(r => this.chosen.has(r.id)); if (records.length) this.askDelete(records, false); };
@@ -949,7 +949,7 @@ export class EufyEventsCard extends HTMLElement {
   private endSelection(focus: boolean) {
     this.selecting = false; this.chosen.clear(); this.renderSelection(true);
     const toggle = this.q<HTMLButtonElement>('.select-toggle');
-    if (focus && !toggle.hidden) toggle.focus({ preventScroll: true });
+    if (focus && !toggle.hidden) toggle.focus({ preventScroll: !this.config.inline_select });
   }
   /** #499: Delete first asks in its own dialog, with Cancel focused. */
   private askDelete(records: StoredEvent[], player: boolean) {
