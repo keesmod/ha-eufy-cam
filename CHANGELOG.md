@@ -3,6 +3,7 @@
 ## 0.8.71 - 2026-12-21
 
 - Administrators can permanently [delete recordings](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#delete-recordings) from HomeBase storage after confirmation ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.
+- Deleting more than 20 recordings on one HomeBase could report success too early. Reload the day to check ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), unconfirmed on hardware.
 - The Eufy Events card shows one recording per row with [`layout: list`](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#list-layout) ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509)), reported working.
 - Show HomeBase guard mode changes in the Events list with [`mode_changes: true`](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#guard-mode-changes-in-the-list) ([#509](https://github.com/keesmod/ha-eufy-cam/issues/509)), software-verified.
 - Use `lens: bottom` to show the telephoto image in SoloCam S340 double view ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on the S340.
