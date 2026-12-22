@@ -1087,6 +1087,10 @@ export class MegaBackend extends EventEmitter implements Backend {
         reported.add(key);
         this.emit('backend_fault', issue.code, ...(detail ? [detail] : []));
       }
+      // From client 0.31.18: name each model the library admitted by its camera type
+      // only, once per bounded model code, never its ID or name.
+      for (const model of new Set(devices.filter((d) => d.variant === true).map((d) => diagnosticModel(d.model))))
+        this.emit('model_variant', model);
       // With the option on, name each standalone camera the library kept off the
       // experimental route, one event per device row and by bounded model code
       // only, never its ID or name (#154). The library decides admission.

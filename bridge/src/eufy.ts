@@ -384,6 +384,7 @@ export class Eufy extends EventEmitter {
     backend.on('backend_fault', (code, detail) =>
       this.emit('backend_fault', code, ...(detail ? [detail] : [])));
     backend.on('standalone_not_admitted', (model) => this.emit('standalone_not_admitted', model));
+    backend.on('model_variant', (model) => this.emit('model_variant', model));
     backend.on('live_limit_unmatched', (unmatched, listed) => this.emit('live_limit_unmatched', unmatched, listed));
     backend.on('notification', (event) => this.emit('notification', event));
     backend.on('disconnected', () => this.hub.close());

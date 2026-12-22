@@ -162,7 +162,9 @@ consumers retain their own endpoints and sessions.
 logger prefixes their JSON with `Eufy discovery:`. Existing `Eufy backend:` error
 lines remain available. Since bridge 0.8.37, with `experimental_standalone` on, an
 `Eufy experimental standalone:` info line names the bounded model code of each
-standalone row the library does not admit, never an ID or name. `MegaBackend`
+standalone row the library does not admit, never an ID or name. Since bridge 0.8.63
+an `Eufy model variant:` info line names the bounded model code of each device
+with `Device.variant`, once per discovery. `MegaBackend`
 supplies library and connection observations, and `Eufy` retains setup-failure
 evidence when its backend is cleaned up.
 

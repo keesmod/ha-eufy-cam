@@ -18,6 +18,15 @@ export function logStandaloneNotAdmitted(model: unknown): void {
   );
 }
 
+/** A model code the library admitted by its camera type, without a listed profile. Model code only. */
+export function logModelVariant(model: unknown): void {
+  // Revalidate at this logging boundary. Never log an ID, name or raw value.
+  console.info(
+    'Eufy model variant:',
+    `model=${diagnosticModel(model)} is not a listed model. It is treated like the listed model of its camera type, only for snapshots, live view, recordings and events, and is not yet confirmed on hardware, see docs/COMPATIBILITY.md`,
+  );
+}
+
 /** Listed cameras of live_max_seconds_cameras that match no camera of the inventory (#381). Counts only. */
 export function logLiveLimitUnmatched(unmatched: unknown, listed: unknown): void {
   // Revalidate at this logging boundary. Never log a serial or a raw value.
