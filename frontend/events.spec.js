@@ -2545,7 +2545,11 @@ test('a day tap interrupts the month, then the open calendar resumes with the ch
  let months=0;
  await page.route('**/api/eufy_viewer/events?**',route=>{
   const params=new URL(route.request().url()).searchParams;
-  if(params.has('month') && ++months===1)return;
+  if(params.has('month')){
+   if(++months===1)return;
+   // The retried month still omits the freshly confirmed day.
+   return route.fulfill({json:{days:['2026-09-01']}});
+  }
   if(params.has('summary'))return route.fulfill({json:{complete:true,types:{'camera.front':[params.get('date')==='2026-09-05'?'pet':'person']}}});
   return route.fallback();
  });
@@ -2557,6 +2561,29 @@ test('a day tap interrupts the month, then the open calendar resumes with the ch
  await expect(page.locator('.legend')).toHaveText('• Recordings matching the filters');
  await expect(page.locator('.marked')).toHaveText(['5']);
  expect(months).toBe(2);
+ await chooseTypes(page);
+ await expect(page.locator('.marked')).toHaveText(['1','5']);
+});
+
+test('a failed day tap leaves an interrupted month retryable (#532)',async({page})=>{
+ await fakeNow(page,2026,8,5,12,0);
+ await autoCard(page,{detection:'person'});
+ let months=0;
+ await page.route('**/api/eufy_viewer/events?**',route=>{
+  if(new URL(route.request().url()).searchParams.has('month')){
+   if(++months===1)return;
+   return route.fallback();
+  }
+  return route.fulfill({status:503,json:{error:'history_incomplete'}});
+ });
+ await page.locator('summary').click();
+ await expect.poll(()=>months).toBe(1);
+ await page.getByRole('button',{name:'2026-09-05',exact:true}).click();
+ await expect(page.locator('.status')).toContainText('complete day could not be confirmed');
+ await expect(page.locator('.legend')).toContainText('Some days could not be checked');
+ await chooseTypes(page);
+ await expect(page.locator('.marked')).toHaveText(['1','5']);
+ await expect(page.locator('.status')).toContainText('complete day could not be confirmed');
 });
 
 test('a fresh day can add a dot and changing to unavailable cameras clears previous dots (#532)',async({page})=>{

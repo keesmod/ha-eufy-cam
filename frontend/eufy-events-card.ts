@@ -244,6 +244,7 @@ export class EufyEventsCard extends HTMLElement {
   // #532: only the current month's types, per camera. No clips, names or playback handles.
   private dayTypes = new Map<string, Map<string, Set<string>>>();
   private calendarReady = false;
+  private freshDayVersion?: number;
   private monthLoad?: AbortController;
   private checking?: AbortSignal;
   private refreshAfterMonth = false;
@@ -612,7 +613,7 @@ export class EufyEventsCard extends HTMLElement {
     if (!this.records.length && this.q<HTMLDetailsElement>('details').open) {
       if (this.checking && !this.checking.aborted) {
         if (!this.typeList.chosen.length) this.controller?.abort();
-      } else if (this.typeList.chosen.length) this.run(signal => this.checkDays(signal));
+      } else if (this.typeList.chosen.length || !this.marked) this.run(signal => this.checkDays(signal));
       return;
     }
     this.run(signal=>this.renderEvents(signal));
@@ -681,7 +682,15 @@ export class EufyEventsCard extends HTMLElement {
         if(controller.signal.aborted || !this.isConnected || document.visibilityState!=='visible')return;
         await action(controller.signal);
       }catch(error){if(!controller.signal.aborted){const message=this.failure(error),status=this.q('.player-status');this.q('.status').textContent=message;if(status.textContent!==message)status.textContent=message;}}
-      finally{if(this.controller===controller)this.active=false;}
+      finally {
+        // A foreground request may cancel the month even before its job starts.
+        // Leave an honest status if that request also fails or stops.
+        if (this.monthLoad === controller) {
+          this.monthLoad = undefined;
+          this.q('.legend').textContent = this.text.calendarPartial;
+        }
+        if (this.controller === controller) this.active = false;
+      }
     });
   }
   /** Maps an error to its text. An expired recording link or an unknown failure asks to load the date again, so it offers Show recordings (#359). */
@@ -821,6 +830,7 @@ export class EufyEventsCard extends HTMLElement {
   private resetCalendar() {
     this.marked = '';
     this.monthLoad = undefined;
+    this.freshDayVersion = undefined;
     this.days.clear();
     this.dayTypes.clear();
     this.calendarReady = false;
@@ -843,16 +853,13 @@ export class EufyEventsCard extends HTMLElement {
    * Keep confirmed matches visible if a day fails or another action takes over. */
   private async checkDays(signal: AbortSignal) {
     const calendar = this.q<HTMLDetailsElement>('details');
-    if (signal.aborted || !calendar.open || !this.cameras().length) {
-      // The grid may have closed while its job waited for a previous request.
-      if (this.monthLoad?.signal === signal) this.monthLoad = undefined;
-      return;
-    }
+    if (signal.aborted || !calendar.open || !this.cameras().length) return;
     // A day tap can interrupt the first month lookup. Resume it after the day
     // and its previews, using the filters as they stand when the answer arrives.
     if (!this.marked) {
       const month = this.q<HTMLInputElement>('.month').value;
       this.monthLoad = this.controller;
+      this.q('.legend').textContent = this.text.loading;
       try {
         const data = await (await this.fetch(`${this.query()}&month=${month}`, signal)).json();
         signal.throwIfAborted();
@@ -863,10 +870,11 @@ export class EufyEventsCard extends HTMLElement {
       } catch {
         if (signal.aborted) return;
         this.q('.legend').textContent = this.text.calendarError;
-      } finally {
-        if (this.monthLoad?.signal === signal) this.monthLoad = undefined;
       }
+      this.monthLoad = undefined;
       this.marked = month;
+      // Only a day confirmed during this lookup can supplement its result.
+      if (this.calendarReady && this.freshDayVersion === this.recordsVersion) this.rememberDay();
       this.updateMarks();
       if (this.refreshAfterMonth) {
         this.refreshAfterMonth = false;
@@ -917,7 +925,11 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** A day just loaded or edited in the timeline supersedes its calendar summary. */
   private rememberDay() {
-    if (!this.calendarReady || this.loadedDate.slice(0,7) !== this.marked) return;
+    if (!this.calendarReady) {
+      if (!this.marked && this.q<HTMLDetailsElement>('details').open) this.freshDayVersion = this.recordsVersion;
+      return;
+    }
+    if (this.loadedDate.slice(0,7) !== this.marked) return;
     // A first recording may have arrived after the month was read. An empty
     // camera selection cannot disprove a HomeBase-wide mark for All types.
     if (this.records.length) this.days.add(this.loadedDate);

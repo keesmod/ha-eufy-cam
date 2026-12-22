@@ -2213,6 +2213,7 @@ export class EufyEventsCard extends HTMLElement {
     days = new Set();
     dayTypes = new Map();
     calendarReady = false;
+    freshDayVersion;
     monthLoad;
     checking;
     refreshAfterMonth = false;
@@ -2665,7 +2666,7 @@ export class EufyEventsCard extends HTMLElement {
                 if (!this.typeList.chosen.length)
                     this.controller?.abort();
             }
-            else if (this.typeList.chosen.length)
+            else if (this.typeList.chosen.length || !this.marked)
                 this.run(signal => this.checkDays(signal));
             return;
         }
@@ -2774,6 +2775,10 @@ export class EufyEventsCard extends HTMLElement {
                 }
             }
             finally {
+                if (this.monthLoad === controller) {
+                    this.monthLoad = undefined;
+                    this.q('.legend').textContent = this.text.calendarPartial;
+                }
                 if (this.controller === controller)
                     this.active = false;
             }
@@ -3002,6 +3007,7 @@ export class EufyEventsCard extends HTMLElement {
     resetCalendar() {
         this.marked = '';
         this.monthLoad = undefined;
+        this.freshDayVersion = undefined;
         this.days.clear();
         this.dayTypes.clear();
         this.calendarReady = false;
@@ -3026,14 +3032,12 @@ export class EufyEventsCard extends HTMLElement {
     }
     async checkDays(signal) {
         const calendar = this.q('details');
-        if (signal.aborted || !calendar.open || !this.cameras().length) {
-            if (this.monthLoad?.signal === signal)
-                this.monthLoad = undefined;
+        if (signal.aborted || !calendar.open || !this.cameras().length)
             return;
-        }
         if (!this.marked) {
             const month = this.q('.month').value;
             this.monthLoad = this.controller;
+            this.q('.legend').textContent = this.text.loading;
             try {
                 const data = await (await this.fetch(`${this.query()}&month=${month}`, signal)).json();
                 signal.throwIfAborted();
@@ -3047,11 +3051,10 @@ export class EufyEventsCard extends HTMLElement {
                     return;
                 this.q('.legend').textContent = this.text.calendarError;
             }
-            finally {
-                if (this.monthLoad?.signal === signal)
-                    this.monthLoad = undefined;
-            }
+            this.monthLoad = undefined;
             this.marked = month;
+            if (this.calendarReady && this.freshDayVersion === this.recordsVersion)
+                this.rememberDay();
             this.updateMarks();
             if (this.refreshAfterMonth) {
                 this.refreshAfterMonth = false;
@@ -3106,7 +3109,12 @@ export class EufyEventsCard extends HTMLElement {
                 : this.checking && !this.checking.aborted ? this.text.calendarChecking : this.text.calendarPartial;
     }
     rememberDay() {
-        if (!this.calendarReady || this.loadedDate.slice(0, 7) !== this.marked)
+        if (!this.calendarReady) {
+            if (!this.marked && this.q('details').open)
+                this.freshDayVersion = this.recordsVersion;
+            return;
+        }
+        if (this.loadedDate.slice(0, 7) !== this.marked)
             return;
         if (this.records.length)
             this.days.add(this.loadedDate);
