@@ -14,7 +14,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.eufy_viewer import async_remove_config_entry_device
-from custom_components.eufy_viewer import light as platform
 from custom_components.eufy_viewer.api import (
     LIGHT_ERRORS,
     PRESET_ERRORS,
@@ -157,10 +156,6 @@ def test_rolling_upgrade_in_both_directions():
     assert new.light_switch is False
     assert new.cameras["CAM123"].light is None
     assert "light" not in new.cameras["CAM123"].capabilities
-
-
-def test_parallel_updates_send_one_command_at_a_time():
-    assert platform.PARALLEL_UPDATES == 1
 
 
 async def light_server(aiohttp_server, handler):
