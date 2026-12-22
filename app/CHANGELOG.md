@@ -2,6 +2,7 @@
 
 ## 0.8.63 - Unreleased
 
+- The bridge supports filtering recording days by detection type in the Eufy Events calendar ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)), software-verified.
 - New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, are now accepted without waiting for a release ([#530](https://github.com/keesmod/ha-eufy-cam/pull/530)), not yet confirmed on hardware.
 - Updated the bridge dependencies qs to 6.17.2 and strtok3 to 10.9.0 ([#522](https://github.com/keesmod/ha-eufy-cam/pull/522), [#523](https://github.com/keesmod/ha-eufy-cam/pull/523)), software-verified.
 

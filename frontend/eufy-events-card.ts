@@ -86,8 +86,8 @@ const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
   en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
 };
 const EVENTS_TEXT = {
-  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.', select:'Selecteren', selectAll:'Alles selecteren', selectNone:'Niets selecteren', selected:'{n} geselecteerd', delete:'Verwijderen', deleteTitle:'Deze opname van de HomeBase verwijderen', cancel:'Annuleren', deleteOne:'Deze opname verwijderen?', deleteMany:'{n} opnames verwijderen?', deleteWarning:'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting:'Opnames verwijderen…', deleted:'{n} verwijderd', deleteFailed:'Niet alle opnames konden worden verwijderd.', deleteChanged:'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone:'Er is niets verwijderd. Probeer het opnieuw.', guardMode:'Beveiligingsmodus' },
-  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.', sound:'Enable sound', muted:'Playing without sound.', select:'Select', selectAll:'Select all', selectNone:'Select none', selected:'{n} selected', delete:'Delete', deleteTitle:'Delete this recording from the HomeBase', cancel:'Cancel', deleteOne:'Delete this recording?', deleteMany:'Delete {n} recordings?', deleteWarning:'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting:'Deleting recordings…', deleted:'{n} deleted', deleteFailed:'Not every recording could be deleted.', deleteChanged:'The list had changed, so nothing was deleted. Check it and try again.', deleteNone:'Nothing was deleted. Try again.', guardMode:'Guard mode' }
+  nl: { storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarMatch:'• Opnames die aan de filters voldoen', calendarChecking:'Opnamedagen controleren…', calendarPartial:'Niet alle dagen zijn gecontroleerd. Open de kalender opnieuw om het nog eens te proberen.', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.', select:'Selecteren', selectAll:'Alles selecteren', selectNone:'Niets selecteren', selected:'{n} geselecteerd', delete:'Verwijderen', deleteTitle:'Deze opname van de HomeBase verwijderen', cancel:'Annuleren', deleteOne:'Deze opname verwijderen?', deleteMany:'{n} opnames verwijderen?', deleteWarning:'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting:'Opnames verwijderen…', deleted:'{n} verwijderd', deleteFailed:'Niet alle opnames konden worden verwijderd.', deleteChanged:'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone:'Er is niets verwijderd. Probeer het opnieuw.', guardMode:'Beveiligingsmodus' },
+  en: { storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarMatch:'• Recordings matching the filters', calendarChecking:'Checking recording days…', calendarPartial:'Some days could not be checked. Reopen the calendar to try again.', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.', sound:'Enable sound', muted:'Playing without sound.', select:'Select', selectAll:'Select all', selectNone:'Select none', selected:'{n} selected', delete:'Delete', deleteTitle:'Delete this recording from the HomeBase', cancel:'Cancel', deleteOne:'Delete this recording?', deleteMany:'Delete {n} recordings?', deleteWarning:'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting:'Deleting recordings…', deleted:'{n} deleted', deleteFailed:'Not every recording could be deleted.', deleteChanged:'The list had changed, so nothing was deleted. Check it and try again.', deleteNone:'Nothing was deleted. Try again.', guardMode:'Guard mode' }
 };
 /** #509: the Dutch names of the guard modes that the Guard Mode entity reports (station.py). Another mode shows as Home Assistant has it. */
 const MODE_TEXT_NL: Record<string, string> = { Away:'Afwezig', Home:'Thuis', Schedule:'Schema', 'Custom 1':'Aangepast 1', 'Custom 2':'Aangepast 2', 'Custom 3':'Aangepast 3', Off:'Uit', Geofencing:'Geofencing', Disarmed:'Uitgeschakeld' };
@@ -241,6 +241,13 @@ export class EufyEventsCard extends HTMLElement {
   private ha?: EventsHA;
   private records: StoredEvent[] = [];
   private days = new Set<string>();
+  // #532: only the current month's types, per camera. No clips, names or playback handles.
+  private dayTypes = new Map<string, Map<string, Set<string>>>();
+  private calendarReady = false;
+  private freshDayVersion?: number;
+  private monthLoad?: AbortController;
+  private checking?: AbortSignal;
+  private refreshAfterMonth = false;
   private page = 0;
   private selected = -1;
   private controller?: AbortController;
@@ -418,7 +425,11 @@ export class EufyEventsCard extends HTMLElement {
     // #463: Today returns to the browser's today and loads it, like a date change. With auto_load the card then follows today again.
     // It turns itself off, so under keyboard focus it hands the focus to the status, which shows the load first.
     this.q('.day-today').onclick = () => { if (!this.cameras().length) return; const today = this.today(); this.autoDate = today; this.q('.status').textContent = this.text.loading; this.setDate(today); };
-    this.q<HTMLDetailsElement>('details').ontoggle = () => { if(this.q<HTMLDetailsElement>('details').open) this.loadCalendar(); };
+    this.q<HTMLDetailsElement>('details').ontoggle = () => {
+      this.types();
+      if (this.q<HTMLDetailsElement>('details').open) this.loadCalendar();
+      else if (this.checking && this.controller?.signal === this.checking) this.controller.abort();
+    };
     this.q('.month').onchange = () => this.loadCalendar();
     this.q('.page-prev').onclick = () => { this.page--; this.run(signal=>this.renderEvents(signal)); };
     this.q('.page-next').onclick = () => { this.page++; this.run(signal=>this.renderEvents(signal)); };
@@ -456,6 +467,7 @@ export class EufyEventsCard extends HTMLElement {
     const styles=detectionStyles(config.detection_styles);
     // A detection option with other types chooses them and shows the loaded day with them. Other edits keep the chosen types.
     const detection=chosenTypes(config.detection), changed=detection.join()!==chosenTypes(this.config.detection).join();
+    const previousCameras = this.lastCameras.join();
     this.stop(); this.config={...config}; this.lastHassKey=''; this.labelLang='';
     this.q('h2').hidden = config.show_title === false;
     const calendar = this.q<HTMLDetailsElement>('details');
@@ -475,10 +487,12 @@ export class EufyEventsCard extends HTMLElement {
     // An attached card that never loaded and has no automatic load armed, for example after an edit that adds auto_load, keeps Show recordings.
     if (this.isConnected && !this.autoPending && !this.loadedDate) this.retry=true;
     this.labels();
-    if (changed && this.records.length) this.run(signal=>this.renderEvents(signal));
+    if (this.lastCameras.join() !== previousCameras && calendar.open) this.loadCalendar();
+    else if (changed && (this.records.length || calendar.open)) this.filterChanged();
   }
   set hass(value: EventsHA) {
     const sameHass = this.ha === value;
+    const sessionChanged = this.ha && (this.ha.connection !== value.connection || this.ha.user?.id !== value.user?.id);
     // History is permission-filtered. Discard both cached rows and outstanding answers when the session changes, even with an identical registry.
     const newSession = this.modes && (this.modes.connection !== value.connection || this.modes.userId !== value.user?.id || this.modes.admin !== value.user?.is_admin);
     if (newSession) this.modes = undefined;
@@ -491,6 +505,11 @@ export class EufyEventsCard extends HTMLElement {
     const removed = previous.some(id => !currentSet.has(id)), interrupted = removed && (this.active && !this.controller?.signal.aborted && !this.q<HTMLDialogElement>('dialog').open || this.linkPending());
     const kept = this.notice?.stopped;
     if (removed) this.stop(false);
+    if (sessionChanged || previous.join() !== current.join() && (this.calendarReady || this.monthLoad)) {
+      this.q<HTMLDetailsElement>('details').open = false;
+      if (this.controller && (this.monthLoad === this.controller || this.checking === this.controller.signal)) this.controller.abort();
+      this.resetCalendar();
+    }
     // #499: a delete's outcome says Stopped only when the list was interrupted.
     if (removed && !interrupted && this.notice && kept !== undefined) this.notice.stopped = kept;
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
@@ -582,17 +601,35 @@ export class EufyEventsCard extends HTMLElement {
     this.placeModes();
   }
   /** A camera or type filter change shows the loaded day with it. While a day loads, the load applies it. */
-  private filterChanged() { this.page=0; if (this.pendingLoad && !this.pendingLoad.signal.aborted) return; this.run(signal=>this.renderEvents(signal)); }
+  private filterChanged() {
+    this.page = 0;
+    this.updateMarks();
+    if (this.pendingLoad && !this.pendingLoad.signal.aborted) return;
+    // Keep the month request. Its answer uses the latest filters.
+    if (this.active && this.monthLoad && !this.monthLoad.signal.aborted && this.monthLoad === this.controller) {
+      if (this.records.length) { this.renderList(); this.refreshAfterMonth = true; }
+      return;
+    }
+    if (!this.records.length && this.q<HTMLDetailsElement>('details').open) {
+      if (this.checking && !this.checking.aborted) {
+        if (!this.typeList.chosen.length) this.controller?.abort();
+      } else if (this.typeList.chosen.length || !this.marked) this.run(signal => this.checkDays(signal));
+      return;
+    }
+    this.run(signal=>this.renderEvents(signal));
+  }
   /** The type filter offers the types of the loaded day and the ticked types. Motion includes the recordings without a notification (#412). */
   private types() {
     const lang = this.ha?.language?.startsWith('nl') ? 'nl' : 'en';
-    const key = `${this.recordsVersion}|${this.typeList.chosen.join()}|${lang}`;
+    // An open calendar must offer types missing on the chosen day, even before a day loads.
+    const open = this.q<HTMLDetailsElement>('details').open;
+    const key = `${this.recordsVersion}|${this.typeList.chosen.join()}|${lang}|${open}`;
     if (key === this.typesKey) return;
     this.typesKey = key;
     const present=new Set<string>();
     for (const r of this.records) if (r.detections) for (const type of r.detections) present.add(type);
     const chosen = new Set(this.typeList.chosen);
-    this.typeList.update(DETECTIONS.filter(type=>present.has(type)||chosen.has(type)).map(type=>[type,this.kind(type)] as const),this.text.allTypes);
+    this.typeList.update(DETECTIONS.filter(type=>open||present.has(type)||chosen.has(type)).map(type=>[type,this.kind(type)] as const),this.text.allTypes);
   }
   private closeLists() {this.cameraList.show(false);this.typeList.show(false);}
   /** auto_load loads the chosen day once per trigger, without a tap. A day the card filled in itself follows today. A camera that is unavailable when the view opens loads once it becomes available while the view stays open. */
@@ -645,7 +682,15 @@ export class EufyEventsCard extends HTMLElement {
         if(controller.signal.aborted || !this.isConnected || document.visibilityState!=='visible')return;
         await action(controller.signal);
       }catch(error){if(!controller.signal.aborted){const message=this.failure(error),status=this.q('.player-status');this.q('.status').textContent=message;if(status.textContent!==message)status.textContent=message;}}
-      finally{if(this.controller===controller)this.active=false;}
+      finally {
+        // A foreground request may cancel the month even before its job starts.
+        // Leave an honest status if that request also fails or stops.
+        if (this.monthLoad === controller) {
+          this.monthLoad = undefined;
+          this.q('.legend').textContent = this.text.calendarPartial;
+        }
+        if (this.controller === controller) this.active = false;
+      }
     });
   }
   /** Maps an error to its text. An expired recording link or an unknown failure asks to load the date again, so it offers Show recordings (#359). */
@@ -655,6 +700,8 @@ export class EufyEventsCard extends HTMLElement {
   /** Loads the chosen day. A wait, for a day arrow, sends the request after it. A recording link plays its recording in the open player, and loads the day again while that recording is not there yet (#432). */
   private load(wait=0, link?: RecordingLink) {
     if (!this.cameras().length) { this.dayButtons(); return; }
+    // A deferred filter refresh belongs to the old list, even if this load fails.
+    this.refreshAfterMonth = false;
     this.linked=false;this.owed=false;this.closePlayer();this.records=[];this.recordsVersion++;this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);this.endSelection(false);
     for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();this.modes=undefined;
     this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;
@@ -668,7 +715,7 @@ export class EufyEventsCard extends HTMLElement {
         this.requestModes(date);
         for(;;){
           this.records=await this.dayList(date,signal);this.recordsVersion++;this.types();
-          if(!link)break;
+          if(!link){this.rememberDay();break;}
           // #432: the recording plays at once. The day's previews load when the player closes, also after no recording was found.
           // After the wait, or once the camera has a later recording, no recording of the moment can still appear. Without one, the nearest recording plays.
           const settled=Date.now()>=link.until||this.linkLater(link);let index=this.linkIndex(link,settled);
@@ -782,17 +829,121 @@ export class EufyEventsCard extends HTMLElement {
     if(hide&&this.shadowRoot!.activeElement===show)this.keepFocus();
     show.hidden=hide;
   }
+  private resetCalendar() {
+    this.marked = '';
+    this.monthLoad = undefined;
+    this.freshDayVersion = undefined;
+    this.days.clear();
+    this.dayTypes.clear();
+    this.calendarReady = false;
+    this.refreshAfterMonth = false;
+    this.q('.legend').textContent = '';
+    this.updateMarks();
+  }
   private loadCalendar() {
+    this.resetCalendar();
     if (this.config.show_calendar === false || !this.cameras().length) return;
-    const month=this.q<HTMLInputElement>('.month').value;
     // The calendar cancels a day list that has not arrived, previews still loading, or the previews after a running delete. Show recordings continues them.
     if(this.pendingLoad&&!this.pendingLoad.signal.aborted){this.q('.status').textContent=this.text.stopped;this.offer(true);}else if(this.previewing||this.deleting)this.offer(true);
-    this.marked='';
-    this.run(async signal=>{
-      this.days.clear();this.renderCalendar();this.q('.legend').textContent=this.text.loading;
-      try{const data=await(await this.fetch(`${this.query()}&month=${month}`,signal)).json();signal.throwIfAborted();if(!Array.isArray(data.days)||data.days.length>31)throw new Error();this.days=new Set(data.days);this.marked=month;this.renderCalendar();this.q('.legend').textContent=this.text.calendarHint;}
-      catch(error){if(!signal.aborted){this.marked=month;this.q('.legend').textContent=this.text.calendarError;}}
-    });
+    this.renderCalendar();
+    this.q('.legend').textContent = this.text.loading;
+    this.run(signal => this.checkDays(signal));
+    this.monthLoad = this.controller;
+  }
+  /** #532: a firmware month only says which days have recordings. While filtering,
+   * check those days newest first, in the same queue as the list and playback.
+   * Keep confirmed matches visible if a day fails or another action takes over. */
+  private async checkDays(signal: AbortSignal) {
+    const calendar = this.q<HTMLDetailsElement>('details');
+    if (signal.aborted || !calendar.open || !this.cameras().length) return;
+    // A day tap can interrupt the first month lookup. Resume it after the day
+    // and its previews, using the filters as they stand when the answer arrives.
+    if (!this.marked) {
+      const month = this.q<HTMLInputElement>('.month').value;
+      this.monthLoad = this.controller;
+      this.q('.legend').textContent = this.text.loading;
+      try {
+        const data = await (await this.fetch(`${this.query()}&month=${month}`, signal)).json();
+        signal.throwIfAborted();
+        if (!Array.isArray(data.days) || data.days.length > 31 || data.days.some((day: unknown) =>
+          typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day))) throw new Error();
+        this.days = new Set(data.days.filter((day: string) => day.slice(0,7) === month));
+        this.calendarReady = true;
+      } catch {
+        if (signal.aborted) return;
+        this.q('.legend').textContent = this.text.calendarError;
+      }
+      this.monthLoad = undefined;
+      this.marked = month;
+      // Only a day confirmed during this lookup can supplement its result.
+      if (this.calendarReady && this.freshDayVersion === this.recordsVersion) this.rememberDay();
+      this.updateMarks();
+      if (this.refreshAfterMonth) {
+        this.refreshAfterMonth = false;
+        await this.renderPreviews(signal);
+      }
+    }
+    const open = () => calendar.open && this.calendarReady && this.typeList.chosen.length > 0;
+    if (signal.aborted || !open()) return;
+    this.checking = signal;
+    this.updateMarks();
+    try {
+      const cameras = new Set(this.cameras());
+      for (const day of [...this.days].sort().reverse()) {
+        if (!open() || signal.aborted) break;
+        if (this.dayTypes.has(day)) continue;
+        const data = await (await this.fetch(`${this.query()}&date=${day}&summary=types`, signal)).json();
+        signal.throwIfAborted();
+        if (data.complete !== true || !data.types || typeof data.types !== 'object' || Array.isArray(data.types)) throw new Error();
+        const types = new Map<string, Set<string>>();
+        for (const [camera, values] of Object.entries(data.types)) {
+          if (!cameras.has(camera) || !Array.isArray(values) || values.some(type => !DETECTIONS.includes(type))) throw new Error();
+          types.set(camera, new Set(values));
+        }
+        this.dayTypes.set(day, types);
+        this.updateMarks();
+      }
+    } catch {
+      // A busy bridge or incomplete day stops the scan. Never treat it as an empty day.
+    } finally {
+      this.checking = undefined;
+      this.updateMarks();
+    }
+  }
+  /** Change only the dots and their accessible labels, keeping keyboard focus on the day. */
+  private updateMarks() {
+    const chosen = this.typeList.chosen, cameras = this.cameraList.chosen;
+    for (const button of this.q('.days').querySelectorAll<HTMLButtonElement>('.day')) {
+      const day = button.dataset.day!;
+      const marked = this.days.has(day) && (!chosen.length || [...(this.dayTypes.get(day) ?? [])].some(
+        ([camera, types]) => (!cameras.length || cameras.includes(camera)) && chosen.some(type => types.has(type))));
+      button.classList.toggle('marked', marked);
+      button.setAttribute('aria-label', day + (marked ? ` · ${this.text.results}` : ''));
+    }
+    if (!this.calendarReady) return;
+    this.q('.legend').textContent = !chosen.length ? this.text.calendarHint
+      : this.dayTypes.size === this.days.size ? this.text.calendarMatch
+      : this.checking && !this.checking.aborted ? this.text.calendarChecking : this.text.calendarPartial;
+  }
+  /** A day just loaded or edited in the timeline supersedes its calendar summary. */
+  private rememberDay() {
+    if (!this.calendarReady) {
+      if (!this.marked && this.q<HTMLDetailsElement>('details').open) this.freshDayVersion = this.recordsVersion;
+      return;
+    }
+    if (this.loadedDate.slice(0,7) !== this.marked) return;
+    // A first recording may have arrived after the month was read. An empty
+    // camera selection cannot disprove a HomeBase-wide mark for All types.
+    if (this.records.length) this.days.add(this.loadedDate);
+    if (!this.days.has(this.loadedDate)) return;
+    const types = new Map<string, Set<string>>();
+    for (const record of this.records) {
+      const values = types.get(record.entity_id) ?? new Set<string>();
+      for (const type of record.detections ?? []) values.add(type);
+      types.set(record.entity_id, values);
+    }
+    this.dayTypes.set(this.loadedDate, types);
+    this.updateMarks();
   }
   private renderCalendar() {
     this.calendarLanguage = this.ha?.language ?? '';
@@ -800,7 +951,8 @@ export class EufyEventsCard extends HTMLElement {
     for(let i=0;i<7;i++){const label=document.createElement('span');label.className='weekday';label.textContent=new Date(2026,8,7+i).toLocaleDateString(this.ha?.language,{weekday:'narrow'});root.append(label);}
     for(let i=0;i<(start.getDay()+6)%7;i++)root.append(document.createElement('span'));
     const count=new Date(start.getFullYear(),start.getMonth()+1,0).getDate();
-    for(let n=1;n<=count;n++){const day=`${month}-${String(n).padStart(2,'0')}`,button=document.createElement('button');button.className='day'+(this.days.has(day)?' marked':'')+(this.q<HTMLInputElement>('.date').value===day?' chosen':'');button.textContent=String(n);button.setAttribute('aria-label',day+(this.days.has(day)?` · ${this.text.results}`:''));button.onclick=()=>{this.q<HTMLInputElement>('.date').value=day;this.renderCalendar();this.load();};root.append(button);}
+    for(let n=1;n<=count;n++){const day=`${month}-${String(n).padStart(2,'0')}`,button=document.createElement('button');button.dataset.day=day;button.className='day'+(this.q<HTMLInputElement>('.date').value===day?' chosen':'');button.textContent=String(n);button.onclick=()=>{this.q<HTMLInputElement>('.date').value=day;this.renderCalendar();this.load();};root.append(button);}
+    this.updateMarks();
   }
   /** The status of the shown list: its count and day, or why it is empty. */
   /** The list's status: its count, after the outcome of a delete of this day (#499). */
@@ -841,6 +993,10 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** Renders the current page and loads its previews. */
   private async renderEvents(signal:AbortSignal) {
+    await this.renderPreviews(signal);
+    await this.checkDays(signal);
+  }
+  private async renderPreviews(signal: AbortSignal) {
     this.previewing=true;this.owed=false;
     try{for(const {record,preview} of this.renderList()){
       signal.throwIfAborted();
@@ -1015,6 +1171,7 @@ export class EufyEventsCard extends HTMLElement {
           this.notice = notice;
         }
         done();
+        this.rememberDay();
         if (stale) this.offer(true);
         const tile = (this.shadowRoot!.activeElement?.closest('.tiles .event') as HTMLElement | null) ?? null;
         // A newer action that ended without a stop, such as a recording that closed, leaves the previews to the delete.

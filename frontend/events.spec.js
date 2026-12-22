@@ -2440,3 +2440,168 @@ test('a different Home Assistant connection or user cannot reuse cached or pendi
  await page.evaluate(()=>{card.hass={...card.ha,user:{id:'second'},entities:{...card.ha.entities}};});
  expect(await page.evaluate(()=>reads)).toBe(1);
 });
+
+test('the open calendar follows all detection and camera choices before a day is loaded (#532)',async({page})=>{
+ await fakeNow(page,2026,8,6,12,0);
+ await autoCard(page,{});
+ const types={
+  '2026-09-01':{'camera.front':['person','ring']},
+  '2026-09-02':{'camera.garden':['pet']},
+  '2026-09-03':{'camera.front':['vehicle'],'camera.garden':['person']},
+  '2026-09-04':{},
+ };
+ const queries=[];
+ await page.route('**/api/eufy_viewer/events?**',route=>{
+  const params=new URL(route.request().url()).searchParams;
+  if(params.has('month'))return route.fulfill({json:{days:Object.keys(types)}});
+  queries.push([params.get('date'),params.get('summary')]);
+  return route.fulfill({json:{complete:true,types:types[params.get('date')]}});
+ });
+ await page.locator('summary').click();
+ const dots=page.locator('.day.marked');
+ await expect(dots).toHaveText(['1','2','3','4']);
+ expect(queries).toEqual([]);
+ await chooseTypes(page,'person');
+ await expect(dots).toHaveText(['1','3']);
+ await expect(page.locator('.legend')).toHaveText('• Recordings matching the filters');
+ await chooseTypes(page,'pet');await expect(dots).toHaveText(['2']);
+ await chooseTypes(page,'vehicle');await expect(dots).toHaveText(['3']);
+ await chooseTypes(page,'ring');await expect(dots).toHaveText(['1']);
+ await chooseTypes(page,'person','pet');await expect(dots).toHaveText(['1','2','3']);
+ await chooseCameras(page,'camera.front');await expect(dots).toHaveText(['1']);
+ await expect(dots).toHaveAttribute('aria-label','2026-09-01 · recordings');
+ await expect(page.locator('.day').nth(2)).toHaveAttribute('aria-label','2026-09-03');
+ await chooseTypes(page);await expect(dots).toHaveText(['1','2','3','4']);
+ await expect(page.locator('details')).toHaveAttribute('open','');
+ expect(queries).toEqual(Object.keys(types).reverse().map(date=>[date,'types']));
+ expect(await page.evaluate(()=>urls.some(url=>url.includes('thumbnail')))).toBe(false);
+});
+
+test('changing type while the month loads uses the latest choice and keeps the loaded list (#532)',async({page})=>{
+ await fakeNow(page,2026,8,5,12,0);
+ await autoCard(page,{auto_load:true});
+ await expect(page.locator('.preview img')).toHaveCount(12);
+ let reply;
+ await page.route('**/api/eufy_viewer/events?**',route=>{
+  const params=new URL(route.request().url()).searchParams;
+  if(params.has('month')){reply=()=>route.fulfill({json:{days:['2026-09-01','2026-09-05']}});return;}
+  return route.fulfill({json:{complete:true,types:{'camera.front':[params.get('date')==='2026-09-01'?'vehicle':'person']}}});
+ });
+ await page.locator('summary').click();
+ await expect.poll(()=>!!reply).toBe(true);
+ await chooseTypes(page,'vehicle');
+ await reply();
+ await expect(page.locator('.marked')).toHaveText(['1']);
+ await expect(page.locator('.event')).toHaveCount(0);
+ await chooseTypes(page,'person');
+ await expect(page.locator('.marked')).toHaveText(['5']);
+ await expect(page.locator('.status')).toContainText('35 recordings');
+ await expect(page.locator('.preview img')).toHaveCount(12);
+});
+
+test('a configured type keeps confirmed matches and signals an incomplete calendar (#532)',async({page})=>{
+ await fakeNow(page,2026,8,5,12,0);
+ await autoCard(page,{detection:'ring'});
+ await page.route('**/api/eufy_viewer/events?**',route=>{
+  const params=new URL(route.request().url()).searchParams;
+  if(params.has('month'))return route.fallback();
+  return route.fulfill({json:{complete:params.get('date')==='2026-09-05',types:{'camera.front':['ring']}}});
+ });
+ await page.locator('summary').click();
+ await expect(page.locator('.legend')).toContainText('Some days could not be checked');
+ await expect(page.locator('.marked')).toHaveText(['5']);
+ await chooseTypes(page);
+ await expect(page.locator('.marked')).toHaveText(['1','5']);
+ await expect(page.locator('.legend')).toContainText('all cameras');
+});
+
+test('All types and closing the calendar cancel a pending day check without stale dots (#532)',async({page})=>{
+ await fakeNow(page,2026,8,5,12,0);
+ await autoCard(page,{detection:'person'});
+ await page.evaluate(()=>{
+  window.checks=window.cancelled=0;
+  const fetch=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=(path,init)=>path.includes('summary=types')?new Promise(resolve=>{
+   checks++;
+   init.signal.addEventListener('abort',()=>{cancelled++;resolve(Response.json({complete:true,types:{'camera.front':['person']}}));});
+  }):fetch(path,init);
+ });
+ await page.locator('summary').click();
+ await expect.poll(()=>page.evaluate(()=>checks)).toBe(1);
+ await expect(page.locator('.marked')).toHaveCount(0);
+ await chooseTypes(page);
+ await expect.poll(()=>page.evaluate(()=>cancelled)).toBe(1);
+ await expect(page.locator('.marked')).toHaveText(['1','5']);
+ await chooseTypes(page,'person');
+ await expect.poll(()=>page.evaluate(()=>checks)).toBe(2);
+ await page.locator('summary').click();
+ await expect.poll(()=>page.evaluate(()=>cancelled)).toBe(2);
+ await expect(page.locator('.marked')).toHaveCount(0);
+});
+
+test('a day tap interrupts the month, then the open calendar resumes with the chosen type (#532)',async({page})=>{
+ await fakeNow(page,2026,8,5,12,0);
+ await autoCard(page,{});
+ let months=0;
+ await page.route('**/api/eufy_viewer/events?**',route=>{
+  const params=new URL(route.request().url()).searchParams;
+  if(params.has('month')){
+   if(++months===1)return;
+   // The retried month still omits the freshly confirmed day.
+   return route.fulfill({json:{days:['2026-09-01']}});
+  }
+  if(params.has('summary'))return route.fulfill({json:{complete:true,types:{'camera.front':[params.get('date')==='2026-09-05'?'pet':'person']}}});
+  return route.fallback();
+ });
+ await page.locator('summary').click();
+ await expect.poll(()=>months).toBe(1);
+ await page.getByRole('button',{name:'2026-09-05',exact:true}).click();
+ await expect(page.locator('.status')).toContainText('105 recordings');
+ await chooseTypes(page,'pet');
+ await expect(page.locator('.legend')).toHaveText('• Recordings matching the filters');
+ await expect(page.locator('.marked')).toHaveText(['5']);
+ expect(months).toBe(2);
+ await chooseTypes(page);
+ await expect(page.locator('.marked')).toHaveText(['1','5']);
+});
+
+test('a failed day tap leaves an interrupted month retryable (#532)',async({page})=>{
+ await fakeNow(page,2026,8,5,12,0);
+ await autoCard(page,{auto_load:true});
+ await expect(page.locator('.preview img')).toHaveCount(12);
+ let months=0;
+ await page.route('**/api/eufy_viewer/events?**',route=>{
+  if(new URL(route.request().url()).searchParams.has('month')){
+   if(++months===1)return;
+   return route.fallback();
+  }
+  return route.fulfill({status:503,json:{error:'history_incomplete'}});
+ });
+ await page.locator('summary').click();
+ await expect.poll(()=>months).toBe(1);
+ await chooseTypes(page,'person');
+ await page.getByRole('button',{name:'2026-09-05',exact:true}).click();
+ await expect(page.locator('.status')).toContainText('complete day could not be confirmed');
+ await expect(page.locator('.legend')).toContainText('Some days could not be checked');
+ await chooseTypes(page);
+ await expect(page.locator('.marked')).toHaveText(['1','5']);
+ await expect(page.locator('.status')).toContainText('complete day could not be confirmed');
+});
+
+test('a fresh day can add a dot and changing to unavailable cameras clears previous dots (#532)',async({page})=>{
+ await fakeNow(page,2026,8,5,12,0);
+ await autoCard(page,{detection:'person'});
+ await page.route('**/api/eufy_viewer/events?**',route=>{
+  const params=new URL(route.request().url()).searchParams;
+  if(params.has('month'))return route.fulfill({json:{days:['2026-09-01']}});
+  if(params.has('summary'))return route.fulfill({json:{complete:true,types:{'camera.front':['person']}}});
+  return route.fallback();
+ });
+ await page.locator('summary').click();
+ await expect(page.locator('.marked')).toHaveText(['1']);
+ await page.getByRole('button',{name:'2026-09-05',exact:true}).click();
+ await expect(page.locator('.marked')).toHaveText(['1','5']);
+ await page.evaluate(()=>card.setConfig({entities:['camera.unavailable'],detection:'person'}));
+ await expect(page.locator('.marked')).toHaveCount(0);
+ await expect(page.locator('.legend')).toBeEmpty();
+});
