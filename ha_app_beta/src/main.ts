@@ -7,7 +7,7 @@ import {backendName} from "./backend.js";
 import { Eufy } from "./eufy.js";
 import { createBridge } from "./server.js";
 import { Storage } from "./storage.js";
-import { logBackendFault, logDiscoveryDiagnostic, logLiveLimitUnmatched, logStandaloneNotAdmitted } from "./backend-log.js";
+import { logBackendFault, logDiscoveryDiagnostic, logLiveLimitUnmatched, logModelVariant, logStandaloneNotAdmitted } from "./backend-log.js";
 
 const token = process.env.EUFY_BRIDGE_TOKEN;
 if (!token || token.length < 32) throw new Error("EUFY_BRIDGE_TOKEN must contain at least 32 characters");
@@ -49,6 +49,7 @@ if (eufy.diagnostics.enabled) console.info("Eufy media diagnostics enabled. Disa
 eufy.on("backend_fault", logBackendFault);
 eufy.on("discovery_diagnostic", logDiscoveryDiagnostic);
 eufy.on("standalone_not_admitted", logStandaloneNotAdmitted);
+eufy.on("model_variant", logModelVariant);
 eufy.on("live_limit_unmatched", logLiveLimitUnmatched);
 eufy.on("storage_error", () => console.error("Unable to persist bridge session"));
 eufy.on("restore_retry", () => console.error("Eufy session restore failed; retrying when the network is ready"));

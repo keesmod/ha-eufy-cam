@@ -1,7 +1,14 @@
 # Changelog
 
-## 0.8.62
-2026-12-21
+## 0.8.63-beta.1
+Unreleased
+
+- New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, are now accepted without waiting for a release ([#530](https://github.com/keesmod/ha-eufy-cam/pull/530)), not yet confirmed on hardware.
+- Updated the bridge dependencies qs to 6.17.2 and strtok3 to 10.9.0 ([#522](https://github.com/keesmod/ha-eufy-cam/pull/522), [#523](https://github.com/keesmod/ha-eufy-cam/pull/523)), software-verified.
+
+Upgrade: update the bridge first, then install integration 0.8.72. Rollback: bridge 0.8.62 with integration 0.8.71.
+
+## 0.8.62 - 2026-12-21
 
 - Administrators can permanently delete recordings from HomeBase storage through Eufy Security Viewer ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.
 - Deleting more than 20 recordings on one HomeBase could report success too early. Reload the day to check ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), unconfirmed on hardware.
