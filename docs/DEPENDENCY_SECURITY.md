@@ -122,12 +122,20 @@ from the discontinued pytest-homeassistant-custom-component to
 pytest-homeassistant, which Home Assistant publishes for each release. The
 exception for orjson 3.13.0 was accepted by the maintainer on 2026-12-11. It
 covers PYSEC-2026-4403, PYSEC-2026-4404, PYSEC-2026-4405 and PYSEC-2026-4406,
-published on 2026-12-08 and 2026-12-10. homeassistant 2026.11.0 to 2026.12.2
-pin orjson 3.13.0, and no orjson release fixes them yet. Their GHSA aliases
-GHSA-8w9h-qcf8-jg86, GHSA-gxwc-9pfr-x84p, GHSA-xx49-6mph-j9xm and
-GHSA-x24x-6cph-g679 are not yet records of their own, so the audit does not
-report them. Once it does, they need the same approval. CI runs the audit with
-uv 0.13.4.
+published on 2026-12-08 and 2026-12-10.
+
+On 2026-12-22 the maintainer also accepted the four GHSA aliases that uv
+now reports separately for orjson 3.13.0. In the same order as the PYSEC
+records, they are GHSA-8w9h-qcf8-jg86, GHSA-gxwc-9pfr-x84p,
+GHSA-xx49-6mph-j9xm and GHSA-x24x-6cph-g679. The same approval covers
+[GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+for Pillow 13.0.0. Certain ImageMath operations can crash a process. The
+integration does not call ImageMath directly.
+
+Home Assistant 2026.12.3 still requires orjson 3.13.0 and Pillow 13.0.0.
+CI uses uv 0.13.4 and reports nine records for these five advisories.
+A change to either exact pin in the newest Home Assistant release fails
+the audit, as does any additional advisory ID.
 
 ## Local verification and limits
 
