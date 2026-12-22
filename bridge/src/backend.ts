@@ -145,6 +145,7 @@ export interface BackendRecordings {
     serials: string[],
     date: string,
     signal: AbortSignal,
+    summary?: boolean,
   ): Promise<{ recordings: Recording[]; returned: number; complete: true }>;
   calendar(serials: string[], month: string, signal: AbortSignal): Promise<{ days: string[] }>;
   thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer>;

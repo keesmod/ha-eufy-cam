@@ -189,6 +189,9 @@ class EventsView(HomeAssistantView):
             MONTH_RE.fullmatch(month) if month else DATE_RE.fullmatch(date or "")
         ):
             raise web.HTTPBadRequest
+        summary = request.query.get("summary") == "types"
+        if summary and not date:
+            raise web.HTTPBadRequest
         groups: dict[EufyCoordinator, dict[str, str]] = {}
         for entity_id in entities:
             coordinator, serial = camera_access(request, entity_id)
@@ -231,35 +234,28 @@ class EventsView(HomeAssistantView):
             bridge_tasks: list[asyncio.Task[Any]] = []
             try:
                 day_re = re.compile(re.escape(month) + r"-\d{2}") if month else None
+
+                def path_for(serial_map: dict[str, str]) -> str:
+                    cameras = ",".join(serial_map)
+                    if month:
+                        return f"/v1/recording-days?cameras={cameras}&month={month}"
+                    path = f"/v1/recordings?cameras={cameras}&date={date}"
+                    return path + "&summary=types" if summary else path
+
                 group_items = list(groups.items())
                 if len(group_items) > 1:
                     bridge_tasks = [
                         asyncio.create_task(
-                            coordinator.api.request(
-                                "GET",
-                                (
-                                    f"/v1/recording-days?cameras={','.join(serial_map)}"
-                                    f"&month={month}"
-                                )
-                                if month
-                                else (
-                                    f"/v1/recordings?cameras={','.join(serial_map)}"
-                                    f"&date={date}"
-                                ),
-                            )
+                            coordinator.api.request("GET", path_for(serial_map))
                         )
                         for coordinator, serial_map in group_items
                     ]
                     responses = await asyncio.gather(*bridge_tasks)
                 else:
                     coordinator, serial_map = group_items[0]
-                    cameras = ",".join(serial_map)
-                    path = (
-                        f"/v1/recording-days?cameras={cameras}&month={month}"
-                        if month
-                        else f"/v1/recordings?cameras={cameras}&date={date}"
-                    )
-                    responses = [await coordinator.api.request("GET", path)]
+                    responses = [
+                        await coordinator.api.request("GET", path_for(serial_map))
+                    ]
                 for (_coordinator, serial_map), data in zip(
                     group_items, responses, strict=True
                 ):
@@ -325,6 +321,18 @@ class EventsView(HomeAssistantView):
                 if labels:
                     labels.cancel()
                     await asyncio.gather(labels, return_exceptions=True)
+            if summary:
+                # #532: only return the types of actual recordings. Use the same
+                # permission checks, matching and Motion fallback as the tiles.
+                by_camera: dict[str, set[str]] = {}
+                for recording in recordings:
+                    by_camera.setdefault(recording["entity_id"], set()).update(
+                        recording["detections"] or ["motion"]
+                    )
+                return {
+                    "types": {key: sorted(types) for key, types in by_camera.items()},
+                    "complete": True,
+                }
             return (
                 {"days": sorted(days), "scope": "homebase"}
                 if month

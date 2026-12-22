@@ -253,6 +253,7 @@ export class MegaRecordings implements BackendRecordings {
     serials: string[],
     date: string,
     signal: AbortSignal,
+    summary = false,
   ): Promise<{ recordings: Recording[]; returned: number; complete: true }> {
     return this.run(signal, 'list', this.owners(serials), async (client, _abort, options) => {
       for (const serial of serials) await this.checkCapability(serial);
@@ -282,7 +283,9 @@ export class MegaRecordings implements BackendRecordings {
       const expires = now + 15 * 60000;
       const recordings = rows.map((record) => {
         const id = randomBytes(16).toString('hex');
-        this.references.set(id, { record, expires });
+        // #532: calendar rows have the same wire format but no playback or
+        // delete handles. Browsing a busy month must not evict an active list.
+        if (!summary) this.references.set(id, { record, expires });
         return {
           id,
           serial: record.deviceId,

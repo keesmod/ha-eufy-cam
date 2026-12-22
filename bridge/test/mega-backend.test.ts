@@ -116,6 +116,9 @@ test('a listed recording passes on the doorbell press of its HomeBase row (#400)
   };
   const recordings = new MegaRecordings(() => client as unknown as EufyMegaClient, () => devices, () => false);
   const signal = new AbortController().signal;
+  const summary = await recordings.timeline(['CAM'], '2026-12-03', signal, true);
+  assert.equal(summary.recordings.at(-1)?.ring, true);
+  await assert.rejects(recordings.thumbnail('CAM', summary.recordings[0]!.id, signal), { code: 'recording_expired' });
   for (const result of [await recordings.list('CAM', '2026-12-03', signal), await recordings.timeline(['CAM'], '2026-12-03', signal)])
     assert.deepEqual(
       result.recordings.map((recording) => [recording.start, recording.ring]),

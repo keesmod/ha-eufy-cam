@@ -425,6 +425,15 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
         # The list is newest first.
         assert [r["known"] for r in data["recordings"]] == [True, True, False]
 
+        # #532: a calendar lookup has the same types, without names or handles.
+        assert await (await client.get(URL + "&summary=types")).json() == {
+            "complete": True,
+            "types": {"camera.front_door": ["person", "pet", "stranger"]},
+        }
+        api.request.assert_awaited_with(
+            "GET", "/v1/recordings?cameras=CAM123&date=2026-12-03&summary=types"
+        )
+
         # A user who may read the camera but not its event entity gets no types.
         permissions = Mock()
         permissions.check_entity.side_effect = lambda entity_id, _: entity_id != event
@@ -439,6 +448,11 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
             assert [r["detections"] for r in data["recordings"]] == [[], [], []]
             assert [r["persons"] for r in data["recordings"]] == [[], [], []]
             assert [r["known"] for r in data["recordings"]] == [False, False, False]
+
+            assert await (await client.get(URL + "&summary=types")).json() == {
+                "complete": True,
+                "types": {"camera.front_door": ["motion"]},
+            }
 
         # A failing recorder query leaves the list intact, without types.
         with patch(
@@ -492,6 +506,10 @@ async def test_events_view_labels_a_homebase_ring_without_the_recorder(
         response = await client.get(URL)
         assert response.status == 200
         data = await response.json()
+        assert await (await client.get(URL + "&summary=types")).json() == {
+            "complete": True,
+            "types": {"camera.front_door": ["motion", "ring"]},
+        }
     assert {r["start"]: r["detections"] for r in data["recordings"]} == {
         "2026-12-03T08:11:14": ["ring"],
         "2026-12-03T09:00:00": [],

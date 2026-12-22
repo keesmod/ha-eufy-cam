@@ -157,7 +157,7 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
         try {
           const data = url.pathname === "/v1/recording-days"
             ? await eufy.recordings.calendar(serials, url.searchParams.get("month") ?? "", cancel.signal)
-            : await eufy.recordings.timeline(serials, url.searchParams.get("date") ?? "", cancel.signal);
+            : await eufy.recordings.timeline(serials, url.searchParams.get("date") ?? "", cancel.signal, url.searchParams.get("summary") === "types");
           if (!response.destroyed) json(response, 200, data);
         } finally { response.off("close", abort); }
         return;
