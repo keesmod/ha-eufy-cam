@@ -2798,6 +2798,7 @@ export class EufyEventsCard extends HTMLElement {
             this.dayButtons();
             return;
         }
+        this.refreshAfterMonth = false;
         this.linked = false;
         this.owed = false;
         this.closePlayer();

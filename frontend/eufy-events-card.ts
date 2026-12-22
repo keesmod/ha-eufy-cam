@@ -700,6 +700,8 @@ export class EufyEventsCard extends HTMLElement {
   /** Loads the chosen day. A wait, for a day arrow, sends the request after it. A recording link plays its recording in the open player, and loads the day again while that recording is not there yet (#432). */
   private load(wait=0, link?: RecordingLink) {
     if (!this.cameras().length) { this.dayButtons(); return; }
+    // A deferred filter refresh belongs to the old list, even if this load fails.
+    this.refreshAfterMonth = false;
     this.linked=false;this.owed=false;this.closePlayer();this.records=[];this.recordsVersion++;this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);this.endSelection(false);
     for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();this.modes=undefined;
     this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;

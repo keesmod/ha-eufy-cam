@@ -2567,7 +2567,8 @@ test('a day tap interrupts the month, then the open calendar resumes with the ch
 
 test('a failed day tap leaves an interrupted month retryable (#532)',async({page})=>{
  await fakeNow(page,2026,8,5,12,0);
- await autoCard(page,{detection:'person'});
+ await autoCard(page,{auto_load:true});
+ await expect(page.locator('.preview img')).toHaveCount(12);
  let months=0;
  await page.route('**/api/eufy_viewer/events?**',route=>{
   if(new URL(route.request().url()).searchParams.has('month')){
@@ -2578,6 +2579,7 @@ test('a failed day tap leaves an interrupted month retryable (#532)',async({page
  });
  await page.locator('summary').click();
  await expect.poll(()=>months).toBe(1);
+ await chooseTypes(page,'person');
  await page.getByRole('button',{name:'2026-09-05',exact:true}).click();
  await expect(page.locator('.status')).toContainText('complete day could not be confirmed');
  await expect(page.locator('.legend')).toContainText('Some days could not be checked');
