@@ -10,7 +10,7 @@ import type { Backend, AuthState, CameraInfo, Picture } from '../src/backend.js'
 import { Eufy } from '../src/eufy.js';
 import { SnapshotError } from '../src/errors.js';
 import { Storage } from '../src/storage.js';
-import { logBackendFault, logLiveLimitUnmatched, logStandaloneNotAdmitted } from '../src/backend-log.js';
+import { logBackendFault, logLiveLimitUnmatched, logModelVariant, logStandaloneNotAdmitted } from '../src/backend-log.js';
 
 function fixtureBackend(login: () => Promise<AuthState> = async () => ({ state: 'connected' })): Backend {
   const backend = Object.assign(new EventEmitter(), {
@@ -409,6 +409,30 @@ test('an unadmitted standalone camera reaches the default info logger by model c
     ]);
     assert.equal(error.mock.callCount(), 0);
     for (const value of calls.flat()) assert.doesNotMatch(String(value), /PRIVATE|\n/);
+  } finally { await bridge.close(); }
+});
+
+test('a model variant reaches the default info logger by model code only', async (t) => {
+  const storage = new Storage('/unused');
+  storage.read = async () => undefined;
+  storage.write = async () => {};
+  const backend = fixtureBackend();
+  const bridge = new Eufy(storage, 'mega', false, () => backend);
+  const info = t.mock.method(console, 'info', () => {});
+  const error = t.mock.method(console, 'error', () => {});
+  bridge.on('model_variant', logModelVariant);
+  const text = (model: string) =>
+    `model=${model} is not a listed model. It works like the listed model of its camera type, for snapshots, live view, recordings and events, and is not yet confirmed on hardware, see docs/COMPATIBILITY.md`;
+  try {
+    await bridge.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    for (const model of ['T8142-X', 'T8142-X\nPRIVATE', undefined]) backend.emit('model_variant', model);
+    const calls = info.mock.calls.map(call => call.arguments);
+    assert.deepEqual(calls, [
+      ['Eufy model variant:', text('T8142-X')],
+      ['Eufy model variant:', text('unavailable')],
+      ['Eufy model variant:', text('unavailable')],
+    ]);
+    assert.equal(error.mock.callCount(), 0);
   } finally { await bridge.close(); }
 });
 

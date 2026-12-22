@@ -49,9 +49,9 @@ is available. If integration 0.8.5 is not offered, use the bridge logs. Follow t
    collection. Wait until startup completes or an error appears, and complete
    login verification if prompted.
 3. Open the app's **Logs** tab. For Docker, read the bridge container's logs.
-4. Copy all lines beginning with `Eufy discovery:`, `Eufy backend:` and
-   `Eufy experimental standalone:` from that startup attempt. Include `summary`,
-   every `device`, `issue` and `accessory` row, the matching `end` row, and connection/error
+4. Copy all lines beginning with `Eufy discovery:`, `Eufy backend:`,
+   `Eufy model variant:` and `Eufy experimental standalone:` from that startup
+   attempt. Include `summary`, every `device`, `issue` and `accessory` row, the matching `end` row, and connection/error
    records. If authentication fails before a summary is produced, include the
    available diagnostic lines.
 5. Review the excerpt using the privacy guidance below, then attach it as a text
@@ -90,7 +90,8 @@ Ignored non-security rows and data omitted by Eufy are outside this report.
 
 The client maps the C30 as `T8224` with device type `95`, following the pinned
 catalogue, and since client 0.18.1 also admits the reported type `96`.
-Discovery requires one of those exact model/type pairs, the values Eufy
+Discovery requires one of those exact model/type pairs, or from bridge 0.8.63 an
+[unlisted variant](COMPATIBILITY.md#unlisted-model-variants), the values Eufy
 actually returns and the received owner relationship. The report helps
 distinguish discovery rejection, parent problems and setup failure.
 

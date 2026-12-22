@@ -842,7 +842,9 @@ other cases get neither, with the option on or off. A camera whose model the
 library supports only behind a HomeBase, found without one, appears as an
 `invalid_device_relationship` issue row. A camera whose model/type pair the
 library does not recognize, including a known model code reported with another
-type, appears as an `unsupported_device` issue row with its model code and type
+type and an [unlisted variant](COMPATIBILITY.md#unlisted-model-variants)
+without a HomeBase 3, appears as an `unsupported_device` issue row with its model
+code and type
 in the `Eufy discovery:` report and in **Download diagnostics**, and as an
 `Eufy backend: unsupported_device` line.
 

@@ -2796,6 +2796,65 @@ test('a raw T8404 row through the shipped client becomes a HomeBase 3 camera (#2
   }
 });
 
+// Raw rows of unlisted models go through the installed client, so a pin without the
+// variant admission fails here.
+test('unlisted models of a known camera type become HomeBase 3 cameras and are named once', async () => {
+  const f = fixture();
+  const faults: unknown[][] = [];
+  const variants: unknown[] = [];
+  f.backend.on('backend_fault', (...args) => faults.push(args));
+  f.backend.on('model_variant', (model) => variants.push(model));
+  const BASE = 'T8030PRIVATE';
+  const row = (device_sn: string, parent_sn: string, device_model: string, device_type: number) => ({
+    category: 'eufy_security',
+    device_sn,
+    parent_sn,
+    device_model,
+    device_type,
+    main_sw_version: '3.8.9.4',
+    device_name: 'PRIVATE_NAME',
+    p2p_did: 'PRIVATE_DID',
+    p2p_license: 'PRIVATE_LICENSE',
+    member: { admin_user_id: 'PRIVATE_ADMIN' },
+    params: [{ param_type: 1176, param_value: '192.168.1.42' }],
+  });
+  const rows = [
+    row(BASE, '', 'T8030', 18),
+    row('H3_LISTED', BASE, 'T8142', 15),
+    row('H3_VARIANT_A', BASE, 'T8142-X', 15),
+    row('H3_VARIANT_B', BASE, 'T8142-X', 15),
+    row('H3_DOORBELL', BASE, 'T8215-Z', 97),
+    row('H3_UNKNOWN_TYPE', BASE, 'T8142-X', 9999),
+    row('SOLO', '', 'T8142-X', 15),
+  ];
+  // The installed library's discovery, with only the cloud boundary synthetic.
+  const actual = Object.assign(Object.create(EufyMegaClient.prototype), {
+    experimentalStandalone: false,
+    cloud: { call: async () => ({ devices: rows }) },
+  }) as EufyMegaClient;
+  f.client.discoverDevices = () => actual.discoverDevices();
+  try {
+    assert.equal((await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' })).state, 'connected');
+    assert.deepEqual(variants, ['T8142-X', 'T8215-Z']);
+    assert.deepEqual(faults, [
+      ['unsupported_device', 'device_model=T8142-X device_type=9999'],
+      ['unsupported_device', 'device_model=T8142-X device_type=15'],
+    ]);
+    const report = f.backend.supportReport();
+    const cameras = report.last_discovery
+      .filter((r) => r.event === 'device' && r.model !== 'T8030')
+      .map((r) => [r.model, r.relationship, r.relationship_reason, r.owner_status]);
+    assert.deepEqual(
+      cameras,
+      ['T8142', 'T8142-X', 'T8142-X', 'T8215-Z'].map((model) => [model, 'station', null, 'connected']),
+    );
+    assert.deepEqual(f.backend.inventory().map((camera) => camera.model), ['T8142', 'T8142-X', 'T8142-X', 'T8215-Z']);
+    assert.doesNotMatch(JSON.stringify(report), /PRIVATE|192\.168\.1\.42|H3_/);
+  } finally {
+    await f.backend.close();
+  }
+});
+
 // #154: with the opt-in, each standalone row the installed client keeps at
 // standalone_transport_unverified is named once per discovery by model code only.
 for (const enabled of [true, false])
