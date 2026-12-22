@@ -53,8 +53,8 @@ is available. If integration 0.8.5 is not offered, use the bridge logs. Follow t
 4. Copy all lines beginning with `Eufy discovery:`, `Eufy backend:`,
    `Eufy model variant:` and `Eufy experimental standalone:` from that startup
    attempt. Include `summary`, every `device`, `issue` and `accessory` row, the
-   matching `end` row, and connection/error records. If authentication fails before a summary is produced, include the
-   available diagnostic lines.
+   matching `end` row, and connection/error records. If authentication fails
+   before a summary is produced, include the available diagnostic lines.
 5. Review the excerpt using the privacy guidance below, then attach it as a text
    file or paste it in a code block on the existing issue.
 

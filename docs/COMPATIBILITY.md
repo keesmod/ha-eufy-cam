@@ -406,7 +406,8 @@ The bridge log names each such model once per discovery in a line beginning with
 `Eufy model variant:`. No variant is confirmed on hardware yet. Reports of
 working or failing features are welcome, see [below](#report-your-installation).
 A camera with another type, without a HomeBase 3 or on HomeBase firmware below
-2.0.9.7 still appears as `unsupported_device`. See the
+2.0.9.7 still appears as `unsupported_device`. So does an unlisted lock or parcel
+box with a camera. See the
 [client rules](https://github.com/keesmod/eufy-mega-client/blob/main/docs/DISCOVERY.md#model-variants-03118).
 
 ## Report your installation
