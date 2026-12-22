@@ -422,7 +422,7 @@ test('a model variant reaches the default info logger by model code only', async
   const error = t.mock.method(console, 'error', () => {});
   bridge.on('model_variant', logModelVariant);
   const text = (model: string) =>
-    `model=${model} is not a listed model. It works like the listed model of its camera type, for snapshots, live view, recordings and events, and is not yet confirmed on hardware, see docs/COMPATIBILITY.md`;
+    `model=${model} is not a listed model. It is treated like the listed model of its camera type, only for snapshots, live view, recordings and events, and is not yet confirmed on hardware, see docs/COMPATIBILITY.md`;
   try {
     await bridge.login({ username: 'fixture', password: 'fixture', country: 'NL' });
     for (const model of ['T8142-X', 'T8142-X\nPRIVATE', undefined]) backend.emit('model_variant', model);

@@ -9,6 +9,7 @@ No live stream or optional debug logging is needed to generate discovery evidenc
 
 | Collection method | Bridge | Bundled library | HA integration |
 |---|---|---|---|
+| [Model variant lines](COMPATIBILITY.md#unlisted-model-variants) in the bridge log | 0.8.63 | 0.31.18 | No integration update needed to read bridge logs |
 | [Failed downloads](#failed-recordings) with `camera_ref`, `camera_model`, `storage_type` and `transfer_` fields in recording query records | 0.8.57 | 0.31.12 | 0.8.66 for the download, none for the log lines |
 | [HomeBase 3 history pages](#homebase-3-history-pages) in `history_pages` of recording query records, and a record for a day read page by page | 0.8.55 | 0.31.10 | 0.8.64 for the download, none for the log lines |
 | [Live limit counts](#live-limit-per-camera) in `support.live_max_seconds_cameras` and the `Eufy live bound:` log lines | 0.8.55 | 0.31.9 | 0.8.64 for the download, none for the log lines |
@@ -51,8 +52,8 @@ is available. If integration 0.8.5 is not offered, use the bridge logs. Follow t
 3. Open the app's **Logs** tab. For Docker, read the bridge container's logs.
 4. Copy all lines beginning with `Eufy discovery:`, `Eufy backend:`,
    `Eufy model variant:` and `Eufy experimental standalone:` from that startup
-   attempt. Include `summary`, every `device`, `issue` and `accessory` row, the matching `end` row, and connection/error
-   records. If authentication fails before a summary is produced, include the
+   attempt. Include `summary`, every `device`, `issue` and `accessory` row, the
+   matching `end` row, and connection/error records. If authentication fails before a summary is produced, include the
    available diagnostic lines.
 5. Review the excerpt using the privacy guidance below, then attach it as a text
    file or paste it in a code block on the existing issue.
@@ -93,7 +94,9 @@ catalogue, and since client 0.18.1 also admits the reported type `96`.
 Discovery requires one of those exact model/type pairs, or from bridge 0.8.63 an
 [unlisted variant](COMPATIBILITY.md#unlisted-model-variants), the values Eufy
 actually returns and the received owner relationship. The report helps
-distinguish discovery rejection, parent problems and setup failure.
+distinguish discovery rejection, parent problems and setup failure. Sections
+below that say a suffix or another model stays `unsupported_device` describe the
+release they name.
 
 On 2026-09-23 the reporter of
 [issue #40](https://github.com/keesmod/ha-eufy-cam/issues/40#issuecomment-5801839459)

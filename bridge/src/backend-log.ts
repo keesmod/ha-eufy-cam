@@ -23,7 +23,7 @@ export function logModelVariant(model: unknown): void {
   // Revalidate at this logging boundary. Never log an ID, name or raw value.
   console.info(
     'Eufy model variant:',
-    `model=${diagnosticModel(model)} is not a listed model. It works like the listed model of its camera type, for snapshots, live view, recordings and events, and is not yet confirmed on hardware, see docs/COMPATIBILITY.md`,
+    `model=${diagnosticModel(model)} is not a listed model. It is treated like the listed model of its camera type, only for snapshots, live view, recordings and events, and is not yet confirmed on hardware, see docs/COMPATIBILITY.md`,
   );
 }
 

@@ -397,15 +397,16 @@ HomeBase 3 stay under 100 recordings.
 ## Unlisted model variants
 
 From bridge 0.8.63 a camera on a HomeBase 3 with a model code that is not listed,
-such as a new regional suffix of the `T8142`, works without a new release when
-Eufy reports a camera type that is already supported. It gets snapshots, live
-view, recordings and events like the listed model of that type. It gets no
-presets, pan and tilt, talkback, light or camera switch.
+such as a new regional suffix of the `T8142`, is accepted without a new release
+when Eufy reports a camera type that is already supported on a HomeBase 3. It is
+treated like the listed model of that type for snapshots, live view, recordings
+and events. It gets no presets, pan and tilt, talkback, light or camera switch.
 
 The bridge log names each such model once per discovery in a line beginning with
 `Eufy model variant:`. No variant is confirmed on hardware yet. Reports of
 working or failing features are welcome, see [below](#report-your-installation).
-A camera with an unknown type still appears as `unsupported_device`. See the
+A camera with another type, without a HomeBase 3 or on HomeBase firmware below
+2.0.9.7 still appears as `unsupported_device`. See the
 [client rules](https://github.com/keesmod/eufy-mega-client/blob/main/docs/DISCOVERY.md#model-variants-03118).
 
 ## Report your installation
