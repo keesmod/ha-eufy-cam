@@ -50,15 +50,12 @@ The bridge refuses a move for any other camera with `capability_unavailable`
 before the client is called, see [preset moves](PROTOCOL.md#preset-moves-0841).
 
 Bridge 0.8.58 with client 0.31.13 adds an optional `panTilt` capability with
-the same fields ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)). The
-client reports it available only for the SoloCam S340 `T8170` and Floodlight
-Cam E340 `T8425` on a HomeBase 3 and for the Indoor Cam 2K Pan & Tilt `T8410`
-on the experimental standalone route. This is experimental. Users reported
-steps working on all three cameras, see
-[pan and tilt steps](USAGE.md#pan-and-tilt-steps). From bridge 0.8.60 with
-client 0.31.15 the client also reports it available for the `T8410` on a
-HomeBase 3 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), not yet
-confirmed on hardware. Every other camera reports it unsupported, with reason
+the same fields ([#430](https://github.com/keesmod/ha-eufy-cam/issues/430)). See
+[pan and tilt steps](USAGE.md#pan-and-tilt-steps) for the exact models,
+required bridge versions and hardware reports. From bridge 0.8.63 with
+client 0.31.18 it covers 16 models on a HomeBase 3. Four also qualify on the
+experimental standalone route (`T8410`, `T8410C`, `T8419` and `T8W11C`).
+Every other camera reports it unsupported, with reason
 `operation_outside_hardware_scope` or an earlier failure. An older client omits
 the field. A missing field means unavailable. Integration 0.8.67 shows the pan
 and tilt buttons, and the
