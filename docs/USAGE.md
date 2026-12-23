@@ -825,11 +825,12 @@ that name too. This is read on one HomeBase 3.
   you rename it in the Eufy app. A scene saved with such a name asks the HomeBase
   to confirm the mode even when it is already active, so it can fail while the
   HomeBase is busy.
-- A scene that you save while the list shows the app name holds that name. **Save
-  it again after you rename the mode**, because Home Assistant skips a scene with an
-  old name and only logs a warning, so the mode does not change. An automation or
-  script that selects an old app name fails with an error. `Custom 1`, `Custom 2`
-  and `Custom 3` avoid both.
+- Do not select the **app name** in an automation, script or scene if you may
+  rename the mode later. With an old name, an automation or script fails with an
+  error. A scene leaves Guard Mode unchanged and only logs a warning, while the
+  rest of the scene still runs. If another custom mode has that name now, that mode
+  is selected. A scene saved in Home Assistant holds the app name, so change it to
+  `Custom 1`, `Custom 2` or `Custom 3` in the YAML of the scene.
 - A trigger, condition or template that **compares** the state with `Custom 1`
   no longer matches once the mode has a name. Change it to the new name.
 - The states of the alarm panel do not change: `armed_custom_bypass` is Custom 1,
