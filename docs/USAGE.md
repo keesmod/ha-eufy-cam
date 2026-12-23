@@ -356,7 +356,8 @@ mode and the time Home Assistant recorded the change. For example, **HomeBase 3
 - The card reads the history of the **Guard Mode** entity from Home Assistant.
   The recorder keeps 10 days by default (`purge_keep_days`). If history is
   unavailable, the recordings still appear. A restart that brings back the
-  same mode adds no row.
+  same mode adds no row, unless its
+  [name from the Eufy app](#custom-guard-mode-names) changed.
 - A day or filter with no recordings shows no changes. Mode rows cannot be
   played, selected or deleted. Each page still holds up to 12 recordings.
   A change appears on the page of the next recording in the list. Any changes
@@ -821,13 +822,19 @@ that name too. This is read on one HomeBase 3.
 
 - An automation, script or scene that **selects** `Custom 1`, `Custom 2` or
   `Custom 3` keeps working. These names always select the same mode, also after
-  you rename it in the Eufy app.
+  you rename it in the Eufy app. A scene saved with such a name asks the HomeBase
+  to confirm the mode even when it is already active, so it can fail while the
+  HomeBase is busy. Save the scene again to store the new name.
 - A trigger, condition or template that **compares** the state with `Custom 1`
-  no longer matches once the mode has a name. Change it to the new name, or use
-  the alarm panel, whose states do not change: `armed_custom_bypass` is Custom 1,
-  `armed_night` is Custom 2 and `armed_vacation` is Custom 3.
+  no longer matches once the mode has a name. Change it to the new name.
+- The states of the alarm panel do not change: `armed_custom_bypass` is Custom 1,
+  `armed_night` is Custom 2 and `armed_vacation` is Custom 3. The panel is no exact
+  replacement in an automation. It shows the mode that is active under Schedule
+  and Geofencing, and arming, pending and triggered instead of the mode.
 - After you rename a mode in the Eufy app, restart the bridge app to see the new
   name. The bridge reads the names when it starts or signs in again.
+- When a name first appears or changes while its mode is active, Home Assistant
+  records a state change. The Events card then shows one row for it.
 - A custom mode keeps its standard name when it has no name in the Eufy app, when
   two custom modes share a name, or when its name is that of another mode, such
   as Home.
