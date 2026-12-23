@@ -26,12 +26,12 @@ Anker.
   (`T8960`) of a HomeBase 3, and the Doorbell Chime (`T8026`) as a device
   without functions, see [HomeBase accessories](docs/USAGE.md#homebase-accessories).
 
-A SoloCam S340 (`T8170`) on a HomeBase 3 gets experimental buttons that move
-it to a preset saved in the Eufy app, see [preset positions](docs/USAGE.md#preset-positions),
-and buttons and live view arrows that turn it one step, see
-[pan and tilt steps](docs/USAGE.md#pan-and-tilt-steps). A Floodlight Cam E340
-(`T8425`) on a HomeBase 3 and an Indoor Cam 2K Pan & Tilt (`T8410`), standalone
-or on a HomeBase 3, get the same step buttons and arrows, and the `T8425` also gets the preset buttons.
+Sixteen camera models on a HomeBase 3 get experimental buttons and live view
+arrows that turn the camera one step. The `T8410`, `T8410C`, `T8419` and `T8W11C`
+also get them with `experimental_standalone` enabled without a HomeBase.
+See [pan and tilt steps](docs/USAGE.md#pan-and-tilt-steps) for the model list.
+The SoloCam S340 (`T8170`) and Floodlight Cam E340 (`T8425`) on a HomeBase 3
+also get buttons for [preset positions](docs/USAGE.md#preset-positions) saved in the Eufy app.
 The S340, the
 eufyCam 3 (`T8160`), Video Doorbell Dual (`T8213`), Video Doorbell E340
 (`T8214`), Floodlight Cam E340 (`T8425`) and Indoor Cam C220 (`T8W11C`) on a

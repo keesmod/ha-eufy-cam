@@ -2,6 +2,7 @@
 
 ## 0.8.72 - Unreleased
 
+- Added pan and tilt buttons and live view arrows for the `T8410C` and 12 more models ([#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.
 - The Eufy Events calendar marks days with recordings matching the selected detection types ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)), software-verified.
 - The Eufy Events card can hide the title and calendar and put **Select** beside the filters ([#519](https://github.com/keesmod/ha-eufy-cam/issues/519)), software-verified.
 - New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, are now accepted without waiting for a release ([#530](https://github.com/keesmod/ha-eufy-cam/pull/530)), not yet confirmed on hardware.

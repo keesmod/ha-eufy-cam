@@ -586,7 +586,8 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   snapshot, live view and recordings are unsupported, until
   `experimental_standalone` is on. With the option it tries its own local
   session for snapshot and live view, see the standalone cameras below. It has
-  no Camera switch or pan and tilt. Behind a HomeBase 3 it gets the card's
+  no Camera switch. Bridge 0.8.63 adds [pan and tilt](USAGE.md#pan-and-tilt-steps)
+  on both routes. Behind a HomeBase 3 it gets the card's
   experimental **Talk** button from integration 0.8.67 with bridge 0.8.58 and
   client 0.31.13 ([issue #431](https://github.com/keesmod/ha-eufy-cam/issues/431)),
   not on the standalone route, see [talkback](USAGE.md#talkback), reported
@@ -799,6 +800,15 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   only stores its video does not change that. Without the option, or when the
   inventory lists it under a HomeBase 3 parent, its snapshot, live view and
   recordings stay unsupported.
+- **Pan and tilt on 13 additional models** is experimental from bridge
+  0.8.63 with client 0.31.18. All have HomeBase 3 steps. The `T8410C`, `T8419`
+  and both types of `T8W11C` also join the `T8410` on the experimental
+  standalone route. See [models and buttons](USAGE.md#pan-and-tilt-steps).
+  On 2026-12-23 the [#535 reporter](https://github.com/keesmod/ha-eufy-cam/issues/535)
+  confirmed steps on two standalone `T8410` cameras. Their standalone
+  `T8410C` (hardware P0, firmware 3.3.4.4) turned in the Eufy app, with live
+  view and snapshots but no buttons in integration 0.8.71 with bridge
+  0.8.63-beta.2. The new steps have not yet been confirmed on hardware.
 - **SoloCam S340 `T8170`, type 48**, behind a HomeBase 3 gets four preset
   buttons from integration 0.8.50 with bridge 0.8.41 and client 0.30.3
   ([issue #229](https://github.com/keesmod/ha-eufy-cam/issues/229)). They are
