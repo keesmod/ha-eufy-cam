@@ -830,7 +830,8 @@ that name too. This is read on one HomeBase 3.
   error. A scene leaves Guard Mode unchanged and only logs a warning, while the
   rest of the scene still runs. If another custom mode has that name now, that mode
   is selected. A scene saved in Home Assistant holds the app name, so change it to
-  `Custom 1`, `Custom 2` or `Custom 3` in the YAML of the scene.
+  `Custom 1`, `Custom 2` or `Custom 3` in the YAML of the scene. The list keeps
+  its order: the three modes after Schedule are Custom 1, Custom 2 and Custom 3.
 - A trigger, condition or template that **compares** the state with `Custom 1`
   no longer matches once the mode has a name. Change it to the new name.
 - The states of the alarm panel do not change: `armed_custom_bypass` is Custom 1,
