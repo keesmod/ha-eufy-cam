@@ -2,6 +2,7 @@
 
 ## 0.8.63 - Unreleased
 
+- The bridge passes the names of custom guard modes from the Eufy app to the integration ([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)), read on one HomeBase 3.
 - Added pan and tilt buttons and live view arrows for the `T8410C` and 12 more models ([#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.
 - The bridge supports filtering recording days by detection type in the Eufy Events calendar ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)), software-verified.
 - New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, are now accepted without waiting for a release ([#530](https://github.com/keesmod/ha-eufy-cam/pull/530)), not yet confirmed on hardware.

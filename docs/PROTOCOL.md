@@ -576,6 +576,24 @@ otherwise with 400 `invalid_mode`, before anything is sent.
 | 0.8.44 | 0.8.52 | No accessories and no Off option. Off as the current mode shows disarmed on the alarm panel and unknown in Guard Mode. Everything else unchanged |
 | 0.8.43 | 0.8.53 | No accessories and no Off option. Everything else unchanged |
 
+## Custom guard mode names, 0.8.63
+
+From bridge 0.8.63 with client 0.31.18, each station row in `/v1/state` has
+`mode_names`, an object with the names from the Eufy app of the custom modes, for
+example `{"3": "Night"}`
+([issue #538](https://github.com/keesmod/ha-eufy-cam/issues/538)). A key is the mode
+number `3`, `4` or `5` as text. A name has at most 64 characters. A mode without
+a name has no key, and without any name the object is empty. `protocol` stays 1.
+
+The client reads the names from the account inventory at discovery, so a new name
+appears after a bridge restart or a new sign-in. `POST /v1/stations/{serial}/mode` still
+takes only the number. The names are private text and stay out of the log and the
+diagnostics download.
+
+Integration 0.8.72 ignores a malformed name or key and keeps the row. Older
+integrations ignore `mode_names`. With an older bridge, or without names, the
+integration shows Custom 1, 2 and 3 as before.
+
 ## Guard mode errors and bounds, 0.8.53
 
 From bridge 0.8.53 with client 0.31.8, a guard mode change recovers from a

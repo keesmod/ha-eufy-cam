@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -27,6 +29,28 @@ MODES = {
     47: "Geofencing",
     63: "Disarmed",
 }
+
+
+# A custom mode with one of these names keeps its standard name: the names of the
+# other modes, and the states Home Assistant uses for a missing value.
+_RESERVED = {name.casefold() for name in MODES.values()} | {
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+}
+
+
+def mode_labels(info: StationInfo) -> dict[int, str]:
+    """The label of every mode, a custom mode by its name in the Eufy app (#538).
+
+    Every label names one mode. Custom modes that share a name, or that use a
+    reserved one, keep their standard name.
+    """
+    used = Counter(name.casefold() for name in info.mode_names.values())
+    return MODES | {
+        mode: name
+        for mode, name in info.mode_names.items()
+        if used[name.casefold()] == 1 and name.casefold() not in _RESERVED
+    }
 
 
 def station_device_fields(info: StationInfo) -> dict[str, Any]:

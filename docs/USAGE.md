@@ -356,7 +356,8 @@ mode and the time Home Assistant recorded the change. For example, **HomeBase 3
 - The card reads the history of the **Guard Mode** entity from Home Assistant.
   The recorder keeps 10 days by default (`purge_keep_days`). If history is
   unavailable, the recordings still appear. A restart that brings back the
-  same mode adds no row.
+  same mode adds no row, unless its
+  [name from the Eufy app](#custom-guard-mode-names) changed.
 - A day or filter with no recordings shows no changes. Mode rows cannot be
   played, selected or deleted. Each page still holds up to 12 recordings.
   A change appears on the page of the next recording in the list. Any changes
@@ -810,6 +811,40 @@ Setting Off from Home Assistant is reported working on one HomeBase 3
 Before rolling back to bridge 0.8.43 or older, switch the HomeBase away from
 Off. Older bridges cannot read Off and keep reconnecting to a HomeBase that is
 in Off.
+
+### Custom guard mode names
+
+From integration 0.8.72 with bridge 0.8.63, **Guard Mode** shows a custom mode
+under the name you gave it in the Eufy app, such as Night instead of Custom 1
+([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)). The
+[guard mode rows](#guard-mode-changes-in-the-list) of the Events card then use
+that name too. This is read on one HomeBase 3.
+
+- An automation, script or scene that **selects** `Custom 1`, `Custom 2` or
+  `Custom 3` keeps working. These names always select the same mode, also after
+  you rename it in the Eufy app. A scene saved with such a name asks the HomeBase
+  to confirm the mode even when it is already active, so it can fail while the
+  HomeBase is busy.
+- Do not select the **app name** in an automation, script or scene if you may
+  rename the mode later. With an old name, an automation or script fails with an
+  error. A scene leaves Guard Mode unchanged and only logs a warning, while the
+  rest of the scene still runs. If another custom mode has that name now, that mode
+  is selected. A scene saved in Home Assistant holds the app name, so change it to
+  `Custom 1`, `Custom 2` or `Custom 3` in the YAML of the scene. The list keeps
+  its order: the three modes after Schedule are Custom 1, Custom 2 and Custom 3.
+- A trigger, condition or template that **compares** the state with `Custom 1`
+  no longer matches once the mode has a name. Change it to the new name.
+- The states of the alarm panel do not change: `armed_custom_bypass` is Custom 1,
+  `armed_night` is Custom 2 and `armed_vacation` is Custom 3. The panel is no exact
+  replacement in an automation. It shows the mode that is active under Schedule
+  and Geofencing, and arming, pending and triggered instead of the mode.
+- After you rename a mode in the Eufy app, restart the bridge app to see the new
+  name. The bridge reads the names when it starts or signs in again.
+- When a name first appears or changes while its mode is active, Home Assistant
+  records a state change. The Events card then shows one row for it.
+- A custom mode keeps its standard name when it has no name in the Eufy app, when
+  two custom modes share a name, or when its name is that of another mode, such
+  as Home.
 
 ### When a mode change fails
 
