@@ -317,6 +317,7 @@ class MegaStations implements BackendStations {
           arm_delay: state?.armDelay ?? 0,
           modes: [...guardModes],
           extra_modes: extraModes(state),
+          mode_names: { ...device.guardModeNames },
         };
       });
   }

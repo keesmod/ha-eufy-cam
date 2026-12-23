@@ -8,7 +8,23 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import StationInfo
 from .coordinator import EufyConfigEntry, EufyCoordinator
-from .station import MODES, EufyStationEntity
+from .station import MODES, EufyStationEntity, mode_labels
+
+
+class GuardModeOptions(list[str]):
+    """The labels to choose from, which also accept each mode's standard name.
+
+    Home Assistant refuses an option that is not in this list before it asks the
+    entity. An automation or scene that selects "Custom 1" must keep working when
+    the list shows the name from the Eufy app (#538), without a second entry.
+    """
+
+    def __init__(self, modes: list[int], labels: dict[int, str]) -> None:
+        super().__init__(labels[mode] for mode in modes)
+        self._standard = tuple(MODES[mode] for mode in modes)
+
+    def __contains__(self, option: object) -> bool:
+        return super().__contains__(option) or option in self._standard
 
 
 async def async_setup_entry(
@@ -51,16 +67,19 @@ class EufyGuardMode(EufyStationEntity, SelectEntity):
         current = info.guard_mode
         if current is not None and current in MODES and current not in modes:
             modes = [*modes, current]
-        return [MODES[mode] for mode in modes]
+        return GuardModeOptions(modes, mode_labels(info))
 
     @property
     def current_option(self) -> str | None:
         info = self.info
-        return (
-            MODES.get(info.guard_mode) if info and info.guard_mode is not None else None
-        )
+        if info is None or info.guard_mode is None:
+            return None
+        return mode_labels(info).get(info.guard_mode)
 
     async def async_select_option(self, option: str) -> None:
+        info = self.info
+        labels = mode_labels(info) if info else MODES
+        # A label never equals the standard name of another mode.
         await self.set_mode(
-            next(mode for mode, name in MODES.items() if name == option)
+            next(mode for mode in MODES if option in (labels[mode], MODES[mode]))
         )

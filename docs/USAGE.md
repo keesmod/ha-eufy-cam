@@ -811,6 +811,27 @@ Before rolling back to bridge 0.8.43 or older, switch the HomeBase away from
 Off. Older bridges cannot read Off and keep reconnecting to a HomeBase that is
 in Off.
 
+### Custom guard mode names
+
+From integration 0.8.72 with bridge 0.8.63, **Guard Mode** shows a custom mode
+under the name you gave it in the Eufy app, such as Night instead of Custom 1
+([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)). The
+[guard mode rows](#guard-mode-changes-in-the-list) of the Events card then use
+that name too. This is read on one HomeBase 3.
+
+- An automation, script or scene that **selects** `Custom 1`, `Custom 2` or
+  `Custom 3` keeps working. These names always select the same mode, also after
+  you rename it in the Eufy app.
+- A trigger, condition or template that **compares** the state with `Custom 1`
+  no longer matches once the mode has a name. Change it to the new name, or use
+  the alarm panel, whose states do not change: `armed_custom_bypass` is Custom 1,
+  `armed_night` is Custom 2 and `armed_vacation` is Custom 3.
+- After you rename a mode in the Eufy app, restart the bridge app to see the new
+  name. The bridge reads the names when it starts or signs in again.
+- A custom mode keeps its standard name when it has no name in the Eufy app, when
+  two custom modes share a name, or when its name is that of another mode, such
+  as Home.
+
 ### When a mode change fails
 
 A mode change from the alarm panel, **Guard Mode** or an automation waits until

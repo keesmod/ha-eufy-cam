@@ -4467,7 +4467,7 @@ function fixtureAccessories() {
 }
 const sharedStateFrame = JSON.parse(
   readFileSync(new URL('../../tests/fixtures/state-accessories.json', import.meta.url), 'utf8'),
-) as { accessories: unknown[]; stations: { modes: number[]; extra_modes: number[] }[] };
+) as { accessories: unknown[]; stations: { modes: number[]; extra_modes: number[]; mode_names: Record<string, string> }[] };
 test('accessory rows match the shared integration fixture and each changed reading sends one state frame (#275)', async () => {
   const f = fixture();
   const { accessories, states } = fixtureAccessories();
@@ -4636,6 +4636,39 @@ test('Off is offered and sent only where the client reports it settable, and mod
     // The frame keeps the legacy list a 0.8.52 integration accepts, and matches the shared fixture.
     assert.deepEqual(row!.modes, sharedStateFrame.stations[0]!.modes);
     assert.deepEqual(row!.extra_modes, sharedStateFrame.stations[0]!.extra_modes);
+  } finally {
+    await f.backend.close();
+  }
+});
+test('a HomeBase row carries the names of its custom guard modes, and no log or report does (#538)', async () => {
+  const f = fixture();
+  const discover = f.client.discoverDevices;
+  let names: Record<number, string> | undefined;
+  f.client.discoverDevices = async () => {
+    const result = await discover();
+    return {
+      ...result,
+      devices: result.devices.map((device: Device) =>
+        device.kind === 'station' && names ? { ...device, guardModeNames: names } : device,
+      ),
+    };
+  };
+  const emitted: unknown[] = [];
+  const emit = f.backend.emit.bind(f.backend);
+  f.backend.emit = ((event: string, ...args: unknown[]) => {
+    emitted.push([event, ...args]);
+    return emit(event as never, ...(args as never[]));
+  }) as typeof f.backend.emit;
+  const login = () => f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+  try {
+    await login();
+    assert.deepEqual(f.backend.stations.inventory()[0]!.mode_names, {});
+    names = { 3: 'Synthetic night' };
+    await login();
+    const [row] = f.backend.stations.inventory();
+    assert.deepEqual(row!.mode_names, names);
+    assert.deepEqual(JSON.parse(JSON.stringify(row!.mode_names)), sharedStateFrame.stations[0]!.mode_names);
+    assert.doesNotMatch(JSON.stringify([emitted, f.backend.supportReport()]), /Synthetic night/);
   } finally {
     await f.backend.close();
   }

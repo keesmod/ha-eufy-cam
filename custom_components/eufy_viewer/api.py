@@ -456,6 +456,9 @@ class StationInfo:
     # Settable modes outside the legacy list, from bridge 0.8.44. Today only Off
     # (6) on a HomeBase with a paired keypad. Older bridges omit the key.
     extra_modes: list[int] = field(default_factory=list)
+    # Names from the Eufy app of the custom modes (#538), from bridge 0.8.63.
+    # Older bridges omit the key.
+    mode_names: dict[int, str] = field(default_factory=dict)
 
     @property
     def settable_modes(self) -> list[int]:
@@ -473,6 +476,9 @@ READING_SOURCES = {"p2p", "push", "cloud"}
 # Guard modes a bridge may report as extra settable modes. Off (6) is the mode a
 # keypad sets. Unknown values are ignored, never a reason to refuse the frame.
 EXTRA_MODES = {6}
+# The modes a user creates and names in the Eufy app, as the frame's keys.
+CUSTOM_MODES = {"3": 3, "4": 4, "5": 5}
+MODE_NAME_LIMIT = 64
 ACCESSORY_LIMIT = 100
 
 
@@ -518,6 +524,20 @@ def _extra_modes(item: dict[str, Any]) -> list[int]:
         ):
             modes.append(mode)
     return modes
+
+
+def _mode_names(item: dict[str, Any]) -> dict[int, str]:
+    """Well-formed names of custom modes only. Anything else is ignored."""
+    names = item.get("mode_names")
+    if not isinstance(names, dict):
+        return {}
+    return {
+        mode: name
+        for key, mode in CUSTOM_MODES.items()
+        if isinstance(name := names.get(key), str)
+        and len(name) <= MODE_NAME_LIMIT
+        and name.strip()
+    }
 
 
 def _reading(raw: Any) -> Reading | None:
@@ -854,6 +874,7 @@ class BridgeState:
                     arm_delay=arm_delay,
                     modes=modes,
                     extra_modes=_extra_modes(item),
+                    mode_names=_mode_names(item),
                 )
             accessories, dropped = parse_accessories(data, cameras, stations)
             metrics = data.get("notification_metrics", {})

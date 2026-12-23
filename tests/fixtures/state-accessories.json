@@ -42,7 +42,8 @@
       "alarm_delay": 0,
       "arm_delay": 0,
       "modes": [0, 1, 2, 3, 4, 5, 47, 63],
-      "extra_modes": [6]
+      "extra_modes": [6],
+      "mode_names": {"3": "Synthetic night"}
     }
   ],
   "accessories": [
