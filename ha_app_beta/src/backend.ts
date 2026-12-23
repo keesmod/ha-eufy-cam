@@ -82,6 +82,8 @@ export interface StationInfo {
   modes: number[];
   /** Further settable modes, today only 6 (Off) on a HomeBase with an admitted keypad (#275). */
   extra_modes: number[];
+  /** The names from the Eufy app of the custom modes 3, 4 and 5, by mode number (#538). Empty without names. */
+  mode_names: Record<string, string>;
 }
 /** One value of a HomeBase accessory as the client last saw it (#275). */
 export interface AccessoryReadingInfo {
