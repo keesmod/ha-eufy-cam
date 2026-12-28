@@ -229,7 +229,7 @@ class RecordingsView(HomeAssistantView):
             # The station limit applies before filtering. Do not expose the
             # station's count or truncation flag to a single-camera reader.
             rows = result.get("recordings")
-            if not isinstance(rows, list) or len(rows) > 20:
+            if not isinstance(rows, list) or len(rows) > 1280:
                 raise BridgeError("Invalid preview response")
             visible = []
             for row in rows:

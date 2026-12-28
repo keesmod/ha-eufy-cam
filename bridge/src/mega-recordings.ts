@@ -126,6 +126,7 @@ export class MegaRecordings implements BackendRecordings {
   }
   /** A removed camera must not regain its old references if it returns later. */
   forgetCamera(serial: string): void {
+    this.previewGeneration++;
     this.contexts.delete(serial);
     for (const [id, ref] of this.references)
       if (ref.record.deviceId === serial) this.references.delete(id);
@@ -288,6 +289,27 @@ export class MegaRecordings implements BackendRecordings {
   async list(serial: string, date: string, signal: AbortSignal) {
     return this.timeline([serial], date, signal);
   }
+  /** Authenticated bridge diagnostic. Never forward rows or handles to HA. */
+  async previewPaging(serial: string, date: string, signal: AbortSignal) {
+    const owners = this.owners([serial]), owner = owners[0]!;
+    return this.run(signal, 'list', owners, async (client, _abort, options) => {
+      const generation = this.previewGeneration;
+      if (await this.checkCapability(serial) === 'full')
+        throw new RecordingError('capability_unavailable', 503);
+      this.metrics.queries++;
+      const page = await client.listRecordingPreviews(owner, date, [serial], options(owner));
+      this.checkPreviewSession(generation);
+      if (!('paging' in page) || !page.paging || typeof page.paging !== 'object')
+        throw new RecordingError('history_incomplete', 503);
+      const { rows, advances, end } = page.paging as Record<string, unknown>;
+      if (!Array.isArray(rows) || !rows.length || rows.length > 64 ||
+          rows.some(n => !Number.isInteger(n) || n < 0 || n > 20) ||
+          typeof advances !== 'number' || !Number.isInteger(advances) || advances < 0 || advances >= rows.length ||
+          typeof end !== 'string' || !['end_reached','changed','limit','timeout','rejected'].includes(end))
+        throw new RecordingError('history_incomplete', 503);
+      return { pages: rows.length, rows, advances, end };
+    });
+  }
   async timeline(
     serials: string[],
     date: string,
@@ -311,18 +333,28 @@ export class MegaRecordings implements BackendRecordings {
       }
       const rows: ListedRecording[] = [], previews: string[] = [];
       let returned = 0, truncated = false;
-      for (const [id, stationSerials] of byStation) {
+      // Preserve the full-history budget before optional preview continuation.
+      const boundedOwner = (ids: string[]) => Number(scopes.get(ids[0]!) !== 'full');
+      const ordered = [...byStation].sort((a,b) => boundedOwner(a[1]) - boundedOwner(b[1]));
+      const previewDeadline = performance.now() + 50000;
+      for (const [id, stationSerials] of ordered) {
         const bounded = scopes.get(stationSerials[0]!) !== 'full';
         if (stationSerials.some(serial => (scopes.get(serial) !== 'full') !== bounded))
           throw new RecordingError('history_incomplete', 503);
         this.metrics.queries++;
+        const previewOptions = () => ({ ...options(id), previewFirstPageOnly: summary, previewDeadline });
         const result = bounded
-          ? await client.listRecordingPreviews(id, date, stationSerials, options(id))
+          ? await client.listRecordingPreviews(id, date, stationSerials, previewOptions())
           : await client.listRecordings(id, date, stationSerials, options(id));
         if (bounded) {
+          // Older clients cannot establish coverage even on a short page.
+          const paged = Object.hasOwn(result, 'complete');
+          const coverage: unknown = 'complete' in result ? result.complete : undefined;
           if (!('truncated' in result) || !Array.isArray(result.recordings) ||
-              !Number.isInteger(result.returned) || result.returned > 20 || result.returned < result.recordings.length ||
-              result.truncated !== (result.returned === 20))
+              !Number.isInteger(result.returned) || result.returned < result.recordings.length ||
+              typeof result.truncated !== 'boolean' ||
+              (paged ? coverage !== false || !result.truncated || result.returned > (summary ? 20 : 1280)
+                : result.returned > 20 || result.truncated !== (result.returned === 20)))
             throw new RecordingError('history_incomplete', 503);
           previews.push(...stationSerials);
           truncated ||= result.truncated;

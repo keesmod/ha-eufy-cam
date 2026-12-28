@@ -762,7 +762,8 @@ Since bridge 0.8.39 with client 0.30.1 and integration 0.8.48, a recording
 operation leaves a `recording_query` record in `recent_events` and in the
 bridge's `Eufy discovery:` log lines
 ([issue #152](https://github.com/keesmod/ha-eufy-cam/issues/152)). A HomeBase
-gets one only for a failed operation, and since bridge 0.8.55 for a day read
+gets one for failed operations, interrupted HomeBase 2 paging and, since
+bridge 0.8.55, a HomeBase 3 day read
 page by page, see [HomeBase 3 history pages](#homebase-3-history-pages). The dialog's text, such as "Recordings
 are unavailable for this camera right now. Try again shortly.", does not say
 why. The record does.
@@ -810,15 +811,15 @@ The fields that tell the cases apart:
 |---|---|
 | `query_stage=admission` with `reason=station_busy` or `client_disconnected` | The bridge or client refused before connecting. Another operation held the camera, or the bridge's client was not connected |
 | `query_stage=connect` with `stage` and lookup fields | The camera's connection failed at that `stage`, read as in [lookup fields](#lookup-fields-of-a-connection-attempt). `connection_busy` means another connection was in flight |
-| `reason=device_request_timeout` at `query`, `query_answered=false`, `ack_code=null`, `unhandled_replies=0` | The camera stayed silent to the query for 15 seconds |
+| `reason=device_request_timeout` at `query`, `query_answered=false`, `ack_code=null`, `unhandled_replies=0` | The station did not answer within 15 seconds for the initial query or five seconds for a HomeBase 2 continuation |
 | The same with a non-zero `ack_code` | The camera refused the query command with that code |
-| The same with `ack_code=0` | The camera accepted the query command but sent no database answer within 15 seconds |
+| The same with `ack_code=0` | The camera accepted the query command but sent no database answer within the applicable query timeout |
 | The same with `unhandled_reason=unknown_cmd` | The camera answered without a usable inner command, its code is `unhandled_result_code`, for example -6006 |
 | The same with `unhandled_reason=parse_error` | The camera answered with something the session could not parse |
-| `reason=history_rejected` at `validate` | The camera answered and rejected the query with the database result in `result_code` |
+| `reason=history_rejected` at `validate` | The station rejected the query or an older HomeBase 2 row was invalid. A database result appears in `result_code` when available |
 | `reason=device_disconnected` at `query` | The session closed while the query waited |
 | `reason=cancelled` | The request was cancelled, by a second press or after the bridge's 60-second bound |
-| `reason=history_completeness_unconfirmed` with `history_pages=0` | The HomeBase answered a larger query with the same rows, which a HomeBase 3 reads page by page instead, or the day reached the 10,000-row bound. The card says "The complete day could not be confirmed" |
+| `reason=history_completeness_unconfirmed` with `history_pages=0` | For HomeBase 2 the continuation budget or cursor cooldown stopped the read. For full history the larger query repeated rows or hit the 10,000-row bound |
 | `history_pages` above 0 | A HomeBase 3 capped the day, and the list read it again page by page, see [HomeBase 3 history pages](#homebase-3-history-pages) |
 | `reason=download_timeout` at `transfer` | The download command left, but no media started within 40 s. `camera_model` gives the camera's model. `transfer_result_code`, `transfer_announced_ms` and `storage_type` show how far the HomeBase got, and the counts such as `transfer_binary_datagrams`, with `transfer_discarded`, where the media stopped in the bridge's session, see the [report contract](DEVELOPMENT.md#recording-query-records) |
 | `status=completed` with `rows_cipher_id` above 0 | The list worked, but downloads from a standalone camera will be refused with `recording_cipher_unavailable` |
@@ -864,13 +865,26 @@ that day:
 rows. A list that fails during these pages has `status=error` with its
 `reason`, such as `history_changed` when the day changed while it was read, and
 `returned=503`. The same outcome again in one report adds no record. A day
-under 100 recordings and every other HomeBase still leave no record when the
-list works. Integration 0.8.63 or older drops `history_pages` from the
+under 100 recordings on HomeBase 3 leaves no record when the list works. Integration 0.8.63 or older drops `history_pages` from the
 download, and the log lines carry it with any integration.
 
 The record is written when the day is read, so later log lines can push it out
 of view. Search the full bridge log for `recording_query` after opening such a
 day. **Download diagnostics** also keeps it in `support.recent_events`.
+
+### HomeBase 2 history pages
+
+A HomeBase 2 list always warns “Some HomeBase 2 recordings for this day
+may be missing.” A short page does not prove complete coverage. A requested
+single-page detection summary is a successful read. It does not report an
+error when the page fills.
+
+An interrupted continuation can log `status=error` with `returned=200` because
+the list keeps earlier rows. A changed overlap gives `history_changed`.
+A lost connection keeps `device_disconnected`. After a five-second cursor
+timeout the client skips continuation on that station for 15 minutes.
+The next full-page day can retry without signing in again. For page counts
+and the end reason see [the read-only paging check](USAGE.md#homebase-2-diagnostics).
 
 ### Deleted recordings
 

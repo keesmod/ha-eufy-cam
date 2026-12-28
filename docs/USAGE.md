@@ -10,11 +10,29 @@ The alarm panel reports state when the station reports it.
 Close live view first. On the camera card open **Recordings** or use
 **Eufy Events**. Select a camera and date, press **Show recordings** if
 shown and choose a clip with a play button. The calendar indicates
-activity anywhere on the station. The day list reads up to the newest 20
-station records using query `10017`, then filters by camera and local date.
-Even a short or empty list can omit clips. The card marks this limit.
+activity anywhere on the station. The client checks overlapping pages of
+20 station records using query `10017` before filtering by camera and local
+date. HomeBase 2 always warns that recordings may be missing, even on a
+marked day with no rows. The list retains rows up to the first failed
+overlap or invalid older entry. Detection summaries use the first page
+only. Paging beyond the first page is not yet confirmed on hardware.
 A mixed view keeps complete HomeBase 3 history checks. No HomeBase 2 entry
 can be selected for deletion.
+
+After installing a bridge with the paging client, a bridge administrator
+can check one camera and day over the authenticated local connection.
+Close live view, then send one
+`GET /v1/recordings?cameras=<camera>&date=YYYY-MM-DD&summary=paging`
+with the existing bridge authorization header. Keep the URL and header
+private. Only share the four fields of a successful response. `pages`
+counts answered pages, `rows` lists their sizes, `advances` counts extensions
+and `end` is `end_reached`, `changed`, `limit`, `timeout` or `rejected`.
+A full first page and at least one advance demonstrate paging beyond 20.
+A short page ends the read without proving completeness. The check uses
+at most 64 reads with a 20-second continuation budget. After a cursor
+timeout, the client skips later pages for that station for 15 minutes.
+A later request can retry without a new login.
+It requests no thumbnails, footage or recording keys.
 
 Check `media.recordingPreviews` and `media.recordingPlayback` under
 `support.last_discovery`. The first allows calendar, day previews and JPEGs.

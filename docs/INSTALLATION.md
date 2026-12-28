@@ -228,8 +228,8 @@ Betas are prereleases such as `v0.8.47-beta.1` for opt-in testing before a stabl
 
 ### HomeBase 2 playback
 
-1. Back up the installation. Use the [beta bridge app](#beta-bridge-app)
-   0.8.63-beta.6 with integration 0.8.72-beta.6. Refresh the dashboard.
+1. Back up the installation. Update the beta integration first, then the
+   matching [beta bridge app](#beta-bridge-app), then refresh the dashboard.
    In **Recordings**, check the calendar and thumbnails first. They work
    without the playback option. See [the tested models](COMPATIBILITY.md#homebase-stations).
 2. On an EU owner account, open **Eufy Security Viewer Bridge (beta) →

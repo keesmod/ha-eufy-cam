@@ -57,7 +57,7 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
   experimental snapshots, live audio/video and recording previews on
   T8140-R cameras in [the beta](docs/INSTALLATION.md#beta-testing).
   The EU account owner can [enable playback](docs/INSTALLATION.md#homebase-2-playback).
-  Each day shows up to 20 entries across the station. HomeBase Mini and NVR setups
+  See [day coverage](docs/USAGE.md#homebase-2-diagnostics). HomeBase Mini and NVR setups
   are unsupported. Cameras without a HomeBase normally show these
   features as unsupported, but seven models can try an
   [experimental standalone option](docs/USAGE.md#experimental-standalone-cameras).
