@@ -19,7 +19,7 @@
 - Choose the [recording month and year](https://github.com/keesmod/ha-eufy-cam/pull/553) from dropdowns, tested in Chromium.
 - [Hide the Events title or calendar and move Select beside the filters](https://github.com/keesmod/ha-eufy-cam/issues/519), tested in Chromium.
 
-Upgrade the integration first, then the bridge to 0.8.63 and refresh the dashboard. Update automations that compare a custom guard mode state to use its [Eufy app name](https://github.com/keesmod/ha-eufy-cam/issues/538). Roll back to 0.8.71 with bridge 0.8.62.
+Upgrade the integration first, then the bridge to 0.8.63 and refresh the dashboard. For custom modes, compare the state in automations with the [label shown by the Home Assistant Guard Mode selector](https://github.com/keesmod/ha-eufy-cam/issues/538). Roll back to 0.8.71 with bridge 0.8.62.
 
 ## 0.8.71 - 2026-12-21
 

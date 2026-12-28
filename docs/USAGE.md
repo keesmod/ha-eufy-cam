@@ -978,8 +978,10 @@ that name too. This is read on one HomeBase 3.
   `Custom 1`, `Custom 2` or `Custom 3` in the YAML of the scene. The list keeps
   its order. HomeBase 3 lists all three custom slots after Schedule. HomeBase
   2 can omit slots, so do not infer a slot number from its position.
-- A trigger, condition or template that **compares** the state with `Custom 1`
-  no longer matches once the mode has a name. Change it to the new name.
+- In triggers, conditions and templates that **compare** the state, use the
+  label shown by the **Guard Mode** selector in Home Assistant. For example,
+  if you name `Custom 1` “Home” in the Eufy app, compare with `Custom 1`.
+  The label `Home` belongs to the built-in mode.
 - The states of the alarm panel do not change: `armed_custom_bypass` is Custom 1,
   `armed_night` is Custom 2 and `armed_vacation` is Custom 3. The panel is no exact
   replacement in an automation. It shows the mode that is active under Schedule

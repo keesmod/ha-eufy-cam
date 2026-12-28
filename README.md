@@ -159,8 +159,9 @@ See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 The current release is integration **0.8.72** with bridge **0.8.63**, which
 bundles the [Eufy Mega client](https://github.com/keesmod/eufy-mega-client)
 library **0.31.18**. HomeBase 2 playback and deletion are separate opt-ins.
-If an automation compares a custom guard mode state, update it to match the
-[name in the Eufy app](docs/USAGE.md#custom-guard-mode-names). The
+After upgrading, check any automation that compares a custom guard mode state.
+Use the [label shown by the Guard Mode selector in Home Assistant](docs/USAGE.md#custom-guard-mode-names).
+Duplicate or reserved names keep their standard labels, such as `Custom 1`. The
 [release notes](https://github.com/keesmod/ha-eufy-cam/releases/latest) list
 the changes and any version-specific steps. Earlier versions are described in
 the [GitHub releases](https://github.com/keesmod/ha-eufy-cam/releases) and the
