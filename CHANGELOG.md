@@ -18,7 +18,7 @@
 - New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, are now accepted without waiting for a release ([#530](https://github.com/keesmod/ha-eufy-cam/pull/530)), not yet confirmed on hardware.
 - Updated the bridge dependencies qs to 6.17.2 and strtok3 to 10.9.0 ([#522](https://github.com/keesmod/ha-eufy-cam/pull/522), [#523](https://github.com/keesmod/ha-eufy-cam/pull/523)), software-verified.
 
-Upgrade: update the bridge to 0.8.63, then update the integration and refresh the dashboard. Rollback: 0.8.71 with bridge 0.8.62.
+Upgrade: update the integration first, then the bridge to 0.8.63, then refresh the dashboard. Rollback: 0.8.71 with bridge 0.8.62.
 
 ## 0.8.71 - 2026-12-21
 

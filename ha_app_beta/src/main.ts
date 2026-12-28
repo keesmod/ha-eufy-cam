@@ -1,5 +1,5 @@
 import { RecordingTranscoder, recordingAcceleration, logRecordingDiagnostic } from './recording-media.js';
-import { MegaBackend, homeBase2Playback, liveStreamsPerStation, liveMaxSecondsMains, liveMaxSecondsCameras, liveMaxSecondsCamerasNotice, experimentalStandalone, standaloneRecordingProbe, recordingProbeNotice, localP2pPorts, localP2pPortsNotice } from './mega-backend.js';
+import { MegaBackend, homeBase2Playback, homeBase2Deletion, liveStreamsPerStation, liveMaxSecondsMains, liveMaxSecondsCameras, liveMaxSecondsCamerasNotice, experimentalStandalone, standaloneRecordingProbe, recordingProbeNotice, localP2pPorts, localP2pPortsNotice } from './mega-backend.js';
 import { liveAcceleration, liveRateControl } from './live-transcoder.js';
 import { liveSmoothing } from './camera-clock.js';
 import { randomUUID } from "node:crypto";
@@ -18,6 +18,7 @@ const mainsSeconds = liveMaxSecondsMains(process.env.EUFY_LIVE_MAX_SECONDS_MAINS
 const cameraSeconds = liveMaxSecondsCameras(process.env.EUFY_LIVE_MAX_SECONDS_CAMERAS);
 const smoothing = liveSmoothing(process.env.EUFY_LIVE_SMOOTHING);
 const standalone = experimentalStandalone(process.env.EUFY_EXPERIMENTAL_STANDALONE);
+const deletionOptIn = homeBase2Deletion(process.env);
 const playbackOptIn = homeBase2Playback(process.env.EUFY_HOMEBASE2_PLAYBACK);
 const recordingProbe = standaloneRecordingProbe(process.env.EUFY_STANDALONE_RECORDING_PROBE);
 const localPorts = localP2pPorts(process.env.EUFY_LOCAL_P2P_PORTS);
@@ -30,7 +31,7 @@ const storage = new Storage(process.env.EUFY_DATA_DIR ?? "/data");
 let id = await storage.read("bridge-id");
 if (!id) { id = randomUUID(); await storage.write("bridge-id", id); }
 const eufy = new Eufy(storage,selectedBackend, process.env.EUFY_DIAGNOSTICS === "true",
-  (storage, busy) => new MegaBackend(storage, busy, undefined, recordingMedia, stationLimit, mainsSeconds, standalone, recordingProbe, smoothing, localPorts, cameraSeconds, playbackOptIn));
+  (storage, busy) => new MegaBackend(storage, busy, undefined, recordingMedia, stationLimit, mainsSeconds, standalone, recordingProbe, smoothing, localPorts, cameraSeconds, playbackOptIn, deletionOptIn));
 eufy.media.acceleration = acceleration;
 eufy.media.rateControl = rateControl;
 eufy.liveStreamsPerStation = stationLimit;

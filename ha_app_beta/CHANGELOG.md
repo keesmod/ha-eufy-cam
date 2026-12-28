@@ -1,18 +1,22 @@
 # Changelog
 
-## 0.8.63-beta.6
+## 0.8.63-beta.7
 Unreleased
 
+- Added [motion and person events](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R on HomeBase 2, not yet confirmed on hardware.
+- Added read-only T8140-R switch diagnostics on HomeBase 2 ([#558](https://github.com/keesmod/ha-eufy-cam/pull/558)), not yet confirmed on hardware.
 - Added HomeBase 2 snapshots and live video with audio ([#412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
 - Added HomeBase 2 previews and [opt-in playback](https://github.com/keesmod/ha-eufy-cam/issues/550) for EU owners, experimental on one T8140-R.
-- HomeBase 2 shows up to 20 entries per station per day. Deletion and guard mode changes are [unavailable](https://github.com/keesmod/ha-eufy-cam/issues/550).
+- Added [HomeBase 2 history paging](https://github.com/keesmod/ha-eufy-cam/issues/550), not yet confirmed on hardware.
+- Added opt-in [single recording deletion](https://github.com/keesmod/ha-eufy-cam/issues/550) on HomeBase 2, not yet confirmed on hardware.
+- HomeBase 2 owners can change [Guard Mode](https://github.com/keesmod/ha-eufy-cam/issues/554), not yet confirmed on hardware.
 - The bridge passes the names of custom guard modes from the Eufy app to the integration ([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)), read on one HomeBase 3.
 - Added pan and tilt buttons and live view arrows for the `T8410C` and 12 more models ([#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.
 - The bridge supports filtering recording days by detection type in the Eufy Events calendar ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)), software-verified.
 - New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, are now accepted without waiting for a release ([#530](https://github.com/keesmod/ha-eufy-cam/pull/530)), not yet confirmed on hardware.
 - Updated the bridge dependencies qs to 6.17.2 and strtok3 to 10.9.0 ([#522](https://github.com/keesmod/ha-eufy-cam/pull/522), [#523](https://github.com/keesmod/ha-eufy-cam/pull/523)), software-verified.
 
-Upgrade: update the bridge first, then install integration 0.8.72. Rollback: bridge 0.8.62 with integration 0.8.71.
+Upgrade: install integration 0.8.72 first, then update the bridge. Rollback: bridge 0.8.62 with integration 0.8.71.
 
 ## 0.8.62 - 2026-12-21
 

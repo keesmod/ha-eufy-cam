@@ -23,7 +23,13 @@ Home Assistant manages the app's container on your HA machine. You do not need t
 ### HomeBase 2 recordings
 
 Use the beta integration and bridge with a paired T8140-R. **Recordings** lists
-up to the newest 20 entries per station per day before camera filters.
+available entries and warns that recordings may be missing. Update the
+integration first, then the bridge, then refresh the dashboard.
+Paging is not yet confirmed on hardware.
+The separate `homebase2_deletion` option allows an administrator to
+[delete one recording](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#homebase-2-deletion)
+permanently. It is experimental, off by default and not yet confirmed on hardware.
+
 For playback the EU account owner can enable `homebase2_playback` in
 **Configuration**, save and restart the app. It defaults to off. This allows
 a key request for the selected recording to `security-app-eu.eufylife.com`

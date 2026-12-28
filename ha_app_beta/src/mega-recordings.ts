@@ -1,3 +1,4 @@
+import type { SelectedDeletion } from './backend.js';
 import { RecordingDiagnostics } from './recording-diagnostics.js';
 import { createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
@@ -11,6 +12,7 @@ import {
   type Device,
   type Recording as MegaRecording,
   type RecordingDownload,
+  type RecordingDeletionResult,
   type RecordingObservation,
   type RecordingOperationOptions,
 } from '@keesmod/eufy-mega-client';
@@ -78,13 +80,14 @@ function bridgeError(error: unknown): RecordingError {
 type RecordingScope = 'full' | 'preview' | 'playback';
 interface ListedRecording {
   record: MegaRecording;
-  scope: RecordingScope;
+  scope: RecordingScope | 'deletion';
 }
 
 export class MegaRecordings implements BackendRecordings {
   readonly diagnostics = new RecordingDiagnostics();
   private operation?: AbortController;
   private activePlayback?: AbortController;
+  private activeDeletion?: AbortController;
   /** A late day query must not mint handles after its session was revoked. */
   private previewGeneration = 0;
   private references = new Map<string, ListedRecording & { expires: number }>();
@@ -104,6 +107,7 @@ export class MegaRecordings implements BackendRecordings {
     private checkCapability: (serial: string) => Promise<RecordingScope> = async () => 'full',
     private readonly media = new RecordingTranscoder(),
     private readonly recorder?: RecordingQueryRecorder,
+    private readonly allowDeletion = false,
   ) {}
   get busy(): boolean {
     return !!this.operation;
@@ -117,6 +121,7 @@ export class MegaRecordings implements BackendRecordings {
   revokePreviews(): void {
     this.previewGeneration++;
     this.activePlayback?.abort();
+    this.activeDeletion?.abort();
     this.contexts.clear();
     for (const [id, ref] of this.references)
       if (ref.scope !== 'full') this.references.delete(id);
@@ -126,6 +131,8 @@ export class MegaRecordings implements BackendRecordings {
   }
   /** A removed camera must not regain its old references if it returns later. */
   forgetCamera(serial: string): void {
+    this.previewGeneration++;
+    this.activeDeletion?.abort();
     this.contexts.delete(serial);
     for (const [id, ref] of this.references)
       if (ref.record.deviceId === serial) this.references.delete(id);
@@ -202,6 +209,7 @@ export class MegaRecordings implements BackendRecordings {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       if (this.operation === operation) this.operation = undefined;
+      if (this.activeDeletion === operation) this.activeDeletion = undefined;
       if (this.activePlayback === operation) this.activePlayback = undefined;
       this.report(query, owners, calls, failure, started, camera);
     }
@@ -288,6 +296,27 @@ export class MegaRecordings implements BackendRecordings {
   async list(serial: string, date: string, signal: AbortSignal) {
     return this.timeline([serial], date, signal);
   }
+  /** Authenticated bridge diagnostic. Never forward rows or handles to HA. */
+  async previewPaging(serial: string, date: string, signal: AbortSignal) {
+    const owners = this.owners([serial]), owner = owners[0]!;
+    return this.run(signal, 'list', owners, async (client, _abort, options) => {
+      const generation = this.previewGeneration;
+      if (await this.checkCapability(serial) === 'full')
+        throw new RecordingError('capability_unavailable', 503);
+      this.metrics.queries++;
+      const page = await client.listRecordingPreviews(owner, date, [serial], options(owner));
+      this.checkPreviewSession(generation);
+      if (!('paging' in page) || !page.paging || typeof page.paging !== 'object')
+        throw new RecordingError('history_incomplete', 503);
+      const { rows, advances, end } = page.paging as Record<string, unknown>;
+      if (!Array.isArray(rows) || !rows.length || rows.length > 64 ||
+          rows.some(n => !Number.isInteger(n) || n < 0 || n > 20) ||
+          typeof advances !== 'number' || !Number.isInteger(advances) || advances < 0 || advances >= rows.length ||
+          typeof end !== 'string' || !['end_reached','changed','limit','timeout','rejected'].includes(end))
+        throw new RecordingError('history_incomplete', 503);
+      return { pages: rows.length, rows, advances, end };
+    });
+  }
   async timeline(
     serials: string[],
     date: string,
@@ -311,18 +340,28 @@ export class MegaRecordings implements BackendRecordings {
       }
       const rows: ListedRecording[] = [], previews: string[] = [];
       let returned = 0, truncated = false;
-      for (const [id, stationSerials] of byStation) {
+      // Preserve the full-history budget before optional preview continuation.
+      const boundedOwner = (ids: string[]) => Number(scopes.get(ids[0]!) !== 'full');
+      const ordered = [...byStation].sort((a,b) => boundedOwner(a[1]) - boundedOwner(b[1]));
+      const previewDeadline = performance.now() + 50000;
+      for (const [id, stationSerials] of ordered) {
         const bounded = scopes.get(stationSerials[0]!) !== 'full';
         if (stationSerials.some(serial => (scopes.get(serial) !== 'full') !== bounded))
           throw new RecordingError('history_incomplete', 503);
         this.metrics.queries++;
+        const previewOptions = () => ({ ...options(id), previewFirstPageOnly: summary, previewDeadline });
         const result = bounded
-          ? await client.listRecordingPreviews(id, date, stationSerials, options(id))
+          ? await client.listRecordingPreviews(id, date, stationSerials, previewOptions())
           : await client.listRecordings(id, date, stationSerials, options(id));
         if (bounded) {
+          // Older clients cannot establish coverage even on a short page.
+          const paged = Object.hasOwn(result, 'complete');
+          const coverage: unknown = 'complete' in result ? result.complete : undefined;
           if (!('truncated' in result) || !Array.isArray(result.recordings) ||
-              !Number.isInteger(result.returned) || result.returned > 20 || result.returned < result.recordings.length ||
-              result.truncated !== (result.returned === 20))
+              !Number.isInteger(result.returned) || result.returned < result.recordings.length ||
+              typeof result.truncated !== 'boolean' ||
+              (paged ? coverage !== false || !result.truncated || result.returned > (summary ? 20 : 1280)
+                : result.returned > 20 || result.truncated !== (result.returned === 20)))
             throw new RecordingError('history_incomplete', 503);
           previews.push(...stationSerials);
           truncated ||= result.truncated;
@@ -350,6 +389,9 @@ export class MegaRecordings implements BackendRecordings {
         // delete handles. Browsing a busy month must not evict an active list.
         const playbackId = scope === 'playback' && !summary ? randomBytes(16).toString('hex') : undefined;
         if (!summary) this.references.set(id, { record, scope: scope === 'full' ? 'full' : 'preview', expires });
+        const deletionId = this.allowDeletion && scope !== 'full' && !summary && record.deletionId &&
+          record.deletionId !== record.id && record.deletionId !== record.playbackId ? randomBytes(16).toString('hex') : undefined;
+        if (deletionId) this.references.set(deletionId, { record, scope: 'deletion', expires });
         if (playbackId) this.references.set(playbackId, { record, scope: 'playback', expires });
         return {
           id,
@@ -359,6 +401,7 @@ export class MegaRecordings implements BackendRecordings {
           bytes: record.bytes,
           thumbnail: record.thumbnail,
           ring: record.ring === true,
+          ...(deletionId ? { deletion_id: deletionId } : {}),
           ...(playbackId ? { playback_id: playbackId } : {}),
         };
       });
@@ -459,11 +502,37 @@ export class MegaRecordings implements BackendRecordings {
       return { deleted };
     });
   }
+  async deleteSelected({ serial, id }: RecordingRef, signal: AbortSignal): Promise<SelectedDeletion> {
+    const reject = (reason: RecordingDeletionResult['reason']): RecordingDeletionResult =>
+      ({outcome:'rejected', reason, sends:0, resultCode:null});
+    if (!this.allowDeletion || !RECORDING_ID.test(id)) return reject('changed');
+    let attempted = false;
+    try {
+      return await this.run(signal, 'delete', this.owners([serial]), async (client, abort) => {
+        const scope = await this.checkCapability(serial);
+        if (scope === 'full') return reject('changed');
+        const ref = this.reference(serial, id, scope);
+        if (ref.scope !== 'deletion' || !ref.record.deletionId) return reject('expired');
+        this.references.delete(id);
+        this.activeDeletion = this.operation;
+        attempted = true;
+        return client.deleteHomeBase2Recording(ref.record.deletionId, abort);
+      });
+    } catch (error) {
+      if (attempted) return {outcome:'unknown',reason:'uncertain',sends:null,resultCode:null};
+      if (error instanceof RecordingError) {
+        if (error.code === 'recording_expired') return reject('expired');
+        if (error.code === 'recording_unavailable') return reject('disconnected');
+        if (['live_busy','live_stopping','recording_busy'].includes(error.code)) return reject('busy');
+      }
+      return reject('changed');
+    }
+  }
   async thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer> {
     return this.run(signal, 'thumbnail', this.owners([serial]), async (client, _abort, options) => {
       const generation = this.previewGeneration;
       const { record, scope } = this.reference(serial, id, await this.checkCapability(serial));
-      if (scope === 'playback') throw new RecordingError('recording_expired', 410);
+      if (scope === 'playback' || scope === 'deletion') throw new RecordingError('recording_expired', 410);
       const data = await client.recordingThumbnail(record.id, options(record.stationId));
       if (scope === 'preview') this.checkPreviewSession(generation);
       return data;

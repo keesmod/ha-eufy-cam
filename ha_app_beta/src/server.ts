@@ -100,7 +100,8 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
     void (async () => {
       if (request.method === "GET" && url.pathname === "/v1/diagnostics") {
         response.setHeader('Content-Disposition', 'attachment; filename="eufy-diagnostics.json"');
-        json(response, 200, eufy.supportReport()); return;
+        json(response, 200, url.searchParams.get('refresh') === 'homebase2'
+          ? await eufy.downloadDiagnostics() : eufy.supportReport()); return;
       }
       if (request.method === "GET" && url.pathname === "/v1/state") { json(response, 200, state()); return; }
       if (request.method === "POST" && url.pathname === "/v1/migration") {
@@ -155,12 +156,33 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
         if (!serials.length || serials.length > 100 || serials.some(s => !SERIAL_RE.test(s) || !eufy.hasCamera(s))) throw new Error("Invalid cameras");
         const cancel = new AbortController(); const abort = () => { if (!response.writableFinished) cancel.abort(); }; response.once("close", abort);
         try {
+          if (url.pathname === "/v1/recordings" && url.searchParams.get("summary") === "paging") {
+            if (serials.length !== 1 || !eufy.recordings.previewPaging) throw new Error("Invalid preview diagnostic");
+            const report = await eufy.recordings.previewPaging(serials[0]!, url.searchParams.get("date") ?? "", cancel.signal);
+            if (!response.destroyed) json(response, 200, report);
+            return;
+          }
           const data = url.pathname === "/v1/recording-days"
             ? await eufy.recordings.calendar(serials, url.searchParams.get("month") ?? "", cancel.signal)
             : await eufy.recordings.timeline(serials, url.searchParams.get("date") ?? "", cancel.signal, url.searchParams.get("summary") === "types");
           if (!response.destroyed) json(response, 200, data);
         } finally { response.off("close", abort); }
         return;
+      }
+      if (request.method === "POST" && url.pathname === "/v1/recordings/delete-selected") {
+        const input = await body(request, 1024);
+        if (Object.keys(input).length !== 2 || typeof input.serial !== 'string' || !SERIAL_RE.test(input.serial) ||
+            !eufy.hasCamera(input.serial) || typeof input.id !== 'string') throw new Error("Invalid recording");
+        const started = performance.now();
+        const result = await eufy.recordings.deleteSelected?.({ serial: input.serial, id: input.id }, new AbortController().signal);
+        const { outcome, reason, sends, resultCode } = result ??
+          { outcome:'rejected', reason:'changed', sends:0, resultCode:null };
+        try {
+          console.info('HomeBase 2 recording deletion', {
+            outcome, reason, sends, resultCode, durationMs: Math.round(performance.now()-started),
+          });
+        } catch { /* Logging must not obscure the station outcome. */ }
+        json(response, 200, { outcome, reason }); return;
       }
       if (request.method === "POST" && url.pathname === "/v1/recordings/delete") {
         // #499: { recordings: [{ serial, id }] } of bridge lists. A sent delete cannot be recalled,
