@@ -1362,8 +1362,9 @@ export class MegaBackend extends EventEmitter implements Backend {
     let phase: 'connect' | 'refresh_state' = 'connect';
     const offline = disconnectedStation(id);
     const legacy = legacyStation(this.devices.get(id));
-    // Keep publishing real T8030 observations while refreshing the account.
-    if (!legacy) this.stationStates.set(id, offline);
+    // Keep the last reading visible while rechecking an explicit grant.
+    const previous = this.stationStates.get(id);
+    if (!legacy && previous) this.stationStates.set(id, { ...previous, availableModes: [] });
     this.readingStations.set(id, undefined);
     try {
       await client.connectStation(id, { onProgress: stages.onProgress, onLookup: stages.onLookup, onKeySetup: stages.onKeySetup });
@@ -1493,8 +1494,13 @@ export class MegaBackend extends EventEmitter implements Backend {
       const reading = this.readingStations.has(state.id);
       if (reading) this.readingStations.set(state.id, state);
       const device = this.devices.get(state.id);
-      if (device?.kind === 'station' && (!reading || legacyStation(device)))
-        this.stationStates.set(state.id, state);
+      if (device?.kind === 'station') {
+        if (!reading || legacyStation(device)) this.stationStates.set(state.id, state);
+        // A live station still reports alarms and disconnects during a refresh.
+        // A first connect is provisional until the station read completes.
+        else if (!state.connected || this.stationStates.get(state.id)?.connected)
+          this.stationStates.set(state.id, { ...state, availableModes: [] });
+      }
       this.discoveryDiagnostics.station(state.id, 'observation', state.connected ? 'connected' : 'disconnected');
       this.emit('change');
     });

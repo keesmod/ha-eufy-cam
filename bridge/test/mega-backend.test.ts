@@ -4768,7 +4768,7 @@ test('a provisional connection cannot enable Guard Mode and a failed refresh is 
   assert.equal(row().connected, false);
   assert.deepEqual(row().modes, []);
 });
-test('a mixed account rediscovery never publishes an offline frame for a connected T8030 (#554)', async (t) => {
+test('a mixed account rediscovery keeps both connected stations and their alarms visible (#554)', async (t) => {
   const f = fixture();
   t.after(() => f.backend.close());
   const second: Device = { ...devices[0]!, id: 'B2', stationId: 'B2', model: 'T8010' };
@@ -4782,9 +4782,12 @@ test('a mixed account rediscovery never publishes an offline frame for a connect
   await f.backend.login(login);
   const row = (id: string) => f.backend.stations.inventory().find((r) => r.serial === id)!;
   const frames: [boolean, number | null, number[], boolean][] = [];
+  const secondFrames: [boolean, number | null, boolean][] = [];
   f.backend.on('change', () => {
     const station = row('BASE');
     if (station) frames.push([station.connected, station.guard_mode, station.extra_modes, station.alarm]);
+    const other = row('B2');
+    if (other) secondFrames.push([other.connected, other.guard_mode, other.alarm]);
   });
   const provisional: number[][] = [];
   f.client.connect = async () => {
@@ -4797,18 +4800,21 @@ test('a mixed account rediscovery never publishes an offline frame for a connect
     return state(id);
   };
   f.client.refreshStationState = async (id = 'BASE') => {
-    // A real alarm observation must reach the old HomeBase panel during a read.
-    if (id === 'BASE') f.client.emit('station', { ...state(id), alarm: true });
+    f.client.emit('station', { ...state(id), alarm: true });
+    if (id === 'B2') provisional.push(row(id).modes);
     return state(id);
   };
   f.client.connected = false;
   await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
-  assert.deepEqual(provisional, [[]]);
+  assert.deepEqual(provisional, [[], []]);
   assert.deepEqual(row('B2').modes, [0, 1, 63]);
   assert.ok(frames.length > 0);
   for (const [connected, guard, extra] of frames)
     assert.deepEqual([connected, guard, extra], [true, 1, [6]]);
   assert.ok(frames.some(([, , , alarm]) => alarm));
+  for (const [connected, guard] of secondFrames)
+    assert.deepEqual([connected, guard], [true, 1]);
+  assert.ok(secondFrames.some(([, , alarm]) => alarm));
 });
 test('a disconnect during a read overrides stale success and both HomeBases retry (#554)', async (t) => {
   const f = fixture();

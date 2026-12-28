@@ -861,12 +861,18 @@ the effective mode, which can differ while a schedule is active. Keypad
 
 For automations use `select.select_option` on this HomeBase's selector.
 Use one of its listed options or a [custom slot name](#custom-guard-mode-names).
+Avoid cycling through security modes. If the current profile is no longer
+offered, the selector shows **Unknown**. Home Assistant's `select_next` then
+chooses the first option and `select_previous` the last, even with cycling
+disabled. The last option can be **Disarmed**.
 Only issue a command when it is safe to change the site's security mode.
 If the station is busy or a change is unconfirmed, check the
 [reported state](#when-a-mode-change-fails) before sending another command.
 Shared accounts, missing permissions or a failed local connection leave
 the selector absent or unavailable. If the owner's Eufy session expires,
-a local connection alone cannot authorize a change. Check the bridge
+the selector becomes unavailable even if the local connection still works.
+If you select a mode just as the session expires, the bridge can report
+that it is disconnected from Eufy and nothing was sent. Check the bridge
 account status before trying again. The playback option is independent.
 
 ### Guard mode Off

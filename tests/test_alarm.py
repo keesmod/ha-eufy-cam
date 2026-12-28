@@ -248,6 +248,16 @@ async def test_homebase_2_guard_controls_follow_each_stations_grant(hass, bridge
             )
             command.assert_awaited_once_with("HB2", 1)
             command.reset_mock()
+            # With no selection HA starts at the last option when moving back,
+            # even if wrapping is disabled.
+            await hass.services.async_call(
+                "select",
+                "select_previous",
+                {"entity_id": selector, "cycle": False},
+                blocking=True,
+            )
+            command.assert_awaited_once_with("HB2", 63)
+            command.reset_mock()
         # The cloud session can end after HA received its last connected frame.
         command.side_effect = BridgeStationError("station_unavailable", 503)
         with pytest.raises(HomeAssistantError, match="not connected to Eufy") as raised:
