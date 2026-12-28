@@ -747,6 +747,8 @@ export class MegaBackend extends EventEmitter implements Backend {
   liveEld: LiveEldOptions = {};
   private closed = false;
   private ready = false;
+  /** A replacement session has not yet verified the owners of the bounded cameras. */
+  private pendingRecordingDiscovery = false;
   /** Whether the listed cameras without a match were logged (#381). */
   private unmatchedReported = false;
   private readonly liveAudio = new LiveAudioDiagnostics();
@@ -810,7 +812,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       async (serial) => {
         const capabilities = await this.client!.getCameraCapabilities(serial);
         if (capabilities.recordings.available) return 'full';
-        if (capabilities.recordingPreviews?.available === true)
+        if (!this.pendingRecordingDiscovery && capabilities.recordingPreviews?.available === true)
           return this.homeBase2Playback && capabilities.recordingPlayback?.available === true ? 'playback' : 'preview';
         throw new RecordingError('capability_unavailable', 503);
       },
@@ -1062,8 +1064,17 @@ export class MegaBackend extends EventEmitter implements Backend {
     this.emit('change');
     return this.auth;
   }
+  /** Invalidate before signing in. Even a rejected inventory must retire prepared media. */
+  private suspendRecordingPreviews(): boolean {
+    if (this.pendingRecordingDiscovery ||
+        ![...this.capabilities.values()].some(c => c.recordingPreviews?.available)) return false;
+    this.pendingRecordingDiscovery = true;
+    this.recordings.revokePreviews();
+    return true;
+  }
   /** One connect of the client with its connection record. A refused login is an error state. */
   private async authenticate(client: EufyMegaClient, answer?: AuthAnswer): Promise<AuthState> {
+    if (this.suspendRecordingPreviews()) this.emit('change');
     try {
       const authenticated = authState(await client.connect(answer));
       this.discoveryDiagnostics.connection(
@@ -1241,6 +1252,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         if (connected && this.standaloneRecordingProbe === true && !this.ready && !this.closed)
           await this.probeRecordings(client, relationship.ownerId);
       }
+      if (client === this.client && client.connected && !this.closed) this.pendingRecordingDiscovery = false;
       // HomeBase connection already requests existing cover images. This does not
       // start cameras or manufacture a new snapshot by briefly opening live video.
       this.emit('change');
@@ -1321,6 +1333,9 @@ export class MegaBackend extends EventEmitter implements Backend {
         if (this.auth.state !== 'connected') return;
         signedIn = this.client.connected;
         if (!this.streams.size && !this.recordings.busy) await this.discover();
+      } else if (this.pendingRecordingDiscovery && !this.streams.size && !this.recordings.busy && !this.liveBusy()) {
+        // Retry only discovery on the next idle refresh after a busy or failed read.
+        await this.discover();
       }
       if (!this.streams.size && !this.recordings.busy && !this.liveBusy()) {
         for (const [id, state] of this.stationStates) {
@@ -1383,6 +1398,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   }
   private bind(client: EufyMegaClient): void {
     client.on('auth', (state) => {
+      if (state.state !== 'connected' && client === this.client) this.suspendRecordingPreviews();
       this.discoveryDiagnostics.connection('authentication', state.state, client.eventStatus?.connected === true);
       if (state.state !== 'connected' || this.ready) this.auth = authState(state);
       this.emit('change');
@@ -1596,7 +1612,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         // The bound the bridge enforces for this camera, in whole seconds (#381).
         live_max_seconds: Math.round(this.liveBoundMs(d.id) / 1000),
         capabilities: this.capabilities.get(d.id),
-        ...(this.capabilities.get(d.id)?.recordingPreviews?.available
+        ...(!this.pendingRecordingDiscovery && this.capabilities.get(d.id)?.recordingPreviews?.available
           ? { recording_context: this.recordings.context(d.id, d.stationId) } : {}),
         snapshot_received_at: this.pictures.get(d.id)?.received ?? null,
         // The light state only where HA may show a light (#360, #388).

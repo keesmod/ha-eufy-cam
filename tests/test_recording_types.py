@@ -638,3 +638,60 @@ async def test_the_recorder_is_read_while_the_homebase_answers(
     ):
         assert (await client.get(URL)).status == 502
         await asyncio.wait_for(cancelled.wait(), 2)
+
+
+async def test_event_permission_revoked_after_recorder_read_removes_names_and_types(
+    recorder_mock, hass, hass_client, viewer_setup
+):
+    """Keep the camera recording, redact labels even when the station answers last."""
+    from custom_components.eufy_viewer.recording_types import notifications_for
+
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    event = er.async_get(hass).async_get_entity_id("event", DOMAIN, "CAM123_event")
+    assert event
+    record(
+        hass,
+        event,
+        "2026-12-03T07:11:18+00:00",
+        "person",
+        recognition="known",
+        person_name="Sample",
+    )
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    completed = asyncio.Event()
+    revoked = set()
+    permissions = Mock()
+    permissions.check_entity.side_effect = lambda entity, _policy: entity not in revoked
+
+    async def labels(*args):
+        data = await notifications_for(*args)
+        assert any(data.values())
+        completed.set()
+        return data
+
+    async def response(*args):
+        await asyncio.wait_for(completed.wait(), 3)
+        revoked.add(event)
+        return bridge_rows(("2026-12-03T08:11:14", "2026-12-03T08:11:44"))
+
+    client = await hass_client()
+    with (
+        patch(
+            "homeassistant.auth.models.User.permissions",
+            new_callable=PropertyMock,
+            return_value=permissions,
+        ),
+        patch(
+            "custom_components.eufy_viewer.recordings.notifications_for",
+            side_effect=labels,
+        ),
+        patch.object(viewer_setup.runtime_data.api, "request", side_effect=response),
+    ):
+        result = await (await client.get(URL)).json()
+        row = result["recordings"][0]
+        assert row["persons"] == [] and not row["known"] and row["detections"] == []
+        completed.clear()
+        revoked.clear()
+        summary = await (await client.get(URL + "&summary=types")).json()
+        assert summary == {"complete": True, "types": {"camera.front_door": ["motion"]}}

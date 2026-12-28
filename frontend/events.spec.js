@@ -2676,3 +2676,28 @@ test('an empty day follows the selected HomeBase while the calendar stays open',
   await chooseCameras(page,'camera.garden');
   await expect(status).toHaveText('No recordings for this camera and day.');
 });
+
+test('the delete notice follows an empty HomeBase 2 filter after removing the last full-history entry', async ({page})=>{
+  await deleter(page);
+  await page.evaluate(()=>{
+    card.ha.states['camera.front'].attributes.capabilities={
+      recordings:{available:false},recordingPreviews:{available:true},
+    };
+    card.hass={...card.ha};
+  });
+  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:
+    route.request().url().includes('month=') ? {days:[],scope:'homebase'}
+      : {complete:false,preview_entities:['camera.front'],recordings:[rows[1]]}}));
+  await chooseCameras(page,'camera.garden');
+  await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+  await page.locator('summary').click();
+  await expect(page.locator('.month')).toBeVisible();
+  await page.getByRole('button',{name:'Select',exact:true}).click();
+  await page.getByRole('button',{name:'Select all',exact:true}).click();
+  await page.locator('.delete-selected').click();
+  await page.locator('.confirm-delete').click();
+  await expect(page.locator('.status')).toContainText('1 deleted · No recordings');
+  await chooseCameras(page,'camera.front');
+  await expect(page.locator('.status')).toContainText('20 newest entries');
+  await expect(page.locator('.status')).not.toContainText('No recordings for this camera and day.');
+});

@@ -5846,3 +5846,52 @@ test('HomeBase 2 playback is explicit and independent of standalone options', as
     } finally { await f.backend.close(); }
   }
 });
+
+test('reauthentication withdraws bounded playback before a failed discovery and restores it only after verification', async () => {
+  for (const reason of ['missing', 'busy']) {
+    const f = fixture(1,120,false,false,true,undefined,undefined,true);
+    const refresh = () => (f.backend as unknown as {refresh(): Promise<void>}).refresh();
+    const context = () => f.backend.inventory().find(x => x.serial === 'CAM')?.recording_context;
+    const changes: (string | undefined)[] = [];
+    let failure = false, logins = 0;
+    f.client.connect = async () => {
+      logins++;
+      f.client.connected = true;
+      return {state: 'connected'};
+    };
+    f.client.discoverDevices = async () => {
+      const stationId = failure && reason === 'busy' ? 'SECOND' : 'FIRST';
+      const inventory = [
+        {...devices[0]!, id:stationId, stationId, model:'T8010', firmware:'3.4.2.6'},
+        {...devices[1]!, stationId, model:'T8140-R', firmware:'3.0.8.6'},
+      ];
+      return {devices: failure && reason === 'missing' ? [] : inventory, relationships:[], issues:[]};
+    };
+    const getCapabilities=f.client.getCameraCapabilities;
+    f.client.getCameraCapabilities = async (id:string) => {
+      if (failure) throw new EufyError('devices_busy');
+      const caps=await getCapabilities(id);
+      return {...caps,recordings:{available:false,status:'unsupported',reason:'camera_media_unverified'},
+        recordingPreviews:caps.live,recordingPlayback:caps.live};
+    };
+    try {
+      await f.backend.login(account);
+      const old=context();
+      assert.match(old!,/^[a-f0-9]{32}$/);
+      f.backend.on('change',()=>changes.push(context()));
+      failure = true;
+      f.client.connected = false;
+      await refresh();
+      assert.ok(changes.length > 0);
+      assert.equal(changes.at(-1),undefined,reason);
+      assert.ok(!changes.includes(old),reason);
+      assert.equal(context(),undefined,reason);
+      assert.equal(f.backend.cameraCapabilities('CAM')?.live.available,true);
+      failure = false;
+      await refresh();
+      assert.equal(logins,2);
+      assert.match(changes.at(-1)!,/^[a-f0-9]{32}$/);
+      assert.notEqual(changes.at(-1),old);
+    } finally { await f.backend.close(); }
+  }
+});

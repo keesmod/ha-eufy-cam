@@ -643,8 +643,8 @@ export class EufyEventsCard extends HTMLElement {
     // day. Its empty-list message still follows the chosen cameras.
     if (!this.records.length && this.loadedDate) {
       const status = this.q('.status');
-      if (status.textContent === this.text.none || status.textContent === this.text.noMatch + ' ' + this.text.bounded)
-        status.textContent = this.countText([]);
+      const previous = this.listStatus([], this.text, this.notice, !this.hasPreviews());
+      if (status.textContent === previous) status.textContent = this.listStatus([]);
     }
     // Keep the month request. Its answer uses the latest filters.
     if (this.active && this.monthLoad && !this.monthLoad.signal.aborted && this.monthLoad === this.controller) {
@@ -997,10 +997,10 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** The status of the shown list: its count and day, or why it is empty. */
   /** The list's status: its count, after the outcome of a delete of this day (#499). */
-  private listStatus(records: StoredEvent[], text = this.text, shown = this.notice) {
+  private listStatus(records: StoredEvent[], text = this.text, shown = this.notice, bounded = this.hasPreviews()) {
     const notice = shown?.date === this.loadedDate ? shown : undefined;
-    if (!notice) return this.countText(records, text);
-    return `${text[notice.key].replace('{n}', String(notice.n)).replace(/\.$/, '')} · ${notice.stopped ? text.stopped : this.countText(records, text)}`;
+    if (!notice) return this.countText(records, text, bounded);
+    return `${text[notice.key].replace('{n}', String(notice.n)).replace(/\.$/, '')} · ${notice.stopped ? text.stopped : this.countText(records, text, bounded)}`;
   }
   /** #499: Stopped, after the outcome of a delete that the status names. */
   private stoppedText() {
@@ -1015,8 +1015,7 @@ export class EufyEventsCard extends HTMLElement {
     const status = this.q('.status'), records = this.filtered();
     if (status.textContent === this.listStatus(records, this.text, notice)) status.textContent = notice.stopped ? this.text.stopped : this.countText(records);
   }
-  private countText(records: StoredEvent[], text = this.text) {
-    const bounded=this.hasPreviews();
+  private countText(records: StoredEvent[], text = this.text, bounded = this.hasPreviews()) {
     if (!records.length && bounded) return text.noMatch+" "+text.bounded;
     const count=records.length?`${records.length} ${text.results} · ${this.loadedDate} · ${text.time}`:this.typeList.chosen.length&&this.records.length?this.typeList.chosen.length>1?text.noneTypes:text.noneType:text.none;
     return bounded ? count+" "+text.bounded : count;

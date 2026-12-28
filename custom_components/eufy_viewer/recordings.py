@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 from .api import BridgeError, BridgeRecordingError, CameraInfo
 from .const import DOMAIN
 from .coordinator import EufyCoordinator
-from .recording_types import assign, notifications_for
+from .recording_types import assign, notification_sources, notifications_for
 
 RECORDING_ID_RE = re.compile(r"[a-f0-9]{32}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -364,18 +364,14 @@ class EventsView(HomeAssistantView):
             # #353: the HomeBase rows carry no detection type. Recorded Eufy
             # notifications of the same cameras supply it. The recorder is read
             # while the HomeBase answers, so the labels add no time to the list.
+            cameras = {
+                serial: entity_id
+                for serial_map in groups.values()
+                for serial, entity_id in serial_map.items()
+            }
+            sources = notification_sources(request, cameras) if date else {}
             labels = (
-                asyncio.create_task(
-                    notifications_for(
-                        request,
-                        {
-                            serial: entity_id
-                            for serial_map in groups.values()
-                            for serial, entity_id in serial_map.items()
-                        },
-                        date,
-                    )
-                )
+                asyncio.create_task(notifications_for(request, sources, date))
                 if date
                 else None
             )
@@ -477,7 +473,7 @@ class EventsView(HomeAssistantView):
                 if len(recordings) > 10000:
                     raise BridgeError("Too many events")
                 if labels:
-                    assign(recordings, await labels, dt_util.get_default_time_zone())
+                    notices = await labels
             finally:
                 for task in bridge_tasks:
                     task.cancel()
@@ -488,6 +484,16 @@ class EventsView(HomeAssistantView):
                     labels.cancel()
                     await asyncio.gather(labels, return_exceptions=True)
             check_access()
+            if labels:
+                # The recorder or station may have taken longer than the event
+                # permission. Keep the camera rows, drop any revoked names and types.
+                current_sources = notification_sources(request, cameras)
+                visible = {
+                    camera: notices[camera]
+                    for event, camera in sources.items()
+                    if current_sources.get(event) == camera and camera in notices
+                }
+                assign(recordings, visible, dt_util.get_default_time_zone())
             coverage: dict[str, Any] = {"complete": not preview_entities}
             if preview_entities:
                 coverage["preview_entities"] = sorted(preview_entities)

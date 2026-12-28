@@ -2702,8 +2702,9 @@ export class EufyEventsCard extends HTMLElement {
             return;
         if (!this.records.length && this.loadedDate) {
             const status = this.q('.status');
-            if (status.textContent === this.text.none || status.textContent === this.text.noMatch + ' ' + this.text.bounded)
-                status.textContent = this.countText([]);
+            const previous = this.listStatus([], this.text, this.notice, !this.hasPreviews());
+            if (status.textContent === previous)
+                status.textContent = this.listStatus([]);
         }
         if (this.active && this.monthLoad && !this.monthLoad.signal.aborted && this.monthLoad === this.controller) {
             if (this.records.length) {
@@ -3207,11 +3208,11 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.updateMarks();
     }
-    listStatus(records, text = this.text, shown = this.notice) {
+    listStatus(records, text = this.text, shown = this.notice, bounded = this.hasPreviews()) {
         const notice = shown?.date === this.loadedDate ? shown : undefined;
         if (!notice)
-            return this.countText(records, text);
-        return `${text[notice.key].replace('{n}', String(notice.n)).replace(/\.$/, '')} · ${notice.stopped ? text.stopped : this.countText(records, text)}`;
+            return this.countText(records, text, bounded);
+        return `${text[notice.key].replace('{n}', String(notice.n)).replace(/\.$/, '')} · ${notice.stopped ? text.stopped : this.countText(records, text, bounded)}`;
     }
     stoppedText() {
         const notice = this.notice?.date === this.loadedDate ? this.notice : undefined;
@@ -3229,8 +3230,7 @@ export class EufyEventsCard extends HTMLElement {
         if (status.textContent === this.listStatus(records, this.text, notice))
             status.textContent = notice.stopped ? this.text.stopped : this.countText(records);
     }
-    countText(records, text = this.text) {
-        const bounded = this.hasPreviews();
+    countText(records, text = this.text, bounded = this.hasPreviews()) {
         if (!records.length && bounded)
             return text.noMatch + " " + text.bounded;
         const count = records.length ? `${records.length} ${text.results} · ${this.loadedDate} · ${text.time}` : this.typeList.chosen.length && this.records.length ? this.typeList.chosen.length > 1 ? text.noneTypes : text.noneType : text.none;

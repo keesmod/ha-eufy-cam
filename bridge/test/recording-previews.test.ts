@@ -140,3 +140,29 @@ test('client expiry is a 410 and recording context changes with the station and 
   api.close();
   assert.notEqual(api.context('ONE','A'),reconnected);
 });
+
+test('late preview replies cannot repopulate retired handles or return content from the previous session', async () => {
+  const { api, client, state } = fixture();
+  state.playback = true;
+  const full = (await api.list('TWO', day, signal)).recordings[0]!;
+  const preview = (await api.list('ONE', day, signal)).recordings[0]!;
+  const old = api.context('ONE', 'A');
+  const expired = { code: 'recording_expired', status: 410 };
+  const thumbnail = client.recordingThumbnail;
+  client.recordingThumbnail = async id => { api.revokePreviews(); return thumbnail(id); };
+  await assert.rejects(api.thumbnail('ONE', preview.id, signal), expired);
+  await assert.rejects(api.video('ONE', preview.playback_id!, signal, async () => {}, 'h264', false, undefined, old), expired);
+  assert.notEqual(api.context('ONE', 'A'), old);
+  assert.deepEqual(await api.thumbnail('TWO', full.id, signal), Buffer.from('fake'));
+  const calendar = client.recordingCalendar;
+  client.recordingCalendar = async owner => { api.revokePreviews(); return calendar(owner); };
+  await assert.rejects(api.calendar(['ONE'], '2026-09', signal), expired);
+  assert.deepEqual(await api.calendar(['TWO'], '2026-09', signal), { days: [day] });
+  const list = client.listRecordingPreviews;
+  client.listRecordingPreviews = async (...args) => { api.revokePreviews(); return list(...args); };
+  await assert.rejects(api.list('ONE', day, signal), expired);
+  client.listRecordingPreviews = list;
+  client.recordingThumbnail = thumbnail;
+  const fresh = (await api.list('ONE', day, signal)).recordings[0]!;
+  assert.deepEqual(await api.thumbnail('ONE', fresh.id, signal), Buffer.from('fake'));
+});

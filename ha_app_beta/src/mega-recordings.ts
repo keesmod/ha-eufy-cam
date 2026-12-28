@@ -84,6 +84,9 @@ interface ListedRecording {
 export class MegaRecordings implements BackendRecordings {
   readonly diagnostics = new RecordingDiagnostics();
   private operation?: AbortController;
+  private activePlayback?: AbortController;
+  /** A late day query must not mint handles after its session was revoked. */
+  private previewGeneration = 0;
   private references = new Map<string, ListedRecording & { expires: number }>();
   private contexts = new Map<string, { station: string; token: string }>();
   readonly metrics = {
@@ -108,7 +111,18 @@ export class MegaRecordings implements BackendRecordings {
   close(): void {
     this.operation?.abort();
     this.references.clear();
+    this.revokePreviews();
+  }
+  /** A failed sign-in or inventory check must not preserve old preview rights. */
+  revokePreviews(): void {
+    this.previewGeneration++;
+    this.activePlayback?.abort();
     this.contexts.clear();
+    for (const [id, ref] of this.references)
+      if (ref.scope !== 'full') this.references.delete(id);
+  }
+  private checkPreviewSession(generation: number): void {
+    if (generation !== this.previewGeneration) throw new RecordingError('recording_expired', 410);
   }
   /** A removed camera must not regain its old references if it returns later. */
   forgetCamera(serial: string): void {
@@ -188,6 +202,7 @@ export class MegaRecordings implements BackendRecordings {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       if (this.operation === operation) this.operation = undefined;
+      if (this.activePlayback === operation) this.activePlayback = undefined;
       this.report(query, owners, calls, failure, started, camera);
     }
   }
@@ -282,6 +297,7 @@ export class MegaRecordings implements BackendRecordings {
     return this.run(signal, 'list', this.owners(serials), async (client, _abort, options) => {
       if (!serials.length || serials.length > 100)
         throw new RecordingError('recording_unavailable', 400);
+      const generation = this.previewGeneration;
       const byId = this.deviceMap();
       const scopes = new Map<string, RecordingScope>();
       const byStation = new Map<string, string[]>();
@@ -323,6 +339,7 @@ export class MegaRecordings implements BackendRecordings {
         // Never leak how many unselected sibling rows the station returned.
         returned += bounded ? result.recordings.length : result.returned;
       }
+      if (previews.length) this.checkPreviewSession(generation);
       const now = Date.now();
       for (const [id, ref] of this.references)
         if (ref.expires <= now) this.references.delete(id);
@@ -364,12 +381,16 @@ export class MegaRecordings implements BackendRecordings {
     signal: AbortSignal,
   ): Promise<{ days: string[] }> {
     return this.run(signal, 'calendar', this.owners(serials), async (client, _abort, options) => {
-      for (const serial of serials) await this.checkCapability(serial);
+      const generation = this.previewGeneration;
+      let bounded = false;
+      for (const serial of serials)
+        if (await this.checkCapability(serial) !== 'full') bounded = true;
       const days = new Set<string>();
       for (const station of this.stations(serials)) {
         this.metrics.queries++;
         for (const day of await client.recordingCalendar(station, month, options(station))) days.add(day);
       }
+      if (bounded) this.checkPreviewSession(generation);
       return { days: [...days].sort() };
     });
   }
@@ -440,9 +461,12 @@ export class MegaRecordings implements BackendRecordings {
   }
   async thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer> {
     return this.run(signal, 'thumbnail', this.owners([serial]), async (client, _abort, options) => {
+      const generation = this.previewGeneration;
       const { record, scope } = this.reference(serial, id, await this.checkCapability(serial));
       if (scope === 'playback') throw new RecordingError('recording_expired', 410);
-      return client.recordingThumbnail(record.id, options(record.stationId));
+      const data = await client.recordingThumbnail(record.id, options(record.stationId));
+      if (scope === 'preview') this.checkPreviewSession(generation);
+      return data;
     });
   }
   async video(serial: string, id: string, signal: AbortSignal,
@@ -462,6 +486,7 @@ export class MegaRecordings implements BackendRecordings {
         // memory-only clip. Check before contacting either the station or the key service.
         const expected = granted === 'playback' ? this.context(serial, record.stationId) : undefined;
         if (context !== expected) throw new RecordingError('recording_expired', 410);
+        if (expected !== undefined) this.activePlayback = this.operation;
         this.metrics.downloads++;
         observation.stage('download');
         let transfer: RecordingDownload | undefined;
