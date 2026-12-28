@@ -584,7 +584,10 @@ requires a positive flag and a matching connected station with command
 encryption. Missing or empty capabilities yield `modes: []`. The same
 check applies to a direct mode request before calling the client. The
 T8010 route offers no `extra_modes`. A shared account cannot change modes.
-Existing HomeBase 3 stations retain their standard modes and keypad rules.
+With `listed_modes_only: true`, the selector displays only the offered
+modes, even when the station reports a different profile. The alarm panel
+still reports the effective mode. The flag is absent on older bridges and
+the original HomeBase 3 profile, which keeps its keypad Off display.
 
 ## Custom guard mode names, 0.8.63
 

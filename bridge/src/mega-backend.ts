@@ -306,7 +306,7 @@ function legacyStation(device?: Device): boolean {
   return device?.model === 'T8030' && !('guardModeControl' in device);
 }
 /** One policy for both the state frame and a direct mode request (#554). */
-function stationModes(device: Device, state?: StationState): Pick<StationInfo, 'modes' | 'extra_modes'> {
+function stationModes(device: Device, state?: StationState): Pick<StationInfo, 'modes' | 'extra_modes' | 'listed_modes_only'> {
   const available = state?.availableModes;
   if (!legacyStation(device)) {
     // Explicit control needs a positive grant and the station's own current
@@ -315,8 +315,8 @@ function stationModes(device: Device, state?: StationState): Pick<StationInfo, '
     if (control !== true || state?.id !== device.id || state.connected !== true ||
         (state.commandEncryption !== 'lan-derived' && state.commandEncryption !== 'cipher') ||
         !Array.isArray(available))
-      return { modes: [], extra_modes: [] };
-    return { modes: guardModes.filter((mode) => available.includes(mode)), extra_modes: [] };
+      return { modes: [], extra_modes: [], listed_modes_only: true };
+    return { modes: guardModes.filter((mode) => available.includes(mode)), extra_modes: [], listed_modes_only: true };
   }
   // Existing stations retain their standard modes and keypad-only Off (#275).
   return {
@@ -756,8 +756,8 @@ export class MegaBackend extends EventEmitter implements Backend {
   private devices = new Map<string, Device>();
   private capabilities = new Map<string, CameraCapabilities>();
   private stationStates = new Map<string, StationState>();
-  /** A connect event is provisional until the requested station has answered. */
-  private readonly readingStations = new Map<string, boolean>();
+  /** Latest observation during each read, including a close before its reply. */
+  private readonly readingStations = new Map<string, StationState | undefined>();
   /** Admitted HomeBase accessories and recognized chimes of the latest discovery (#275). */
   private accessoryRows = new Map<string, Accessory>();
   /** The client's last readings per accessory, from discovery and its accessory events. */
@@ -1361,10 +1361,8 @@ export class MegaBackend extends EventEmitter implements Backend {
     const offline = disconnectedStation(id);
     const legacy = legacyStation(this.devices.get(id));
     // Keep publishing real T8030 observations while refreshing the account.
-    if (!legacy) {
-      this.stationStates.set(id, offline);
-      this.readingStations.set(id, true);
-    }
+    if (!legacy) this.stationStates.set(id, offline);
+    this.readingStations.set(id, undefined);
     try {
       await client.connectStation(id, { onProgress: stages.onProgress, onLookup: stages.onLookup, onKeySetup: stages.onKeySetup });
       if (this.closed || client !== this.client) return offline;
@@ -1372,7 +1370,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       const observed = await client.refreshStationState(id);
       if (this.closed || client !== this.client) return offline;
       if (observed.id !== id) throw new EufyError('invalid_station_state');
-      const state = legacy || this.readingStations.get(id) ? observed : offline;
+      const last = this.readingStations.get(id);
+      const state = last?.connected === false ? last : observed;
       this.stationStates.set(id, state);
       // The refresh record carries the lookup of the connect attempt before it.
       this.discoveryDiagnostics.station(id, phase, state.connected ? 'connected' : 'disconnected', undefined, stages.detail);
@@ -1489,8 +1488,11 @@ export class MegaBackend extends EventEmitter implements Backend {
       // An experimental standalone camera reports its own session here. It is no
       // HomeBase, so it gets no alarm state and no idle reconnect. Neither does
       // anything else that is not a HomeBase of the inventory (#275).
-      if (this.readingStations.has(state.id)) this.readingStations.set(state.id, state.connected);
-      else if (this.devices.get(state.id)?.kind === 'station') this.stationStates.set(state.id, state);
+      const reading = this.readingStations.has(state.id);
+      if (reading) this.readingStations.set(state.id, state);
+      const device = this.devices.get(state.id);
+      if (device?.kind === 'station' && (!reading || legacyStation(device)))
+        this.stationStates.set(state.id, state);
       this.discoveryDiagnostics.station(state.id, 'observation', state.connected ? 'connected' : 'disconnected');
       this.emit('change');
     });

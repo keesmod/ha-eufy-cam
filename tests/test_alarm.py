@@ -4,6 +4,7 @@ from copy import deepcopy
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.components.alarm_control_panel import AlarmControlPanelEntityFeature
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
@@ -148,6 +149,7 @@ async def test_homebase_2_guard_controls_follow_each_stations_grant(hass, bridge
         "model": "T8010",
         "software": "3.4.2.6",
         "modes": [0, 1, 2, 4, 47, 63],
+        "listed_modes_only": True,
         "mode_names": {"4": "Night"},
         "guard_mode": 2,
         "current_mode": 1,
@@ -172,6 +174,11 @@ async def test_homebase_2_guard_controls_follow_each_stations_grant(hass, bridge
         await update()
         assert hass.states.get(selector).state == "Schedule"
         assert hass.states.get(panel).state == "armed_home"
+        assert hass.states.get(panel).attributes["supported_features"] == (
+            AlarmControlPanelEntityFeature.ARM_AWAY
+            | AlarmControlPanelEntityFeature.ARM_HOME
+            | AlarmControlPanelEntityFeature.ARM_NIGHT
+        )
         assert hass.states.get(selector).attributes["options"] == [
             "Away",
             "Home",
@@ -212,6 +219,22 @@ async def test_homebase_2_guard_controls_follow_each_stations_grant(hass, bridge
         # There is no optimistic state and each HomeBase keeps its own choices.
         assert hass.states.get(selector).state == "Schedule"
         assert hass.states.get(panel).state == "armed_home"
+        # A previously selected profile does not make it settable after revocation.
+        await update(modes=[1])
+        assert hass.states.get(panel).attributes["supported_features"] == (
+            AlarmControlPanelEntityFeature.ARM_HOME
+        )
+        assert hass.states.get(selector).attributes["options"] == ["Home"]
+        for domain, action, data in [
+            ("select", "select_option", {"entity_id": selector, "option": "Schedule"}),
+            ("alarm_control_panel", "alarm_disarm", {"entity_id": panel}),
+        ]:
+            with pytest.raises(HomeAssistantError):
+                await hass.services.async_call(domain, action, data, blocking=True)
+        command.assert_not_awaited()
+        await update(modes=[1], guard_mode=6, current_mode=6)
+        assert hass.states.get(selector).attributes["options"] == ["Home"]
+        assert hass.states.get(panel).state == "disarmed"
         await update(connected=False)
         assert hass.states.get(selector).state == "unavailable"
         await update(modes=[])

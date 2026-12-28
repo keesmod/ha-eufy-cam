@@ -872,8 +872,8 @@ the selector absent or unavailable. The playback option is independent.
 Off is the mode a keypad sets. When the HomeBase is in Off, **Guard Mode** shows
 Off and the alarm panel shows disarmed. On a HomeBase with a keypad, Guard Mode
 also offers Off as an option, which the bridge sends as a confirmed command like
-the other modes. Without a keypad, Off appears only while it is the current mode
-and cannot be selected. Disarm on the alarm panel still sets Disarmed, not Off.
+the other modes. Without a keypad, HomeBase 3 shows Off only while it is the
+current mode. It cannot be selected. Disarm on the alarm panel still sets Disarmed.
 Setting Off from Home Assistant is reported working on one HomeBase 3
 ([report](https://github.com/keesmod/ha-eufy-cam/issues/275#issuecomment-7014332148)).
 

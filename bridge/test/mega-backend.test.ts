@@ -4624,6 +4624,8 @@ test('HomeBase 2 uses only its own granted modes in a mixed account, including d
   await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
   const row = (id = 'B2') => f.backend.stations.inventory().find((s) => s.serial === id)!;
   assert.deepEqual(row().modes, modes);
+  assert.equal(row().listed_modes_only, true);
+  assert.equal(row('BASE').listed_modes_only, undefined);
   assert.deepEqual(row().extra_modes, []);
   assert.deepEqual(row().mode_names, { 4: 'Night' });
   assert.deepEqual(row('BASE').extra_modes, [6]);
@@ -4783,6 +4785,32 @@ test('a mixed account rediscovery never publishes an offline frame for a connect
   for (const [connected, guard, extra] of frames)
     assert.deepEqual([connected, guard, extra], [true, 1, [6]]);
   assert.ok(frames.some(([, , , alarm]) => alarm));
+});
+test('a disconnect during a read overrides stale success and both HomeBases retry (#554)', async (t) => {
+  const f = fixture();
+  t.after(() => f.backend.close());
+  const second: Device = { ...devices[0]!, id: 'B2', stationId: 'B2', model: 'T8010' };
+  Object.assign(second, { guardModeControl: true });
+  f.client.discoverDevices = async () => ({ devices: [second, ...devices], relationships: [], issues: [] });
+  const base = await f.client.connectStation();
+  const state = (id: string) => ({
+    ...base, id, availableModes: id === 'BASE' ? [0, 1, 6, 63] : [0, 1, 63],
+  });
+  const calls: string[] = [];
+  let disconnect = true;
+  f.client.refreshStationState = async (id = 'BASE') => {
+    calls.push(id);
+    if (disconnect) f.client.emit('station', { ...state(id), connected: false });
+    return state(id);
+  };
+  await f.backend.login(login);
+  const inventory = () => f.backend.stations.inventory().map(row => [row.serial, row.connected, row.extra_modes]);
+  assert.deepEqual(inventory(), [['B2', false, []], ['BASE', false, [6]]]);
+  await assert.rejects(f.backend.stations.setMode('B2', 1), { code: 'invalid_mode' });
+  disconnect = false;
+  await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  assert.deepEqual(calls, ['B2', 'BASE', 'B2', 'BASE']);
+  assert.deepEqual(inventory(), [['B2', true, []], ['BASE', true, [6]]]);
 });
 test('a failed idle reconnect retains only the original T8030 keypad permission (#554)', async (t) => {
   const f = fixture();

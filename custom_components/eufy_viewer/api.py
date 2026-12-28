@@ -482,6 +482,8 @@ class StationInfo:
     # Names from the Eufy app of the custom modes (#538), from bridge 0.8.63.
     # Older bridges omit the key.
     mode_names: dict[int, str] = field(default_factory=dict)
+    # Older bridges display a reported keypad Off even without an admitted keypad.
+    listed_modes_only: bool = False
 
     @property
     def settable_modes(self) -> list[int]:
@@ -904,6 +906,7 @@ class BridgeState:
                     modes=modes,
                     extra_modes=_extra_modes(item),
                     mode_names=_mode_names(item),
+                    listed_modes_only=item.get("listed_modes_only", False) is not False,
                 )
             accessories, dropped = parse_accessories(data, cameras, stations)
             metrics = data.get("notification_metrics", {})

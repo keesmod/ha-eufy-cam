@@ -70,10 +70,10 @@ class EufyGuardMode(EufyStationEntity, SelectEntity):
         if info is None or not info.settable_modes:
             return []
         modes = info.settable_modes
-        # Show a current mode that cannot be set, such as Off chosen on a keypad
-        # the bridge does not report, so the state never turns unknown.
+        # Preserve the HomeBase 3 display of Off chosen on an unlisted keypad
+        # (#275). Other observed profiles must never expand the offered list.
         current = info.guard_mode
-        if current is not None and current in MODES and current not in modes:
+        if current == 6 and current not in modes and not info.listed_modes_only:
             modes = [*modes, current]
         return GuardModeOptions(modes, mode_labels(info))
 
