@@ -768,7 +768,8 @@ export class MegaBackend extends EventEmitter implements Backend {
     this.emit('discovery_diagnostic', line),
   );
   private timer?: NodeJS.Timeout;
-  private refreshing = false;
+  private refreshing?: Promise<void>;
+  private loginBusy = false;
   /** The cloud refused the session of a new sign-in, so the refresh stops signing in (#417). */
   private refused = false;
   auth: AuthState = { state: 'unconfigured' };
@@ -985,6 +986,19 @@ export class MegaBackend extends EventEmitter implements Backend {
     };
   }
   async login(credentials?: Credentials, options?: LoginOptions): Promise<AuthState> {
+    // Login and the timer both replace the client's inventory. A user answer
+    // waits for a running refresh and takes priority over subsequent ticks.
+    if (this.loginBusy) throw new EufyError('authentication_busy');
+    this.loginBusy = true;
+    try {
+      if (this.refreshing) await this.refreshing;
+      if (this.closed) throw new Error('Bridge closed');
+      return await this.loginAccount(credentials, options);
+    } finally {
+      this.loginBusy = false;
+    }
+  }
+  private async loginAccount(credentials?: Credentials, options?: LoginOptions): Promise<AuthState> {
     if (credentials) {
       this.client = this.factory({
         diagnostics: (event) => this.discoveryDiagnostics.cloud(event),
@@ -1345,8 +1359,9 @@ export class MegaBackend extends EventEmitter implements Backend {
     }
   }
   private async refresh(): Promise<void> {
-    if (this.closed || this.refreshing || this.refused || !this.client) return;
-    this.refreshing = true;
+    if (this.closed || this.loginBusy || this.refreshing || this.refused || !this.client) return;
+    let finished!: () => void;
+    this.refreshing = new Promise<void>(resolve => { finished = resolve; });
     // Whether this refresh signed in and got a session.
     let signedIn = false;
     try {
@@ -1404,7 +1419,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       if (signedIn && !this.client.connected && !this.closed) this.refuseSession();
       this.emit('backend_fault', error instanceof EufyError ? error.code : 'connection_failed');
     } finally {
-      this.refreshing = false;
+      this.refreshing = undefined;
+      finished();
     }
   }
   /** The client's current row of a known device. A failure keeps the row the bridge has. */

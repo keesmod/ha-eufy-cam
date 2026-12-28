@@ -6079,3 +6079,88 @@ test('a calendar cannot start between fetching and verifying a replacement inven
     } finally { await f.backend.close(); }
   }
 });
+
+test('automatic refresh cannot replace an inventory during a verification login', async () => {
+  const f = mixedRecordingFixture();
+  const started = Promise.withResolvers<void>();
+  const first = Promise.withResolvers<DiscoveryResult>();
+  const discover = f.client.discoverDevices;
+  let attempts = 0;
+  try {
+    await f.backend.login(account);
+    f.client.discoverDevices = async () => {
+      if (++attempts > 1) return { devices: [], relationships: [], issues: [] };
+      started.resolve();
+      return first.promise;
+    };
+    const verification = f.backend.login(undefined, { verifyCode: 'fixture' });
+    await started.promise;
+    await f.refresh();
+    first.reject(new EufyError('http_error', 503));
+    await assert.rejects(verification, { code: 'http_error' });
+    assert.equal(attempts, 1);
+    f.client.discoverDevices = discover;
+    await f.refresh();
+    assert.ok(f.backend.inventory().find(row => row.serial === 'PAIR')!.recording_context);
+  } finally { await f.backend.close(); }
+});
+
+test('verification waits for an active refresh and cannot reuse its rejected inventory', async () => {
+  const f = mixedRecordingFixture();
+  const started = Promise.withResolvers<void>();
+  const first = Promise.withResolvers<DiscoveryResult>();
+  const discover = f.client.discoverDevices;
+  const connect = f.client.connect;
+  const steps: string[] = [];
+  try {
+    await f.backend.login(account);
+    f.client.connect = async () => { steps.push('connect'); return connect(); };
+    f.client.discoverDevices = async () => {
+      if (steps.includes('discover')) {
+        steps.push('retry');
+        throw new EufyError('http_error', 503);
+      }
+      steps.push('discover');
+      started.resolve();
+      return first.promise;
+    };
+    f.client.connected = false;
+    const refreshing = f.refresh();
+    await started.promise;
+    const verification = assert.rejects(f.backend.login(undefined, { verifyCode: 'fixture' }), { code: 'http_error' });
+    await Promise.resolve();
+    steps.push('reject');
+    first.resolve({ devices: [], relationships: [], issues: [] });
+    await Promise.all([refreshing, verification]);
+    assert.deepEqual(steps, ['connect', 'discover', 'reject', 'connect', 'retry']);
+    assert.equal(f.backend.canStartLive('CAM'), false);
+    await assert.rejects(f.backend.recordings.calendar(['CAM'], '2026-09', new AbortController().signal),
+      { code: 'recording_unavailable', status: 503 });
+    f.client.discoverDevices = discover;
+    await f.refresh();
+    assert.ok(f.backend.canStartLive('CAM'));
+  } finally { await f.backend.close(); }
+});
+
+test('close prevents a queued verification from signing in after refresh and duplicate answers are refused', async () => {
+  const f = mixedRecordingFixture();
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<DiscoveryResult>();
+  const connect = f.client.connect;
+  let connects = 0;
+  await f.backend.login(account);
+  f.client.connect = async () => { connects++; return connect(); };
+  f.client.discoverDevices = () => { started.resolve(); return response.promise; };
+  f.client.connected = false;
+  const refreshing = f.refresh();
+  await started.promise;
+  const verification = assert.rejects(f.backend.login(undefined, { verifyCode: 'fixture' }), /Bridge closed/);
+  try {
+    await assert.rejects(f.backend.login(undefined, { verifyCode: 'duplicate' }), { code: 'authentication_busy' });
+  } finally {
+    await f.backend.close();
+    response.reject(new EufyError('client_closed'));
+  }
+  await Promise.all([refreshing, verification]);
+  assert.equal(connects, 1);
+});
