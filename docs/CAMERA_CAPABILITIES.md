@@ -1,5 +1,14 @@
 # Camera capabilities in Home Assistant
 
+## Station admission
+
+A camera may appear in cloud discovery even when its station is unavailable.
+For a T8010 parent, the Mega backend receives unsupported media capabilities.
+Snapshot refresh needs live video. WebRTC and JPEG fallback need an admitted
+stream. Recording cards require a recording route. No T8010 station entity,
+guard control or accessory route is enabled. A T8030 sibling keeps its own
+capabilities. See the [matrix](COMPATIBILITY.md#homebase-stations).
+
 Camera story [#19](https://github.com/keesmod/ha-eufy-cam/issues/19) adds optional
 `capabilities` to each camera in the existing bridge protocol 1. Snapshot, live and
 recordings each contain `available`, `status` and `reason`. The HA camera exposes

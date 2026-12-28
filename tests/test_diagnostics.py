@@ -1791,3 +1791,16 @@ def test_live_limit_camera_counts_are_bounded_numbers(raw, expected):
     result = support_report({**report, "live_max_seconds_cameras": raw})
     assert result["live_max_seconds_cameras"] == expected
     assert "PRIVATE" not in json.dumps(result)
+
+
+def test_inventory_only_station_diagnostics_are_bounded():
+    report = _bridge_0837_report()
+    issue = report["last_discovery"][-2]
+    issue.update(parent_inventory_row=0, station_transport="unsupported")
+    row = support_report(report)["last_discovery"][-2]
+    assert row["parent_inventory_row"] == 0
+    assert row["station_transport"] == "unsupported"
+    issue.update(parent_inventory_row=99, station_transport="PRIVATE")
+    row = support_report(report)["last_discovery"][-2]
+    assert row.get("parent_inventory_row") is None
+    assert "PRIVATE" not in json.dumps(row)

@@ -1329,3 +1329,23 @@ test('a changed session count presence, discard reason or incomplete message is 
     ],
   );
 });
+
+test('inventory-only stations link by row, never by private identity or active owner ref', () => {
+  const account = {
+    ...result(),
+    stationInventory: [{id:'PRIVATE_HB2',index:0,transport:'unsupported'}],
+    issues: [
+      {index:0,deviceId:'PRIVATE_HB2',code:'unsupported_device',deviceModel:'T8010',deviceType:0,context:{parentStatus:'self'}},
+      {index:1,deviceId:'PRIVATE_CHILD',code:'unsupported_station',context:{parentStatus:'present',parentId:'PRIVATE_HB2',parentModel:'T8010'}},
+    ],
+  } as const;
+  for (const stationInventory of [account.stationInventory, undefined]) {
+    const f=collect();
+    f.reporter.inventory({...account,stationInventory} as unknown as DiscoveryResult,'accepted',undefined,true,new Map(),new Map());
+    const [base,child]=f.rows().filter(row=>row.event==='issue');
+    assert.equal(base.station_transport,stationInventory ? 'unsupported' : undefined);
+    assert.equal(child.parent_inventory_row,0);
+    assert.equal(child.owner_ref,null);
+    assert.doesNotMatch(f.lines.join(''),/PRIVATE/);
+  }
+});

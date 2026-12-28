@@ -2,6 +2,7 @@
 
 ## 0.8.72 - Unreleased
 
+- Discovery diagnostics link devices to their HomeBase 2 inventory row ([client #408](https://github.com/keesmod/eufy-mega-client/issues/408)), experimental, not yet confirmed on hardware.
 - **Guard Mode** shows custom modes under their [name from the Eufy app](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#custom-guard-mode-names) instead of Custom 1, 2 or 3 ([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)), read on one HomeBase 3.
 - Automations can still select `Custom 1`, but a trigger or condition that compares the **Guard Mode** state with `Custom 1` needs the new name ([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)).
 - Added pan and tilt buttons and live view arrows for the `T8410C` and 12 more models ([#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.

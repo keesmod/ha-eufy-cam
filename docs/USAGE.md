@@ -1,5 +1,19 @@
 # Playback, recovery and technical details
 
+## HomeBase 2 diagnostics
+
+In a diagnostics download, inspect `support.last_discovery`. Find the issue
+with model T8010 and type 0. Match its `inventory_row` to each child's
+`parent_inventory_row` in the same report. Zero is a valid row. For known
+cameras, follow `device_ref` to the device row for model and cloud state.
+A missing reading means unknown. Cloud state can be stale.
+
+The bridge also links rejected parent rows with the existing client pin.
+With a client providing `stationInventory`, `station_transport: unsupported`
+identifies an inventory-only station. No station session is attempted for it.
+Do not use the row number as an automation ID or assume a second station's
+media capabilities apply.
+
 Return to the [quick start](../README.md). These details explain playback limits,
 network requirements and diagnostic behavior. For installation problems, see
 the [installation guide](INSTALLATION.md#troubleshooting).
