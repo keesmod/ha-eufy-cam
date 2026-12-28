@@ -59,15 +59,21 @@ class EufyGuardMode(EufyStationEntity, SelectEntity):
         self._attr_unique_id = f"{info.serial}_guard_mode"
 
     @property
+    def available(self) -> bool:
+        """A previously writable station can become read-only after discovery."""
+        info = self.info
+        return super().available and info is not None and bool(info.settable_modes)
+
+    @property
     def options(self) -> list[str]:
         info = self.info
-        if info is None:
+        if info is None or not info.settable_modes:
             return []
         modes = info.settable_modes
-        # Show a current mode that cannot be set, such as Off chosen on a keypad
-        # the bridge does not report, so the state never turns unknown.
+        # Preserve the HomeBase 3 display of Off chosen on an unlisted keypad
+        # (#275). Other observed profiles must never expand the offered list.
         current = info.guard_mode
-        if current is not None and current in MODES and current not in modes:
+        if current == 6 and current not in modes and not info.listed_modes_only:
             modes = [*modes, current]
         return GuardModeOptions(modes, mode_labels(info))
 
@@ -76,7 +82,9 @@ class EufyGuardMode(EufyStationEntity, SelectEntity):
         info = self.info
         if info is None or info.guard_mode is None:
             return None
-        return mode_labels(info).get(info.guard_mode)
+        # HA starts select_next at the first choice only for a missing selection.
+        current = mode_labels(info).get(info.guard_mode)
+        return current if current in self.options else None
 
     async def async_select_option(self, option: str) -> None:
         info = self.info

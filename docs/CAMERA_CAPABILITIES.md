@@ -8,6 +8,13 @@ cameras with stored snapshots and live video/audio. Use the same camera
 cards. Manual refresh and WebRTC need a working live stream. A T8030
 sibling keeps its own capabilities. See the [matrix](COMPATIBILITY.md#homebase-stations).
 
+Check `media.homeBase2Detections.available` in the support report for a
+T8140-R on firmware 3.0.8.6. True means its motion and person pushes are
+eligible for the camera event entity. An absent field gives no evidence of
+admission. Delivery is not yet confirmed on hardware. Stored snapshot checks
+wait for the primary live session, but live streams on extra sessions with
+`live_streams_per_station` above one do not block them.
+
 HomeBase 2 keeps `recordings.available` false. Two optional capabilities
 control its read-only recording route. A missing field grants no new access.
 
@@ -24,8 +31,13 @@ control its read-only recording route. A missing field grants no new access.
   A private `recording_context` binds temporary HA media to the current
   camera and station. Only a memory-backed reader can request this route.
   A changed owner or mismatched context invalidates the prepared session.
-  Deleting recordings, controlling accessories and changing guard mode remain
-  unavailable on this route.
+  Deleting recordings and controlling accessories remain unavailable on this route.
+
+[Guard Mode](USAGE.md#homebase-2-guard-mode) is a station capability.
+On the T8010 route the bridge needs an explicit owner grant from the client,
+an encrypted local connection and the station's own list of allowed modes.
+An empty list disables changes. The camera's media capabilities and the
+playback option do not grant any station controls.
 
 Camera story [#19](https://github.com/keesmod/ha-eufy-cam/issues/19) adds optional
 `capabilities` to each camera in the existing bridge protocol 1. Snapshot, live and

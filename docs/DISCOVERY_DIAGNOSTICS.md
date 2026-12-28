@@ -535,6 +535,16 @@ else, including a serial number, a lowercase letter or a space, shows as
 and integrations before 0.8.45 also show an unhyphenated code such as `T8410C`
 as `unavailable`.
 
+### HomeBase 2 Guard Mode
+
+If the selector is missing or unavailable, check the T8010 firmware and
+its most recent `station_connection` outcome. A successful connection
+alone does not grant writes. Confirm locally that the bridge uses the
+owner account and that the paired builds include [Guard Mode](USAGE.md#homebase-2-guard-mode).
+For a failed command use the [reported error](PROTOCOL.md#guard-mode-errors-and-bounds-0853).
+Keep account details, mode names and the current security state private.
+No live change is needed to diagnose a missing selector.
+
 ### HomeBase connection timeouts
 
 With bridge and integration 0.8.16, `station_connection.reason` preserves codes
@@ -1067,7 +1077,7 @@ events once their owner did that
 From bridge 0.8.47 with client 0.31.3, a push that produced no camera event
 leaves an `unrouted_push` line in the `Eufy discovery:` log
 ([issue #283](https://github.com/keesmod/ha-eufy-cam/issues/283)). It holds a
-reason, the camera model and numbers only, with no serial, DID, address, name,
+reason, the camera model, routing labels, codes and optional field names, with no serial, DID, address, name,
 time or image. Pushes for HomeBase accessories and experimental standalone
 cameras are left out, because their own counts cover them, and so is a HomeBase
 push without a camera detection, such as a Guard Mode change. A standalone
@@ -1081,6 +1091,8 @@ camera without the experimental option is not admitted, so its pushes show as
 | `model` | The model of the admitted camera the push named, else `null` |
 | `station` | The station the push named: the camera's HomeBase (`owner`), the camera itself (`device`), another admitted HomeBase (`station`), something else (`unknown`) or nothing (`missing`) |
 | `push_type`, `event_code`, `msg_type` | The push's type field, event code and message type, or `null` |
+| `rejection` | First failed HomeBase 2 check. For example, `missing_camera` means the push named only the station, `invalid_time` includes a missing time, and `missing_identity` means no usable session or unique ID. `empty_fetch_id` means a null or empty fetch ID. The client treats neither as motion. |
+| `fields` | For a HomeBase 2 camera, allowlisted normalized field names only. Values and unrecognized names are excluded. |
 | `repeats` | Identical pushes left out since the previous line of the same values. The count shows on the next line of the same values, and is lost when the bridge drops the record to make room for another |
 
 The bridge writes the same values at most once per 10 minutes, for at most 32
