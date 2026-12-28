@@ -7,6 +7,14 @@ T8010 and T8140-R, the owner reference and individual media capabilities.
 A read-only station has no guard mode selector. The alarm panel reports
 state when the station reports it.
 
+In downloaded diagnostics, `homebase2_switch_reports` shows the last
+camera-info reply for each admitted T8140-R on firmware 3.0.8.6. A row
+contains the channel and three candidates for the camera switch (99904,
+1035 and 2001). Each value is 0, 1, `other` or `null` if absent. A new
+`sample` number indicates a new reply in this client session. Downloading
+diagnostics sends no camera command. An unchanged sample cannot confirm a
+change in the Eufy app. The camera switch and Talk remain unavailable.
+
 Close live view first. On the camera card open **Recordings** or use
 **Eufy Events**. Select a camera and date, press **Show recordings** if
 shown and choose a clip with a play button. The calendar indicates

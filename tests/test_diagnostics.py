@@ -1809,3 +1809,22 @@ def test_inventory_only_station_diagnostics_are_bounded():
     row = support_report(report)["last_discovery"][-2]
     assert row.get("parent_inventory_row") is None
     assert "PRIVATE" not in json.dumps(row)
+
+
+def test_homebase2_switch_reports_allow_only_bounded_channels_and_values():
+    key = "homebase2_switch_reports"
+    base = {"schema": 2, "last_discovery": [], "recent_events": []}
+    assert support_report(base)[key] is None
+    row = {"channel": 0, "sample": 3, "99904": 0, "1035": 1, "2001": "other"}
+    raw = [
+        {**row, "serial": "PRIVATE", "1234": "PRIVATE"},
+        None,
+        {**row, "channel": 255},
+        {**row, "sample": False},
+        {**row, "channel": 2, "99904": True, "1035": "PRIVATE"},
+    ]
+    assert support_report({**base, key: raw})[key] == [
+        row,
+        {**row, "channel": 2, "99904": None, "1035": None},
+    ]
+    assert len(support_report({**base, key: [row] * 300})[key]) == 255

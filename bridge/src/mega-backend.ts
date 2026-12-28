@@ -29,6 +29,7 @@ import {
   standalonePushReport,
   accessoryObservationReport,
   snapshotRefreshReport,
+  homeBase2SwitchReports,
   lightReportsReport,
   type LightReportsReport,
   type SnapshotRefreshReport,
@@ -875,7 +876,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   private enableAvailable(serial: string): boolean {
     return this.hasCamera(serial) && this.capabilities.get(serial)?.enable?.available === true;
   }
-  supportReport() { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), live_max_seconds_cameras: this.listedCameras() }; }
+  supportReport() { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), homebase2_switch_reports: this.switchReports(), live_max_seconds_cameras: this.listedCameras() }; }
   /** The longest session any camera may get, in milliseconds: the client's ceiling and the evidence window (#381). */
   get liveCeilingMs(): number {
     return liveCeilingSeconds(this.liveMaxSecondsMains, this.liveMaxSecondsCameras) * 1000;
@@ -935,6 +936,14 @@ export class MegaBackend extends EventEmitter implements Backend {
     if (!this.client) return null;
     try {
       return snapshotRefreshReport(this.client.snapshotRefreshStatus);
+    } catch {
+      return null;
+    }
+  }
+  private switchReports() {
+    try {
+      // The pinned client may predate this optional getter.
+      return homeBase2SwitchReports((this.client as { homeBase2SwitchReports?: unknown } | undefined)?.homeBase2SwitchReports);
     } catch {
       return null;
     }

@@ -792,6 +792,34 @@ def _light_channels(raw: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def _homebase2_switch_reports(raw: Any) -> list[dict[str, Any]] | None:
+    """Keep only the three switch candidates from passive camera information."""
+    if not isinstance(raw, list):
+        return None
+    rows: list[dict[str, Any]] = []
+    for item in raw[:255]:
+        if not isinstance(item, dict):
+            continue
+        channel, sample = item.get("channel"), item.get("sample")
+        if not (
+            type(channel) is int
+            and 0 <= channel < 255
+            and type(sample) is int
+            and 1 <= sample <= 2**53 - 1
+        ):
+            continue
+        row: dict[str, Any] = {"channel": channel, "sample": sample}
+        for key in ("99904", "1035", "2001"):
+            value = item.get(key)
+            row[key] = (
+                value
+                if value == "other" or (type(value) is int and value in (0, 1))
+                else None
+            )
+        rows.append(row)
+    return rows
+
+
 def light_reports_report(raw: Any) -> dict[str, Any] | None:
     """Keep the floodlight report counts, bounded integers and enums only."""
     if not isinstance(raw, dict):
@@ -934,6 +962,9 @@ def support_report(
     result["snapshot_refresh"] = snapshot_refresh_report(raw.get("snapshot_refresh"))
     # Null for a bridge before 0.8.54 or a client before 0.31.9.
     result["light_reports"] = light_reports_report(raw.get("light_reports"))
+    result["homebase2_switch_reports"] = _homebase2_switch_reports(
+        raw.get("homebase2_switch_reports")
+    )
     # Null for a bridge before 0.8.55 or without a backend.
     result["live_max_seconds_cameras"] = live_max_seconds_cameras_report(
         raw.get("live_max_seconds_cameras")

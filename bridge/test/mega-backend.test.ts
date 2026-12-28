@@ -6164,3 +6164,25 @@ test('close prevents a queued verification from signing in after refresh and dup
   await Promise.all([refreshing, verification]);
   assert.equal(connects, 1);
 });
+
+test('HomeBase 2 switch diagnostics project only the passive client fields', async () => {
+  const f = fixture();
+  try {
+    await f.backend.login(presetLogin);
+    const reports = () => f.backend.supportReport().homebase2_switch_reports;
+    assert.equal(reports(), null);
+    const row = { channel: 0, sample: 3, 99904: 0, 1035: 1, 2001: 'other' };
+    let value: unknown = [{ ...row, serial: 'PRIVATE', 1234: 'PRIVATE' }, { ...row, channel: 255 },
+      { ...row, sample: 0 }, { ...row, channel: 2, 1035: 'PRIVATE', 99904: true }];
+    Object.defineProperty(f.client, 'homeBase2SwitchReports', { get() {
+      if (value instanceof Error) throw value;
+      return value;
+    } });
+    assert.deepEqual(reports(), [row, { ...row, channel: 2, 1035: null, 99904: null }]);
+    value = Array(300).fill(row);
+    assert.equal(reports()?.length, 255);
+    value = new Error('PRIVATE');
+    assert.equal(reports(), null);
+    assert.deepEqual(f.enables, []);
+  } finally { await f.backend.close(); }
+});

@@ -158,6 +158,14 @@ logging, retention and the authenticated download. The HA integration owns its
 version/setup context and independently validates the bridge output. Other
 consumers retain their own endpoints and sessions.
 
+The optional schema 2 field `homebase2_switch_reports` needs the client
+0.31.18 getter, bridge 0.8.63 and integration 0.8.72 with this change.
+It is null without the getter and empty before a reply. Both filters keep
+at most 255 rows, channel 0–254, a positive safe integer sample and only
+0, 1, `other` or null for each of the three [switch candidates](USAGE.md#homebase-2-diagnostics).
+The sample groups one reply and restarts with the client. No device ID or
+name is included. Earlier integrations ignore this field.
+
 `bridge/src/discovery-diagnostics.ts` constructs allowlisted records. The normal
 logger prefixes their JSON with `Eufy discovery:`. Existing `Eufy backend:` error
 lines remain available. Since bridge 0.8.37, with `experimental_standalone` on, an

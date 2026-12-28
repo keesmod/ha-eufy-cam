@@ -644,6 +644,29 @@ export function snapshotRefreshReport(value: unknown): SnapshotRefreshReport | n
     downloads: [...downloads.values()],
   };
 }
+type SwitchValue = 0 | 1 | 'other' | null;
+interface HomeBase2SwitchRow {
+  channel: number;
+  sample: number;
+  99904: SwitchValue;
+  1035: SwitchValue;
+  2001: SwitchValue;
+}
+export function homeBase2SwitchReports(value: unknown): HomeBase2SwitchRow[] | null {
+  if (!Array.isArray(value)) return null;
+  const rows: HomeBase2SwitchRow[] = [];
+  const bit = (v: unknown): SwitchValue => v === 0 || v === 1 || v === 'other' ? v : null;
+  for (const item of value.slice(0, 255)) {
+    const row = record(item);
+    if (!row) continue;
+    const channel = integer(row.channel, 0, 254);
+    const sample = integer(row.sample, 1, Number.MAX_SAFE_INTEGER);
+    if (channel === null || sample === null) continue;
+    rows.push({ channel, sample, 99904: bit(row[99904]), 1035: bit(row[1035]), 2001: bit(row[2001]) });
+  }
+  return rows;
+}
+
 /** The routes, targets and values of the client's light report counts, client 0.31.9 (#360). */
 export const lightReportRoutes = ['data', 'camera_info', 'hub_notify'] as const;
 export const lightReportTargets = ['light_camera', 'other_camera', 'no_camera'] as const;
@@ -782,6 +805,8 @@ export interface SupportReport {
   entry_sensor_parameters?: AccessoryParameterReport[] | null;
   /** Light report counts of the running client, null without one or before client 0.31.9 (#360). */
   light_reports?: LightReportsReport | null;
+  /** Anonymous switch observations from camera-info replies, absent on older clients. */
+  homebase2_switch_reports?: HomeBase2SwitchRow[] | null;
   /** The listed and matched cameras of live_max_seconds_cameras, null without a backend (#381). */
   live_max_seconds_cameras?: LiveMaxSecondsCamerasReport | null;
   cache_age_ms?: number;
