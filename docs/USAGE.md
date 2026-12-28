@@ -7,8 +7,9 @@ T8010 and T8140-R, the owner reference and individual media capabilities.
 A read-only station has no guard mode selector. The alarm panel reports
 state when the station reports it.
 
-On the camera card open **Recordings** or use **Eufy Events**, choose the
-camera and select a date. Close live view first. The calendar indicates
+Close live view first. On the camera card open **Recordings** or use
+**Eufy Events**. Select a camera and date, press **Show recordings** if
+shown and choose a clip with a play button. The calendar indicates
 activity anywhere on the station. The day list reads up to the newest 20
 station records using query `10017`, then filters by camera and local date.
 Even a short or empty list can omit clips. The card marks this limit.

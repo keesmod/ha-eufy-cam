@@ -48,7 +48,8 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
 
 ## Before you start
 
-- Home Assistant **2026.9.0 or newer** and [HACS](https://hacs.xyz/docs/use/download/download/).
+- Home Assistant **2026.9.0 or newer** with
+  [Marketplace](docs/INSTALLATION.md#marketplace) or [HACS](https://hacs.xyz/docs/use/download/download/).
 - Eufy cameras connected to a HomeBase 3 (T8030) for snapshots, live view and
   recordings. Entry sensors and a keypad need to be paired with that
   HomeBase 3. [HomeBase 2](docs/COMPATIBILITY.md#homebase-stations) has
@@ -59,9 +60,9 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
   are unsupported. Cameras without a HomeBase normally show these
   features as unsupported, but seven models can try an
   [experimental standalone option](docs/USAGE.md#experimental-standalone-cameras).
-- A Eufy account that can see your cameras in the Eufy app. A dedicated Eufy
-  account with shared access to your cameras is recommended. A Eufy cloud
-  recording subscription is not needed for the tested HomeBase recordings.
+- A Eufy account that can see your cameras in the Eufy app. Use a dedicated
+  shared account where possible. HomeBase 2 playback requires the EU owner
+  account. The tested HomeBase recordings need no cloud recording subscription.
 - A 64-bit Intel/AMD (amd64) or 64-bit ARM (aarch64) machine for the Home
   Assistant OS app. Only amd64 is tested on hardware. Testing on a 64-bit
   Raspberry Pi is pending, and there is no 32-bit ARM build.
@@ -71,8 +72,8 @@ Install both parts:
 
 - **Eufy Security Viewer Bridge** connects to your cameras. Run it as a Home
   Assistant OS app or in Docker on your local network.
-- **Eufy Security Viewer** adds the integration and dashboard cards through HACS.
-  HACS does not install or update the bridge.
+- **Eufy Security Viewer** adds the integration and dashboard cards through
+  Marketplace or HACS. Install and update the bridge separately.
 
 ## Installation
 
@@ -97,8 +98,9 @@ Using Home Assistant Container or a separate bridge machine? Follow the
 
 ### 2. Install and connect the HACS integration
 
-Eufy Security Viewer is listed in HACS. You do not need to add a custom
-repository.
+If you have **Settings → Marketplace**, follow the
+[Marketplace instructions](docs/INSTALLATION.md#marketplace), then continue
+at step 3 below. Otherwise use the HACS listing.
 
 1. Open **HACS** and search for **Eufy Security Viewer**. It is not the same as
    the separate **Eufy Security** integration. If HACS cannot find it, see
@@ -171,7 +173,8 @@ For installations already on 0.8.0 or newer:
 2. In **Settings → Apps**, update **Eufy Security Viewer Bridge** to the
    version named in the release notes. For Docker, follow the
    [Docker update steps](docs/DOCKER.md#update-the-docker-bridge).
-3. Update **Eufy Security Viewer** in HACS and restart Home Assistant.
+3. Update **Eufy Security Viewer** through Marketplace or HACS and restart
+   Home Assistant.
 4. Reload your dashboard and check snapshots, live video, recordings and events.
    If you manage card resources in YAML, use the resource URL under
    [3. Add the dashboard cards](#3-add-the-dashboard-cards).
@@ -179,8 +182,8 @@ For installations already on 0.8.0 or newer:
 Keep your existing integration, token, bridge data and backup. Do not run two
 Eufy Security Viewer bridges for the same installation at once.
 
-Home Assistant offers a bridge app update only with a stable release, together
-with the integration update in HACS. Want to test a fix before its release? See
+The stable bridge app updates with a stable release, together with the
+integration in Marketplace or HACS. Want to test a fix before its release? See
 [beta testing](docs/INSTALLATION.md#beta-testing).
 
 ## Compatibility and help

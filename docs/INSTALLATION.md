@@ -63,6 +63,9 @@ Continue to step 2. Enter your Eufy email and password during integration setup,
 
 ### 2. Install and connect the HACS integration
 
+If Home Assistant offers [Marketplace](#marketplace), install Viewer there
+and continue at step 3 below. Use one integration manager per installation.
+
 Eufy Security Viewer is listed in HACS. You do not need to add a custom repository.
 
 1. Open **HACS** in Home Assistant and search for **Eufy Security Viewer**. It is not the same as the separate **Eufy Security** integration. If HACS cannot find it, see [troubleshooting](#troubleshooting).
@@ -86,6 +89,24 @@ Optional shortcut: [open this integration in HACS](https://my.home-assistant.io/
 Added this repository to HACS as a custom repository before? You do not need to change anything. HACS now treats it as a listed repository and keeps offering its updates.
 
 If you install integrations manually, copy `custom_components/eufy_viewer` from this repository into your HA configuration's `custom_components` folder and restart. You still need the bridge.
+
+#### Marketplace
+
+The HomeBase 2 test site used Marketplace on Home Assistant Core 2026.12.3
+without a separate HACS install. The bridge still comes from the app store
+or Docker.
+
+1. In **Settings → Marketplace**, find **Eufy Security Viewer**. If it is
+   missing, use **Add from link** with `https://github.com/keesmod/ha-eufy-cam`
+   and select **Integration** if prompted.
+2. Select **Install** for the stable version. For a beta, follow the
+   [Marketplace beta steps](#integration-beta-through-marketplace) instead.
+3. If setup opens, enter the bridge details from the
+   [connection steps](#2-install-and-connect-the-hacs-integration). Otherwise
+   add the integration under **Settings → Devices & services**.
+
+See the [Home Assistant Marketplace guide](https://www.home-assistant.io/integrations/marketplace/)
+for GitHub access and updates.
 
 ### 3. Add the dashboard cards
 
@@ -209,8 +230,9 @@ Betas are prereleases such as `v0.8.47-beta.1` for opt-in testing before a stabl
    save and restart the bridge. Docker users set
    `EUFY_HOMEBASE2_PLAYBACK=true` and recreate the Linux container with
    its existing data volume. Keep the existing account and station pairing.
-3. Close live view, reopen **Recordings**, choose a date and select a
-   playable entry. See [day limits and diagnostics](USAGE.md#homebase-2-diagnostics).
+3. Close live view and open **Recordings** or the **Eufy Events** card.
+   Choose a date, press **Show recordings** if shown, then select an entry
+   with a play button. See [day limits and diagnostics](USAGE.md#homebase-2-diagnostics).
    The option covers eligible cameras on the bridge. HA camera read
    permissions still apply. Leave it off on shared accounts.
 4. To disable playback, turn the option off or remove the environment
@@ -221,6 +243,15 @@ for the selected clip's key using the existing EU session. There is no
 second login, key cache or fallback to another region. Video and audio
 come from the local HomeBase. The bridge needs a memory-backed `/dev/shm`
 and HA needs Linux anonymous memory files. See [storage limits](RECORDING_STORAGE.md#homebase-2-playback).
+
+### Integration beta through Marketplace
+
+Open the [Viewer listing](#marketplace), choose **⋮ → Install another version**
+and select the exact beta tag paired with your bridge. Restart Home Assistant
+after updating and reload the dashboard. For ongoing beta updates, enable
+the **Pre-release** entity on the Viewer device in Marketplace and turn it on.
+To leave the beta, turn it off and wait for the next stable update or restore
+your pre-beta backup. See [Marketplace version selection](https://www.home-assistant.io/integrations/marketplace/#installing-another-version).
 
 ### Integration beta through HACS
 
@@ -243,14 +274,19 @@ To switch to the beta app:
 2. In the stable app, turn off **Start on boot** and select **Stop**.
 3. Open **Settings → Devices & services → Eufy Security Viewer**. In the three-dot menu of the existing entry, select **Disable**. Do not delete it. It is your way back.
 4. Install **Eufy Security Viewer Bridge (beta)**. Give it the same configuration as the stable app, including the same `token`. Start it and turn on **Start on boot**.
-5. Install the beta integration through HACS as described above and restart Home Assistant.
+5. Install the beta integration through [Marketplace](#integration-beta-through-marketplace)
+   or [HACS](#integration-beta-through-hacs) and restart Home Assistant.
 6. Select **Add integration → Eufy Security Viewer**. Enter `http://127.0.0.1:8063` and the token, then sign in with your Eufy account. Your camera entities keep their entity IDs.
 
 To return to the stable app:
 
+With Marketplace, restore the pre-beta backup or wait until the matching
+stable version is available before following the steps below.
+
 1. In the beta app, turn off **Start on boot** and select **Stop**.
 2. Disable the beta integration entry.
-3. Turn off the **Pre-release** switch if you turned it on, then redownload the stable integration tag in HACS and restart Home Assistant.
+3. Turn off **Pre-release** if enabled. Apply the stable update in Marketplace
+   or redownload the stable tag in HACS, then restart Home Assistant.
 4. Start the stable app and turn on **Start on boot**.
 5. Enable the original entry. Reauthenticate with Eufy if Home Assistant asks.
 
