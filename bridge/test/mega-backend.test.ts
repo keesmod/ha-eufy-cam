@@ -287,18 +287,18 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
         reason: null as string | null,
       },
     }),
-    connectStation: async () => state,
-    refreshStationState: async () => state,
+    connectStation: async (id = 'BASE') => ({ ...state, id }),
+    refreshStationState: async (id = 'BASE') => ({ ...state, id }),
     getDeviceState: async (id: string): Promise<Device> => {
       const row = rows.get(id) ?? (await client.discoverDevices()).devices.find((d) => d.id === id);
       if (!row) throw new EufyError('unknown_device');
       return row;
     },
     startEvents: async () => {},
-    setGuardMode: async (_id: string, mode: number) => ({
+    setGuardMode: async (id: string, mode: number) => ({
       confirmed: true,
       commandSent: true,
-      state: { ...state, guardMode: mode, currentMode: mode },
+      state: { ...state, id, guardMode: mode, currentMode: mode },
     }),
     moveToPreset: async (id: string, preset: number, signal?: AbortSignal) => {
       moves.push({ id, preset, signal });
@@ -4665,12 +4665,82 @@ test('a failed refresh or mismatched station state grants no modes on an explici
   await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
   assert.deepEqual(f.backend.stations.inventory()[0]!.modes, []);
   await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'invalid_mode' });
-  const other = { ...await f.client.connectStation(), id: 'OTHER', availableModes: [63] };
+  const other = { ...await f.client.connectStation(), id: 'OTHER', availableModes: [63],
+    alarm: true, alarmDelay: 10, armDelay: 8, guardMode: 63, currentMode: 63 };
   f.client.refreshStationState = async () => other;
   await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
-  assert.deepEqual(f.backend.stations.inventory()[0]!.modes, []);
+  const row = f.backend.stations.inventory()[0]!;
+  assert.deepEqual(row.modes, []);
+  assert.deepEqual([row.connected, row.guard_mode, row.current_mode, row.alarm, row.alarm_delay, row.arm_delay],
+    [false, null, null, false, 0, 0]);
   await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'invalid_mode' });
   assert.equal(f.backend.stations.metrics.commands, 0);
+});
+test('a HomeBase 2 without a discovery grant cannot inherit the legacy modes (#554)', async (t) => {
+  const f = fixture();
+  t.after(() => f.backend.close());
+  const base = { ...devices[0]!, model: 'T8010' };
+  f.client.discoverDevices = async () => ({ devices: [base, devices[1]!], relationships: [], issues: [] });
+  const state = { ...await f.client.connectStation(), availableModes: [1] };
+  f.client.refreshStationState = async () => state;
+  await f.backend.login(login);
+  const row = f.backend.stations.inventory()[0]!;
+  assert.deepEqual(row.modes, []);
+  assert.equal(row.guard_mode, 1);
+  for (const mode of [1, 63])
+    await assert.rejects(f.backend.stations.setMode('BASE', mode), { code: 'invalid_mode' });
+  assert.equal(f.backend.stations.metrics.commands, 0);
+});
+test('a provisional connection cannot enable Guard Mode and a failed refresh is retried (#554)', async (t) => {
+  const f = fixture();
+  t.after(() => f.backend.close());
+  const base: Device = { ...devices[0]!, model: 'T8010' };
+  Object.assign(base, { guardModeControl: true });
+  f.client.discoverDevices = async () => ({ devices: [base, devices[1]!], relationships: [], issues: [] });
+  const state = { ...await f.client.connectStation(), availableModes: [0, 1, 63] };
+  f.client.refreshStationState = async () => state;
+  await f.backend.login(login);
+  const row = () => f.backend.stations.inventory()[0]!;
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  f.client.emit('station', { ...state, connected: false });
+  let attempts = 0;
+  const visible: number[][] = [];
+  f.client.connectStation = async () => {
+    attempts++;
+    f.client.emit('station', state);
+    visible.push(row().modes);
+    return state;
+  };
+  f.client.refreshStationState = async () => {
+    if (attempts === 1) throw new EufyError('device_request_timeout');
+    return state;
+  };
+  await refresh();
+  assert.equal(row().connected, false);
+  assert.deepEqual(row().modes, []);
+  await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'invalid_mode' });
+  assert.equal(f.backend.stations.metrics.commands, 0);
+  await refresh();
+  assert.equal(attempts, 2);
+  assert.deepEqual(visible, [[], []]);
+  assert.equal(row().connected, true);
+  assert.deepEqual(row().modes, [0, 1, 63]);
+  // A confirmation naming someone else's station cannot change this panel.
+  f.client.setGuardMode = async () => ({
+    confirmed: true, commandSent: true, state: { ...state, id: 'OTHER', guardMode: 63 },
+  });
+  await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'station_unconfirmed' });
+  assert.equal(row().connected, false);
+  assert.equal(row().guard_mode, null);
+  assert.deepEqual(row().modes, []);
+  // A close event while awaiting a read takes precedence over its stale answer.
+  f.client.refreshStationState = async () => {
+    f.client.emit('station', { ...state, connected: false });
+    return state;
+  };
+  await refresh();
+  assert.equal(row().connected, false);
+  assert.deepEqual(row().modes, []);
 });
 test('Off is offered and sent only where the client reports it settable, and modes never holds 6 (#275)', async () => {
   const f = fixture();
