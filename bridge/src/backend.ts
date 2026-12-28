@@ -132,6 +132,7 @@ export interface Recording {
   thumbnail: boolean;
   /** Present only for bounded previews. Never send the client's playback ID. */
   playback_id?: string;
+  deletion_id?: string;
   /** #400: the HomeBase recorded the clip for a doorbell press, from its own row. */
   ring: boolean;
 }
@@ -173,6 +174,7 @@ export interface BackendRecordings {
    * a camera and a recording ID of a bridge list. Resolves with the number of
    * records deleted once every HomeBase confirmed its delete commands.
    */
+  deleteSelected?(item: RecordingRef, signal: AbortSignal): Promise<'confirmed'|'rejected'|'unknown'>;
   delete(items: RecordingRef[], signal: AbortSignal): Promise<{ deleted: number }>;
   close(): void;
 }

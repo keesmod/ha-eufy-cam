@@ -1080,7 +1080,7 @@ camera and firmware combinations remain unverified.
 | JPEG thumbnails | Experimental (distorted in 0.8.72-beta.6) | Hardware validated |
 | Complete day history | Unsupported, paging is experimental | Hardware validated |
 | Recording playback in HA | Hardware validated (one T8140-R clip, EU owner opt-in) | Hardware validated |
-| Recording deletion | Unsupported | Hardware validated |
+| Recording deletion | [Experimental, one clip](USAGE.md#homebase-2-deletion), not yet confirmed on hardware | Hardware validated |
 | Guard Mode | Experimental (read only) | Hardware validated |
 | Alarm state | Unknown | Experimental |
 | Entry sensor and keypad | Unsupported | Experimental |

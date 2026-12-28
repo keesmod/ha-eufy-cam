@@ -458,6 +458,16 @@ class EventsView(HomeAssistantView):
                                     not summary
                                     and scope[serial_map[row_serial]].playable,
                                 )
+                                deletion = row.get("deletion_id")
+                                if (
+                                    not summary
+                                    and request[KEY_HASS_USER].is_admin
+                                    and _source.data.recording_delete
+                                    and isinstance(deletion, str)
+                                    and RECORDING_ID_RE.fullmatch(deletion)
+                                    and deletion not in (row_id, row.get("playback_id"))
+                                ):
+                                    extra["deletion_id"] = deletion
                             recordings.append(
                                 {
                                     **extra,
@@ -546,6 +556,39 @@ class EventsDeleteView(HomeAssistantView):
             data = await request.json()
         except ValueError as err:
             raise web.HTTPBadRequest from err
+        if isinstance(data, dict) and "deletion_id" in data:
+            entity_id, handle = data.get("entity_id"), data["deletion_id"]
+            if (
+                len(data) != 2
+                or not isinstance(entity_id, str)
+                or not ENTITY_ID_RE.fullmatch(entity_id)
+                or not isinstance(handle, str)
+                or not RECORDING_ID_RE.fullmatch(handle)
+            ):
+                raise web.HTTPBadRequest
+            coordinator, serial = camera_access(request, entity_id, operation="read")
+            if (
+                not coordinator.data.recording_delete
+                or not coordinator.data.cameras[serial].bounded_recordings
+            ):
+                return _no_store({"outcome": "rejected"}, 200)
+            try:
+                reply = await coordinator.api.request(
+                    "POST",
+                    "/v1/recordings/delete-selected",
+                    {"serial": serial, "id": handle},
+                )
+                outcome = reply.get("outcome") if isinstance(reply, dict) else None
+            except BridgeError:
+                outcome = None
+            return _no_store(
+                {
+                    "outcome": outcome
+                    if outcome in ("confirmed", "rejected")
+                    else "unknown"
+                },
+                200,
+            )
         items = data.get("recordings") if isinstance(data, dict) else None
         if (
             not isinstance(items, list)

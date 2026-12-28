@@ -11,14 +11,14 @@ const row = (deviceId: string,stationId: string) => ({
   id: 'private-preview', deviceId, stationId, start: day+'T11:00:00', end: day+'T11:00:05',
   thumbnail: true, ring: false, bytes: 42,
 });
-function fixture() {
+function fixture(deletion=false) {
   const calls:string[] = [];
   const devices = [
     { id:'ONE',kind:'camera',stationId:'A' },
     { id:'TWO',kind:'camera',stationId:'B' },
   ] as Device[];
   const state = { playback: false, complete: true, returned: 20, truncated: true,
-    previews: [{...row('ONE','A'), playbackId:'private-video'}] };
+    previews: [{...row('ONE','A'), playbackId:'private-video',deletionId:'private-delete'}] };
   const client = {
     connected:true,
     recordingCalendar:async (owner:string) => {calls.push('calendar-'+owner);return [day];},
@@ -32,10 +32,11 @@ function fixture() {
     },
     recordingThumbnail:async (id:string)=>{calls.push('image-'+id);return Buffer.from('fake');},
     downloadRecording:async (id:string):Promise<unknown>=>{calls.push('video-'+id);throw Error('unexpected download');},
+    deleteHomeBase2Recording:async(id:string)=>{calls.push('single-'+id);return 'confirmed';},
     deleteRecordings:async ()=>{calls.push('delete');return {deleted:1};},
   };
   const api=new MegaRecordings(()=>client as unknown as EufyMegaClient,()=>devices,()=>false,
-    async serial=>serial==='TWO'?'full':state.playback?'playback':'preview');
+    async serial=>serial==='TWO'?'full':state.playback?'playback':'preview',undefined,undefined,deletion);
   return {api,client,calls,state,devices};
 }
 
@@ -232,4 +233,22 @@ test('one-page summaries do not report errors and a partial disconnect retains i
   assert.equal(reports.length,1);
   assert.equal(reports[0].observation.code,'device_disconnected');
   assert.equal(reports[0].returned,200);
+});
+test('only one scoped HomeBase 2 handle authorizes deletion, independent of playback',async()=>{
+ const off=fixture();
+ assert.equal((await off.api.timeline(['ONE'],day,signal)).recordings[0]!.deletion_id,undefined);
+ const {api,calls,state}=fixture(true);
+ state.playback=true;
+ const page=await api.timeline(['ONE','TWO'],day,signal);
+ const row=page.recordings.find(r=>r.serial==='ONE')!;
+ const id=row.deletion_id!;
+ assert.match(id,/^[a-f0-9]{32}$/);
+ assert.ok(!JSON.stringify(page).includes('private-delete'));
+ for (const item of [{serial:'ONE',id:row.id},{serial:'ONE',id:row.playback_id!},{serial:'TWO',id}])
+   assert.equal(await api.deleteSelected(item,signal),'rejected');
+ await assert.rejects(api.thumbnail('ONE',id,signal));
+ await assert.rejects(api.delete([{serial:'ONE',id}],signal));
+ assert.equal(await api.deleteSelected({serial:'ONE',id},signal),'confirmed');
+ assert.equal(await api.deleteSelected({serial:'ONE',id},signal),'rejected');
+ assert.deepEqual(calls.filter(x=>x.startsWith('single-')),['single-private-delete']);
 });

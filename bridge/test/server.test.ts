@@ -242,6 +242,7 @@ test('recording delete requires auth, known cameras and a recordings list, and i
   let hold: Promise<void> | undefined, started: () => void = () => {}, signals: AbortSignal[] = [], finished = 0;
   const hub = new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} });
   const fake = Object.assign(new EventEmitter(), { auth: { state: 'connected' }, inventory: () => [], accessories: () => [], hasCamera: (s: string) => s === 'CAM123', hub, recordings: {
+    deleteSelected: async (item: unknown) => { calls.push(item); return 'unknown'; },
     delete: async (items: unknown, signal: AbortSignal) => {
       calls.push(items); signals.push(signal); started();
       if (hold) await hold;
@@ -255,6 +256,15 @@ test('recording delete requires auth, known cameras and a recordings list, and i
   const post = (value: unknown, auth = true) => fetch(url, { method: 'POST', headers: auth ? headers : { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
   const id = 'a'.repeat(32);
   try {
+    const selected = (value: unknown, auth = true) => fetch(url+'-selected', {
+      method:'POST', headers:auth?headers:{}, body:JSON.stringify(value),
+    });
+    const one = {serial:'CAM123',id};
+    assert.equal((await selected(one,false)).status,401);
+    assert.equal((await selected({recordings:[one]})).status,400);
+    assert.equal((await selected({...one,extra:id})).status,400);
+    assert.deepEqual(await (await selected(one)).json(),{outcome:'unknown'});
+    assert.deepEqual(calls.splice(0),[one]);
     assert.equal((await post({ recordings: [{ serial: 'CAM123', id }] }, false)).status, 401);
     for (const invalid of [{}, { recordings: 'x' }, { recordings: [{ serial: 'UNKNOWN', id }] }, { recordings: [{ serial: 'CAM123' }] }, { recordings: [null] }])
       assert.equal((await post(invalid)).status, 400);

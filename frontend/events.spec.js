@@ -2794,3 +2794,31 @@ test('the delete notice follows an empty HomeBase 2 filter after removing the la
   await expect(page.locator('.status')).toContainText('may be missing');
   await expect(page.locator('.status')).not.toContainText('No recordings for this camera and day.');
 });
+
+for(const [outcome,message] of [['confirmed','1 deleted'],['rejected','Deletion rejected'],['unknown','Outcome unknown']])
+test('T8010 single deletion '+outcome,async({page})=>{
+ const deletion_id='c'.repeat(32),requests=[];
+ let reads=0;
+ await page.route('**/api/eufy_viewer/events?**',route=>{
+   reads++;
+   return route.fulfill({json:{complete:false,preview_entities:['camera.front'],recordings:reads>1&&outcome==='confirmed'?[]:[{...rows[0],preview:true,deletion_id}]}});
+ });
+ await page.route('**/api/eufy_viewer/events/delete',route=>{
+   requests.push(route.request().postDataJSON());
+   return route.fulfill({json:{outcome}});
+ });
+ await page.evaluate(()=>{
+   card.hass={...card.ha,user:{is_admin:true},states:{'camera.front':{state:'idle',attributes:{
+     viewer_card:true,friendly_name:'Front',capabilities:{recordings:{available:false},recordingPreviews:{available:true}},
+   }}}};
+ });
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+ await expect(page.locator('.select-toggle')).toBeHidden();
+ await page.locator('.single-delete').click();
+ await expect(page.locator('.confirm-title')).toContainText('Front · '+rows[0].start.replace('T',' '));
+ expect(requests).toEqual([]);
+ await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toContainText(message);
+ expect(requests).toEqual([{entity_id:'camera.front',deletion_id}]);
+ expect(reads).toBe(2);
+});

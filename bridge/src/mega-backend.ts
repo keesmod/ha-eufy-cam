@@ -802,6 +802,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     /** Own session cap in seconds, 120 to 3600, per listed camera serial, battery or not (#381). */
     readonly liveMaxSecondsCameras: ReadonlyMap<string, number> = new Map(),
     readonly homeBase2Playback = false,
+    readonly homeBase2Deletion = false,
   ) {
     super();
     if (!Number.isInteger(liveStreamsPerStation) || liveStreamsPerStation < 1 || liveStreamsPerStation > 4)
@@ -834,6 +835,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       recordingMedia,
       // Each recording operation on its owner, in recent_events and on the log line (#152).
       (owner, report) => this.discoveryDiagnostics.recording(owner, report),
+      this.homeBase2Deletion,
     );
     this.stations = new MegaStations(
       () => this.deviceClient,
@@ -1006,6 +1008,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         // The highest bound of any camera, so a listed camera above the mains bound starts (#381).
         liveUpperBoundMs: this.liveCeilingMs,
         experimentalStandalone: this.experimentalStandalone,
+        homeBase2Deletion: this.homeBase2Deletion === true,
         homeBase2Playback: this.homeBase2Playback === true,
         ...(this.localP2pPorts ? { localP2pPorts: { ...this.localP2pPorts } } : {}),
         credentials: {

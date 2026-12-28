@@ -168,6 +168,13 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
         } finally { response.off("close", abort); }
         return;
       }
+      if (request.method === "POST" && url.pathname === "/v1/recordings/delete-selected") {
+        const input = await body(request, 1024);
+        if (Object.keys(input).length !== 2 || typeof input.serial !== 'string' || !SERIAL_RE.test(input.serial) ||
+            !eufy.hasCamera(input.serial) || typeof input.id !== 'string') throw new Error("Invalid recording");
+        const outcome = await eufy.recordings.deleteSelected?.({ serial: input.serial, id: input.id }, new AbortController().signal);
+        json(response, 200, { outcome: outcome ?? 'rejected' }); return;
+      }
       if (request.method === "POST" && url.pathname === "/v1/recordings/delete") {
         // #499: { recordings: [{ serial, id }] } of bridge lists. A sent delete cannot be recalled,
         // so a client that leaves does not cancel it, like /preset. The operation keeps its own bound.
