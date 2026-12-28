@@ -576,6 +576,19 @@ otherwise with 400 `invalid_mode`, before anything is sent.
 | 0.8.44 | 0.8.52 | No accessories and no Off option. Off as the current mode shows disarmed on the alarm panel and unknown in Guard Mode. Everything else unchanged |
 | 0.8.43 | 0.8.53 | No accessories and no Off option. Everything else unchanged |
 
+## Station-specific guard modes, 0.8.63
+
+For a station with an explicit client control flag, the bridge intersects
+the station's own `availableModes` with the recognized standard modes. It
+requires a positive flag and a matching connected station with command
+encryption. Missing or empty capabilities yield `modes: []`. The same
+check applies to a direct mode request before calling the client. The
+T8010 route offers no `extra_modes`. A shared account cannot change modes.
+With `listed_modes_only: true`, the selector displays only the offered
+modes, even when the station reports a different profile. The alarm panel
+still reports the effective mode. The flag is absent on older bridges and
+the original HomeBase 3 profile, which keeps its keypad Off display.
+
 ## Custom guard mode names, 0.8.63
 
 From bridge 0.8.63 with client 0.31.18, each station row in `/v1/state` has
@@ -642,8 +655,10 @@ Recording failures use allowlisted JSON error codes: HTTP 409 `live_busy`, `live
 
 ## Events timeline (0.3.0)
 
-- `GET /v1/recordings?cameras=SERIAL,SERIAL&date=YYYY-MM-DD` queries each distinct HomeBase once per expansion and returns `{recordings, returned, complete:true}`. A recording includes `id`, `serial`, `start`, `end`, `bytes`, and `thumbnail`. Camera serials must belong to the current inventory. Paths remain private. Failure to establish the bounded complete day is HTTP 503 `history_incomplete`, never a successful partial page. From bridge 0.8.55 with client 0.31.10, a HomeBase 3 (`T8030`) day whose answer stays capped, as some firmware caps it at 100 rows, is read again page by page with 10011, 50 rows per page, and is still returned only when complete ([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). One owner reported a day above 100 recordings loading with firmware 3.8.8.0, not reproduced on the bench, see [compatibility](COMPATIBILITY.md#dated-0864-homebase-3-day-above-100-recordings).
-- From bridge 0.8.63, adding `&summary=types` to the timeline request keeps the row format but the bridge does not retain those IDs for playback or deletion. From integration 0.8.72, the same option on the dated HA events route returns only `{complete:true, types:{"camera.one":["person","ring"]}}`, grouped by camera. It uses the day list's notification matching and falls back to Motion for unlabelled recordings. The card requests summaries serially for days from the authorized month while a type filter is active ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)).
+- `GET /v1/recordings?cameras=SERIAL,SERIAL&date=YYYY-MM-DD` queries each distinct HomeBase. Full-history stations return `{recordings, returned, complete:true}`. A recording includes `id`, `serial`, `start`, `end`, `bytes`, and `thumbnail`. Camera serials must belong to the current inventory. Paths remain private. For full history, failure to establish the bounded complete day is HTTP 503 `history_incomplete`, never a successful partial page. From bridge 0.8.55 with client 0.31.10, a HomeBase 3 (`T8030`) day whose answer stays capped, as some firmware caps it at 100 rows, is read again page by page with 10011, 50 rows per page, and is still returned only when complete ([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). One owner reported a day above 100 recordings loading with firmware 3.8.8.0, not reproduced on the bench, see [compatibility](COMPATIBILITY.md#dated-0864-homebase-3-day-above-100-recordings).
+- A list including HomeBase 2 always returns `complete:false`, `preview_cameras` and `truncated`. Home Assistant maps authorized preview cameras to `preview_entities`. A partial day may include more than 20 recordings. The bridge reads full-history stations first and still requires complete HomeBase 3 results. Preview IDs only authorize thumbnails. Eligible playback uses a separate handle.
+- Authenticated bridge administrators can request `GET /v1/recordings?cameras=SERIAL&date=YYYY-MM-DD&summary=paging` for one HomeBase 2 camera. Only `pages`, `rows` (station counts per answered page), `advances` and `end` are returned. This read-only diagnostic has no HA entity route. See [paging limits and end reasons](USAGE.md#homebase-2-diagnostics).
+- From bridge 0.8.63, adding `&summary=types` to the timeline request keeps the row format but the bridge does not retain those IDs for playback or deletion. HomeBase 2 summaries read only the first page and keep `complete:false` and `preview_entities` in HA. For full history, from integration 0.8.72 the same option on the dated HA events route returns only `{complete:true, types:{"camera.one":["person","ring"]}}`, grouped by camera. It uses the day list's notification matching and falls back to Motion for unlabelled recordings. The card requests summaries serially for days from the authorized month while a type filter is active ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)).
 - `GET /v1/recording-days?cameras=SERIAL,SERIAL&month=YYYY-MM` uses SDK `databaseCountByDate`/10008 and returns `{days:[YYYY-MM-DD]}`. The firmware's count flags mark presence, not the number of recordings.
 - `GET /v1/recordings/{serial}/{id}/thumbnail` uses only that reference's stored `thumb_path`. It accepts only the matching SDK `image download` event, checks JPEG bytes, caps the response at 2 MiB and waits at most 8 seconds. Missing/malformed previews use HTTP 503 `thumbnail_unavailable`. No frame is captured from a live camera.
 - HA exposes `/api/eufy_viewer/events?entities=camera.one,camera.two&date=…` or `&month=…`, mapping bridge serials to entity IDs and dropping non-public fields. Every requested entity is authorized before any bridge call. HomeBase calendar markers additionally require read access to every current bridge camera, since the firmware does not support camera-filtered day presence. Restricted users can still browse their own cameras' dated events.

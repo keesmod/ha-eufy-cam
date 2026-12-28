@@ -87,6 +87,8 @@ export interface StationInfo {
   modes: number[];
   /** Further settable modes, today only 6 (Off) on a HomeBase with an admitted keypad (#275). */
   extra_modes: number[];
+  /** Do not append a reported but unselectable keypad mode to the selector (#554). */
+  listed_modes_only?: true;
   /** The names from the Eufy app of the custom modes 3, 4 and 5, by mode number (#538). Empty without names. */
   mode_names: Record<string, string>;
 }
@@ -140,6 +142,9 @@ export type RecordingPage = { recordings: Recording[]; returned: number } & (
   | { complete: false; preview_cameras: string[]; truncated: boolean }
 );
 export interface BackendRecordings {
+  previewPaging?(serial: string, date: string, signal: AbortSignal): Promise<{
+    pages: number; rows: number[]; advances: number; end: string;
+  }>;
   readonly busy: boolean;
   readonly metrics: {
     queries: number;

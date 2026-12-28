@@ -6,6 +6,13 @@ Local media requires a bridge with the [updated client](COMPATIBILITY.md#homebas
 Run the bridge on the station LAN. There is no separate HomeBase 2 app.
 Keep standalone mode off for these paired cameras.
 
+For [HomeBase 2 Guard Mode](USAGE.md#homebase-2-guard-mode), use matching
+bridge and integration builds that include [#554](https://github.com/keesmod/ha-eufy-cam/issues/554).
+The station owner must already be signed in on the bridge. No playback
+setting, extra login or second bridge is needed. A shared account can read
+the reported state. Check which HA users and automations have control of
+the selector and alarm panel before using them.
+
 For a separate test site, first verify the HomeKit model locally. Keep the
 site's account, storage, session, network and backups separate. Obtain separate
 approval for account access, installation, deployment and any physical action.
@@ -221,8 +228,8 @@ Betas are prereleases such as `v0.8.47-beta.1` for opt-in testing before a stabl
 
 ### HomeBase 2 playback
 
-1. Back up the installation. Use the [beta bridge app](#beta-bridge-app)
-   0.8.63-beta.6 with integration 0.8.72-beta.6. Refresh the dashboard.
+1. Back up the installation. Update the beta integration first, then the
+   matching [beta bridge app](#beta-bridge-app), then refresh the dashboard.
    In **Recordings**, check the calendar and thumbnails first. They work
    without the playback option. See [the tested models](COMPATIBILITY.md#homebase-stations).
 2. On an EU owner account, open **Eufy Security Viewer Bridge (beta) →

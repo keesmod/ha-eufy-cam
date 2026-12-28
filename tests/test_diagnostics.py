@@ -105,6 +105,7 @@ def test_report_projects_values_and_never_passes_unknown_fields():
             },
             "live": None,
             "recordings": {},
+            "homeBase2Detections": {"available": False, "token": "PRIVATE"},
             "recordingPreviews": {"available": True, "url": "PRIVATE"},
             "recordingPlayback": {"available": False, "key": "PRIVATE"},
         },
@@ -126,6 +127,7 @@ def test_report_projects_values_and_never_passes_unknown_fields():
     assert result["last_discovery"][0]["owner_status"] == "connected"
     media = result["last_discovery"][0]["media"]
     assert media["snapshot"]["available"] is True
+    assert media["homeBase2Detections"]["available"] is False
     assert media["recordingPreviews"]["available"] is True
     assert media["recordingPlayback"]["available"] is False
     assert result["recent_events"][0]["code"] == "connection_failed"

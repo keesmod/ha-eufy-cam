@@ -37,7 +37,7 @@ test('support report includes software, inventory, anonymous ownership, firmware
   const f=collect();
   const capability={available:true,status:'experimental',reason:null} as const;
   f.reporter.inventory(result(),'accepted',undefined,true,new Map([['PRIVATE_CAMERA',
-    {snapshot:capability,live:capability,recordings:capability,recordingPreviews:capability,recordingPlayback:{available:false,status:'unsupported',reason:null}}]]),new Map());
+    {snapshot:capability,live:capability,recordings:capability,homeBase2Detections:capability,recordingPreviews:capability,recordingPlayback:{available:false,status:'unsupported',reason:null}}]]),new Map());
   const rows=f.rows();
   assert.equal(rows.length,6);
   assert.equal(rows[0].software.library,'0.31.18-beta.5');
@@ -47,6 +47,7 @@ test('support report includes software, inventory, anonymous ownership, firmware
   assert.equal(rows[2].firmware,'0.2.1.8');
   assert.equal(rows[2].relationship,'station');
   assert.equal(rows[2].media.live.available,true);
+  assert.deepEqual(rows[2].media.homeBase2Detections, capability);
   assert.equal(rows[2].media.recordingPreviews.available,true);
   assert.equal(rows[2].media.recordingPlayback.available,false);
   assert.deepEqual(rows.filter(r=>r.event==='issue').map(r=>r.device_type),[95,96]);
@@ -1120,6 +1121,27 @@ test('a hostile standalone push observation leaves only bounded integers and no 
   assert.equal(rows.length, 18);
   assert.deepEqual(rows.slice(-3), [{ code: 150, count: 1 }, { code: 'none', count: 2 }, { code: 'other', count: 3 }]);
   assert.ok(rows.every((row) => Number.isInteger(row.count) && (typeof row.code === 'number' ? Number.isInteger(row.code) && row.code >= 0 && row.code <= 99999 : row.code === 'none' || row.code === 'other')));
+});
+
+test('HomeBase 2 unrouted pushes retain only known normalized field names', () => {
+  const f = collect();
+  const push = {
+    reason: 'unsupported_event', source: 'cloud', model: 'T8140-R', station: 'owner',
+    eventCode: 987, pushType: 14, rejection: 'invalid_time', fields: ['fetch_id', 'PRIVATE', 'event_type', 'fetch_id', 'person_name', 'pic_url'],
+  };
+  f.reporter.unroutedPush(push);
+  f.reporter.unroutedPush({ ...push, fields: ['event_type', 'fetch_id'] });
+  assert.equal(f.rows().length, 1);
+  assert.deepEqual(f.rows()[0]!.fields, ['event_type', 'fetch_id']);
+  assert.equal(f.rows()[0]!.event_code, 987);
+  assert.equal(f.rows()[0]!.rejection, 'invalid_time');
+  f.reporter.unroutedPush({ ...push, rejection: 'missing_identity' });
+  f.reporter.unroutedPush({ ...push, rejection: 'missing_camera', model: null });
+  f.reporter.unroutedPush({ ...push, rejection: 'empty_fetch_id' });
+  f.reporter.unroutedPush({ ...push, rejection: 'PRIVATE' });
+  assert.deepEqual(f.rows().map(row => row.rejection), ['invalid_time', 'missing_identity', 'missing_camera', 'empty_fetch_id', undefined]);
+  assert.deepEqual(f.rows()[2]!.fields, ['event_type', 'fetch_id']);
+  assert.doesNotMatch(JSON.stringify(f.rows()), /PRIVATE|person_name|pic_url/);
 });
 
 test('unrouted pushes are revalidated, rate-limited and kept out of recent_events (#283)', () => {
