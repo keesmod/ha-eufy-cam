@@ -2,6 +2,8 @@
 
 ## 0.8.63 - Unreleased
 
+- Added read-only T8140-R switch diagnostics on HomeBase 2 ([#550](https://github.com/keesmod/ha-eufy-cam/issues/550)), not yet confirmed on hardware.
+
 - Added HomeBase 2 snapshots and live video with audio ([#412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
 - Added HomeBase 2 previews and [opt-in playback](https://github.com/keesmod/ha-eufy-cam/issues/550) for EU owners, experimental on one T8140-R.
 - HomeBase 2 shows up to 20 entries per station per day. Deletion and guard mode changes are [unavailable](https://github.com/keesmod/ha-eufy-cam/issues/550).
