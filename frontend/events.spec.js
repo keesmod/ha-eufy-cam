@@ -1153,6 +1153,34 @@ test('calendar dropdowns browse month and year without changing the day until a 
  await expect(page.locator('.day.chosen')).toHaveText('29');
 });
 
+test('calendar dropdowns gain the new year on reopen and on a HA update without moving the selected month',async({page})=>{
+ await fakeNow(page,2026,11,31,23,58);await autoCard(page,{});
+ await page.locator('summary').click();await chooseMonth(page,'2026-07');
+ await page.locator('summary').click();
+ await fakeNow(page,2027,0,1,0,1);
+ await page.locator('summary').click();
+ const year=page.locator('.year');
+ await expect(year.locator('option[value="2027"]')).toHaveCount(1,{timeout:1500});
+ await expect(year).toHaveValue('2026');
+ await expect(page.locator('.month')).toHaveValue('2026-07');
+ const requests=await page.evaluate(()=>urls.length);
+ await fakeNow(page,2028,0,1,0,1);
+ await page.evaluate(()=>{card.hass={...card.ha};});
+ await expect(year.locator('option[value="2028"]')).toHaveCount(1);
+ await expect(page.locator('.month')).toHaveValue('2026-07');
+ expect(await page.evaluate(()=>urls.length)).toBe(requests);
+});
+
+test('calendar dropdowns use the HA language even when no cameras are available',async({page})=>{
+ await fakeNow(page,2026,2,14,9,0);await autoCard(page,{});
+ await page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,language:'nl',states:{}};});
+ await page.locator('summary').click();
+ const month=page.getByRole('combobox',{name:'Maand',exact:true});
+ await expect(month.locator('option:checked')).toHaveText('maart',{timeout:1500});
+ await page.evaluate(()=>{card.hass={...fullHass,language:'nl'};});
+ await expect(month.locator('option:checked')).toHaveText('maart');
+});
+
 test('calendar dropdowns keep selection, marks and focus across a language change',async({page})=>{
  await fakeNow(page,2026,8,5,12,0);await autoCard(page,{});
  await page.locator('summary').click();await expect(page.locator('.day.marked')).toHaveCount(2);

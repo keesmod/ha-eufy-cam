@@ -290,6 +290,7 @@ export class EufyEventsCard extends HTMLElement {
   private marked = '';
   /** #502: the language of the shown calendar's weekdays. */
   private calendarLanguage = '';
+  private calendarOptionsKey = '';
   /** #432: a recording link waits in the player for its recording. Closing the player then stops the load. */
   private waiting = false;
   /** #432: a recording link opened the player before the previews loaded. Closing the player loads them. */
@@ -592,6 +593,7 @@ export class EufyEventsCard extends HTMLElement {
   disconnectedCallback() {this.closeLists();this.autoPending=false;this.inView=false;this.controls.disconnect();this.stop();this.observer?.disconnect();this.rendered?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);window.removeEventListener('location-changed',this.addressChanged);window.removeEventListener('popstate',this.addressChanged);this.ha?.connection.removeEventListener('disconnected',this.leave);}
   private labels(cameras = this.cameras()) {
     this.lastCameras = cameras;
+    this.setCalendarMonth(this.calendarMonth);
     const lang = this.ha?.language?.startsWith('nl') ? 'nl' : 'en';
     this.controls.update(undefined, undefined, false);
     const before = this.labelLang && this.labelLang !== lang ? this.labelLang as keyof typeof EVENTS_TEXT : undefined;
@@ -862,6 +864,13 @@ export class EufyEventsCard extends HTMLElement {
    * Selecting an older year extends the list, as does entering a day directly. */
   private setCalendarMonth(value: string) {
     const year = Number(value.slice(0, 4)), current = new Date().getFullYear();
+    const language = this.ha?.language || 'en';
+    const key = `${year}|${current}|${language}`;
+    const monthSelect = this.q<HTMLSelectElement>('.month');
+    if (this.calendarOptionsKey === key) {
+      if (monthSelect.value !== value) monthSelect.value = value;
+      return;
+    }
     const years = new Set([year, current]);
     for (const base of [year, current]) {
       for (let y = Math.max(1, base - 10); y <= Math.min(current, base + 10); y++) years.add(y);
@@ -869,11 +878,11 @@ export class EufyEventsCard extends HTMLElement {
     const yearSelect = this.q<HTMLSelectElement>('.year');
     yearSelect.replaceChildren(...[...years].sort((a, b) => b - a).map(y => new Option(String(y), String(y).padStart(4, '0'))));
     yearSelect.value = value.slice(0, 4);
-    const monthSelect = this.q<HTMLSelectElement>('.month');
-    const names = new Intl.DateTimeFormat(this.ha?.language || 'en', { month: 'long', calendar: 'gregory' });
+    const names = new Intl.DateTimeFormat(language, { month: 'long', calendar: 'gregory' });
     monthSelect.replaceChildren(...Array.from({ length: 12 }, (_, i) =>
       new Option(names.format(new Date(2000, i, 1, 12)), yearSelect.value + '-' + String(i + 1).padStart(2, '0'))));
     monthSelect.value = value;
+    this.calendarOptionsKey = key;
   }
   /** Date changes, arrows and recording links keep both lists in sync. */
   private syncCalendar(value: string) {
@@ -917,6 +926,8 @@ export class EufyEventsCard extends HTMLElement {
     this.updateMarks();
   }
   private loadCalendar() {
+    // A long-running dashboard can cross New Year between HA updates.
+    this.setCalendarMonth(this.calendarMonth);
     this.resetCalendar();
     if (this.config.show_calendar === false || !this.cameras().length) return;
     // The calendar cancels a day list that has not arrived, previews still loading, or the previews after a running delete. Show recordings continues them.
@@ -1023,10 +1034,7 @@ export class EufyEventsCard extends HTMLElement {
   }
   private renderCalendar() {
     const month = this.calendarMonth;
-    if (this.calendarLanguage !== (this.ha?.language ?? '')) {
-      this.calendarLanguage = this.ha?.language ?? '';
-      this.setCalendarMonth(month);
-    }
+    this.calendarLanguage = this.ha?.language ?? '';
     const start=new Date(`${month}-01T12:00:00`), root=this.q('.days');root.replaceChildren();if(!Number.isFinite(start.valueOf()))return;
     for(let i=0;i<7;i++){const label=document.createElement('span');label.className='weekday';label.textContent=new Date(2026,8,7+i).toLocaleDateString(this.ha?.language,{weekday:'narrow'});root.append(label);}
     for(let i=0;i<(start.getDay()+6)%7;i++)root.append(document.createElement('span'));

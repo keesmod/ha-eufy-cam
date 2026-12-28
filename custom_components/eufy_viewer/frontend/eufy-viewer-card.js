@@ -2246,6 +2246,7 @@ export class EufyEventsCard extends HTMLElement {
     retry = false;
     marked = '';
     calendarLanguage = '';
+    calendarOptionsKey = '';
     waiting = false;
     linked = false;
     dataTextEls;
@@ -2618,6 +2619,7 @@ export class EufyEventsCard extends HTMLElement {
     disconnectedCallback() { this.closeLists(); this.autoPending = false; this.inView = false; this.controls.disconnect(); this.stop(); this.observer?.disconnect(); this.rendered?.disconnect(); document.removeEventListener('visibilitychange', this.visibilityChanged); window.removeEventListener('pagehide', this.leave); window.removeEventListener('location-changed', this.addressChanged); window.removeEventListener('popstate', this.addressChanged); this.ha?.connection.removeEventListener('disconnected', this.leave); }
     labels(cameras = this.cameras()) {
         this.lastCameras = cameras;
+        this.setCalendarMonth(this.calendarMonth);
         const lang = this.ha?.language?.startsWith('nl') ? 'nl' : 'en';
         this.controls.update(undefined, undefined, false);
         const before = this.labelLang && this.labelLang !== lang ? this.labelLang : undefined;
@@ -3036,6 +3038,14 @@ export class EufyEventsCard extends HTMLElement {
     get calendarMonth() { return this.q('.month').value; }
     setCalendarMonth(value) {
         const year = Number(value.slice(0, 4)), current = new Date().getFullYear();
+        const language = this.ha?.language || 'en';
+        const key = `${year}|${current}|${language}`;
+        const monthSelect = this.q('.month');
+        if (this.calendarOptionsKey === key) {
+            if (monthSelect.value !== value)
+                monthSelect.value = value;
+            return;
+        }
         const years = new Set([year, current]);
         for (const base of [year, current]) {
             for (let y = Math.max(1, base - 10); y <= Math.min(current, base + 10); y++)
@@ -3044,10 +3054,10 @@ export class EufyEventsCard extends HTMLElement {
         const yearSelect = this.q('.year');
         yearSelect.replaceChildren(...[...years].sort((a, b) => b - a).map(y => new Option(String(y), String(y).padStart(4, '0'))));
         yearSelect.value = value.slice(0, 4);
-        const monthSelect = this.q('.month');
-        const names = new Intl.DateTimeFormat(this.ha?.language || 'en', { month: 'long', calendar: 'gregory' });
+        const names = new Intl.DateTimeFormat(language, { month: 'long', calendar: 'gregory' });
         monthSelect.replaceChildren(...Array.from({ length: 12 }, (_, i) => new Option(names.format(new Date(2000, i, 1, 12)), yearSelect.value + '-' + String(i + 1).padStart(2, '0'))));
         monthSelect.value = value;
+        this.calendarOptionsKey = key;
     }
     syncCalendar(value) {
         const details = this.q('details');
@@ -3097,6 +3107,7 @@ export class EufyEventsCard extends HTMLElement {
         this.updateMarks();
     }
     loadCalendar() {
+        this.setCalendarMonth(this.calendarMonth);
         this.resetCalendar();
         if (this.config.show_calendar === false || !this.cameras().length)
             return;
@@ -3213,10 +3224,7 @@ export class EufyEventsCard extends HTMLElement {
     }
     renderCalendar() {
         const month = this.calendarMonth;
-        if (this.calendarLanguage !== (this.ha?.language ?? '')) {
-            this.calendarLanguage = this.ha?.language ?? '';
-            this.setCalendarMonth(month);
-        }
+        this.calendarLanguage = this.ha?.language ?? '';
         const start = new Date(`${month}-01T12:00:00`), root = this.q('.days');
         root.replaceChildren();
         if (!Number.isFinite(start.valueOf()))
