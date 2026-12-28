@@ -1146,8 +1146,24 @@ export class DiscoveryDiagnostics {
             : null,
       };
     });
+    // The pinned client may predate stationInventory. Link rejected parents by
+    // inventory position even then, without treating them as connection owners.
+    const rejectedParents = new Map(issues.filter(issue =>
+      issue.deviceId && issue.code === 'unsupported_device' &&
+      (issue.context?.parentStatus === 'self' || issue.context?.parentStatus === 'none')
+    ).map(issue => [issue.deviceId, integer(issue.index, 0, 98)]));
+    const inventory = (result as (DiscoveryResult & {
+      stationInventory?: { id: string; transport: string; index: number }[];
+    }) | undefined)?.stationInventory;
+    const inventoryOnly = new Set((inventory ?? []).slice(0, 99)
+      .filter(s => s.transport === 'unsupported' && rejectedParents.get(s.id) === s.index)
+      .map(s => s.id));
     const rejections = issues.map((issue) => ({
       event: 'issue',
+      ...(issue.deviceId && inventoryOnly.has(issue.deviceId) ? { station_transport: 'unsupported' } : {}),
+      ...(issue.context?.parentStatus === 'present' && issue.context.parentId &&
+        rejectedParents.has(issue.context.parentId)
+        ? { parent_inventory_row: rejectedParents.get(issue.context.parentId) } : {}),
       inventory_row: integer(issue.index, 0, 98),
       code: diagnosticCode(issue.code),
       device_ref: issue.deviceId === null ? null : (refs.get(issue.deviceId) ?? null),

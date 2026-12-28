@@ -2,8 +2,8 @@
 
 ## 0.8.63 - Unreleased
 
-- Read-only stations no longer offer Guard Mode changes ([client #412](https://github.com/keesmod/eufy-mega-client/issues/412)), software-verified.
-- Discovery reports link devices to rejected parent rows, including HomeBase 2 ([client #408](https://github.com/keesmod/eufy-mega-client/issues/408)), experimental, not yet confirmed on hardware.
+- Added HomeBase 2 snapshots and live video with audio ([#412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
+- HomeBase 2 guard mode is read-only and recordings are unavailable ([#414](https://github.com/keesmod/eufy-mega-client/issues/414)).
 - The bridge passes the names of custom guard modes from the Eufy app to the integration ([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)), read on one HomeBase 3.
 - Added pan and tilt buttons and live view arrows for the `T8410C` and 12 more models ([#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.
 - The bridge supports filtering recording days by detection type in the Eufy Events calendar ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)), software-verified.
