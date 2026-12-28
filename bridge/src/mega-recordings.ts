@@ -522,6 +522,7 @@ export class MegaRecordings implements BackendRecordings {
       if (attempted) return {outcome:'unknown',reason:'uncertain',sends:null,resultCode:null};
       if (error instanceof RecordingError) {
         if (error.code === 'recording_expired') return reject('expired');
+        if (error.code === 'recording_unavailable') return reject('disconnected');
         if (['live_busy','live_stopping','recording_busy'].includes(error.code)) return reject('busy');
       }
       return reject('changed');

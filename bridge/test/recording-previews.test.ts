@@ -260,3 +260,31 @@ test('a lost client report cannot invent a send count or imply a refusal',async(
  assert.deepEqual(await api.deleteSelected({serial:'ONE',id:row!.deletion_id!},signal),
    {outcome:'unknown',reason:'uncertain',sends:null,resultCode:null});
 });
+
+test('session revocation aborts a pending single deletion and invalidates the handle',async()=>{
+  const {client,api}=fixture(true);
+  const [row]=(await api.timeline(['ONE'],day,signal)).recordings;
+  const item={serial:'ONE',id:row!.deletion_id!};
+  const started=Promise.withResolvers<AbortSignal>();
+  client.deleteHomeBase2Recording=async (_id:string,abort:AbortSignal)=>{
+    started.resolve(abort);
+    await new Promise(resolve=>abort.addEventListener('abort',resolve,{once:true}));
+    return {outcome:'unknown',reason:'uncertain',sends:1,resultCode:null};
+  };
+  const pending=api.deleteSelected(item,signal);
+  const active=await started.promise;
+  assert.equal(active.aborted,false);
+  api.revokePreviews();
+  assert.equal(active.aborted,true);
+  assert.equal((await pending).outcome,'unknown');
+  assert.equal((await api.deleteSelected(item,signal)).reason,'expired');
+});
+
+test('a disconnected client cannot start single deletion',async()=>{
+  const {client,api,calls}=fixture(true);
+  const [row]=(await api.timeline(['ONE'],day,signal)).recordings;
+  client.connected=false;
+  assert.deepEqual(await api.deleteSelected({serial:'ONE',id:row!.deletion_id!},signal),
+    {outcome:'rejected',reason:'disconnected',sends:0,resultCode:null});
+  assert.equal(calls.some(x=>x.startsWith('single-')),false);
+});

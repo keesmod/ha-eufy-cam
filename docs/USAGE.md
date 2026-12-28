@@ -465,8 +465,9 @@ In **Eufy Events**, load the day as a Home Assistant administrator. Choose
 **Delete** for one unlocked T8140-R recording on firmware 3.0.8.6.
 A duplicate storage path disqualifies those entries. A picture without
 history or an entry from an adjacent day prevents deletion from the list.
-Verify the camera, date and
-time before confirming. The list reloads after the attempt. A confirmed
+After a timeout or a paging limit, **Delete** is hidden because unread
+rows could share the same storage path. Reaching the end of paging does
+not prove the day is complete. Verify the camera, date and time before confirming. The list reloads after the attempt. A confirmed
 result requires a successful reply and a fresh read of the same page.
 The selected recording must be gone and the other original rows on that
 page must remain. This does not verify the entire day. A rejection can
