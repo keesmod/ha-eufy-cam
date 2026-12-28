@@ -1781,6 +1781,14 @@ test('HomeBase 2 security pushes reach the existing camera notification path alo
     assert.deepEqual(notifications.map((n) => [n.serial, n.event_type, n.eufy_event_type]), [
       ['PAIR', 'motion', 1], ['CAM', 'motion', 3101], ['PAIR', 'person', 1],
     ]);
+    const data = Buffer.from([255, 216, 255, 217]);
+    let changes = 0;
+    f.backend.on('change', () => changes++);
+    f.client.emit('snapshot', { deviceId: 'PAIR', data, mime: 'image/jpeg', receivedAt: 'updated' });
+    assert.equal(changes, 1);
+    assert.equal(f.backend.pictures.get('PAIR')?.data, data);
+    assert.equal(f.backend.inventory().find((camera) => camera.serial === 'PAIR')?.snapshot_received_at, 'updated');
+    assert.equal(f.backend.pictures.has('CAM'), false);
     assert.deepEqual(f.calls, []);
   } finally {
     await f.backend.close();
