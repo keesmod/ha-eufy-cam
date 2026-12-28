@@ -1035,10 +1035,12 @@ has not supplied evidence.
 
 An [authorized client inventory](https://github.com/keesmod/eufy-mega-client/issues/410)
 confirmed one T8010/type 0 with three T8140-R/type 14 cameras on channels
-0, 1 and 2, all on camera firmware 3.0.8.6. Station firmware remains unknown.
-This validates cloud login and discovery for this account only. The T8140-R
-rows are visible in discovery diagnostics only. Battery and online state
-were not established. No station session or Viewer installation was tested.
+0, 1 and 2, all on camera firmware 3.0.8.6. A later read found
+the numeric station firmware component 3.4.2.6 and cloud battery and
+availability fields for all three cameras. This validates cloud discovery
+for this account only. T8140-R rows appear in diagnostics only. Viewer does
+not expose their battery or availability. No station session, media transfer
+or Viewer installation was tested.
 
 | Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
 |---|---|---|
