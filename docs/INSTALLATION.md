@@ -2,6 +2,10 @@
 
 ## HomeBase 2 inventory
 
+Local media requires a bridge with the [updated client](COMPATIBILITY.md#homebase-stations).
+Run the bridge on the station LAN. There is no separate HomeBase 2 app.
+Keep standalone mode off for these paired cameras.
+
 For a separate test site, first verify the HomeKit model locally. Keep the
 site's account, storage, session, network and backups separate. Obtain separate
 approval for account access, installation, deployment and any physical action.

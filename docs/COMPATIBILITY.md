@@ -1035,30 +1035,34 @@ has not supplied evidence.
 
 An [authorized client inventory](https://github.com/keesmod/eufy-mega-client/issues/410)
 confirmed one T8010/type 0 with three T8140-R/type 14 cameras on channels
-0, 1 and 2, all on camera firmware 3.0.8.6. A later read found
-the numeric station firmware component 3.4.2.6 and cloud battery and
-availability fields for all three cameras. This validates cloud discovery
-for this account only. T8140-R rows appear in diagnostics only. Viewer does
-not expose their battery or availability. No station session, media transfer
-or Viewer installation was tested.
+0, 1 and 2, all on camera firmware 3.0.8.6. The station reported
+firmware component 3.4.2.6. In [client #412](https://github.com/keesmod/eufy-mega-client/issues/412), the development client and bridge
+received a stored JPEG and decoded 1080p H.264 and AAC on one online camera.
+The station confirmed stop. Two other cameras were offline. Guard and current
+modes were readable. No HA installation, browser playback or alarms were tested.
+
+The table describes development support. The bridge still pins client
+0.31.18-beta.3. Local T8010 media needs a client release containing #412 and
+a bridge built with that release. The current store app does not include it.
 
 | Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
 |---|---|---|
 | Mega account login at the site | Hardware validated | Hardware validated |
 | Cloud discovery and child ownership | Hardware validated | Hardware validated |
 | Mixed T8010 and T8030 inventory | Implemented, hardware test required | Implemented, hardware test required |
-| Camera cloud availability and battery when present | Experimental | Hardware validated |
-| Station connection and recovery | Unsupported | Hardware validated |
-| Stored snapshots | Unsupported | Hardware validated |
-| Manual snapshot refresh | Unsupported | Experimental |
-| Live video and WebRTC audio | Unsupported | Hardware validated |
-| JPEG fallback without audio | Unsupported | Hardware validated |
+| Camera cloud availability and battery when present | Hardware validated | Hardware validated |
+| Station connection and recovery | Experimental | Hardware validated |
+| Stored snapshots | Hardware validated | Hardware validated |
+| Manual snapshot refresh | Implemented, hardware test required | Experimental |
+| Local H.264 video and AAC audio | Hardware validated | Hardware validated |
+| Live video and WebRTC audio | Implemented, hardware test required | Hardware validated |
+| JPEG fallback without audio | Implemented, hardware test required | Hardware validated |
 | Motion and doorbell events | Unsupported | Hardware validated |
 | Recording history and playback | Unsupported | Hardware validated |
-| Guard Mode | Unsupported | Hardware validated |
-| Alarm state | Unsupported | Experimental |
+| Guard Mode | Experimental (read only) | Hardware validated |
+| Alarm state | Unknown | Experimental |
 | Entry sensor and keypad | Unsupported | Experimental |
-| Dashboard media cards | Unsupported | Hardware validated |
+| Dashboard media cards | Implemented, hardware test required | Hardware validated |
 | Event automations | Unsupported | Implemented, hardware test required |
 
 See [inventory instructions](INSTALLATION.md#homebase-2-inventory) and

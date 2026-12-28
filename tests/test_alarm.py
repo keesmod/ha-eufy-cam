@@ -51,6 +51,13 @@ async def test_alarm_discovery_services_and_actual_state(hass, bridge):
             )
             await hass.async_block_till_done()
 
+        await update(serial="HB2", name="HomeBase 2", model="T8010", modes=[])
+        assert hass.states.get("select.homebase_2_guard_mode") is None
+        panel = hass.states.get("alarm_control_panel.homebase_2")
+        assert panel.state == "armed_home"
+        assert not panel.attributes["supported_features"]
+        command.assert_not_awaited()
+
         await update()
         entity = "alarm_control_panel.homebase_3"
         assert hass.states.get(entity).state == "armed_home"

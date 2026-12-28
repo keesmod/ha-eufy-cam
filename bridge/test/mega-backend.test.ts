@@ -4621,6 +4621,11 @@ test('Off is offered and sent only where the client reports it settable, and mod
     await assert.rejects(f.backend.stations.setMode('BASE', 6), { code: 'invalid_mode', status: 400 });
     assert.deepEqual(sent, []);
     assert.deepEqual(f.backend.stations.metrics, { commands: 0, accepted: 0, failed: 0 });
+    available = [];
+    f.client.emit('station', state());
+    assert.deepEqual(f.backend.stations.inventory()[0]!.modes, []);
+    await assert.rejects(f.backend.stations.setMode('BASE', 1), { code: 'invalid_mode' });
+    assert.deepEqual(sent, []);
     // With a keypad the client reports 6 settable. Unknown modes it reports stay out.
     available = [0, 1, 2, 3, 4, 5, 6, 47, 63, 99];
     f.client.emit('station', state());

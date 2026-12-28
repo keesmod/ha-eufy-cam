@@ -290,6 +290,11 @@ export function accessoryInfo(accessory: Accessory, state: AccessoryState | unde
     ),
   };
 }
+// The client can declare a station read-only even before its first session.
+function readOnlyStation(device: Device, state?: StationState): boolean {
+  return ('guardModeControl' in device && device.guardModeControl === false) ||
+    state?.availableModes?.length === 0;
+}
 class MegaStations implements BackendStations {
   readonly metrics = { commands: 0, accepted: 0, failed: 0 };
   constructor(
@@ -315,8 +320,8 @@ class MegaStations implements BackendStations {
           alarm: state?.alarm ?? false,
           alarm_delay: state?.alarmDelay ?? 0,
           arm_delay: state?.armDelay ?? 0,
-          modes: [...guardModes],
-          extra_modes: extraModes(state),
+          modes: readOnlyStation(device, state) ? [] : [...guardModes],
+          extra_modes: readOnlyStation(device, state) ? [] : extraModes(state),
           mode_names: { ...device.guardModeNames },
         };
       });
@@ -324,8 +329,10 @@ class MegaStations implements BackendStations {
   async setMode(serial: string, value: unknown): Promise<void> {
     const mode = guardMode(value);
     const client = this.client();
-    if (!client?.connected || !this.devices().some((d) => d.kind === 'station' && d.id === serial))
+    const device = this.devices().find((d) => d.kind === 'station' && d.id === serial);
+    if (!client?.connected || !device)
       throw new StationError('station_unavailable');
+    if (readOnlyStation(device, this.states.get(serial))) throw new StationError('invalid_mode', 400);
     // Off only where the client reports it settable, a HomeBase with an admitted
     // keypad (#275). Refused before the client, so nothing is sent or counted.
     if (!guardModes.includes(mode) && !extraModes(this.states.get(serial)).includes(mode))
