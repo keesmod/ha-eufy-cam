@@ -1048,7 +1048,8 @@ For [#550](https://github.com/keesmod/ha-eufy-cam/issues/550) the same site
 ran Home Assistant Core 2026.12.3 on HAOS with [Viewer 0.8.72-beta.6](https://github.com/keesmod/ha-eufy-cam/releases/tag/v0.8.72-beta.6),
 bridge 0.8.63-beta.6 and client 0.31.18-beta.5. With playback off, HA
 returned a calendar marker, four rows and a JPEG thumbnail for the selected
-clip. No row offered playback. The limit is the newest 20 records per day
+clip. No row offered playback. In this beta the JPEG dimensions were
+incorrect and the card showed strips. The limit is the newest 20 records per day
 across the station, before camera filtering.
 
 With [EU owner playback](INSTALLATION.md#homebase-2-playback) enabled, HA
@@ -1058,7 +1059,8 @@ An isolated Chromium test loaded the shipped Events card with anonymized
 row details and the actual HA media in memory. It decoded video and audio,
 resumed after seeking and closed the player. The bridge confirmed source
 cleanup and HA released the temporary file. The client also confirmed an
-early stop in a separate test. Audible output, mobile playback and other
+early stop in a separate test. The owner confirmed playback in HA.
+Audible output, mobile playback and other
 camera and firmware combinations remain unverified.
 
 | Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
@@ -1074,7 +1076,8 @@ camera and firmware combinations remain unverified.
 | Live video and WebRTC audio | Hardware validated | Hardware validated |
 | JPEG fallback without audio | Hardware validated | Hardware validated |
 | Motion and doorbell events | Unsupported | Hardware validated |
-| Calendar, limited history and JPEG thumbnails | Hardware validated | Hardware validated |
+| Calendar and limited history | Hardware validated | Hardware validated |
+| JPEG thumbnails | Experimental (distorted in 0.8.72-beta.6) | Hardware validated |
 | Complete day history | Unsupported | Hardware validated |
 | Recording playback in HA | Hardware validated (one T8140-R clip, EU owner opt-in) | Hardware validated |
 | Recording deletion | Unsupported | Hardware validated |
