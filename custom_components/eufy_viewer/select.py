@@ -82,7 +82,9 @@ class EufyGuardMode(EufyStationEntity, SelectEntity):
         info = self.info
         if info is None or info.guard_mode is None:
             return None
-        return mode_labels(info).get(info.guard_mode)
+        # HA starts select_next at the first choice only for a missing selection.
+        current = mode_labels(info).get(info.guard_mode)
+        return current if current in self.options else None
 
     async def async_select_option(self, option: str) -> None:
         info = self.info

@@ -865,7 +865,9 @@ Only issue a command when it is safe to change the site's security mode.
 If the station is busy or a change is unconfirmed, check the
 [reported state](#when-a-mode-change-fails) before sending another command.
 Shared accounts, missing permissions or a failed local connection leave
-the selector absent or unavailable. The playback option is independent.
+the selector absent or unavailable. If the owner's Eufy session expires,
+a local connection alone cannot authorize a change. Check the bridge
+account status before trying again. The playback option is independent.
 
 ### Guard mode Off
 

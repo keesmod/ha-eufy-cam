@@ -9,7 +9,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.eufy_viewer.api import BridgeError, BridgeState
+from custom_components.eufy_viewer.api import (
+    BridgeError,
+    BridgeState,
+    BridgeStationError,
+)
 from custom_components.eufy_viewer.const import DOMAIN
 
 from .conftest import STATE
@@ -235,6 +239,27 @@ async def test_homebase_2_guard_controls_follow_each_stations_grant(hass, bridge
         await update(modes=[1], guard_mode=6, current_mode=6)
         assert hass.states.get(selector).attributes["options"] == ["Home"]
         assert hass.states.get(panel).state == "disarmed"
+        # HA starts with the first allowed choice when the selection is unknown.
+        for observed in [2, 6]:
+            await update(modes=[1, 63], guard_mode=observed)
+            assert hass.states.get(selector).state == "unknown"
+            await hass.services.async_call(
+                "select", "select_next", {"entity_id": selector}, blocking=True
+            )
+            command.assert_awaited_once_with("HB2", 1)
+            command.reset_mock()
+        # The cloud session can end after HA received its last connected frame.
+        command.side_effect = BridgeStationError("station_unavailable", 503)
+        with pytest.raises(HomeAssistantError, match="not connected to Eufy") as raised:
+            await hass.services.async_call(
+                "alarm_control_panel",
+                "alarm_arm_home",
+                {"entity_id": panel},
+                blocking=True,
+            )
+        assert raised.value.translation_key == "guard_mode_station_unavailable"
+        command.assert_awaited_once_with("HB2", 1)
+        command.reset_mock(side_effect=True)
         await update(connected=False)
         assert hass.states.get(selector).state == "unavailable"
         await update(modes=[])

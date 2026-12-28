@@ -375,7 +375,7 @@ class MegaStations implements BackendStations {
       this.metrics.accepted++;
     } catch (error) {
       this.metrics.failed++;
-      throw error instanceof StationError ? error : new StationError(stationCode(error));
+      throw error instanceof StationError ? error : new StationError(stationCode(error, client.connected));
     } finally {
       this.changed();
     }
@@ -396,7 +396,7 @@ const GUARD_MODE_TIMEOUT_MS = 50_000;
  * change may have been sent before. Every other library code is raised before
  * the send, so nothing changed.
  */
-function stationCode(error: unknown): StationError['code'] {
+function stationCode(error: unknown, connected: boolean): StationError['code'] {
   // An error the library did not classify leaves open whether the command was sent.
   if (!(error instanceof EufyError)) return 'station_unconfirmed';
   switch (error.code) {
@@ -409,9 +409,11 @@ function stationCode(error: unknown): StationError['code'] {
     case 'station_busy':
     case 'connection_busy':
       return 'station_busy';
-    // The client refuses a mode this HomeBase does not accept before any send (#275).
+    // The owner's session can expire while a locally connected station waits
+    // to send. Only a pre-dispatch refusal can become "nothing was sent".
     case 'invalid_guard_mode':
-      return 'invalid_mode';
+      return connected ? 'invalid_mode' : 'station_unavailable';
+    case 'authentication_required':
     case 'unknown_station':
     case 'operation_outside_hardware_scope':
       return 'station_unavailable';

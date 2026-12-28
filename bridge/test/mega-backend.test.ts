@@ -4033,6 +4033,7 @@ test('every library failure of a guard mode change becomes a fixed code and is n
       [new EufyError('station_busy'), 'station_busy', 409],
       [new EufyError('connection_busy'), 'station_busy', 409],
       [new EufyError('invalid_guard_mode'), 'invalid_mode', 400],
+      [new EufyError('authentication_required'), 'station_unavailable', 503],
       [new EufyError('unknown_station'), 'station_unavailable', 503],
       [new EufyError('operation_outside_hardware_scope'), 'station_unavailable', 503],
       // The client sent nothing: no answer, also after its one reconnect.
@@ -4656,6 +4657,29 @@ test('HomeBase 2 uses only its own granted modes in a mixed account, including d
   assert.equal(sent.length, modes.length);
   await f.backend.stations.setMode('BASE', 6);
   assert.deepEqual(sent.at(-1), ['BASE', 6]);
+});
+test('session loss before a queued HomeBase 2 write is distinct from lost confirmation (#554)', async (t) => {
+  const f = fixture();
+  t.after(() => f.backend.close());
+  const base: Device = { ...devices[0]!, model: 'T8010' };
+  Object.assign(base, { guardModeControl: true });
+  f.client.discoverDevices = async () => ({ devices: [base, devices[1]!], relationships: [], issues: [] });
+  const state = { ...await f.client.connectStation(), availableModes: [0, 1, 63] };
+  f.client.refreshStationState = async () => state;
+  await f.backend.login(login);
+  let issue = 'invalid_guard_mode';
+  f.client.setGuardMode = async () => {
+    f.client.connected = false;
+    throw new EufyError(issue);
+  };
+  await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'station_unavailable', status: 503 });
+  assert.equal(f.backend.stations.inventory()[0]!.connected, false);
+  await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'station_unavailable', status: 503 });
+  assert.equal(f.backend.stations.metrics.commands, 1);
+  f.client.connected = true;
+  issue = 'guard_mode_unconfirmed';
+  await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'station_unconfirmed', status: 503 });
+  assert.equal(f.backend.stations.metrics.commands, 2);
 });
 test('a failed refresh or mismatched station state grants no modes on an explicit profile (#554)', async (t) => {
   const f = fixture();
