@@ -1,5 +1,5 @@
 import { RecordingTranscoder, recordingAcceleration, logRecordingDiagnostic } from './recording-media.js';
-import { MegaBackend, liveStreamsPerStation, liveMaxSecondsMains, liveMaxSecondsCameras, liveMaxSecondsCamerasNotice, experimentalStandalone, standaloneRecordingProbe, recordingProbeNotice, localP2pPorts, localP2pPortsNotice } from './mega-backend.js';
+import { MegaBackend, homeBase2Playback, liveStreamsPerStation, liveMaxSecondsMains, liveMaxSecondsCameras, liveMaxSecondsCamerasNotice, experimentalStandalone, standaloneRecordingProbe, recordingProbeNotice, localP2pPorts, localP2pPortsNotice } from './mega-backend.js';
 import { liveAcceleration, liveRateControl } from './live-transcoder.js';
 import { liveSmoothing } from './camera-clock.js';
 import { randomUUID } from "node:crypto";
@@ -18,6 +18,7 @@ const mainsSeconds = liveMaxSecondsMains(process.env.EUFY_LIVE_MAX_SECONDS_MAINS
 const cameraSeconds = liveMaxSecondsCameras(process.env.EUFY_LIVE_MAX_SECONDS_CAMERAS);
 const smoothing = liveSmoothing(process.env.EUFY_LIVE_SMOOTHING);
 const standalone = experimentalStandalone(process.env.EUFY_EXPERIMENTAL_STANDALONE);
+const playbackOptIn = homeBase2Playback(process.env.EUFY_HOMEBASE2_PLAYBACK);
 const recordingProbe = standaloneRecordingProbe(process.env.EUFY_STANDALONE_RECORDING_PROBE);
 const localPorts = localP2pPorts(process.env.EUFY_LOCAL_P2P_PORTS);
 const recordingMode = recordingAcceleration(process.env.EUFY_RECORDING_ACCELERATION);
@@ -29,7 +30,7 @@ const storage = new Storage(process.env.EUFY_DATA_DIR ?? "/data");
 let id = await storage.read("bridge-id");
 if (!id) { id = randomUUID(); await storage.write("bridge-id", id); }
 const eufy = new Eufy(storage,selectedBackend, process.env.EUFY_DIAGNOSTICS === "true",
-  (storage, busy) => new MegaBackend(storage, busy, undefined, recordingMedia, stationLimit, mainsSeconds, standalone, recordingProbe, smoothing, localPorts, cameraSeconds));
+  (storage, busy) => new MegaBackend(storage, busy, undefined, recordingMedia, stationLimit, mainsSeconds, standalone, recordingProbe, smoothing, localPorts, cameraSeconds, playbackOptIn));
 eufy.media.acceleration = acceleration;
 eufy.media.rateControl = rateControl;
 eufy.liveStreamsPerStation = stationLimit;
@@ -41,6 +42,7 @@ if (camerasNotice) console.info(camerasNotice);
 if (!smoothing) console.info("Eufy live smoothing off: live video follows the arrival time, with a short freeze at each camera key frame");
 if (stationLimit > 1) console.info(`Eufy live limit: up to ${stationLimit} concurrent live cameras per HomeBase, see docs/USAGE.md`);
 if (standalone) console.info("Eufy experimental standalone cameras enabled: a standalone T84A1, T8400, T8410, T8410C, T8419, T8W11C or T8424 tries its own local session. T84A1 motion and person events are experimental too, see docs/USAGE.md");
+if (playbackOptIn) console.info("HomeBase 2 playback enabled for eligible EU owner recordings. Only playing a selected clip requests its key from Eufy.");
 const probeNotice = recordingProbeNotice(recordingProbe, standalone);
 if (probeNotice) console.info(probeNotice);
 const portsNotice = localP2pPortsNotice(localPorts);

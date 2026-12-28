@@ -26,6 +26,7 @@ import {
   liveMaxSecondsCamerasNotice,
   liveCeilingSeconds,
   experimentalStandalone,
+  homeBase2Playback,
   standaloneRecordingProbe,
   recordingProbeNotice,
   localP2pPorts,
@@ -149,7 +150,7 @@ function deleteClient(remove: (ids: string[], options: RecordingOperationOptions
     },
   };
   const reports: { owner: string; query: string; returned?: number }[] = [];
-  const recordings = new MegaRecordings(() => client as unknown as EufyMegaClient, () => deleteDevices, () => false, async () => {}, undefined,
+  const recordings = new MegaRecordings(() => client as unknown as EufyMegaClient, () => deleteDevices, () => false, async () => 'full', undefined,
     (owner, report) => reports.push({ owner, query: report.query, returned: report.returned }));
   return { recordings, calls, reports };
 }
@@ -228,7 +229,7 @@ test('a delete that may have reached a HomeBase answers recording_delete_failed 
     await assert.rejects(refused.recordings.delete([{ serial: 'CAM', id: listed[0]!.id }], signal), expected);
   }
 });
-function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts, cameras?: ReadonlyMap<string, number>) {
+function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts, cameras?: ReadonlyMap<string, number>, playback?: boolean) {
   const calls: string[] = [];
   // Each standalone recording probe the backend asks the client for (#178).
   const probes: { id: string; options: unknown }[] = [];
@@ -392,6 +393,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     smoothing,
     ports,
     cameras,
+    playback,
   );
   return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, steps, talks, switches, enables, rows };
 }
@@ -1608,7 +1610,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.18-beta.4');
+      assert.equal(summary.software.library,'0.31.18-beta.5');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -5831,5 +5833,16 @@ test('unchanged capability refresh suppresses duplicate change events and O(1) c
     assert.equal(f.backend.cameraCapabilities('CAM')?.live.available, false);
   } finally {
     await f.backend.close();
+  }
+});
+
+test('HomeBase 2 playback is explicit and independent of standalone options', async () => {
+  for (const bad of ['yes','1','TRUE','on']) assert.throws(() => homeBase2Playback(bad), /EUFY_HOMEBASE2_PLAYBACK/);
+  for (const raw of [undefined, '', 'false', 'true']) {
+    const f = fixture(1,120,true,true,true,undefined,undefined,homeBase2Playback(raw));
+    try {
+      await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+      assert.equal(f.options[0]?.homeBase2Playback,raw==='true');
+    } finally { await f.backend.close(); }
   }
 });

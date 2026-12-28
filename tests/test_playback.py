@@ -365,3 +365,63 @@ async def test_new_bridge_preparation_returns_own_media(
         )
         assert await (await client.get(data["path"])).read() == b"mp4"
         await client.delete(data["path"])
+
+
+async def test_opt_in_recording_uses_memory_and_rechecks_access_before_ranges(
+    hass, hass_client, viewer_setup, tmp_path
+):
+    import os
+    from dataclasses import replace
+    from tempfile import TemporaryFile
+
+    cameras = viewer_setup.runtime_data.data.cameras
+    camera = cameras["CAM123"] = replace(cameras["CAM123"], recording_context="f" * 32)
+    camera.capabilities.update(
+        recordings={"available": False},
+        recordingPreviews={"available": True},
+        recordingPlayback={"available": True},
+    )
+    client = await hass_client()
+
+    def memory(name):
+        # A synthetic descriptor on macOS, where memfd_create is unavailable.
+        with TemporaryFile(dir=tmp_path) as file:
+            return os.dup(file.fileno())
+
+    with (
+        patch.object(os, "memfd_create", memory, create=True),
+        patch(
+            "custom_components.eufy_viewer.recording_file.tempfile.TemporaryFile",
+            side_effect=AssertionError,
+        ),
+        patch.object(
+            viewer_setup.runtime_data.api,
+            "recording_media",
+            side_effect=file_download(b"mock-mp4"),
+        ) as media,
+    ):
+        playable = await client.post(PREPARE)
+        assert playable.status == 200
+        data = await playable.json()
+        partial = await client.get(data["path"], headers={"Range": "bytes=2-4"})
+        assert partial.status == 206
+        assert await partial.read() == b"ck-"
+        assert media.await_args.kwargs["target"].context == "f" * 32
+        cameras["CAM123"] = replace(camera, recording_context="e" * 32)
+        assert (await client.get(data["path"])).status == 503
+        assert (await client.head(data["path"])).status == 503
+        assert (await client.get(data["path"] + "/download")).status == 503
+        cameras["CAM123"] = camera
+        camera.capabilities["recordings"]["available"] = True
+        assert (await client.get(data["path"])).status == 503
+        assert (await client.get(data["path"] + "/download")).status == 503
+        camera.capabilities["recordings"]["available"] = False
+        camera.capabilities["recordingPlayback"]["available"] = False
+        assert (await client.get(data["path"])).status == 503
+        assert (await client.post(PREPARE)).status == 503
+        assert (await client.delete(data["path"])).status == 204
+        assert (await client.get(data["path"])).status == 404
+        media.assert_awaited_once()
+    camera.capabilities["recordingPlayback"]["available"] = True
+    with patch.object(os, "memfd_create", None, create=True):
+        assert (await client.post(PREPARE)).status == 503

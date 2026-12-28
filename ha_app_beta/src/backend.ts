@@ -26,6 +26,9 @@ export interface MediaCapability {
   reason: string | null;
 }
 export type CameraCapabilities = Record<'snapshot' | 'live' | 'recordings', MediaCapability> & {
+  /** Separate bounded history and playback. Missing fields are unavailable. */
+  recordingPreviews?: MediaCapability;
+  recordingPlayback?: MediaCapability;
   /** Preset moves from client 0.30.3. Absent from older clients, which is unavailable (#229). */
   presets?: MediaCapability;
   /** Pan and tilt steps from client 0.31.13. Absent from older clients, which is unavailable (#430). */
@@ -50,6 +53,8 @@ export interface CameraInfo {
    */
   live_max_seconds?: number;
   snapshot_received_at: string | null;
+  /** Opaque binding for memory-only playback on the current camera and owner. */
+  recording_context?: string;
   capabilities?: CameraCapabilities;
   /**
    * The floodlight's last known state, null while unknown (#360, #388): the
@@ -125,9 +130,15 @@ export interface Recording {
   end: string;
   bytes: number;
   thumbnail: boolean;
+  /** Present only for bounded previews. Never send the client's playback ID. */
+  playback_id?: string;
   /** #400: the HomeBase recorded the clip for a doorbell press, from its own row. */
   ring: boolean;
 }
+export type RecordingPage = { recordings: Recording[]; returned: number } & (
+  | { complete: true }
+  | { complete: false; preview_cameras: string[]; truncated: boolean }
+);
 export interface BackendRecordings {
   readonly busy: boolean;
   readonly metrics: {
@@ -148,12 +159,12 @@ export interface BackendRecordings {
     date: string,
     signal: AbortSignal,
     summary?: boolean,
-  ): Promise<{ recordings: Recording[]; returned: number; complete: true }>;
+  ): Promise<RecordingPage>;
   calendar(serials: string[], month: string, signal: AbortSignal): Promise<{ days: string[] }>;
   thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer>;
   video(serial: string, id: string, signal: AbortSignal,
-    consume: (result: RecordingResult, signal: AbortSignal) => Promise<void>,
-    format?: RecordingFormat, hevcSupported?: boolean, started?: (attempt: number) => void): Promise<void>;
+    consume: (result: RecordingResult, signal: AbortSignal, context?: string) => Promise<void>,
+    format?: RecordingFormat, hevcSupported?: boolean, started?: (attempt: number) => void, context?: string): Promise<void>;
   /**
    * #499: deletes listed recordings from their HomeBase storage. Each item names
    * a camera and a recording ID of a bridge list. Resolves with the number of

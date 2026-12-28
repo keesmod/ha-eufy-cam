@@ -149,6 +149,13 @@ export function liveMaxSecondsCamerasNotice(cameras: ReadonlyMap<string, number>
   const count = cameras.size === 1 ? '1 listed camera has its own limit' : `${cameras.size} listed cameras have their own limit`;
   return `Eufy live bound: ${count} from live_max_seconds_cameras, up to ${Math.max(...cameras.values())} seconds, also with a battery value, see docs/USAGE.md`;
 }
+/** Never infer permission to request recording keys from other options. */
+export function homeBase2Playback(value?: string): boolean {
+  const text = value?.trim() ?? '';
+  if (text === '' || text === 'false') return false;
+  if (text === 'true') return true;
+  throw new Error('EUFY_HOMEBASE2_PLAYBACK must be true or false');
+}
 /**
  * Parse EUFY_EXPERIMENTAL_STANDALONE, true or false. Unset keeps it off. With it,
  * a standalone camera whose library profile allows it, T84A1, T8400, T8410, T8410C,
@@ -779,6 +786,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     readonly localP2pPorts?: LocalP2pPorts,
     /** Own session cap in seconds, 120 to 3600, per listed camera serial, battery or not (#381). */
     readonly liveMaxSecondsCameras: ReadonlyMap<string, number> = new Map(),
+    readonly homeBase2Playback = false,
   ) {
     super();
     if (!Number.isInteger(liveStreamsPerStation) || liveStreamsPerStation < 1 || liveStreamsPerStation > 4)
@@ -801,8 +809,10 @@ export class MegaBackend extends EventEmitter implements Backend {
       liveBusy,
       async (serial) => {
         const capabilities = await this.client!.getCameraCapabilities(serial);
-        if (!capabilities.recordings.available)
-          throw new RecordingError('capability_unavailable', 503);
+        if (capabilities.recordings.available) return 'full';
+        if (capabilities.recordingPreviews?.available === true)
+          return this.homeBase2Playback && capabilities.recordingPlayback?.available === true ? 'playback' : 'preview';
+        throw new RecordingError('capability_unavailable', 503);
       },
       recordingMedia,
       // Each recording operation on its owner, in recent_events and on the log line (#152).
@@ -966,6 +976,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         // The highest bound of any camera, so a listed camera above the mains bound starts (#381).
         liveUpperBoundMs: this.liveCeilingMs,
         experimentalStandalone: this.experimentalStandalone,
+        homeBase2Playback: this.homeBase2Playback === true,
         ...(this.localP2pPorts ? { localP2pPorts: { ...this.localP2pPorts } } : {}),
         credentials: {
           email: credentials.username,
@@ -1132,11 +1143,14 @@ export class MegaBackend extends EventEmitter implements Backend {
           ];
         }),
       );
-      for (const device of this.devices.values())
-        if (device.kind === 'camera' && !next.has(device.id)) {
+      for (const device of this.devices.values()) {
+        if (device.kind !== 'camera') continue;
+        if (next.get(device.id)?.stationId !== device.stationId) this.recordings.forgetCamera(device.id);
+        if (!next.has(device.id)) {
           this.pictures.delete(device.id);
           this.emit('camera-removed', device.id);
         }
+      }
       this.devices = next;
       this.reportUnmatchedCameras();
       // Accessories have no owner of their own and no media. Their readings come
@@ -1582,6 +1596,8 @@ export class MegaBackend extends EventEmitter implements Backend {
         // The bound the bridge enforces for this camera, in whole seconds (#381).
         live_max_seconds: Math.round(this.liveBoundMs(d.id) / 1000),
         capabilities: this.capabilities.get(d.id),
+        ...(this.capabilities.get(d.id)?.recordingPreviews?.available
+          ? { recording_context: this.recordings.context(d.id, d.stationId) } : {}),
         snapshot_received_at: this.pictures.get(d.id)?.received ?? null,
         // The light state only where HA may show a light (#360, #388).
         ...(this.lightAvailable(d.id) ? { light: d.light ?? null } : {}),

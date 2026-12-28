@@ -47,6 +47,8 @@ class Playback:
     body: RecordingFile
     expiry: asyncio.TimerHandle
     filename: str
+    serial: str
+    bounded: bool
 
 
 class PlaybackView(HomeAssistantView):
@@ -64,7 +66,9 @@ class PlaybackView(HomeAssistantView):
         self.readers = 0
 
     @asynccontextmanager
-    async def reserve(self) -> AsyncIterator[RecordingFile]:
+    async def reserve(
+        self, *, context: str | None = None
+    ) -> AsyncIterator[RecordingFile]:
         """Admit before downloading, including files still held by readers."""
         self.files = [file for file in self.files if file.owners]
         if len(self.files) >= MAX_RECORDING_FILES:
@@ -72,7 +76,10 @@ class PlaybackView(HomeAssistantView):
         file = RecordingFile(self.directory, self.budget)
         self.files.append(file)
         try:
-            await file.open()
+            if context is not None:
+                await file.open(context=context)
+            else:
+                await file.open()
             yield file
         except OSError as err:
             raise BridgeRecordingError("recording_storage_unavailable", 503) from err
@@ -108,7 +115,9 @@ class PlaybackView(HomeAssistantView):
         body: RecordingFile,
         filename: str,
         *,
-        entry_id: str | None = None,
+        entry_id: str,
+        serial: str,
+        bounded: bool,
     ) -> dict[str, str | int]:
         """Sign only for the authenticated caller, never HA's content user."""
         refresh_token_id = request.get(KEY_HASS_REFRESH_TOKEN_ID)
@@ -124,8 +133,6 @@ class PlaybackView(HomeAssistantView):
         download_url = async_sign_path(
             hass, f"{path}/download", lifetime, refresh_token_id=refresh_token_id
         )
-        if entry_id is None:
-            entry_id = camera_access(request, entity_id)[0].entry.entry_id
         body.retain()
         self.sessions[playback_id] = Playback(
             request[KEY_HASS_USER].id,
@@ -136,6 +143,8 @@ class PlaybackView(HomeAssistantView):
                 PLAYBACK_SECONDS, self.remove, playback_id
             ),
             filename,
+            serial,
+            bounded,
         )
         return {
             "url": url,
@@ -153,10 +162,26 @@ class PlaybackView(HomeAssistantView):
             raise web.HTTPForbidden
         return session
 
+    def readable(self, request: web.Request, playback_id: str) -> Playback:
+        """A remapped entity or changed recording scope revokes prepared media."""
+        session = self.owned(request, playback_id)
+        coordinator, serial = camera_access(request, session.entity_id)
+        if (
+            coordinator.entry.entry_id != session.entry_id
+            or serial != session.serial
+            or coordinator.data.cameras[serial].bounded_recordings != session.bounded
+            or (
+                session.bounded
+                and coordinator.data.cameras[serial].recording_context
+                != session.body.context
+            )
+        ):
+            raise web.HTTPServiceUnavailable
+        return session
+
     async def get(self, request: web.Request, playback_id: str) -> web.StreamResponse:
         """Serve a full MP4 or one byte range without touching the HomeBase."""
-        session = self.owned(request, playback_id)
-        camera_access(request, session.entity_id)
+        session = self.readable(request, playback_id)
         return await self.send(request, session.body)
 
     async def send(
@@ -263,8 +288,7 @@ class PlaybackDownloadView(HomeAssistantView):
 
     async def get(self, request: web.Request, playback_id: str) -> web.StreamResponse:
         """The same owner, permission and expiry as the player's URL."""
-        session = self.playback.owned(request, playback_id)
-        camera_access(request, session.entity_id)
+        session = self.playback.readable(request, playback_id)
         return await self.playback.send(
             request, session.body, filename=session.filename
         )
@@ -309,8 +333,15 @@ class PreparePlaybackView(HomeAssistantView):
             "playback_seconds": PLAYBACK_SECONDS,
         }
 
+        camera = coordinator.data.cameras[serial]
+        bounded = camera.bounded_recordings
+
         async def prepare() -> dict[str, Any]:
-            async with self.playback.reserve() as body:
+            async with (
+                self.playback.reserve(context=camera.recording_context)
+                if bounded
+                else self.playback.reserve()
+            ) as body:
                 body.observation = observation
                 modern = bool(coordinator.data and coordinator.data.recording_playback)
                 requested = output_format
@@ -324,7 +355,18 @@ class PreparePlaybackView(HomeAssistantView):
                     hevc_supported=hevc == "true" if modern else False,
                 )
                 # Recheck access and disconnect before transferring file ownership.
-                current, _ = camera_access(request, entity_id)
+                current, current_serial = camera_access(request, entity_id)
+                if (
+                    current is not coordinator
+                    or current_serial != serial
+                    or current.data.cameras[serial].bounded_recordings != bounded
+                    or (
+                        bounded
+                        and current.data.cameras[serial].recording_context
+                        != body.context
+                    )
+                ):
+                    raise web.HTTPServiceUnavailable
                 if request.transport is None or request.transport.is_closing():
                     raise asyncio.CancelledError
                 result: dict[str, Any] = self.playback.add(
@@ -333,6 +375,8 @@ class PreparePlaybackView(HomeAssistantView):
                     body,
                     filename,
                     entry_id=current.entry.entry_id,
+                    serial=serial,
+                    bounded=bounded,
                 )
                 if modern and media is not None:
                     result["media"] = media

@@ -2605,3 +2605,74 @@ test('a fresh day can add a dot and changing to unavailable cameras clears previ
  await expect(page.locator('.marked')).toHaveCount(0);
  await expect(page.locator('.legend')).toBeEmpty();
 });
+
+test('HomeBase 2 bounded history keeps preview and playback handles separate in a mixed account',async({page})=>{
+  const play='e'.repeat(32);
+  const items=[{...rows[0],preview:true,playback_id:play},{...rows[2],preview:true},rows[1]];
+  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{complete:false,preview_entities:['camera.front'],recordings:items}}));
+  await page.evaluate(()=>{
+    const current=card.ha.states;
+    card.hass={...card.ha,user:{is_admin:true},states:{...current,'camera.front':{state:'idle',attributes:{
+      viewer_card:true,viewer_recording_delete:true,friendly_name:'Front',capabilities:{
+        recordings:{available:false},recordingPreviews:{available:true},recordingPlayback:{available:true},
+      },
+    }}}};
+  });
+  await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+  await expect(page.locator('.status')).toContainText('20 newest entries');
+  await expect(page.locator('.preview img')).toHaveCount(3);
+  await expect(page.locator('.event').nth(1)).toBeDisabled();
+  await expect(page.locator('.event').nth(1)).toContainText('Preview only');
+  await expect(page.locator('.select-toggle')).toBeHidden();
+  expect(await page.evaluate(()=>urls.some(url=>url.includes('/playback')))).toBe(false);
+  await page.locator('.event').first().click();
+  await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+  expect(await page.evaluate(()=>urls.find(url=>url.includes('/playback')))).toContain('/'+play+'/playback');
+  await expect(page.locator('.delete-one')).toBeHidden();
+  await page.getByRole('button',{name:'Next recording',exact:true}).click();
+  await expect(page.locator('.player-title')).toContainText('Garden');
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await page.evaluate(()=>{const state=card.ha.states['camera.front'];state.attributes.capabilities.recordingPlayback.available=false;card.hass={...card.ha,language:'nl'};});
+  await expect(page.locator('.event').first()).toBeDisabled();
+  await expect(page.locator('.event').first()).toContainText('Alleen voorbeeldbeeld');
+  await expect(page.locator('.status')).toContainText('20 nieuwste');
+});
+
+test('HomeBase 2 empty preview is visibly limited and never masks an incomplete full day',async({page})=>{
+  await page.evaluate(()=>{
+    const front=card.ha.states['camera.front'];
+    front.attributes.capabilities={recordings:{available:false},recordingPreviews:{available:true}};
+    card.hass={...card.ha};
+  });
+  let coverage=['camera.front'];
+  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{complete:false,preview_entities:coverage,recordings:[]}}));
+  const show=page.getByRole('button',{name:'Show recordings',exact:true});
+  await show.click();
+  await expect(page.locator('.status')).toContainText('No matching recordings in this list');
+  await expect(page.locator('.status')).toContainText('20 newest');
+  coverage.push('camera.garden');
+  await show.click();
+  await expect(page.locator('.status')).toContainText('complete day could not be confirmed');
+});
+
+test('an empty day follows the selected HomeBase while the calendar stays open', async ({page}) => {
+  await page.evaluate(()=>{
+    card.ha.states['camera.front'].attributes.capabilities={
+      recordings:{available:false},recordingPreviews:{available:true},
+    };
+    card.hass={...card.ha};
+  });
+  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:
+    route.request().url().includes('month=') ? {days:[],scope:'homebase'}
+      : {complete:false,preview_entities:['camera.front'],recordings:[]}}));
+  await chooseCameras(page,'camera.garden');
+  await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+  const status=page.locator('.status');
+  await expect(status).toHaveText('No recordings for this camera and day.');
+  await page.locator('summary').click();
+  await expect(page.locator('.month')).toBeVisible();
+  await chooseCameras(page,'camera.front');
+  await expect(status).toContainText('20 newest entries');
+  await chooseCameras(page,'camera.garden');
+  await expect(status).toHaveText('No recordings for this camera and day.');
+});

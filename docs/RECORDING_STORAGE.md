@@ -6,7 +6,19 @@ catch path then treated that storage limit as a persistent hardware failure.
 The same size limit existed again in HA, so changing only the bridge could not
 fix playback.
 
-## Design
+## HomeBase 2 playback
+
+The [optional HomeBase 2 route](INSTALLATION.md#homebase-2-playback) uses
+the same streaming, expiry and cancellation logic with different storage.
+On Linux, the bridge verifies a tmpfs at `/dev/shm` and creates a private
+directory there for the source tracks and converted output. It removes the
+directory when the operation ends. HA uses an anonymous `memfd` for the
+seekable MP4. Missing support or insufficient space fails the request.
+There is no fallback to the bridge data or HA configuration volume.
+The shared limits still apply. The actual tmpfs can be smaller and needs
+space for both source and output. OS swap settings are outside Viewer.
+
+## Design for full history
 
 A source recording and its H.264 conversion do not have the same compressed
 size. The client still limits the encrypted-source download to 32 MiB and bounds

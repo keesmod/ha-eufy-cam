@@ -5,7 +5,25 @@
 With a bridge containing the updated client, check the device rows for
 T8010 and T8140-R, the owner reference and individual media capabilities.
 A read-only station has no guard mode selector. The alarm panel reports
-state. Use snapshots and live view on the camera card.
+state when the station reports it.
+
+On the camera card open **Recordings** or use **Eufy Events**, choose the
+camera and select a date. Close live view first. The calendar indicates
+activity anywhere on the station. The day list reads up to the newest 20
+station records using query `10017`, then filters by camera and local date.
+Even a short or empty list can omit clips. The card marks this limit.
+A mixed view keeps complete HomeBase 3 history checks. No HomeBase 2 entry
+can be selected for deletion.
+
+Check `media.recordingPreviews` and `media.recordingPlayback` under
+`support.last_discovery`. The first allows calendar, day previews and JPEGs.
+The second requires [owner opt-in](INSTALLATION.md#homebase-2-playback).
+Only eligible entries have a play action. Locked clips and recordings
+without a matching current station key stay preview-only. If a clip
+expires, reload the day. If playback fails, check the EU session, bridge
+connection and [available memory](RECORDING_STORAGE.md#homebase-2-playback).
+Share only model, firmware, capability states and sanitized result codes.
+Keep recording URLs, keys, timestamps and footage private.
 
 For inventory-only configurations, inspect `support.last_discovery`. Find the issue
 with model T8010 and type 0. Match its `inventory_row` to each child's
@@ -1211,7 +1229,7 @@ See [architecture and safety](ARCHITECTURE.md), [bridge protocol](PROTOCOL.md), 
 
 ## Existing HomeBase recordings
 
-Previous release hardware evidence covers HomeBase 3 T8030 firmware 3.8.6.0 through Mega 0.10.0. The later 0.8.0 acceptance is recorded in [camera #31](https://github.com/keesmod/ha-eufy-cam/issues/31). The bridge uses the working calendar query `10006` with an empty device filter and `[selected day, next day]`, then filters returned records to the authorized camera. Legacy `10017` is not used. Only device-returned paths can be downloaded, the browser receives opaque expiring IDs.
+Previous release hardware evidence covers HomeBase 3 T8030 firmware 3.8.6.0 through Mega 0.10.0. The later 0.8.0 acceptance is recorded in [camera #31](https://github.com/keesmod/ha-eufy-cam/issues/31). The bridge uses the working calendar query `10006` with an empty device filter and `[selected day, next day]`, then filters returned records to the authorized camera. HomeBase 3 does not use the [HomeBase 2 preview query](#homebase-2-diagnostics). Only device-returned paths can be downloaded, the browser receives opaque expiring IDs.
 
 The bridge expands the existing query limit to retrieve the selected day on the tested HB3 firmware. Ambiguous boundaries, inconsistent responses and the final safety ceiling are reported as errors instead of silent truncation. From bridge 0.8.55 a HomeBase 3 day that stays capped at 100 rows is read page by page instead ([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). Firmware-wide pagination and bulk retention/export completeness are not claimed. One query or download runs at a time, close live viewers before loading recordings. The recording operation remains bounded to 60 seconds. Compressed downloads retain the client's 32 MiB limit. Converted output and HA playback use separate storage allowances described in [recording storage](RECORDING_STORAGE.md). No permanent video archive is kept. Failed requests require an explicit retry. See [recording protocol and live evidence](RECORDINGS_PROBE_2026-09-06.md).
 

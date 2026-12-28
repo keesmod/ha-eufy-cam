@@ -37,16 +37,18 @@ test('support report includes software, inventory, anonymous ownership, firmware
   const f=collect();
   const capability={available:true,status:'experimental',reason:null} as const;
   f.reporter.inventory(result(),'accepted',undefined,true,new Map([['PRIVATE_CAMERA',
-    {snapshot:capability,live:capability,recordings:capability}]]),new Map());
+    {snapshot:capability,live:capability,recordings:capability,recordingPreviews:capability,recordingPlayback:{available:false,status:'unsupported',reason:null}}]]),new Map());
   const rows=f.rows();
   assert.equal(rows.length,6);
-  assert.equal(rows[0].software.library,'0.31.18-beta.4');
+  assert.equal(rows[0].software.library,'0.31.18-beta.5');
   assert.equal(rows[0].software.bridge,diagnosticSoftware().bridge);
   assert.deepEqual([rows[0].cameras,rows[0].stations,rows[0].issues],[1,1,2]);
   assert.equal(rows[2].owner_ref,1);
   assert.equal(rows[2].firmware,'0.2.1.8');
   assert.equal(rows[2].relationship,'station');
   assert.equal(rows[2].media.live.available,true);
+  assert.equal(rows[2].media.recordingPreviews.available,true);
+  assert.equal(rows[2].media.recordingPlayback.available,false);
   assert.deepEqual(rows.filter(r=>r.event==='issue').map(r=>r.device_type),[95,96]);
   assert.equal(rows.at(-1).event,'end');
   assert.doesNotMatch(f.lines.join('\n'),/PRIVATE|serial|token|stationId|deviceId/);

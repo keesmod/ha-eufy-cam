@@ -391,3 +391,19 @@ test('a new recording survives an old recovery response arriving late',async({pa
   await closeAll(page);
   await expect.poll(()=>page.evaluate(()=>released.length)).toBe(3);
 });
+
+test('HomeBase 2 offers Recordings with previews only and closes when access is revoked',async({page})=>{
+  await page.route('**/api/eufy_viewer/events?**',r=>r.fulfill({json:{complete:false,preview_entities:['camera.front'],recordings:[]}}));
+  const previews=on=>page.evaluate(allowed=>{
+    const front=card._hass.states['camera.front'];
+    card.hass={...card._hass,states:{...card._hass.states,'camera.front':{...front,attributes:{...front.attributes,capabilities:{
+      recordings:{available:false},recordingPreviews:{available:allowed},
+    }}}}};
+  },on);
+  await previews(true);
+  await page.getByRole('button',{name:'Recordings',exact:true}).click();
+  await expect(events(page).locator('.status')).toContainText('20 newest');
+  await previews(false);
+  await expect(page.locator('.record-dialog')).toBeHidden();
+  await expect(page.getByRole('button',{name:'Recordings',exact:true})).toBeHidden();
+});

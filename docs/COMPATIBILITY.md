@@ -1039,11 +1039,18 @@ confirmed one T8010/type 0 with three T8140-R/type 14 cameras on channels
 firmware component 3.4.2.6. In [client #412](https://github.com/keesmod/eufy-mega-client/issues/412), the development client and bridge
 received a stored JPEG and decoded 1080p H.264 and AAC on one online camera.
 The station confirmed stop. Two other cameras were offline. Guard and current
-modes were readable. No HA installation, browser playback or alarms were tested.
+modes were readable. The isolated HAOS installation also confirmed manual
+refresh, WebRTC video and audio, JPEG fallback and stop on that camera.
+Alarm actions were not tested.
 
-The [opt-in beta](INSTALLATION.md#beta-testing) pairs integration 0.8.72-beta.5
-with bridge 0.8.63-beta.5 and client 0.31.18-beta.4. The stable app does not
-include this route yet.
+For [#550](https://github.com/keesmod/ha-eufy-cam/issues/550) the client
+read one station day and decoded a selected local type-8 recording with
+2304×1296 H.264 and AAC. A separate early stop was confirmed. Viewer playback
+is experimental. The station page is limited to 20 rows before filtering.
+
+The [opt-in beta](INSTALLATION.md#beta-testing) pairs integration 0.8.72-beta.6
+with bridge 0.8.63-beta.6 and client 0.31.18-beta.5. See the separate
+[EU owner playback option](INSTALLATION.md#homebase-2-playback).
 
 | Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
 |---|---|---|
@@ -1053,12 +1060,15 @@ include this route yet.
 | Camera cloud availability and battery when present | Hardware validated | Hardware validated |
 | Station connection and recovery | Experimental | Hardware validated |
 | Stored snapshots | Hardware validated | Hardware validated |
-| Manual snapshot refresh | Implemented, hardware test required | Experimental |
+| Manual snapshot refresh | Hardware validated | Experimental |
 | Local H.264 video and AAC audio | Hardware validated | Hardware validated |
-| Live video and WebRTC audio | Implemented, hardware test required | Hardware validated |
-| JPEG fallback without audio | Implemented, hardware test required | Hardware validated |
+| Live video and WebRTC audio | Hardware validated | Hardware validated |
+| JPEG fallback without audio | Hardware validated | Hardware validated |
 | Motion and doorbell events | Unsupported | Hardware validated |
-| Recording history and playback | Unsupported | Hardware validated |
+| Calendar, limited history and JPEG thumbnails | Hardware validated (client) | Hardware validated |
+| Complete day history | Unsupported | Hardware validated |
+| Recording playback in HA | Experimental | Hardware validated |
+| Recording deletion | Unsupported | Hardware validated |
 | Guard Mode | Experimental (read only) | Hardware validated |
 | Alarm state | Unknown | Experimental |
 | Entry sensor and keypad | Unsupported | Experimental |

@@ -288,7 +288,14 @@ def _fields(raw: Any) -> dict[str, Any]:
             )
             if isinstance(raw["media"].get(feature), dict)
             else None
-            for feature in ("snapshot", "live", "recordings")
+            for feature in (
+                "snapshot",
+                "live",
+                "recordings",
+                "recordingPreviews",
+                "recordingPlayback",
+            )
+            if feature in ("snapshot", "live", "recordings") or feature in raw["media"]
         }
     if isinstance(raw.get("descriptor"), dict):
         # Presence of a standalone row's connection fields, never their values.

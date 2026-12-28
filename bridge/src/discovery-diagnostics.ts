@@ -1142,6 +1142,8 @@ export class DiscoveryDiagnostics {
                 snapshot: capability('snapshot'),
                 live: capability('live'),
                 recordings: capability('recordings'),
+                ...(media?.recordingPreviews ? { recordingPreviews: capability('recordingPreviews') } : {}),
+                ...(media?.recordingPlayback ? { recordingPlayback: capability('recordingPlayback') } : {}),
               }
             : null,
       };
