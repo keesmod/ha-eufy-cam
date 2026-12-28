@@ -139,7 +139,9 @@ _NUMBERS = {
     **dict.fromkeys(
         (
             "query_rows rows_own rows_other_device rows_station_mismatch "
-            "rows_invalid_time rows_other_day rows_cipher_id"
+            "rows_invalid_time rows_other_day rows_cipher_id "
+            "preview_only_path preview_only_account preview_only_storage "
+            "preview_only_locked preview_only_key"
         ).split(),
         (0, 10000),
     ),

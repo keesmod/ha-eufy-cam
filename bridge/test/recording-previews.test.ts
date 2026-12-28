@@ -234,6 +234,30 @@ test('one-page summaries do not report errors and a partial disconnect retains i
   assert.equal(reports[0].observation.code,'device_disconnected');
   assert.equal(reports[0].returned,200);
 });
+
+test('a successful list is recorded only when it has preview-only recordings',async()=>{
+  const {client,devices}=fixture();
+  const reports=[];
+  const api=new MegaRecordings(()=>client as unknown as EufyMegaClient,()=>devices,()=>false,
+    async()=> 'preview',undefined,(_owner,report)=>reports.push(report));
+  let previewOnly;
+  client.listRecordingPreviews=async(_owner,_date,_ids,options)=>{
+    options.onObservation({owner:'station',code:null,...(previewOnly?{previewOnly}:{})});
+    return {complete:false,truncated:true,returned:0,recordings:[]};
+  };
+  await api.list('ONE',day,signal);
+  previewOnly={path:0,account:0,storage:0,locked:0,key:0};
+  await api.list('ONE',day,signal);
+  for (const invalid of [{extra:3},{locked:'1'},{key:10001},{get account(){throw new Error('PRIVATE')}}]) {
+    previewOnly=invalid;
+    await api.list('ONE',day,signal);
+  }
+  assert.equal(reports.length,0);
+  previewOnly={path:0,account:0,storage:0,locked:0,key:3};
+  await api.list('ONE',day,signal);
+  assert.equal(reports.length,1);
+  assert.equal(reports[0].returned,200);
+});
 test('only one scoped HomeBase 2 handle authorizes deletion, independent of playback',async()=>{
  const off=fixture();
  assert.equal((await off.api.timeline(['ONE'],day,signal)).recordings[0]!.deletion_id,undefined);

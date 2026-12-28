@@ -257,12 +257,25 @@ const rowClasses = [
   ['otherDay', 'rows_other_day'],
   ['cipherId', 'rows_cipher_id'],
 ] as const;
+/** Why rows of a HomeBase 2 list have no playback, since client 0.31.18 (#550). */
+const previewReasons = ['path', 'account', 'storage', 'locked', 'key'] as const;
+/** Successful HomeBase 2 lists only need a report when a known count is positive. */
+export function hasPreviewOnly(observation: RecordingObservation): boolean {
+  try {
+    const counts = observation.previewOnly;
+    return !!counts && previewReasons.some((reason) => integer(counts[reason], 1, 10000) !== null);
+  } catch {
+    // An unreadable observation cannot fail a successful list.
+    return false;
+  }
+}
 /** Counts whose change alone repeats the previous recording_query record. */
 const recordingCounts: ReadonlySet<string> = new Set([
   'query_rows',
   'history_pages',
   'unhandled_replies',
   ...rowClasses.map(([, field]) => field),
+  ...previewReasons.map((reason) => `preview_only_${reason}`),
   // A download's transfer times and announced size (#403): only whether they are there.
   'transfer_result_ms',
   'transfer_announced_ms',
@@ -310,6 +323,7 @@ function recordingFields(
   const page = pages?.length ? record(pages.at(-1)) : undefined;
   const none = pages?.length === 0;
   const classes = observation ? observation.rowClasses : null;
+  const previews = observation ? record(observation.previewOnly) : undefined;
   const code = observation ? observation.code : value.reason;
   const failed = !observation || code !== null;
   const connection = value.connection;
@@ -362,6 +376,12 @@ function recordingFields(
         classes === null || classes === undefined ? 0 : integer(record(classes)?.[key], 0, 10000),
       ]),
     ),
+    // Only on a HomeBase 2 list with playback enabled. Counts, never the rows.
+    ...(value.query === 'list' && previews
+      ? Object.fromEntries(
+          previewReasons.map((reason) => [`preview_only_${reason}`, integer(previews[reason], 0, 10000)]),
+        )
+      : {}),
     ...(value.query === 'download' ? downloadFields(observation, camera) : {}),
     returned: integer(value.returned, 100, 599),
   };

@@ -40,7 +40,7 @@ test('support report includes software, inventory, anonymous ownership, firmware
     {snapshot:capability,live:capability,recordings:capability,homeBase2Detections:capability,recordingPreviews:capability,recordingPlayback:{available:false,status:'unsupported',reason:null}}]]),new Map());
   const rows=f.rows();
   assert.equal(rows.length,6);
-  assert.equal(rows[0].software.library,'0.31.18-beta.6');
+  assert.equal(rows[0].software.library,'0.31.18-beta.7');
   assert.equal(rows[0].software.bridge,diagnosticSoftware().bridge);
   assert.deepEqual([rows[0].cameras,rows[0].stations,rows[0].issues],[1,1,2]);
   assert.equal(rows[2].owner_ref,1);
@@ -817,7 +817,7 @@ function queryReport(row: QueryRow): RecordingQueryReport {
     ? paged && index >= 2
       ? { command: 10011, limit: 50, elapsedMs: 600, answered: true, ackCode: 0, resultCode: 0, rows: 50 }
       : { command: 10006, limit: 100, elapsedMs: 800, answered: true, ackCode: 0, resultCode: 0, rows: 100 }
-    : { command: paged ? 10011 : queryCommands[row.query] ?? 10006, limit: row.query_limit, elapsedMs: 900,
+    : { command: paged ? 10011 : row.model === 'T8010' ? 10017 : queryCommands[row.query] ?? 10006, limit: row.query_limit, elapsedMs: 900,
         answered: row.query_answered, ackCode: row.ack_code, resultCode: row.query_result_code, rows: row.query_rows });
   const lookup = Object.fromEntries(Object.entries(lookupNames)
     .filter(([, field]) => field in row).map(([key, field]) => [key, row[field]]));
@@ -833,6 +833,10 @@ function queryReport(row: QueryRow): RecordingQueryReport {
         own: row.rows_own, otherDevice: row.rows_other_device, stationMismatch: row.rows_station_mismatch,
         invalidTime: row.rows_invalid_time, otherDay: row.rows_other_day, cipherId: row.rows_cipher_id,
       },
+      ...('preview_only_path' in row ? { previewOnly: {
+        path: row.preview_only_path, account: row.preview_only_account, storage: row.preview_only_storage,
+        locked: row.preview_only_locked, key: row.preview_only_key,
+      } } : {}),
       transfer: row.query !== 'download' ? null : {
         storageType: row.storage_type, resultCode: row.transfer_result_code, resultMs: row.transfer_result_ms,
         announcedMs: row.transfer_announced_ms, announcedBytes: row.transfer_announced_bytes,
@@ -868,9 +872,11 @@ test('each shared recording_query fixture row is what the bridge emits for its o
   for (const [name, expected] of Object.entries(queryRows)) {
     const f = collect();
     // The fixture rows belong to the third inventory report.
-    for (let n = 0; n < 3; n++) f.reporter.inventory(solo(), 'accepted', undefined, true, new Map(), new Map());
+    const inventory = solo();
+    if (name === 'preview_only_day') inventory.devices[1]!.model = 'T8010';
+    for (let n = 0; n < 3; n++) f.reporter.inventory(inventory, 'accepted', undefined, true, new Map(), new Map());
     f.lines.length = 0;
-    // A HomeBase row belongs to the HomeBase of this inventory, T8030 with ref 2.
+    // A HomeBase row belongs to the HomeBase of this inventory with ref 2.
     f.reporter.recording(expected.owner === 'station' ? 'PRIVATE_BASE' : 'PRIVATE_SOLO', queryReport(expected));
     const [row] = recordingRows(f);
     assert.deepEqual(withoutEnvelope(row!), expected, name);
@@ -951,6 +957,12 @@ test('hostile recording observations keep only bounded values and never throw (#
     unhandled_result_code: null, rows_own: null, rows_other_device: null, rows_station_mismatch: null,
     rows_invalid_time: null, rows_other_day: null, rows_cipher_id: null, returned: null,
   });
+  const counts = { path: '/PRIVATE/path', account: 'PRIVATE', storage: 1.5, locked: 10001, key: -1, extra: 'PRIVATE' };
+  const invalid = record({ ...base, observation: { ...base.observation!, previewOnly: counts } as unknown as RecordingObservation })!;
+  assert.deepEqual(Object.entries(invalid).filter(([key]) => key.startsWith('preview_only_')), [
+    ['preview_only_path', null], ['preview_only_account', null], ['preview_only_storage', null],
+    ['preview_only_locked', null], ['preview_only_key', null],
+  ]);
   // The client's name for an error that is not a EufyError is the bridge's unclassified_error.
   assert.equal(record({ ...base, observation: { ...base.observation!, code: 'unexpected_error' } })!.reason, 'unclassified_error');
   // More than four pages, pages that are no array and row classes that are no object.
@@ -1000,6 +1012,21 @@ test('a paged day records once per report, changed page counts alone repeat it (
   f.reporter.recording('PRIVATE_BASE', variant({ historyPages: 0 }));
   f.reporter.recording('PRIVATE_BASE', variant({ historyPages: 7 }));
   assert.deepEqual(recordingRows(f).map((row) => row.history_pages), [3, 0, 7]);
+});
+
+test('HomeBase 2 reports a new preview-only reason but suppresses changed positive counts (#550)', () => {
+  const f = collect();
+  const inventory = solo();
+  inventory.devices[1]!.model = 'T8010';
+  f.reporter.prepare(inventory);
+  const day = queryReport(queryRows.preview_only_day!);
+  for (const [locked, key] of [[2, 0], [1, 0], [1, 1], [0, 1], [0, 2]] as const) {
+    const previewOnly = { ...day.observation!.previewOnly!, locked, key };
+    f.reporter.recording('PRIVATE_BASE', { ...day, observation: { ...day.observation!, previewOnly } });
+  }
+  assert.deepEqual(recordingRows(f).map(row => [row.preview_only_locked, row.preview_only_key]), [
+    [2, 0], [1, 1], [0, 1],
+  ]);
 });
 
 test('a repeated recording outcome is recorded once per owner, query and report (#152)', () => {

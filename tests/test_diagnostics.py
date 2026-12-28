@@ -1039,7 +1039,9 @@ _RECORDING_QUERIES = json.loads(
 _QUERY_CODES = "ack_code query_result_code unhandled_result_code result_code".split()
 _QUERY_ROWS = (
     "query_rows rows_own rows_other_device rows_station_mismatch "
-    "rows_invalid_time rows_other_day rows_cipher_id"
+    "rows_invalid_time rows_other_day rows_cipher_id "
+    "preview_only_path preview_only_account preview_only_storage "
+    "preview_only_locked preview_only_key"
 ).split()
 
 

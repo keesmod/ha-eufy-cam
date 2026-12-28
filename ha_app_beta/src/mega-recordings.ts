@@ -22,6 +22,7 @@ import { AudioFrameLog } from './eld-audio.js';
 import type { BackendRecordings, RecordingPage, RecordingRef } from './backend.js';
 import {
   connectionAttempt,
+  hasPreviewOnly,
   type RecordingQuery,
   type RecordingQueryReport,
   type StationConnectionDetail,
@@ -218,7 +219,8 @@ export class MegaRecordings implements BackendRecordings {
    * Records the client operations of one request (#152): each operation on an
    * experimental standalone owner except a successful thumbnail, each failed
    * operation on any owner, each list that read a capped HomeBase 3 day page
-   * by page (#380), so a successful paged read shows in the log, and each
+   * by page (#380), so a successful paged read shows in the log, each
+   * HomeBase 2 list with preview-only recordings (#550), and each
    * delete (#499), so the log shows every delete sent to a HomeBase. A generic
    * recording_unavailable that no client report explains is recorded with the
    * bridge's own reason.
@@ -238,6 +240,7 @@ export class MegaRecordings implements BackendRecordings {
         observation.code !== null ||
         (observation.owner === 'standalone' && query !== 'thumbnail') ||
         pagedDay(query, observation) ||
+        (query === 'list' && hasPreviewOnly(observation)) ||
         query === 'delete'
       )
         this.record(owner, { query, observation, connection, returned, camera });
