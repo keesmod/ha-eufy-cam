@@ -242,7 +242,7 @@ test('recording delete requires auth, known cameras and a recordings list, and i
   let hold: Promise<void> | undefined, started: () => void = () => {}, signals: AbortSignal[] = [], finished = 0;
   const hub = new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} });
   const fake = Object.assign(new EventEmitter(), { auth: { state: 'connected' }, inventory: () => [], accessories: () => [], hasCamera: (s: string) => s === 'CAM123', hub, recordings: {
-    deleteSelected: async (item: unknown) => { calls.push(item); return 'unknown'; },
+    deleteSelected: async (item: unknown) => { calls.push(item); return {outcome:'unknown',reason:'uncertain',sends:1,resultCode:-5}; },
     delete: async (items: unknown, signal: AbortSignal) => {
       calls.push(items); signals.push(signal); started();
       if (hold) await hold;
@@ -263,7 +263,13 @@ test('recording delete requires auth, known cameras and a recordings list, and i
     assert.equal((await selected(one,false)).status,401);
     assert.equal((await selected({recordings:[one]})).status,400);
     assert.equal((await selected({...one,extra:id})).status,400);
-    assert.deepEqual(await (await selected(one)).json(),{outcome:'unknown'});
+    const log = test.mock.method(console,'info',()=>{});
+    try {
+      assert.deepEqual(await (await selected(one)).json(),{outcome:'unknown',reason:'uncertain'});
+      const report=log.mock.calls.find(c=>c.arguments[0]==='HomeBase 2 recording deletion')!.arguments[1];
+      assert.deepEqual(report,{outcome:'unknown',reason:'uncertain',sends:1,resultCode:-5,durationMs:report.durationMs});
+      assert.ok(Number.isInteger(report.durationMs));
+    } finally { log.mock.restore(); }
     assert.deepEqual(calls.splice(0),[one]);
     assert.equal((await post({ recordings: [{ serial: 'CAM123', id }] }, false)).status, 401);
     for (const invalid of [{}, { recordings: 'x' }, { recordings: [{ serial: 'UNKNOWN', id }] }, { recordings: [{ serial: 'CAM123' }] }, { recordings: [null] }])

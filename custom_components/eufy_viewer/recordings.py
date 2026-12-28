@@ -579,6 +579,15 @@ class EventsDeleteView(HomeAssistantView):
                     {"serial": serial, "id": handle},
                 )
                 outcome = reply.get("outcome") if isinstance(reply, dict) else None
+                reason = reply.get("reason") if isinstance(reply, dict) else None
+                if outcome == "rejected" and reason in (
+                    "busy",
+                    "expired",
+                    "changed",
+                    "station",
+                    "disconnected",
+                ):
+                    return _no_store({"outcome": outcome, "reason": reason}, 200)
             except BridgeError:
                 outcome = None
             return _no_store(

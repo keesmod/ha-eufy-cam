@@ -788,6 +788,20 @@ async def test_selected_delete_requires_one_bounded_camera(hass_client, viewer_s
         coordinator.data.cameras["CAM123"].capabilities.update(
             recordings={"available": False}, recordingPreviews={"available": True}
         )
+        for reason in (
+            "busy",
+            "expired",
+            "changed",
+            "station",
+            "disconnected",
+            "unrecognized",
+        ):
+            send.return_value = {"outcome": "rejected", "reason": reason}
+            response = await client.post(DELETE, json=data)
+            assert (await response.json()).get("reason") == (
+                None if reason == "unrecognized" else reason
+            )
+            send.reset_mock()
         for result in ("confirmed", "rejected", "unexpected"):
             send.return_value = {"outcome": result}
             response = await client.post(DELETE, json=data)

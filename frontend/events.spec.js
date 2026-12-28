@@ -2795,8 +2795,10 @@ test('the delete notice follows an empty HomeBase 2 filter after removing the la
   await expect(page.locator('.status')).not.toContainText('No recordings for this camera and day.');
 });
 
-for(const [outcome,message] of [['confirmed','1 deleted'],['rejected','Deletion rejected'],['unknown','Outcome unknown']])
-test('T8010 single deletion '+outcome,async({page})=>{
+for(const [outcome,message,reason] of [['confirmed','1 deleted'],['rejected','Deletion rejected'],['unknown','Outcome unknown'],
+ ['rejected','HomeBase is busy','busy'],['rejected','Selection expired','expired'],['rejected','Recording changed','changed'],
+ ['rejected','did not delete','station'],['rejected','Nothing sent','disconnected']])
+test('T8010 single deletion '+outcome+' '+(reason??''),async({page})=>{
  const deletion_id='c'.repeat(32),requests=[];
  let reads=0;
  await page.route('**/api/eufy_viewer/events?**',route=>{
@@ -2805,7 +2807,7 @@ test('T8010 single deletion '+outcome,async({page})=>{
  });
  await page.route('**/api/eufy_viewer/events/delete',route=>{
    requests.push(route.request().postDataJSON());
-   return route.fulfill({json:{outcome}});
+   return route.fulfill({json:{outcome,reason}});
  });
  await page.evaluate(()=>{
    card.hass={...card.ha,user:{is_admin:true},states:{'camera.front':{state:'idle',attributes:{

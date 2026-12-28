@@ -32,7 +32,7 @@ function fixture(deletion=false) {
     },
     recordingThumbnail:async (id:string)=>{calls.push('image-'+id);return Buffer.from('fake');},
     downloadRecording:async (id:string):Promise<unknown>=>{calls.push('video-'+id);throw Error('unexpected download');},
-    deleteHomeBase2Recording:async(id:string)=>{calls.push('single-'+id);return 'confirmed';},
+    deleteHomeBase2Recording:async(id:string)=>{calls.push('single-'+id);return {outcome:'confirmed',reason:'confirmed',sends:1,resultCode:0};},
     deleteRecordings:async ()=>{calls.push('delete');return {deleted:1};},
   };
   const api=new MegaRecordings(()=>client as unknown as EufyMegaClient,()=>devices,()=>false,
@@ -245,10 +245,18 @@ test('only one scoped HomeBase 2 handle authorizes deletion, independent of play
  assert.match(id,/^[a-f0-9]{32}$/);
  assert.ok(!JSON.stringify(page).includes('private-delete'));
  for (const item of [{serial:'ONE',id:row.id},{serial:'ONE',id:row.playback_id!},{serial:'TWO',id}])
-   assert.equal(await api.deleteSelected(item,signal),'rejected');
+   assert.equal((await api.deleteSelected(item,signal)).outcome,'rejected');
  await assert.rejects(api.thumbnail('ONE',id,signal));
  await assert.rejects(api.delete([{serial:'ONE',id}],signal));
- assert.equal(await api.deleteSelected({serial:'ONE',id},signal),'confirmed');
- assert.equal(await api.deleteSelected({serial:'ONE',id},signal),'rejected');
+ assert.equal((await api.deleteSelected({serial:'ONE',id},signal)).outcome,'confirmed');
+ assert.equal((await api.deleteSelected({serial:'ONE',id},signal)).reason,'expired');
  assert.deepEqual(calls.filter(x=>x.startsWith('single-')),['single-private-delete']);
+});
+
+test('a lost client report cannot invent a send count or imply a refusal',async()=>{
+ const {api,client}=fixture(true);
+ const [row]=(await api.timeline(['ONE'],day,signal)).recordings;
+ client.deleteHomeBase2Recording=async()=>{throw new Error('lost result');};
+ assert.deepEqual(await api.deleteSelected({serial:'ONE',id:row!.deletion_id!},signal),
+   {outcome:'unknown',reason:'uncertain',sends:null,resultCode:null});
 });

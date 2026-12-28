@@ -9,7 +9,9 @@ cards. Manual refresh and WebRTC need a working live stream. A T8030
 sibling keeps its own capabilities. See the [matrix](COMPATIBILITY.md#homebase-stations).
 
 HomeBase 2 keeps `recordings.available` false. Two optional capabilities
-control its read-only recording route. A missing field grants no new access.
+control previews and playback. A missing field grants no new access.
+[Single-record deletion](USAGE.md#homebase-2-deletion) requires its own
+opt-in and a separate one-use handle. Neither preview nor playback grants it.
 
 - `recordingPreviews` admits calendar, day list and thumbnails. A preview
   bridge response has `complete: false`, `preview_cameras` and `truncated`.

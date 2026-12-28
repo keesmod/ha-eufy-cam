@@ -27,6 +27,7 @@ import {
   liveCeilingSeconds,
   experimentalStandalone,
   homeBase2Playback,
+  homeBase2Deletion,
   standaloneRecordingProbe,
   recordingProbeNotice,
   localP2pPorts,
@@ -229,7 +230,7 @@ test('a delete that may have reached a HomeBase answers recording_delete_failed 
     await assert.rejects(refused.recordings.delete([{ serial: 'CAM', id: listed[0]!.id }], signal), expected);
   }
 });
-function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts, cameras?: ReadonlyMap<string, number>, playback?: boolean) {
+function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, probe?: boolean, smoothing?: boolean, ports?: LocalP2pPorts, cameras?: ReadonlyMap<string, number>, playback?: boolean, deletion?: boolean) {
   const calls: string[] = [];
   // Each standalone recording probe the backend asks the client for (#178).
   const probes: { id: string; options: unknown }[] = [];
@@ -394,6 +395,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     ports,
     cameras,
     playback,
+    deletion,
   );
   return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, steps, talks, switches, enables, rows };
 }
@@ -5833,6 +5835,20 @@ test('unchanged capability refresh suppresses duplicate change events and O(1) c
     assert.equal(f.backend.cameraCapabilities('CAM')?.live.available, false);
   } finally {
     await f.backend.close();
+  }
+});
+
+test('EUFY_HOMEBASE2_DELETION reaches client options only for explicit true', async () => {
+  for (const raw of [undefined, 'false','true','yes','TRUE','1','']) {
+    const warnings:string[]=[];
+    const enabled=homeBase2Deletion({EUFY_HOMEBASE2_DELETION:raw},msg=>warnings.push(msg));
+    const f=fixture(1,120,true,true,true,undefined,undefined,false,enabled);
+    try {
+      await f.backend.login({ username:'fixture',password:'fixture',country:'NL' });
+      assert.equal(f.options[0]?.homeBase2Deletion,raw==='true');
+      if (raw===undefined || raw==='false'|| raw==='true') assert.deepEqual(warnings,[]);
+      else assert.match(warnings.join(),/EUFY_HOMEBASE2_DELETION.*disabled/);
+    } finally { await f.backend.close(); }
   }
 });
 

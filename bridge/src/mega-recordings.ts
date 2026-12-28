@@ -1,3 +1,4 @@
+import type { SelectedDeletion } from './backend.js';
 import { RecordingDiagnostics } from './recording-diagnostics.js';
 import { createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
@@ -11,6 +12,7 @@ import {
   type Device,
   type Recording as MegaRecording,
   type RecordingDownload,
+  type RecordingDeletionResult,
   type RecordingObservation,
   type RecordingOperationOptions,
 } from '@keesmod/eufy-mega-client';
@@ -500,21 +502,30 @@ export class MegaRecordings implements BackendRecordings {
       return { deleted };
     });
   }
-  async deleteSelected({ serial, id }: RecordingRef, signal: AbortSignal): Promise<'confirmed'|'rejected'|'unknown'> {
-    if (!this.allowDeletion || !RECORDING_ID.test(id)) return 'rejected';
+  async deleteSelected({ serial, id }: RecordingRef, signal: AbortSignal): Promise<SelectedDeletion> {
+    const reject = (reason: RecordingDeletionResult['reason']): RecordingDeletionResult =>
+      ({outcome:'rejected', reason, sends:0, resultCode:null});
+    if (!this.allowDeletion || !RECORDING_ID.test(id)) return reject('changed');
     let attempted = false;
     try {
       return await this.run(signal, 'delete', this.owners([serial]), async (client, abort) => {
         const scope = await this.checkCapability(serial);
-        if (scope === 'full') return 'rejected';
+        if (scope === 'full') return reject('changed');
         const ref = this.reference(serial, id, scope);
-        if (ref.scope !== 'deletion' || !ref.record.deletionId) return 'rejected';
+        if (ref.scope !== 'deletion' || !ref.record.deletionId) return reject('expired');
         this.references.delete(id);
         this.activeDeletion = this.operation;
         attempted = true;
         return client.deleteHomeBase2Recording(ref.record.deletionId, abort);
       });
-    } catch { return attempted ? 'unknown' : 'rejected'; }
+    } catch (error) {
+      if (attempted) return {outcome:'unknown',reason:'uncertain',sends:null,resultCode:null};
+      if (error instanceof RecordingError) {
+        if (error.code === 'recording_expired') return reject('expired');
+        if (['live_busy','live_stopping','recording_busy'].includes(error.code)) return reject('busy');
+      }
+      return reject('changed');
+    }
   }
   async thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer> {
     return this.run(signal, 'thumbnail', this.owners([serial]), async (client, _abort, options) => {

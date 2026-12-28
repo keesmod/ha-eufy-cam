@@ -462,11 +462,15 @@ For Docker set `EUFY_HOMEBASE2_DELETION=true` and recreate the container.
 Playback is independent. Turn the option off and restart to disable deletion.
 
 In **Eufy Events**, load the day as a Home Assistant administrator. Choose
-**Delete** for one unlocked T8140-R recording and verify the camera, date and
+**Delete** for one unlocked T8140-R recording on firmware 3.0.8.6.
+A duplicate storage path disqualifies those entries. A picture without
+history or an entry from an adjacent day prevents deletion from the list.
+Verify the camera, date and
 time before confirming. The list reloads after the attempt. A confirmed
-result requires a successful reply and a fresh page missing only that
-original recording. A rejected request failed a check or the station refused
-it. If the result is unknown, check the Eufy app and do not retry.
+result requires a successful reply and a fresh read of the same page.
+The selected recording must be gone and the other original rows on that
+page must remain. This does not verify the entire day. A rejection can
+also mean the station still lists the unchanged recording. If the result is unknown, check the Eufy app and do not retry.
 
 ### Delete recordings
 
