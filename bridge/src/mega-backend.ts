@@ -255,15 +255,6 @@ const authState = (state: MegaAuth): AuthState => {
       return { state: 'error' };
   }
 };
-/**
- * The extra modes the client reports settable for this HomeBase, only those the
- * bridge knows (#275). None without a state or before client 0.31.0.
- */
-function extraModes(state: StationState | undefined): number[] {
-  const available: unknown = state?.availableModes;
-  if (!Array.isArray(available)) return [];
-  return extraGuardModes.filter((mode) => available.includes(mode));
-}
 /** The state frame carries at most this many accessories, like cameras and stations. */
 const ACCESSORY_LIMIT = 100;
 /** A client reading as the state frame carries it, null for anything malformed (#275). */
@@ -304,10 +295,24 @@ export function accessoryInfo(accessory: Accessory, state: AccessoryState | unde
     ),
   };
 }
-// The client can declare a station read-only even before its first session.
-function readOnlyStation(device: Device, state?: StationState): boolean {
-  return ('guardModeControl' in device && device.guardModeControl === false) ||
-    state?.availableModes?.length === 0;
+/** One policy for both the state frame and a direct mode request (#554). */
+function stationModes(device: Device, state?: StationState): Pick<StationInfo, 'modes' | 'extra_modes'> {
+  const available = state?.availableModes;
+  if ('guardModeControl' in device) {
+    // Explicit control needs a positive grant and the station's own current
+    // list. A failed refresh or a missing list never grants the legacy set.
+    const control: unknown = device.guardModeControl;
+    if (control !== true || state?.id !== device.id || state.connected !== true ||
+        (state.commandEncryption !== 'lan-derived' && state.commandEncryption !== 'cipher') ||
+        !Array.isArray(available))
+      return { modes: [], extra_modes: [] };
+    return { modes: guardModes.filter((mode) => available.includes(mode)), extra_modes: [] };
+  }
+  // Existing stations retain their standard modes and keypad-only Off (#275).
+  return {
+    modes: available?.length === 0 ? [] : [...guardModes],
+    extra_modes: Array.isArray(available) ? extraGuardModes.filter((mode) => available.includes(mode)) : [],
+  };
 }
 class MegaStations implements BackendStations {
   readonly metrics = { commands: 0, accepted: 0, failed: 0 };
@@ -334,8 +339,7 @@ class MegaStations implements BackendStations {
           alarm: state?.alarm ?? false,
           alarm_delay: state?.alarmDelay ?? 0,
           arm_delay: state?.armDelay ?? 0,
-          modes: readOnlyStation(device, state) ? [] : [...guardModes],
-          extra_modes: readOnlyStation(device, state) ? [] : extraModes(state),
+          ...stationModes(device, state),
           mode_names: { ...device.guardModeNames },
         };
       });
@@ -346,10 +350,8 @@ class MegaStations implements BackendStations {
     const device = this.devices().find((d) => d.kind === 'station' && d.id === serial);
     if (!client?.connected || !device)
       throw new StationError('station_unavailable');
-    if (readOnlyStation(device, this.states.get(serial))) throw new StationError('invalid_mode', 400);
-    // Off only where the client reports it settable, a HomeBase with an admitted
-    // keypad (#275). Refused before the client, so nothing is sent or counted.
-    if (!guardModes.includes(mode) && !extraModes(this.states.get(serial)).includes(mode))
+    const { modes, extra_modes } = stationModes(device, this.states.get(serial));
+    if (!modes.includes(mode) && !extra_modes.includes(mode))
       throw new StationError('invalid_mode', 400);
     this.metrics.commands++;
     try {

@@ -4600,6 +4600,78 @@ test('a client without accessory support gives an empty list and rows without re
     await g.backend.close();
   }
 });
+test('HomeBase 2 uses only its own granted modes in a mixed account, including direct requests (#554)', async (t) => {
+  const f = fixture();
+  t.after(() => f.backend.close());
+  const sent: [string, number][] = [];
+  const base: Device = { ...devices[0]!, id: 'B2', stationId: 'B2', name: 'Other', model: 'T8010',
+    firmware: '3.4.2.6', guardModeNames: { 4: 'Night' } };
+  // The published client can declare this station read-only. The candidate
+  // also supplies the positive grant.
+  Object.assign(base, { guardModeControl: true });
+  f.client.discoverDevices = async () => ({ devices: [...devices, base], relationships: [], issues: [] });
+  const modes = [0, 1, 2, 4, 47, 63];
+  const state = (id: string) => ({
+    id, connected: true, guardMode: 2, currentMode: 1, alarm: false, alarmDelay: 0, armDelay: 0,
+    commandEncryption: 'lan-derived' as const,
+    availableModes: id === 'B2' ? [...modes, 4, 6, 99] : [0, 1, 2, 3, 4, 5, 6, 47, 63],
+  });
+  f.client.refreshStationState = async (id: string) => state(id);
+  f.client.setGuardMode = async (id: string, mode: number) => {
+    sent.push([id, mode]);
+    return { confirmed: true, commandSent: true, state: { ...state(id), guardMode: mode } };
+  };
+  await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+  const row = (id = 'B2') => f.backend.stations.inventory().find((s) => s.serial === id)!;
+  assert.deepEqual(row().modes, modes);
+  assert.deepEqual(row().extra_modes, []);
+  assert.deepEqual(row().mode_names, { 4: 'Night' });
+  assert.deepEqual(row('BASE').extra_modes, [6]);
+  for (const mode of [3, 5, 6, 99, '1'])
+    await assert.rejects(f.backend.stations.setMode('B2', mode), { code: 'invalid_mode' });
+  assert.deepEqual(sent, []);
+  for (const mode of modes) {
+    await f.backend.stations.setMode('B2', mode);
+    assert.equal(row().guard_mode, mode);
+    assert.equal(row().current_mode, 1);
+  }
+  assert.deepEqual(sent, modes.map((mode) => ['B2', mode]));
+  for (const patch of [
+    { availableModes: [] }, { availableModes: undefined }, { availableModes: '0' },
+    { availableModes: ['0', false, 6, 99] }, { connected: false },
+    { commandEncryption: null }, { commandEncryption: 'none' },
+  ]) {
+    f.client.emit('station', { ...state('B2'), ...patch });
+    assert.deepEqual(row().modes, []);
+    assert.deepEqual(row().extra_modes, []);
+    await assert.rejects(f.backend.stations.setMode('B2', 0), { code: 'invalid_mode' });
+  }
+  f.client.emit('station', { ...state('B2'), commandEncryption: 'cipher' });
+  assert.deepEqual(row().modes, modes);
+  f.client.emit('device', { ...base, guardModeControl: false });
+  assert.deepEqual(row().modes, []);
+  await assert.rejects(f.backend.stations.setMode('B2', 1), { code: 'invalid_mode' });
+  assert.equal(sent.length, modes.length);
+  await f.backend.stations.setMode('BASE', 6);
+  assert.deepEqual(sent.at(-1), ['BASE', 6]);
+});
+test('a failed refresh or mismatched station state grants no modes on an explicit profile (#554)', async (t) => {
+  const f = fixture();
+  t.after(() => f.backend.close());
+  const base: Device = { ...devices[0]!, model: 'T8010' };
+  Object.assign(base, { guardModeControl: true });
+  f.client.discoverDevices = async () => ({ devices: [base, devices[1]!], relationships: [], issues: [] });
+  f.client.refreshStationState = async () => { throw new EufyError('device_request_timeout'); };
+  await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+  assert.deepEqual(f.backend.stations.inventory()[0]!.modes, []);
+  await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'invalid_mode' });
+  const other = { ...await f.client.connectStation(), id: 'OTHER', availableModes: [63] };
+  f.client.refreshStationState = async () => other;
+  await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+  assert.deepEqual(f.backend.stations.inventory()[0]!.modes, []);
+  await assert.rejects(f.backend.stations.setMode('BASE', 63), { code: 'invalid_mode' });
+  assert.equal(f.backend.stations.metrics.commands, 0);
+});
 test('Off is offered and sent only where the client reports it settable, and modes never holds 6 (#275)', async () => {
   const f = fixture();
   const sent: [string, number][] = [];

@@ -59,9 +59,15 @@ class EufyGuardMode(EufyStationEntity, SelectEntity):
         self._attr_unique_id = f"{info.serial}_guard_mode"
 
     @property
+    def available(self) -> bool:
+        """A previously writable station can become read-only after discovery."""
+        info = self.info
+        return super().available and info is not None and bool(info.settable_modes)
+
+    @property
     def options(self) -> list[str]:
         info = self.info
-        if info is None:
+        if info is None or not info.settable_modes:
             return []
         modes = info.settable_modes
         # Show a current mode that cannot be set, such as Off chosen on a keypad

@@ -151,7 +151,7 @@ export class EnableError extends Error {
   }
 }
 /**
- * The guard modes every HomeBase accepts, in the order the inventory offers
+ * The recognized guard modes, in the order the inventory offers
  * them. State reports them as `modes`, which never holds 6, because
  * integrations before 0.8.53 reject a state frame whose `modes` holds it.
  */
@@ -163,7 +163,7 @@ export const guardModes: readonly number[] = [0, 1, 2, 3, 4, 5, 47, 63];
 export const extraGuardModes: readonly number[] = [6];
 /**
  * The guard mode of a request. Anything else is invalid_mode. Whether this
- * HomeBase accepts an extra mode is checked later against its state.
+ * HomeBase accepts the selected mode is checked later against its state.
  */
 export function guardMode(value: unknown): number {
   if (typeof value !== 'number' || (!guardModes.includes(value) && !extraGuardModes.includes(value)))
