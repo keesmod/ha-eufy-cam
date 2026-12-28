@@ -576,7 +576,7 @@ async def test_prepare_export_release_and_error_preserve_cleanup(
         ),
     ) as fetch:
         report = await async_get_config_entry_diagnostics(hass, viewer_setup)
-    fetch.assert_awaited_once_with("GET", "/v1/diagnostics")
+    fetch.assert_awaited_once_with("GET", "/v1/diagnostics?refresh=homebase2")
     row = report["recording_playback"]["attempts"][0]
     assert row["bridge_attempt"] == 123 and row["card_version"] == "0.8.18"
     assert row["file_closed"] is True

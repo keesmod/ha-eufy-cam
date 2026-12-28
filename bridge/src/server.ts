@@ -100,7 +100,8 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
     void (async () => {
       if (request.method === "GET" && url.pathname === "/v1/diagnostics") {
         response.setHeader('Content-Disposition', 'attachment; filename="eufy-diagnostics.json"');
-        json(response, 200, eufy.supportReport()); return;
+        json(response, 200, url.searchParams.get('refresh') === 'homebase2'
+          ? await eufy.downloadDiagnostics() : eufy.supportReport()); return;
       }
       if (request.method === "GET" && url.pathname === "/v1/state") { json(response, 200, state()); return; }
       if (request.method === "POST" && url.pathname === "/v1/migration") {

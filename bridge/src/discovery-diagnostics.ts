@@ -645,24 +645,36 @@ export function snapshotRefreshReport(value: unknown): SnapshotRefreshReport | n
   };
 }
 type SwitchValue = 0 | 1 | 'other' | null;
-interface HomeBase2SwitchRow {
-  channel: number;
-  sample: number;
+export type SwitchRefresh = 'cached' | 'busy' | 'disconnected' | 'limited' | 'failed' | 'refreshed';
+export interface HomeBase2SwitchRow {
+  owner_ref: number;
+  channel: number | null;
+  status: 'observed' | 'no_reply' | 'other_firmware' | 'no_camera';
+  refresh: SwitchRefresh;
+  received_at_ms: number | null;
+  sample: number | null;
   99904: SwitchValue;
   1035: SwitchValue;
   2001: SwitchValue;
 }
-export function homeBase2SwitchReports(value: unknown): HomeBase2SwitchRow[] | null {
-  if (!Array.isArray(value)) return null;
+export function homeBase2SwitchReports(value: unknown, owner_ref: number, refresh: SwitchRefresh): HomeBase2SwitchRow[] {
+  if (!Array.isArray(value)) return [];
   const rows: HomeBase2SwitchRow[] = [];
   const bit = (v: unknown): SwitchValue => v === 0 || v === 1 || v === 'other' ? v : null;
+  if (!value.length) return [{owner_ref, refresh, channel:null, status:'no_camera', received_at_ms:null,
+    sample:null,99904:null,1035:null,2001:null}];
   for (const item of value.slice(0, 255)) {
     const row = record(item);
     if (!row) continue;
     const channel = integer(row.channel, 0, 254);
-    const sample = integer(row.sample, 1, Number.MAX_SAFE_INTEGER);
-    if (channel === null || sample === null) continue;
-    rows.push({ channel, sample, 99904: bit(row[99904]), 1035: bit(row[1035]), 2001: bit(row[2001]) });
+    const status = row.status;
+    if (channel === null || (status !== 'observed' && status !== 'no_reply' && status !== 'other_firmware')) continue;
+    const observed = status === 'observed';
+    const sample = observed ? integer(row.sample, 1, Number.MAX_SAFE_INTEGER) : null;
+    const received_at_ms = observed ? integer(row.receivedAt, 1, 253402300799999) : null;
+    if (observed && (sample === null || received_at_ms === null)) continue;
+    rows.push({owner_ref, channel, status, refresh, received_at_ms, sample,
+      99904: observed ? bit(row[99904]) : null, 1035: observed ? bit(row[1035]) : null, 2001: observed ? bit(row[2001]) : null});
   }
   return rows;
 }
@@ -848,6 +860,7 @@ export class DiscoveryDiagnostics {
   private recordingEvents = new Map<string, { report: number; outcome: string }>();
   /** #283: the last unrouted_push line per distinct record, and the copies since. */
   private unrouted = new Map<string, { at: number; repeats: number }>();
+  ownerRef(id: string) { return this.refs.get(id); }
   prepare(result: DiscoveryResult): void {
     this.refs = new Map(result.devices.slice(0, 99).map((device, index) => [device.id, index + 1]));
     this.pendingReport = this.sequence + 1;

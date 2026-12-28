@@ -195,7 +195,7 @@ async def test_download_without_successful_setup(hass, failure):
         AsyncMock(return_value=response, side_effect=failure),
     ) as request:
         result = await async_get_config_entry_diagnostics(hass, entry)
-    request.assert_awaited_once_with("GET", "/v1/diagnostics")
+    request.assert_awaited_once_with("GET", "/v1/diagnostics?refresh=homebase2")
     assert result["active_viewers"] == 0
     assert result["bridge_available"] is None
     assert result["home_assistant"] != "unavailable"
@@ -1815,12 +1815,26 @@ def test_homebase2_switch_reports_allow_only_bounded_channels_and_values():
     key = "homebase2_switch_reports"
     base = {"schema": 2, "last_discovery": [], "recent_events": []}
     assert support_report(base)[key] is None
-    row = {"channel": 0, "sample": 3, "99904": 0, "1035": 1, "2001": "other"}
+    row = {
+        "owner_ref": 1,
+        "status": "observed",
+        "refresh": "failed",
+        "received_at_ms": 123456,
+        "channel": 0,
+        "sample": 3,
+        "99904": 0,
+        "1035": 1,
+        "2001": "other",
+    }
     raw = [
         {**row, "serial": "PRIVATE", "1234": "PRIVATE"},
         None,
         {**row, "channel": 255},
         {**row, "sample": False},
+        {**row, "owner_ref": "PRIVATE"},
+        {**row, "received_at_ms": False},
+        {**row, "refresh": "PRIVATE"},
+        {**row, "status": "PRIVATE"},
         {**row, "channel": 2, "99904": True, "1035": "PRIVATE"},
     ]
     assert support_report({**base, key: raw})[key] == [

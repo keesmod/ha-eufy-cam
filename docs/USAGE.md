@@ -7,13 +7,22 @@ T8010 and T8140-R, the owner reference and individual media capabilities.
 A read-only station has no guard mode selector. The alarm panel reports
 state when the station reports it.
 
-In downloaded diagnostics, `homebase2_switch_reports` shows the last
-camera-info reply for each admitted T8140-R on firmware 3.0.8.6. A row
-contains the channel and three candidates for the camera switch (99904,
-1035 and 2001). Each value is 0, 1, `other` or `null` if absent. A new
-`sample` number indicates a new reply in this client session. Downloading
-diagnostics sends no camera command. An unchanged sample cannot confirm a
-change in the Eufy app. The camera switch and Talk remain unavailable.
+**Camera switch investigation.** Neither switching nor Talk is enabled.
+After the joint beta, only with the owner's explicit permission and alternative
+security coverage, close live views and recordings. Wait 30 seconds after any
+previous download. The owner switches one camera off in the Eufy app, downloads
+HA diagnostics and immediately switches it back on, even if the download fails.
+Verify live view, close it and download again at least 30 seconds after the
+first download. No restart or new login is needed.
+
+In `homebase2_switch_reports`, compare the same `owner_ref` and channel.
+Require `refresh: refreshed`, `status: observed` and a new `received_at_ms`
+for each reading. The sample counter restarts with the client. A 0 or 1
+for 99904, 1035 or 2001 has no established polarity. `other` means present
+but unusable and null in an observed row means absent. `no_camera` means no
+admitted camera, `other_firmware` is outside 3.0.8.6 and `no_reply` means no
+reply on the current session. Cached, busy, disconnected, rate-limited
+(`limited`) or failed reads cannot confirm a change.
 
 Close live view first. On the camera card open **Recordings** or use
 **Eufy Events**. Select a camera and date, press **Show recordings** if

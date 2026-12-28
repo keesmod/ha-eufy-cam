@@ -793,27 +793,48 @@ def _light_channels(raw: Any) -> list[dict[str, Any]]:
 
 
 def _homebase2_switch_reports(raw: Any) -> list[dict[str, Any]] | None:
-    """Keep only the three switch candidates from passive camera information."""
+    """Revalidate the anonymous per-owner switch observations."""
     if not isinstance(raw, list):
         return None
     rows: list[dict[str, Any]] = []
     for item in raw[:255]:
         if not isinstance(item, dict):
             continue
-        channel, sample = item.get("channel"), item.get("sample")
-        if not (
-            type(channel) is int
-            and 0 <= channel < 255
-            and type(sample) is int
-            and 1 <= sample <= 2**53 - 1
+        owner, channel = item.get("owner_ref"), item.get("channel")
+        status, refresh = item.get("status"), item.get("refresh")
+        if (
+            type(owner) is not int
+            or not 1 <= owner <= 99
+            or status not in ("observed", "no_reply", "other_firmware", "no_camera")
+            or refresh
+            not in ("cached", "busy", "disconnected", "limited", "failed", "refreshed")
         ):
             continue
-        row: dict[str, Any] = {"channel": channel, "sample": sample}
+        if status != "no_camera" and not (type(channel) is int and 0 <= channel < 255):
+            continue
+        observed = status == "observed"
+        sample, stamp = item.get("sample"), item.get("received_at_ms")
+        if observed and not (
+            type(sample) is int
+            and 1 <= sample <= 2**53 - 1
+            and type(stamp) is int
+            and 1 <= stamp <= 253402300799999
+        ):
+            continue
+        row: dict[str, Any] = {
+            "owner_ref": owner,
+            "channel": channel if status != "no_camera" else None,
+            "status": status,
+            "refresh": refresh,
+            "sample": sample if observed else None,
+            "received_at_ms": stamp if observed else None,
+        }
         for key in ("99904", "1035", "2001"):
             value = item.get(key)
             row[key] = (
                 value
-                if value == "other" or (type(value) is int and value in (0, 1))
+                if observed
+                and (value == "other" or (type(value) is int and value in (0, 1)))
                 else None
             )
         rows.append(row)
@@ -1113,7 +1134,7 @@ async def async_get_config_entry_diagnostics(
     }
     try:
         async with asyncio.timeout(10):
-            raw = await api.request("GET", "/v1/diagnostics")
+            raw = await api.request("GET", "/v1/diagnostics?refresh=homebase2")
         result["support"] = support_report(raw, window * 1000)
     except BridgeError, TimeoutError:
         result["support"] = {"status": "unavailable"}
