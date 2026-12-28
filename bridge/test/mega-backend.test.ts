@@ -1759,6 +1759,34 @@ test('the support report carries the client standalone push counts, null without
     await f.backend.close();
   }
 });
+test('HomeBase 2 security pushes reach the existing camera notification path alongside H3', async () => {
+  const f = fixture();
+  const discover = f.client.discoverDevices;
+  f.client.discoverDevices = async () => {
+    const inventory = await discover();
+    return { ...inventory, devices: [...inventory.devices,
+      { ...devices[0]!, id: 'H2', stationId: 'H2', model: 'T8010', firmware: '3.4.2.6' },
+      { ...devices[1]!, id: 'PAIR', stationId: 'H2', model: 'T8140-R', firmware: '3.0.8.6' },
+    ] };
+  };
+  try {
+    await f.backend.login({ username: 'fixture', password: 'fixture', country: 'NL' });
+    const notifications: Record<string, unknown>[] = [];
+    f.backend.on('notification', (event) => notifications.push(event));
+    for (const [deviceId, type, vendorEventType] of [['PAIR', 'motion', 1], ['CAM', 'motion', 3101], ['PAIR', 'person', 1]] as const)
+      f.client.emit('event', {
+        id: deviceId + type, deviceId, type, vendorEventType, receivedAt: 'time', occurredAt: null,
+        source: 'push', personName: null, recognition: type === 'person' ? 'unidentified' : 'not_applicable',
+      });
+    assert.deepEqual(notifications.map((n) => [n.serial, n.event_type, n.eufy_event_type]), [
+      ['PAIR', 'motion', 1], ['CAM', 'motion', 3101], ['PAIR', 'person', 1],
+    ]);
+    assert.deepEqual(f.calls, []);
+  } finally {
+    await f.backend.close();
+  }
+});
+
 test('a standalone T84A1 motion and person event reaches the notification path like a HomeBase camera, without a camera call (#185)', async () => {
   const f = fixture(undefined, undefined, true);
   f.client.discoverDevices = async () => standaloneInventory(true);

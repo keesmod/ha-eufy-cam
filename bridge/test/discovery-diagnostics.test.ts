@@ -1122,6 +1122,20 @@ test('a hostile standalone push observation leaves only bounded integers and no 
   assert.ok(rows.every((row) => Number.isInteger(row.count) && (typeof row.code === 'number' ? Number.isInteger(row.code) && row.code >= 0 && row.code <= 99999 : row.code === 'none' || row.code === 'other')));
 });
 
+test('HomeBase 2 unrouted pushes retain only known normalized field names', () => {
+  const f = collect();
+  const push = {
+    reason: 'unsupported_event', source: 'cloud', model: 'T8140-R', station: 'owner',
+    eventCode: 987, pushType: 14, fields: ['fetch_id', 'PRIVATE', 'event_type', 'fetch_id', 'person_name', 'pic_url'],
+  };
+  f.reporter.unroutedPush(push);
+  f.reporter.unroutedPush({ ...push, fields: ['event_type', 'fetch_id'] });
+  assert.equal(f.rows().length, 1);
+  assert.deepEqual(f.rows()[0]!.fields, ['event_type', 'fetch_id']);
+  assert.equal(f.rows()[0]!.event_code, 987);
+  assert.doesNotMatch(JSON.stringify(f.rows()), /PRIVATE|person_name|pic_url/);
+});
+
 test('unrouted pushes are revalidated, rate-limited and kept out of recent_events (#283)', () => {
   const f=collect();
   const push={reason:'owner_mismatch',source:'cloud',model:'T8404',station:'device',pushType:314,eventCode:3102,msgType:18};

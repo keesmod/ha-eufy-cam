@@ -959,7 +959,12 @@ export class DiscoveryDiagnostics {
    */
   unroutedPush(push: unknown, now = Date.now()): void {
     const value = (typeof push === 'object' && push !== null ? push : {}) as Record<string, unknown>;
+    const names = value.fields;
     const fields = {
+      ...(value.model === 'T8140-R' && Array.isArray(names)
+        ? { fields: ['type', 'event_type', 'msg_type', 'channel', 'event_time', 'event_session', 'unique_id', 'fetch_id']
+            .filter((name) => names.includes(name)) }
+        : {}),
       reason: unroutedReasons.has(value.reason) ? value.reason : 'unavailable',
       source: value.source === 'cloud' || value.source === 'local' ? value.source : 'unavailable',
       model: value.model === null ? null : model(value.model),
