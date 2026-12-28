@@ -198,6 +198,30 @@ the bridge host.
 
 Betas are prereleases such as `v0.8.47-beta.1` for opt-in testing before a stable release. They can still contain faults. Their [release notes](https://github.com/keesmod/ha-eufy-cam/releases) name the issues they address and the bridge version they need. Make sure you have a recent backup before installing a beta.
 
+### HomeBase 2 playback
+
+1. Back up the installation. Use the [beta bridge app](#beta-bridge-app)
+   0.8.63-beta.6 with integration 0.8.72-beta.6. Refresh the dashboard.
+   In **Recordings**, check the calendar and thumbnails first. They work
+   without the playback option. See [the tested models](COMPATIBILITY.md#homebase-stations).
+2. On an EU owner account, open **Eufy Security Viewer Bridge (beta) →
+   Configuration**, show optional settings, enable `homebase2_playback`,
+   save and restart the bridge. Docker users set
+   `EUFY_HOMEBASE2_PLAYBACK=true` and recreate the Linux container with
+   its existing data volume. Keep the existing account and station pairing.
+3. Close live view, reopen **Recordings**, choose a date and select a
+   playable entry. See [day limits and diagnostics](USAGE.md#homebase-2-diagnostics).
+   The option covers eligible cameras on the bridge. HA camera read
+   permissions still apply. Leave it off on shared accounts.
+4. To disable playback, turn the option off or remove the environment
+   variable, restart the bridge and reload the dashboard. Previews remain.
+
+Playback makes an authenticated request to `security-app-eu.eufylife.com`
+for the selected clip's key using the existing EU session. There is no
+second login, key cache or fallback to another region. Video and audio
+come from the local HomeBase. The bridge needs a memory-backed `/dev/shm`
+and HA needs Linux anonymous memory files. See [storage limits](RECORDING_STORAGE.md#homebase-2-playback).
+
 ### Integration beta through HACS
 
 1. Open **HACS**, find **Eufy Security Viewer**, open its three-dot menu and select **Redownload**.

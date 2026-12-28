@@ -5,10 +5,26 @@
 A camera may appear in cloud discovery even when its station is unavailable.
 With the updated client, a T8010 on firmware 3.4.2.6 can own T8140-R
 cameras with stored snapshots and live video/audio. Use the same camera
-cards. Manual refresh and WebRTC need a working live stream. Recording
-playback, accessory support and guard mode changes stay disabled.
-A T8030 sibling keeps its own
-capabilities. See the [matrix](COMPATIBILITY.md#homebase-stations).
+cards. Manual refresh and WebRTC need a working live stream. A T8030
+sibling keeps its own capabilities. See the [matrix](COMPATIBILITY.md#homebase-stations).
+
+HomeBase 2 keeps `recordings.available` false. Two optional capabilities
+control its read-only recording route. A missing field grants no new access.
+
+- `recordingPreviews` admits calendar, day list and thumbnails. A bounded
+  bridge response has `complete: false`, `preview_cameras` and `truncated`.
+  HA checks the exact camera set and sends `preview_entities` with the list.
+  A short page does not guarantee completeness. Each preview ID opens only
+  the thumbnail. See [day limits](USAGE.md#homebase-2-diagnostics).
+- `recordingPlayback` requires [explicit opt-in](INSTALLATION.md#homebase-2-playback).
+  A matching unlocked local recording also needs its own opaque `playback_id`.
+  Calendar summaries grant no media rights. The bridge checks the camera and
+  station again before each operation. Access expires within 15 minutes.
+  A private `recording_context` binds temporary HA media to the current
+  camera and station. Only a memory-backed reader can request this route.
+  A changed owner or mismatched context invalidates the prepared session.
+  Deleting recordings, controlling accessories and changing guard mode remain
+  unavailable on this route.
 
 Camera story [#19](https://github.com/keesmod/ha-eufy-cam/issues/19) adds optional
 `capabilities` to each camera in the existing bridge protocol 1. Snapshot, live and
@@ -27,9 +43,8 @@ stop/cancel. Runtime operation guards remain authoritative.
 The camera card displays useful reasons for unavailable operations. The generic
 experimental software status remains in HA attributes. It is not a per-camera
 hardware verdict and does not produce a warning on every card.
-An unavailable live button is disabled. From integration 0.8.62 the camera card
-hides its Recordings button when recordings are not available, and shows no note
-for it. Unsupported snapshots are not requested. HA rejects direct viewer and
+An unavailable live button is disabled. The camera card hides **Recordings**
+when neither full history nor previews are available. Unsupported snapshots are not requested. HA rejects direct viewer and
 recording requests before contacting the bridge. The bridge also refuses
 unsupported live sessions, cached snapshot routes, history/calendar and
 recording downloads/thumbnails. Cleanup remains available for already owned

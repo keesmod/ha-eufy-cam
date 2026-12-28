@@ -411,7 +411,8 @@ export class EufyViewerCard extends HTMLElement {
     this._stage.classList.toggle("answer", answer);
     // A camera whose recordings the bridge reports unavailable, such as a standalone camera, gets no Recordings button.
     // An unavailable camera keeps a disabled button, and a bridge that reports no recordings capability keeps it as before.
-    this._recordOpen.hidden = answer || capabilities?.recordings?.available === false;
+    const canBrowse = this._canBrowseRecordings();
+    this._recordOpen.hidden = answer || !canBrowse;
     this._recordOpen.disabled = !available || this._recordOpen.hidden;
     this._stopButton.textContent = answer ? text.hangUp : text.close;
     if (langChanged) {
@@ -440,7 +441,7 @@ export class EufyViewerCard extends HTMLElement {
     this._capabilityEl.textContent = notes.join(". ");
     const received = capabilities?.snapshot?.available === false ? undefined : state?.attributes.snapshot_received_at;
     if (capabilities?.live?.available === false && this._open) this._stop();
-    if (capabilities?.recordings?.available === false && this._recordDialog.open) this._closeRecordings();
+    if (!canBrowse && this._recordDialog.open) this._closeRecordings();
     // A HA state update is not a reason to poll a snapshot URL.
     const url = state?.attributes.entity_picture;
     const key = `${url}|${received}`;
@@ -467,6 +468,7 @@ export class EufyViewerCard extends HTMLElement {
     this._controls();
     this._autostart();
   }
+  _canBrowseRecordings() { return this._permits("recordings") || this._permitsExplicitly("recordingPreviews"); }
   _permits(feature: string) { return this._hass?.states[this._config?.entity ?? ""]?.attributes.capabilities?.[feature]?.available !== false; }
   _capabilityReason(reason?: string | null) {
     const nl = this._hass?.language?.startsWith("nl");
@@ -477,7 +479,7 @@ export class EufyViewerCard extends HTMLElement {
   }
   /** #371: Recordings shows the Events card for this camera, with its previews, detection types, date and player. It loads today's recordings when the dialog opens. */
   _openRecordings() {
-    if (!this._hass || !this._config || this._recordDialog.open || !this._permits("recordings")) return;
+    if (!this._hass || !this._config || this._recordDialog.open || !this._canBrowseRecordings()) return;
     this._stop();
     const events = this._events = document.createElement("eufy-events-card") as EmbeddedEvents;
     events.setAttribute("embedded", "");

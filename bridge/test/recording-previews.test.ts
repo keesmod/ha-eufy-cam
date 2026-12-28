@@ -1,0 +1,168 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { EufyError, type Device, type EufyMegaClient } from '@keesmod/eufy-mega-client';
+import { MegaRecordings } from '../src/mega-recordings.js';
+
+const day = '2026-09-11', signal = new AbortController().signal;
+const row = (deviceId: string,stationId: string) => ({
+  id: 'private-preview', deviceId, stationId, start: day+'T11:00:00', end: day+'T11:00:05',
+  thumbnail: true, ring: false, bytes: 42,
+});
+function fixture() {
+  const calls:string[] = [];
+  const devices = [
+    { id:'ONE',kind:'camera',stationId:'A' },
+    { id:'TWO',kind:'camera',stationId:'B' },
+  ] as Device[];
+  const state = { playback: false, complete: true, returned: 20, truncated: true,
+    previews: [{...row('ONE','A'), playbackId:'private-video'}] };
+  const client = {
+    connected:true,
+    recordingCalendar:async (owner:string) => {calls.push('calendar-'+owner);return [day];},
+    listRecordings:async (owner:string,_day:string,cameras:string[])=>{
+      calls.push('list-'+owner); assert.deepEqual(cameras,['TWO']);
+      return { complete:state.complete, recordings:[{...row('TWO','B'),id:'private-full'}],returned:1 };
+    },
+    listRecordingPreviews:async (owner:string,_day:string,cameras:string[])=>{
+      calls.push('preview-'+owner);assert.deepEqual(cameras,['ONE']);
+      return {recordings:state.previews,truncated:state.truncated,returned:state.returned};
+    },
+    recordingThumbnail:async (id:string)=>{calls.push('image-'+id);return Buffer.from('fake');},
+    downloadRecording:async (id:string):Promise<unknown>=>{calls.push('video-'+id);throw Error('unexpected download');},
+    deleteRecordings:async ()=>{calls.push('delete');return {deleted:1};},
+  };
+  const api=new MegaRecordings(()=>client as unknown as EufyMegaClient,()=>devices,()=>false,
+    async serial=>serial==='TWO'?'full':state.playback?'playback':'preview');
+  return {api,client,calls,state,devices};
+}
+
+test('mixed station scopes keep bounded pages separate and complete history mandatory',async()=>{
+  const {api,calls,state}=fixture();
+  const ids=['ONE','TWO'];
+  assert.deepEqual(await api.calendar(ids,'2026-09',signal),{days:[day]});
+  const page=await api.timeline(ids,day,signal);
+  assert.deepEqual(calls,['calendar-A','calendar-B','preview-A','list-B']);
+  assert.equal(page.complete,false);
+  assert.deepEqual(page.preview_cameras,['ONE']);
+  assert.equal(page.truncated,true);
+  assert.equal(page.returned,2);
+  assert.ok(!JSON.stringify(page).includes('private-'));
+  const preview=page.recordings.find(r=>r.serial==='ONE')!;
+  assert.equal(preview.playback_id,undefined);
+  await api.thumbnail('ONE',preview.id,signal);
+  assert.equal(calls.at(-1),'image-private-preview');
+  await assert.rejects(api.video('ONE',preview.id,signal,async()=>{}),{code:'capability_unavailable'});
+  const full=page.recordings.find(r=>r.serial==='TWO')!;
+  await assert.rejects(api.delete([{serial:'TWO',id:full.id},{serial:'ONE',id:preview.id}],signal),{code:'capability_unavailable'});
+  assert.equal(calls.includes('delete'),false);
+  state.complete=false;
+  await assert.rejects(api.timeline(ids,day,signal),{code:'history_incomplete'});
+  state.previews=[];
+  const empty=await api.list('ONE',day,signal);
+  assert.deepEqual(empty,{recordings:[],complete:false,preview_cameras:['ONE'],returned:0,truncated:true});
+  state.returned=21;
+  await assert.rejects(api.list('ONE',day,signal),{code:'history_incomplete'});
+});
+
+test('preview handles cannot play, delete, cross an owner, survive lost consent or escape from summaries',async()=>{
+  const {api,calls,state,devices}=fixture();
+  state.playback=true;state.returned=1;state.truncated=false;
+  const summary=await api.timeline(['ONE'],day,signal,true);
+  assert.equal(summary.recordings[0]!.playback_id,undefined);
+  await assert.rejects(api.thumbnail('ONE',summary.recordings[0]!.id,signal),{code:'recording_expired'});
+  const page=await api.list('ONE',day,signal),clip=page.recordings[0]!;
+  assert.match(clip.playback_id!,/^[a-f0-9]{32}$/);
+  assert.notEqual(clip.playback_id,clip.id);
+  assert.ok(!JSON.stringify(page).includes('private-'));
+  await assert.rejects(api.video('ONE',clip.id,signal,async()=>{}),{code:'capability_unavailable'});
+  await assert.rejects(api.thumbnail('ONE',clip.playback_id!,signal),{code:'recording_expired'});
+  await assert.rejects(api.delete([{serial:'ONE',id:clip.playback_id!}],signal),{code:'capability_unavailable'});
+  await assert.rejects(api.video('TWO',clip.playback_id!,signal,async()=>{}),{code:'recording_expired'});
+  state.playback=false;
+  await assert.rejects(api.video('ONE',clip.playback_id!,signal,async()=>{}),{code:'capability_unavailable'});
+  state.playback=true;
+  devices[0]!.stationId='B';
+  await assert.rejects(api.thumbnail('ONE',clip.id,signal),{code:'recording_expired'});
+  await assert.rejects(api.video('ONE',clip.playback_id!,signal,async()=>{}),{code:'recording_expired'});
+  assert.deepEqual(calls,['preview-A','preview-A']);
+  await assert.rejects(api.list('ONE',day,signal),{code:'history_incomplete'});
+});
+
+test('selected preview uses only the playback handle, private memory workspace and existing MP4 conversion',async()=>{
+  const {api,client,state,calls}=fixture();
+  state.playback=true;
+  const clip=(await api.list('ONE',day,signal)).recordings[0]!;
+  const context = api.context('ONE','A');
+  assert.match(context,/^[a-f0-9]{32}$/);
+  assert.equal(api.context('ONE','A'),context);
+  await assert.rejects(api.video('ONE',clip.playback_id!,signal,async()=>{}),{code:'recording_expired'});
+  await assert.rejects(api.video('ONE',clip.playback_id!,signal,async()=>{},'h264',false,undefined,api.context('TWO','B')),{code:'recording_expired'});
+  assert.deepEqual(calls,['preview-A']);
+  if (process.platform!=='linux') {
+    await assert.rejects(api.video('ONE',clip.playback_id!,signal,async()=>{},'h264',false,undefined,context),{code:'recording_storage_unavailable'});
+    assert.deepEqual(calls,['preview-A']);
+    return;
+  }
+  client.downloadRecording=async id=>{
+    calls.push('video-'+id);
+    const input=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=15','-t','1','-c:v','libx264','-threads','1','-f','h264','pipe:1']);
+    assert.equal(input.status,0);
+    return {video:Readable.from([input.stdout]),audio:Readable.from([]),metadata:{videoCodec:'h264',fps:15,audioCodec:'none'},
+      completed:Promise.resolve({complete:true}),cancel:async()=>{}};
+  };
+  let output='';
+  await api.video('ONE',clip.playback_id!,signal,async (result,_signal,binding)=>{
+    assert.equal(binding,context);
+    output=result.path;
+    assert.ok(output.startsWith('/dev/shm/'));
+    assert.ok(existsSync(output));
+    assert.ok(result.size>0);
+  },'h264',false,undefined,context);
+  assert.equal(existsSync(output),false);
+  assert.deepEqual(calls,['preview-A','video-private-video']);
+});
+
+test('client expiry is a 410 and recording context changes with the station and session', async () => {
+  const {api,client}=fixture();
+  const context=api.context('ONE','A');
+  assert.notEqual(api.context('ONE','B'),context);
+  const returned=api.context('ONE','A');
+  assert.notEqual(returned,context);
+  const preview=(await api.list('ONE',day,signal)).recordings[0]!;
+  client.recordingThumbnail=async()=>{throw new EufyError('recording_expired');};
+  await assert.rejects(api.thumbnail('ONE',preview.id,signal),{code:'recording_expired',status:410});
+  api.forgetCamera('ONE');
+  const reconnected=api.context('ONE','A');
+  assert.notEqual(reconnected,returned);
+  api.close();
+  assert.notEqual(api.context('ONE','A'),reconnected);
+});
+
+test('late preview replies cannot repopulate retired handles or return content from the previous session', async () => {
+  const { api, client, state } = fixture();
+  state.playback = true;
+  const full = (await api.list('TWO', day, signal)).recordings[0]!;
+  const preview = (await api.list('ONE', day, signal)).recordings[0]!;
+  const old = api.context('ONE', 'A');
+  const expired = { code: 'recording_expired', status: 410 };
+  const thumbnail = client.recordingThumbnail;
+  client.recordingThumbnail = async id => { api.revokePreviews(); return thumbnail(id); };
+  await assert.rejects(api.thumbnail('ONE', preview.id, signal), expired);
+  await assert.rejects(api.video('ONE', preview.playback_id!, signal, async () => {}, 'h264', false, undefined, old), expired);
+  assert.notEqual(api.context('ONE', 'A'), old);
+  assert.deepEqual(await api.thumbnail('TWO', full.id, signal), Buffer.from('fake'));
+  const calendar = client.recordingCalendar;
+  client.recordingCalendar = async owner => { api.revokePreviews(); return calendar(owner); };
+  await assert.rejects(api.calendar(['ONE'], '2026-09', signal), expired);
+  assert.deepEqual(await api.calendar(['TWO'], '2026-09', signal), { days: [day] });
+  const list = client.listRecordingPreviews;
+  client.listRecordingPreviews = async (...args) => { api.revokePreviews(); return list(...args); };
+  await assert.rejects(api.list('ONE', day, signal), expired);
+  client.listRecordingPreviews = list;
+  client.recordingThumbnail = thumbnail;
+  const fresh = (await api.list('ONE', day, signal)).recordings[0]!;
+  assert.deepEqual(await api.thumbnail('ONE', fresh.id, signal), Buffer.from('fake'));
+});

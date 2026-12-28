@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Any
+from typing import Any, Literal, NamedTuple
 
 import aiohttp
 from aiohttp import web
@@ -14,10 +14,10 @@ from homeassistant.components.http.const import KEY_HASS, KEY_HASS_USER
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .api import BridgeError, BridgeRecordingError
+from .api import BridgeError, BridgeRecordingError, CameraInfo
 from .const import DOMAIN
 from .coordinator import EufyCoordinator
-from .recording_types import assign, notifications_for
+from .recording_types import assign, notification_sources, notifications_for
 
 RECORDING_ID_RE = re.compile(r"[a-f0-9]{32}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -28,7 +28,10 @@ DELETE_LIMIT = 100
 
 
 def camera_access(
-    request: web.Request, entity_id: str, *, require_recordings: bool = True
+    request: web.Request,
+    entity_id: str,
+    *,
+    operation: Literal["access", "read", "playback", "delete"] = "playback",
 ) -> tuple[EufyCoordinator, str]:
     """Resolve the current owner only after checking the caller permission."""
     hass = request.app[KEY_HASS]
@@ -57,13 +60,61 @@ def camera_access(
         or coordinator.data.auth != "connected"
     ):
         raise web.HTTPServiceUnavailable
-    if require_recordings and not coordinator.data.cameras[serial].permits(
-        "recordings"
+    camera = coordinator.data.cameras[serial]
+    if operation != "access" and not (
+        (operation == "read" and camera.bounded_recordings)
+        or (operation == "playback" and camera.can_play_recordings)
+        or (not camera.bounded_recordings and camera.permits("recordings"))
     ):
         raise web.HTTPServiceUnavailable(
             text='{"error":"capability_unavailable"}', content_type="application/json"
         )
     return coordinator, serial
+
+
+class RecordingAccess(NamedTuple):
+    """Owner and permissions at the start of a request."""
+
+    bounded: bool
+    context: str | None
+    playable: bool
+
+    @classmethod
+    def of(cls, camera: CameraInfo) -> RecordingAccess:
+        return cls(
+            camera.bounded_recordings,
+            camera.recording_context,
+            camera.can_play_recordings,
+        )
+
+
+def check_preview_page(data: dict[str, Any], bounded: set[str]) -> None:
+    """Only explicitly bounded cameras can return an incomplete list."""
+    listed = data.get("preview_cameras")
+    if (
+        data.get("complete") is not False
+        or not isinstance(listed, list)
+        or not all(isinstance(s, str) for s in listed)
+        or len(listed) != len(bounded)
+        or set(listed) != bounded
+        or type(data.get("truncated")) is not bool
+    ):
+        raise BridgeError("Invalid preview response")
+
+
+def preview_fields(row: dict[str, Any], playable: bool) -> dict[str, Any]:
+    """Never use a preview ID to authorize playback."""
+    if not isinstance(row.get("id"), str) or not RECORDING_ID_RE.fullmatch(row["id"]):
+        raise BridgeError("Invalid preview ID")
+    handle = row.get("playback_id")
+    if (
+        playable
+        and isinstance(handle, str)
+        and RECORDING_ID_RE.fullmatch(handle)
+        and handle != row["id"]
+    ):
+        return {"preview": True, "playback_id": handle}
+    return {"preview": True}
 
 
 class RecordingsView(HomeAssistantView):
@@ -87,7 +138,13 @@ class RecordingsView(HomeAssistantView):
         """Cancel the bridge request if the browser leaves during preparation."""
         if media not in {None, "thumbnail"}:
             raise web.HTTPBadRequest
-        coordinator, serial = camera_access(request, entity_id)
+        coordinator, serial = camera_access(
+            request,
+            entity_id,
+            operation="playback" if recording_id and media is None else "read",
+        )
+        camera = coordinator.data.cameras[serial]
+        bounded = camera.bounded_recordings
         date = request.query.get("date", "")
         if recording_id is not None:
             if not RECORDING_ID_RE.fullmatch(recording_id):
@@ -99,7 +156,11 @@ class RecordingsView(HomeAssistantView):
             playback = request.app[KEY_HASS].data[DOMAIN]["playback"]
             sending = False
             try:
-                async with playback.reserve() as body:
+                async with (
+                    playback.reserve(context=camera.recording_context)
+                    if bounded
+                    else playback.reserve()
+                ) as body:
 
                     async def download() -> dict[str, bool]:
                         await coordinator.api.recording_media(
@@ -110,7 +171,18 @@ class RecordingsView(HomeAssistantView):
                     prepared = await serve(request, download())
                     if prepared.status != 200:
                         return prepared
-                    camera_access(request, entity_id)
+                    current, current_serial = camera_access(request, entity_id)
+                    if (
+                        current is not coordinator
+                        or current_serial != serial
+                        or current.data.cameras[serial].bounded_recordings != bounded
+                        or (
+                            bounded
+                            and current.data.cameras[serial].recording_context
+                            != body.context
+                        )
+                    ):
+                        raise web.HTTPServiceUnavailable
                     sending = True
                     return await playback.send(request, body)
             except BridgeRecordingError as err:
@@ -124,10 +196,57 @@ class RecordingsView(HomeAssistantView):
 
         async def fetch() -> Any:
             if recording_id:
-                return await coordinator.api.recording_thumbnail(serial, recording_id)
-            return await coordinator.api.request(
-                "GET", f"/v1/recordings/{serial}?date={date}"
+                result = await coordinator.api.recording_thumbnail(serial, recording_id)
+            else:
+                result = await coordinator.api.request(
+                    "GET", f"/v1/recordings/{serial}?date={date}"
+                )
+            current, current_serial = camera_access(
+                request, entity_id, operation="read"
             )
+            if (
+                current is not coordinator
+                or current_serial != serial
+                or current.data.cameras[serial].bounded_recordings != bounded
+                or current.data.cameras[serial].recording_context
+                != camera.recording_context
+            ):
+                raise web.HTTPServiceUnavailable
+            if recording_id:
+                return result
+            if not isinstance(result, dict):
+                raise BridgeError("Invalid recording list")
+            if not bounded:
+                # The original single-camera route predates the complete flag.
+                if (
+                    result.get("complete", True) is not True
+                    or "preview_cameras" in result
+                    or "truncated" in result
+                ):
+                    raise BridgeError("Unexpected preview response")
+                return result
+            check_preview_page(result, {serial})
+            # The station limit applies before filtering. Do not expose the
+            # station's count or truncation flag to a single-camera reader.
+            rows = result.get("recordings")
+            if not isinstance(rows, list) or len(rows) > 20:
+                raise BridgeError("Invalid preview response")
+            visible = []
+            for row in rows:
+                if not isinstance(row, dict) or row.get("serial") != serial:
+                    raise BridgeError("Invalid preview camera")
+                item = {
+                    key: row[key]
+                    for key in ("id", "start", "end", "bytes", "thumbnail", "ring")
+                    if key in row
+                }
+                item.update(
+                    preview_fields(
+                        row, current.data.cameras[serial].can_play_recordings
+                    )
+                )
+                visible.append(item)
+            return {"complete": False, "recordings": visible, "returned": len(visible)}
 
         return await serve(
             request,
@@ -194,40 +313,65 @@ class EventsView(HomeAssistantView):
             raise web.HTTPBadRequest
         groups: dict[EufyCoordinator, dict[str, str]] = {}
         for entity_id in entities:
-            coordinator, serial = camera_access(request, entity_id)
+            coordinator, serial = camera_access(request, entity_id, operation="read")
             groups.setdefault(coordinator, {})[serial] = entity_id
-        # The firmware's calendar is HomeBase-wide. Never expose the presence of
-        # other cameras' events to a user without access to the full inventory.
-        if month:
-            hass = request.app[KEY_HASS]
-            registry = er.async_get(hass)
-            for coordinator in groups:
-                for serial in coordinator.data.cameras:
-                    calendar_entity = registry.async_get_entity_id(
-                        "camera", DOMAIN, f"{serial}_camera"
+        # A camera may move during a slow station or recorder query.
+        scope = {
+            entity_id: RecordingAccess.of(source.data.cameras[serial])
+            for source, serial_map in groups.items()
+            for serial, entity_id in serial_map.items()
+        }
+
+        calendar_inventory = (
+            {source: set(source.data.cameras) for source in groups} if month else {}
+        )
+
+        def check_access() -> None:
+            for source, serial_map in groups.items():
+                for serial, entity_id in serial_map.items():
+                    current, current_serial = camera_access(
+                        request, entity_id, operation="read"
                     )
-                    if calendar_entity is None:
-                        raise web.HTTPForbidden
-                    camera_access(request, calendar_entity, require_recordings=False)
+                    if current is not source or current_serial != serial:
+                        raise web.HTTPServiceUnavailable
+                    camera = current.data.cameras[serial]
+                    if scope[entity_id] != RecordingAccess.of(camera):
+                        raise web.HTTPServiceUnavailable
+                if month:
+                    # Calendar markers reveal activity of unselected siblings too.
+                    if calendar_inventory[source] != set(source.data.cameras):
+                        raise web.HTTPServiceUnavailable
+                    registry = er.async_get(request.app[KEY_HASS])
+                    for serial in source.data.cameras:
+                        sibling = registry.async_get_entity_id(
+                            "camera", DOMAIN, f"{serial}_camera"
+                        )
+                        if sibling is None:
+                            raise web.HTTPForbidden
+                        owner, owner_serial = camera_access(
+                            request, sibling, operation="access"
+                        )
+                        if owner is not source or owner_serial != serial:
+                            raise web.HTTPForbidden
+
+        if month:
+            check_access()
 
         async def fetch() -> dict[str, Any]:
             days: set[str] = set()
+            preview_entities: list[str] = []
             recordings: list[dict[str, Any]] = []
             # #353: the HomeBase rows carry no detection type. Recorded Eufy
             # notifications of the same cameras supply it. The recorder is read
             # while the HomeBase answers, so the labels add no time to the list.
+            cameras = {
+                serial: entity_id
+                for serial_map in groups.values()
+                for serial, entity_id in serial_map.items()
+            }
+            sources = notification_sources(request, cameras) if date else {}
             labels = (
-                asyncio.create_task(
-                    notifications_for(
-                        request,
-                        {
-                            serial: entity_id
-                            for serial_map in groups.values()
-                            for serial, entity_id in serial_map.items()
-                        },
-                        date,
-                    )
-                )
+                asyncio.create_task(notifications_for(request, sources, date))
                 if date
                 else None
             )
@@ -256,7 +400,7 @@ class EventsView(HomeAssistantView):
                     responses = [
                         await coordinator.api.request("GET", path_for(serial_map))
                     ]
-                for (_coordinator, serial_map), data in zip(
+                for (_source, serial_map), data in zip(
                     group_items, responses, strict=True
                 ):
                     if not isinstance(data, dict):
@@ -275,12 +419,21 @@ class EventsView(HomeAssistantView):
                             raise BridgeError("Invalid calendar")
                         days.update(values)
                     else:
-                        values = data.get("recordings")
-                        if (
+                        # Only an explicitly bounded station page may be incomplete.
+                        # Full history still needs a complete response.
+                        bounded = {
+                            s for s in serial_map if scope[serial_map[s]].bounded
+                        }
+                        if bounded:
+                            check_preview_page(data, bounded)
+                            preview_entities.extend(serial_map[s] for s in bounded)
+                        elif (
                             data.get("complete") is not True
-                            or not isinstance(values, list)
-                            or len(values) > 10000
+                            or "preview_cameras" in data
                         ):
+                            raise BridgeError("Incomplete history")
+                        values = data.get("recordings")
+                        if not isinstance(values, list) or len(values) > 10000:
                             raise BridgeError("Incomplete history")
                         for row in values:
                             if not isinstance(row, dict):
@@ -290,15 +443,24 @@ class EventsView(HomeAssistantView):
                             row_start = row.get("start")
                             row_end = row.get("end")
                             if (
-                                row_serial not in serial_map
+                                not isinstance(row_serial, str)
+                                or row_serial not in serial_map
                                 or not isinstance(row_id, str)
                                 or not RECORDING_ID_RE.fullmatch(row_id)
                                 or not isinstance(row_start, str)
                                 or not isinstance(row_end, str)
                             ):
                                 raise BridgeError("Invalid event")
+                            extra: dict[str, Any] = {}
+                            if row_serial in bounded:
+                                extra = preview_fields(
+                                    row,
+                                    not summary
+                                    and scope[serial_map[row_serial]].playable,
+                                )
                             recordings.append(
                                 {
+                                    **extra,
                                     "entity_id": serial_map[row_serial],
                                     "id": row_id,
                                     "start": row_start,
@@ -311,7 +473,7 @@ class EventsView(HomeAssistantView):
                 if len(recordings) > 10000:
                     raise BridgeError("Too many events")
                 if labels:
-                    assign(recordings, await labels, dt_util.get_default_time_zone())
+                    notices = await labels
             finally:
                 for task in bridge_tasks:
                     task.cancel()
@@ -321,6 +483,20 @@ class EventsView(HomeAssistantView):
                 if labels:
                     labels.cancel()
                     await asyncio.gather(labels, return_exceptions=True)
+            check_access()
+            if labels:
+                # The recorder or station may have taken longer than the event
+                # permission. Keep the camera rows, drop any revoked names and types.
+                current_sources = notification_sources(request, cameras)
+                visible = {
+                    camera: notices[camera]
+                    for event, camera in sources.items()
+                    if current_sources.get(event) == camera and camera in notices
+                }
+                assign(recordings, visible, dt_util.get_default_time_zone())
+            coverage: dict[str, Any] = {"complete": not preview_entities}
+            if preview_entities:
+                coverage["preview_entities"] = sorted(preview_entities)
             if summary:
                 # #532: only return the types of actual recordings. Use the same
                 # permission checks, matching and Motion fallback as the tiles.
@@ -331,7 +507,7 @@ class EventsView(HomeAssistantView):
                     )
                 return {
                     "types": {key: sorted(types) for key, types in by_camera.items()},
-                    "complete": True,
+                    **coverage,
                 }
             return (
                 {"days": sorted(days), "scope": "homebase"}
@@ -340,7 +516,7 @@ class EventsView(HomeAssistantView):
                     "recordings": sorted(
                         recordings, key=lambda r: r["start"], reverse=True
                     ),
-                    "complete": True,
+                    **coverage,
                 }
             )
 
@@ -387,7 +563,9 @@ class EventsDeleteView(HomeAssistantView):
             raise web.HTTPBadRequest
         groups: dict[EufyCoordinator, list[dict[str, str]]] = {}
         for item in items:
-            coordinator, serial = camera_access(request, item["entity_id"])
+            coordinator, serial = camera_access(
+                request, item["entity_id"], operation="delete"
+            )
             if not coordinator.data.recording_delete:
                 return _no_store({"error": "capability_unavailable"}, 503)
             groups.setdefault(coordinator, []).append(

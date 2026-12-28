@@ -72,7 +72,12 @@ class EufyCamera(EufyEntity, Camera):
             # The card offers Talk only with the bridge's talkback route (#434).
             "viewer_talkback": data.talkback,
             # The card offers Delete only with the bridge's delete route (#499).
-            "viewer_recording_delete": data.recording_delete,
+            "viewer_recording_delete": bool(
+                data.recording_delete
+                and info
+                and info.permits("recordings")
+                and not info.bounded_recordings
+            ),
             # A recording link names the camera by the serial of its events (#432).
             "serial": self.serial,
         }

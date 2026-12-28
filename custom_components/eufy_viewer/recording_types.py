@@ -208,15 +208,10 @@ def assign(
         recording["detections"] = [kind for kind in TYPES if kind in merged]
 
 
-async def notifications_for(
-    request: web.Request, cameras: Mapping[str, str], day: str
-) -> dict[str, list[Notice]]:
-    """Recorded notifications per camera entity for one HomeBase day.
-
-    `cameras` maps a camera serial to its authorized camera entity. A camera
-    whose event entity the user may not read, or no recorder, gives none. A
-    failing or slow query gives none instead of failing the list.
-    """
+def notification_sources(
+    request: web.Request, cameras: Mapping[str, str]
+) -> dict[str, str]:
+    """Resolve currently readable event entities to their camera entities."""
     hass = request.app[KEY_HASS]
     if "recorder" not in hass.config.components:
         return {}
@@ -227,8 +222,16 @@ async def notifications_for(
         event = registry.async_get_entity_id("event", DOMAIN, f"{serial}_event")
         if event and permissions.check_entity(event, POLICY_READ):
             events[event] = camera
+    return events
+
+
+async def notifications_for(
+    request: web.Request, events: Mapping[str, str], day: str
+) -> dict[str, list[Notice]]:
+    """Read labels for authorized event entities. Missing labels never block video."""
     if not events:
         return {}
+    hass = request.app[KEY_HASS]
     zone = dt_util.get_default_time_zone()
     try:
         first = datetime.fromisoformat(day).replace(tzinfo=zone)

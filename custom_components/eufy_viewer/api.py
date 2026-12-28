@@ -363,6 +363,8 @@ _VALID_CAPABILITY_FEATURES = (
     "snapshot",
     "live",
     "recordings",
+    "recordingPreviews",
+    "recordingPlayback",
     "presets",
     "panTilt",
     "talkback",
@@ -423,10 +425,31 @@ class CameraInfo:
     # The live session cap the bridge enforces for this camera, whole seconds
     # from 120 to 3600. None from bridges before 0.8.55 (#381).
     live_max_seconds: int | None = None
+    # Private bridge binding, never included in camera attributes or diagnostics.
+    recording_context: str | None = field(default=None, repr=False)
 
     def permits(self, feature: str) -> bool:
         """Preserve older bridges while honoring explicit software admission."""
         return self.capabilities.get(feature, {}).get("available") is not False
+
+    @property
+    def bounded_recordings(self) -> bool:
+        """A missing full-history flag is compatible only on older bridges."""
+        return (
+            self.capabilities.get("recordingPreviews", {}).get("available") is True
+            and self.capabilities.get("recordings", {}).get("available") is not True
+        )
+
+    @property
+    def can_play_recordings(self) -> bool:
+        """Bounded history requires an explicit playback capability."""
+        if self.bounded_recordings:
+            return (
+                self.recording_context is not None
+                and self.capabilities.get("recordingPlayback", {}).get("available")
+                is True
+            )
+        return self.permits("recordings")
 
     def capability_reason(self, feature: str) -> str:
         """Only display validated capability reasons."""
@@ -796,6 +819,11 @@ class BridgeState:
                     <= LIVE_BOUND_MAX_SECONDS
                 ):
                     raise ValueError
+                context = item.get("recording_context")
+                if not isinstance(context, str) or not re.fullmatch(
+                    r"[a-f0-9]{32}", context
+                ):
+                    context = None
                 cameras[serial] = CameraInfo(
                     serial=serial,
                     name=name,
@@ -808,6 +836,7 @@ class BridgeState:
                     light=light,
                     enabled=enabled,
                     live_max_seconds=live_max_seconds,
+                    recording_context=context,
                 )
             stations = {}
             items = data.get("stations", [])
@@ -1159,6 +1188,10 @@ class BridgeClient:
             or type(hevc_supported) is not bool
         ):
             raise BridgeError("Invalid recording format")
+        context = target.context if target is not None and not thumbnail else None
+        headers = self._headers
+        if context is not None:
+            headers = {**headers, "X-Eufy-Recording-Context": context}
         try:
             async with asyncio.timeout(62):
                 async with self._session.get(
@@ -1172,7 +1205,7 @@ class BridgeClient:
                         if not thumbnail and output_format == "native"
                         else ""
                     ),
-                    headers=self._headers,
+                    headers=headers,
                     allow_redirects=False,
                 ) as response:
                     if (
@@ -1192,6 +1225,9 @@ class BridgeClient:
                         return await read_bounded(response.content, 2 * 1024 * 1024)
                     if target is None:
                         raise BridgeError("Recording storage required")
+                    # An unexpected memory-only response must never reach a disk file.
+                    if response.headers.get("X-Eufy-Recording-Context") != context:
+                        raise BridgeRecordingError("recording_expired", 410)
                     if (
                         response.content_length is not None
                         and response.content_length > RECORDING_BYTES

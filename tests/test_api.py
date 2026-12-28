@@ -536,3 +536,86 @@ def test_state_reads_the_recording_delete_route():
         assert not BridgeState.parse(
             {**base, "recording_delete": value}
         ).recording_delete
+
+
+@pytest.mark.parametrize("playback", [None, False, True])
+def test_bounded_recordings_require_explicit_playback(playback):
+    data = copy.deepcopy(STATE)
+    capabilities = data["cameras"][0]["capabilities"] = {
+        "recordings": {"available": False},
+        "recordingPreviews": {"available": True},
+    }
+    if playback is not None:
+        capabilities["recordingPlayback"] = {"available": playback}
+    for missing in (None, "invalid", "A" * 32):
+        data["cameras"][0]["recording_context"] = missing
+        assert not BridgeState.parse(data).cameras["CAM123"].can_play_recordings
+    data["cameras"][0]["recording_context"] = "f" * 32
+    camera = BridgeState.parse(data).cameras["CAM123"]
+    assert camera.bounded_recordings
+    assert camera.can_play_recordings is (playback is True)
+    assert not camera.permits("recordings")
+    del capabilities["recordings"]
+    assert BridgeState.parse(data).cameras["CAM123"].bounded_recordings
+
+
+async def test_recording_owner_checked_before_the_first_write(
+    aiohttp_server, socket_enabled, tmp_path
+):
+    import os
+    from tempfile import TemporaryFile
+    from unittest.mock import patch
+
+    from custom_components.eufy_viewer.api import BridgeRecordingError
+
+    requests = []
+    context = "a" * 32
+    response_context = context
+
+    async def route(request):
+        requests.append(request.headers.get("X-Eufy-Recording-Context"))
+        headers = (
+            {"X-Eufy-Recording-Context": response_context}
+            if response_context is not None
+            else {}
+        )
+        return web.Response(
+            body=b"synthetic mp4", content_type="video/mp4", headers=headers
+        )
+
+    app = web.Application()
+    app.router.add_get("/v1/recordings/CAM123/abc/video", route)
+    server = await aiohttp_server(app)
+    async with ClientSession() as session:
+        api = BridgeClient(session, str(server.make_url("")), "test")
+        disk = RecordingFile()
+        await disk.open()
+        try:
+            with pytest.raises(BridgeRecordingError) as err:
+                await api.recording_media("CAM123", "abc", target=disk)
+            assert err.value.status == 410 and disk.size == 0
+        finally:
+            disk.close()
+        mem = RecordingFile()
+        with (
+            TemporaryFile(dir=tmp_path) as f,
+            patch.object(
+                os,
+                "memfd_create",
+                create=True,
+                side_effect=lambda name: os.dup(f.fileno()),
+            ),
+        ):
+            await mem.open(context=context)
+        try:
+            for unexpected in [None, "b" * 32]:
+                response_context = unexpected
+                with pytest.raises(BridgeRecordingError):
+                    await api.recording_media("CAM123", "abc", target=mem)
+                assert mem.size == 0
+            response_context = context
+            await api.recording_media("CAM123", "abc", target=mem)
+            assert await mem.read(0, mem.size) == b"synthetic mp4"
+            assert requests == [None, context, context, context]
+        finally:
+            mem.close()

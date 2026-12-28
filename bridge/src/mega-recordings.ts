@@ -3,7 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { recordingWorkspace } from './recording-workspace.js';
+import { memoryRecordingWorkspace, recordingWorkspace } from './recording-workspace.js';
 import { randomBytes } from 'node:crypto';
 import {
   EufyError,
@@ -17,7 +17,7 @@ import {
 import { RecordingError } from './errors.js';
 import { RecordingTranscoder, VideoFrameLog, type RecordingFormat, type RecordingResult } from './recording-media.js';
 import { AudioFrameLog } from './eld-audio.js';
-import type { BackendRecordings, Recording, RecordingRef } from './backend.js';
+import type { BackendRecordings, RecordingPage, RecordingRef } from './backend.js';
 import {
   connectionAttempt,
   type RecordingQuery,
@@ -55,7 +55,9 @@ const pagedDay = (query: RecordingQuery, observation: RecordingObservation): boo
 function bridgeError(error: unknown): RecordingError {
   if (error instanceof RecordingError) return error;
   let mapped: RecordingError;
-  if (['ENOSPC', 'EDQUOT', 'EROFS', 'EACCES'].includes((error as NodeJS.ErrnoException)?.code ?? ''))
+  if (error instanceof EufyError && error.code === 'recording_expired')
+    mapped = new RecordingError('recording_expired', 410);
+  else if (['ENOSPC', 'EDQUOT', 'EROFS', 'EACCES'].includes((error as NodeJS.ErrnoException)?.code ?? ''))
     mapped = new RecordingError('recording_storage_unavailable', 503);
   else if (
     error instanceof EufyError &&
@@ -73,10 +75,20 @@ function bridgeError(error: unknown): RecordingError {
 }
 
 /** Keeps bridge handles, conversion and limits stable across both backends. */
+type RecordingScope = 'full' | 'preview' | 'playback';
+interface ListedRecording {
+  record: MegaRecording;
+  scope: RecordingScope;
+}
+
 export class MegaRecordings implements BackendRecordings {
   readonly diagnostics = new RecordingDiagnostics();
   private operation?: AbortController;
-  private references = new Map<string, { record: MegaRecording; expires: number }>();
+  private activePlayback?: AbortController;
+  /** A late day query must not mint handles after its session was revoked. */
+  private previewGeneration = 0;
+  private references = new Map<string, ListedRecording & { expires: number }>();
+  private contexts = new Map<string, { station: string; token: string }>();
   readonly metrics = {
     queries: 0,
     downloads: 0,
@@ -89,7 +101,7 @@ export class MegaRecordings implements BackendRecordings {
     private client: () => EufyMegaClient | undefined,
     private devices: () => Device[],
     private liveBusy: () => boolean | 'live_busy' | 'live_stopping',
-    private checkCapability: (serial: string) => Promise<void> = async () => {},
+    private checkCapability: (serial: string) => Promise<RecordingScope> = async () => 'full',
     private readonly media = new RecordingTranscoder(),
     private readonly recorder?: RecordingQueryRecorder,
   ) {}
@@ -99,6 +111,32 @@ export class MegaRecordings implements BackendRecordings {
   close(): void {
     this.operation?.abort();
     this.references.clear();
+    this.revokePreviews();
+  }
+  /** A failed sign-in or inventory check must not preserve old preview rights. */
+  revokePreviews(): void {
+    this.previewGeneration++;
+    this.activePlayback?.abort();
+    this.contexts.clear();
+    for (const [id, ref] of this.references)
+      if (ref.scope !== 'full') this.references.delete(id);
+  }
+  private checkPreviewSession(generation: number): void {
+    if (generation !== this.previewGeneration) throw new RecordingError('recording_expired', 410);
+  }
+  /** A removed camera must not regain its old references if it returns later. */
+  forgetCamera(serial: string): void {
+    this.contexts.delete(serial);
+    for (const [id, ref] of this.references)
+      if (ref.record.deviceId === serial) this.references.delete(id);
+  }
+  /** An opaque, per-camera owner reference. Never expose a station ID to the player. */
+  context(serial: string, station: string): string {
+    const current = this.contexts.get(serial);
+    if (current?.station === station) return current.token;
+    const token = randomBytes(16).toString('hex');
+    this.contexts.set(serial, { station, token });
+    return token;
   }
   private record(owner: string, report: RecordingQueryReport): void {
     try {
@@ -164,6 +202,7 @@ export class MegaRecordings implements BackendRecordings {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       if (this.operation === operation) this.operation = undefined;
+      if (this.activePlayback === operation) this.activePlayback = undefined;
       this.report(query, owners, calls, failure, started, camera);
     }
   }
@@ -254,38 +293,64 @@ export class MegaRecordings implements BackendRecordings {
     date: string,
     signal: AbortSignal,
     summary = false,
-  ): Promise<{ recordings: Recording[]; returned: number; complete: true }> {
+  ): Promise<RecordingPage> {
     return this.run(signal, 'list', this.owners(serials), async (client, _abort, options) => {
-      for (const serial of serials) await this.checkCapability(serial);
       if (!serials.length || serials.length > 100)
         throw new RecordingError('recording_unavailable', 400);
+      const generation = this.previewGeneration;
       const byId = this.deviceMap();
+      const scopes = new Map<string, RecordingScope>();
       const byStation = new Map<string, string[]>();
       for (const serial of serials) {
         const device = byId.get(serial);
         if (!device || device.kind !== 'camera') throw new RecordingError('recording_unavailable', 400);
+        scopes.set(serial, await this.checkCapability(serial));
         let list = byStation.get(device.stationId);
         if (!list) { list = []; byStation.set(device.stationId, list); }
         list.push(serial);
       }
-      const rows: MegaRecording[] = [];
-      let returned = 0;
+      const rows: ListedRecording[] = [], previews: string[] = [];
+      let returned = 0, truncated = false;
       for (const [id, stationSerials] of byStation) {
+        const bounded = scopes.get(stationSerials[0]!) !== 'full';
+        if (stationSerials.some(serial => (scopes.get(serial) !== 'full') !== bounded))
+          throw new RecordingError('history_incomplete', 503);
         this.metrics.queries++;
-        const result = await client.listRecordings(id, date, stationSerials, options(id));
-        if (result.complete !== true) throw new RecordingError('history_incomplete', 503);
-        rows.push(...result.recordings);
-        returned += result.returned;
+        const result = bounded
+          ? await client.listRecordingPreviews(id, date, stationSerials, options(id))
+          : await client.listRecordings(id, date, stationSerials, options(id));
+        if (bounded) {
+          if (!('truncated' in result) || !Array.isArray(result.recordings) ||
+              !Number.isInteger(result.returned) || result.returned > 20 || result.returned < result.recordings.length ||
+              result.truncated !== (result.returned === 20))
+            throw new RecordingError('history_incomplete', 503);
+          previews.push(...stationSerials);
+          truncated ||= result.truncated;
+        } else if (!('complete' in result) || result.complete !== true)
+          throw new RecordingError('history_incomplete', 503);
+        for (const record of result.recordings) {
+          if (record.stationId !== id || !stationSerials.includes(record.deviceId))
+            throw new RecordingError('history_incomplete', 503);
+          const scope = scopes.get(record.deviceId)!;
+          const play = scope === 'playback' && typeof record.playbackId === 'string' &&
+            !!record.playbackId && record.playbackId !== record.id;
+          rows.push({ record, scope: play || scope === 'full' ? scope : 'preview' });
+        }
+        // Never leak how many unselected sibling rows the station returned.
+        returned += bounded ? result.recordings.length : result.returned;
       }
+      if (previews.length) this.checkPreviewSession(generation);
       const now = Date.now();
       for (const [id, ref] of this.references)
         if (ref.expires <= now) this.references.delete(id);
       const expires = now + 15 * 60000;
-      const recordings = rows.map((record) => {
+      const recordings = rows.map(({ record, scope }) => {
         const id = randomBytes(16).toString('hex');
         // #532: calendar rows have the same wire format but no playback or
         // delete handles. Browsing a busy month must not evict an active list.
-        if (!summary) this.references.set(id, { record, expires });
+        const playbackId = scope === 'playback' && !summary ? randomBytes(16).toString('hex') : undefined;
+        if (!summary) this.references.set(id, { record, scope: scope === 'full' ? 'full' : 'preview', expires });
+        if (playbackId) this.references.set(playbackId, { record, scope: 'playback', expires });
         return {
           id,
           serial: record.deviceId,
@@ -294,6 +359,7 @@ export class MegaRecordings implements BackendRecordings {
           bytes: record.bytes,
           thumbnail: record.thumbnail,
           ring: record.ring === true,
+          ...(playbackId ? { playback_id: playbackId } : {}),
         };
       });
       while (this.references.size > 20000)
@@ -303,7 +369,9 @@ export class MegaRecordings implements BackendRecordings {
           (a, b) => b.start.localeCompare(a.start) || a.id.localeCompare(b.id),
         ),
         returned,
-        complete: true,
+        ...(previews.length
+          ? { complete: false as const, preview_cameras: previews, truncated }
+          : { complete: true as const }),
       };
     });
   }
@@ -313,20 +381,26 @@ export class MegaRecordings implements BackendRecordings {
     signal: AbortSignal,
   ): Promise<{ days: string[] }> {
     return this.run(signal, 'calendar', this.owners(serials), async (client, _abort, options) => {
-      for (const serial of serials) await this.checkCapability(serial);
+      const generation = this.previewGeneration;
+      let bounded = false;
+      for (const serial of serials)
+        if (await this.checkCapability(serial) !== 'full') bounded = true;
       const days = new Set<string>();
       for (const station of this.stations(serials)) {
         this.metrics.queries++;
         for (const day of await client.recordingCalendar(station, month, options(station))) days.add(day);
       }
+      if (bounded) this.checkPreviewSession(generation);
       return { days: [...days].sort() };
     });
   }
-  private reference(serial: string, id: string): MegaRecording {
+  private reference(serial: string, id: string, scope: RecordingScope): ListedRecording {
     const ref = this.references.get(id);
-    if (!ref || ref.record.deviceId !== serial || ref.expires <= Date.now())
+    const device = this.deviceMap().get(serial);
+    if (!ref || ref.record.deviceId !== serial || ref.expires <= Date.now() ||
+        device?.kind !== 'camera' || device.stationId !== ref.record.stationId || (ref.scope === 'full') !== (scope === 'full'))
       throw new RecordingError('recording_expired', 410);
-    return ref.record;
+    return ref;
   }
   /**
    * #499: deletes 1 to DELETE_LIMIT recordings of bridge lists from their
@@ -346,10 +420,11 @@ export class MegaRecordings implements BackendRecordings {
       throw new RecordingError('recording_unavailable', 400);
     const serials = [...new Set(items.map((item) => item.serial))];
     return this.run(signal, 'delete', this.owners(serials), async (client, _abort, options) => {
-      for (const serial of serials) await this.checkCapability(serial);
+      for (const serial of serials)
+        if (await this.checkCapability(serial) !== 'full') throw new RecordingError('capability_unavailable', 503);
       const byStation = new Map<string, { bridge: string[]; client: string[] }>();
       for (const { serial, id } of items) {
-        const record = this.reference(serial, id);
+        const { record } = this.reference(serial, id, 'full');
         let group = byStation.get(record.stationId);
         if (!group) byStation.set(record.stationId, (group = { bridge: [], client: [] }));
         group.bridge.push(id);
@@ -386,31 +461,43 @@ export class MegaRecordings implements BackendRecordings {
   }
   async thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer> {
     return this.run(signal, 'thumbnail', this.owners([serial]), async (client, _abort, options) => {
-      await this.checkCapability(serial);
-      const record = this.reference(serial, id);
-      return client.recordingThumbnail(record.id, options(record.stationId));
+      const generation = this.previewGeneration;
+      const { record, scope } = this.reference(serial, id, await this.checkCapability(serial));
+      if (scope === 'playback') throw new RecordingError('recording_expired', 410);
+      const data = await client.recordingThumbnail(record.id, options(record.stationId));
+      if (scope === 'preview') this.checkPreviewSession(generation);
+      return data;
     });
   }
   async video(serial: string, id: string, signal: AbortSignal,
-    consume: (result: RecordingResult, signal: AbortSignal) => Promise<void>,
-    format: RecordingFormat = 'h264', hevcSupported = false, started?: (attempt: number) => void): Promise<void> {
+    consume: (result: RecordingResult, signal: AbortSignal, context?: string) => Promise<void>,
+    format: RecordingFormat = 'h264', hevcSupported = false, started?: (attempt: number) => void,
+    context?: string): Promise<void> {
     const observation = this.diagnostics.begin(format);
     try { started?.(observation.data.attempt); } catch { /* Diagnostic delivery is optional. */ }
     try {
       await this.run(signal, 'download', this.owners([serial]), async (client, abort, options) => {
-        await this.checkCapability(serial);
-        const record = this.reference(serial, id);
+        const scope = await this.checkCapability(serial);
+        const { record, scope: granted } = this.reference(serial, id, scope);
+        const downloadId = granted === 'playback' ? record.playbackId : record.id;
+        if (!downloadId || scope === 'preview' || granted !== scope)
+          throw new RecordingError('capability_unavailable', 503);
+        // An older integration, or stale full-history state, cannot request a
+        // memory-only clip. Check before contacting either the station or the key service.
+        const expected = granted === 'playback' ? this.context(serial, record.stationId) : undefined;
+        if (context !== expected) throw new RecordingError('recording_expired', 410);
+        if (expected !== undefined) this.activePlayback = this.operation;
         this.metrics.downloads++;
         observation.stage('download');
         let transfer: RecordingDownload | undefined;
-        const directory = await recordingWorkspace();
+        const directory = await (granted === 'playback' ? memoryRecordingWorkspace() : recordingWorkspace());
         const video = join(directory, 'video'), audio = join(directory, 'audio');
         // Raw AAC-ELD has no framing of its own, so keep each unit's length (#264),
         // and collect video frame timestamps so muxing aligns audio and video.
         const frames = new AudioFrameLog();
         const videoFrames = new VideoFrameLog();
         try {
-          transfer = await client.downloadRecording(record.id, {
+          transfer = await client.downloadRecording(downloadId, {
             ...options(record.stationId),
             onFrameTiming: frames.add,
             onVideoFrameTiming: videoFrames.add,
@@ -452,7 +539,10 @@ export class MegaRecordings implements BackendRecordings {
           if (output.media.processing !== 'remux') this.metrics.transcoded++;
           else this.metrics.remuxed++;
           this.metrics.completed++;
-          await consume(output, abort);
+          if (expected !== undefined && (this.contexts.get(serial)?.token !== expected ||
+              this.deviceMap().get(serial)?.stationId !== record.stationId))
+            throw new RecordingError('recording_expired', 410);
+          await consume(output, abort, expected);
         } finally {
           observation.cleanup();
           if (abort.aborted) { this.metrics.cancelled++; observation.finish("cancelled"); }

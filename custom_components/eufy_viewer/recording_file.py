@@ -60,15 +60,25 @@ class RecordingFile:
         self.budget = budget if budget is not None else RecordingBudget()
         self.directory = directory
         self.file: BinaryIO | None = None
+        self.context: str | None = None
         self.size = 0
         self.owners = 1
         self.observation: PlaybackObservation | None = None
 
-    async def open(self) -> None:
+    async def open(self, *, context: str | None = None) -> None:
         """Create without leaving a pathname behind on process termination."""
 
         # Assign inside the worker so cancelled creation can still close it.
         def create() -> None:
+            if context is not None:
+                # Linux HAOS supports anonymous, seekable memory files. Never
+                # write an opt-in preview transfer to the configuration volume.
+                create_fd = getattr(os, "memfd_create", None)
+                if not create_fd:
+                    raise OSError("Anonymous memory storage unavailable")
+                self.file = os.fdopen(create_fd("eufy-playback"), "w+b", buffering=0)
+                self.context = context
+                return
             if self.directory is not None:
                 Path(self.directory).mkdir(mode=0o700, parents=True, exist_ok=True)
             self.file = tempfile.TemporaryFile(buffering=0, dir=self.directory)

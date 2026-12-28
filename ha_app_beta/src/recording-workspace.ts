@@ -1,5 +1,14 @@
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
+import { RecordingError } from './errors.js';
+
+/** #550. The app container has a private tmpfs. Never spill selected media to /data. */
+export async function memoryRecordingWorkspace(): Promise<string> {
+  const parent = '/dev/shm';
+  const info = await statfs(parent).catch(() => undefined);
+  if (info?.type !== 0x01021994) throw new RecordingError('recording_storage_unavailable', 503);
+  return mkdtemp(join(parent, 'eufy-clip-'));
+}
 
 let root: Promise<string> | undefined;
 /** Private per-process workspace, including recovery after a bridge crash. */

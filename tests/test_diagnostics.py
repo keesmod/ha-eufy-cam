@@ -105,6 +105,8 @@ def test_report_projects_values_and_never_passes_unknown_fields():
             },
             "live": None,
             "recordings": {},
+            "recordingPreviews": {"available": True, "url": "PRIVATE"},
+            "recordingPlayback": {"available": False, "key": "PRIVATE"},
         },
         "token": "PRIVATE",
         "name": "PRIVATE",
@@ -122,7 +124,10 @@ def test_report_projects_values_and_never_passes_unknown_fields():
     assert "PRIVATE" not in json.dumps(result)
     assert result["last_discovery"][0]["owner_connected"] is True
     assert result["last_discovery"][0]["owner_status"] == "connected"
-    assert result["last_discovery"][0]["media"]["snapshot"]["available"] is True
+    media = result["last_discovery"][0]["media"]
+    assert media["snapshot"]["available"] is True
+    assert media["recordingPreviews"]["available"] is True
+    assert media["recordingPlayback"]["available"] is False
     assert result["recent_events"][0]["code"] == "connection_failed"
     assert _fields(None) == {}
 

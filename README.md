@@ -52,8 +52,10 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
 - Eufy cameras connected to a HomeBase 3 (T8030) for snapshots, live view and
   recordings. Entry sensors and a keypad need to be paired with that
   HomeBase 3. [HomeBase 2](docs/COMPATIBILITY.md#homebase-stations) has
-  experimental snapshots and live audio/video on T8140-R cameras with
-  [the beta bridge and integration](docs/INSTALLATION.md#beta-testing). HomeBase Mini and NVR setups
+  experimental snapshots, live audio/video and recording previews on
+  T8140-R cameras in [the beta](docs/INSTALLATION.md#beta-testing).
+  The EU account owner can [enable playback](docs/INSTALLATION.md#homebase-2-playback).
+  Each day shows up to 20 entries across the station. HomeBase Mini and NVR setups
   are unsupported. Cameras without a HomeBase normally show these
   features as unsupported, but seven models can try an
   [experimental standalone option](docs/USAGE.md#experimental-standalone-cameras).

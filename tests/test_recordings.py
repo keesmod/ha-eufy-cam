@@ -571,3 +571,183 @@ async def test_delete_after_another_bridge_deleted_reports_a_partial_delete(
         response = await client.post(DELETE, json=body)
         assert response.status == 200
         assert await response.json() == {"deleted": 2}
+
+
+@pytest.mark.parametrize("opt_in", [False, True])
+async def test_bounded_camera_history_and_no_delete(
+    hass, hass_client, viewer_setup, opt_in
+):
+    from dataclasses import replace
+
+    coordinator = viewer_setup.runtime_data
+    coordinator.data.cameras["CAM123"] = replace(
+        coordinator.data.cameras["CAM123"], recording_context="f" * 32
+    )
+    camera = coordinator.data.cameras["CAM123"]
+    camera.capabilities.update(
+        recordings={"available": False},
+        recordingPreviews={"available": True},
+        recordingPlayback={"available": opt_in},
+    )
+    delete_ready(viewer_setup)
+    assert (
+        hass.states.get("camera.front_door").attributes["viewer_recording_delete"]
+        is False
+    )
+    client = await hass_client()
+    api = coordinator.api
+    url = "/api/eufy_viewer/events?entities=camera.front_door&date=2026-09-11"
+    row = {
+        "id": CLIP,
+        "playback_id": "b" * 32,
+        "serial": "CAM123",
+        "start": "2026-09-11T08:30:00",
+        "end": "2026-09-11T08:30:12",
+        "thumbnail": True,
+    }
+    page = {
+        "recordings": [row],
+        "complete": False,
+        "truncated": False,
+        "preview_cameras": ["CAM123"],
+    }
+    with (
+        patch.object(api, "request", AsyncMock(return_value=page)) as query,
+        patch.object(api, "recording_media") as media,
+        patch.object(
+            api, "recording_thumbnail", AsyncMock(return_value=b"jpeg")
+        ) as thumbnail,
+        patch.object(api, "delete_recordings") as delete,
+    ):
+        result = await (await client.get(url)).json()
+        assert result["complete"] is False
+        assert result["preview_entities"] == ["camera.front_door"]
+        assert result["recordings"][0]["preview"] is True
+        assert result["recordings"][0].get("playback_id") == (
+            "b" * 32 if opt_in else None
+        )
+        single = await (await client.get(BASE + "?date=2026-09-11")).json()
+        assert single["complete"] is False
+        assert single["recordings"][0].get("playback_id") == (
+            "b" * 32 if opt_in else None
+        )
+        assert not {"truncated", "preview_cameras"} & single.keys()
+        assert "CAM123" not in str(single) and "f" * 32 not in str(single)
+        assert "CAM123" not in str(result)
+        assert (await client.get(BASE + "/" + CLIP + "/thumbnail")).status == 200
+        thumbnail.assert_awaited_once_with("CAM123", CLIP)
+        summary = await (await client.get(url + "&summary=types")).json()
+        assert summary == {
+            "types": {"camera.front_door": ["motion"]},
+            "complete": False,
+            "preview_entities": ["camera.front_door"],
+        }
+        if not opt_in:
+            assert (await client.get(BASE + "/" + CLIP)).status == 503
+            assert (await client.post(BASE + "/" + CLIP + "/playback")).status == 503
+        media.assert_not_awaited()
+        deny = await client.post(
+            DELETE,
+            json={"recordings": [{"entity_id": "camera.front_door", "id": CLIP}]},
+        )
+        assert deny.status == 503
+        delete.assert_not_awaited()
+        query.return_value = {**page, "recordings": [], "truncated": True}
+        empty = await (await client.get(url)).json()
+        assert empty == {
+            "complete": False,
+            "preview_entities": ["camera.front_door"],
+            "recordings": [],
+        }
+        for change in (
+            {"complete": True},
+            {"preview_cameras": ["other"]},
+            {"preview_cameras": ["CAM123", "CAM123"]},
+            {"truncated": 1},
+            {"recordings": [{**row, "serial": "other"}]},
+        ):
+            query.return_value = {**page, **change}
+            assert (await client.get(url)).status == 502
+
+
+async def test_single_camera_does_not_expose_a_new_preview_or_sibling_activity(
+    hass, hass_client, viewer_setup
+):
+    coordinator = viewer_setup.runtime_data
+    page = {
+        "complete": False,
+        "truncated": True,
+        "preview_cameras": ["CAM123"],
+        "returned": 20,
+        "recordings": [],
+    }
+    client = await hass_client()
+    with patch.object(coordinator.api, "request", AsyncMock(return_value=page)):
+        url = BASE + "?date=2026-09-11"
+        assert (await client.get(url)).status == 502
+        coordinator.data.cameras["CAM123"].capabilities.update(
+            recordings={"available": False}, recordingPreviews={"available": True}
+        )
+        full = await (await client.get(url)).json()
+        page.update(truncated=False, returned=0)
+        empty = await (await client.get(url)).json()
+        assert full == empty == {"complete": False, "recordings": [], "returned": 0}
+
+
+@pytest.mark.parametrize("calendar", [True, False])
+async def test_recording_access_after_calendar_or_slow_labels(
+    hass, hass_client, viewer_setup, calendar
+):
+    from dataclasses import replace
+
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.eufy_viewer.const import DOMAIN
+
+    coordinator = viewer_setup.runtime_data
+    other = er.async_get(hass).async_get_or_create(
+        "camera",
+        DOMAIN,
+        "OTHER_camera",
+        config_entry=viewer_setup,
+        suggested_object_id="side",
+    )
+    coordinator.data.cameras["OTHER"] = replace(
+        coordinator.data.cameras["CAM123"], serial="OTHER"
+    )
+    denied = set()
+    permissions = Mock()
+    permissions.check_entity.side_effect = lambda entity, _policy: entity not in denied
+    responded = asyncio.Event()
+
+    async def query(*args):
+        if calendar:
+            denied.add(other.entity_id)
+            return {"days": ["2026-09-11"]}
+        responded.set()
+        return {"complete": True, "recordings": []}
+
+    async def notifications(*args):
+        await responded.wait()
+        await asyncio.sleep(0)
+        denied.add("camera.front_door")
+        return {}
+
+    client = await hass_client()
+    url = "/api/eufy_viewer/events?entities=camera.front_door&" + (
+        "month=2026-09" if calendar else "date=2026-09-11"
+    )
+    with (
+        patch(
+            "homeassistant.auth.models.User.permissions",
+            new_callable=PropertyMock,
+            return_value=permissions,
+        ),
+        patch.object(coordinator.api, "request", side_effect=query) as requested,
+        patch(
+            "custom_components.eufy_viewer.recordings.notifications_for",
+            side_effect=notifications,
+        ),
+    ):
+        assert (await client.get(url)).status == 403
+        requested.assert_awaited_once()
