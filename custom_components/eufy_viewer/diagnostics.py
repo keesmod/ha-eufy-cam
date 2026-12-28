@@ -292,6 +292,7 @@ def _fields(raw: Any) -> dict[str, Any]:
                 "snapshot",
                 "live",
                 "recordings",
+                "homeBase2Detections",
                 "recordingPreviews",
                 "recordingPlayback",
             )

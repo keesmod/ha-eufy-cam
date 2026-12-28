@@ -576,6 +576,19 @@ otherwise with 400 `invalid_mode`, before anything is sent.
 | 0.8.44 | 0.8.52 | No accessories and no Off option. Off as the current mode shows disarmed on the alarm panel and unknown in Guard Mode. Everything else unchanged |
 | 0.8.43 | 0.8.53 | No accessories and no Off option. Everything else unchanged |
 
+## Station-specific guard modes, 0.8.63
+
+For a station with an explicit client control flag, the bridge intersects
+the station's own `availableModes` with the recognized standard modes. It
+requires a positive flag and a matching connected station with command
+encryption. Missing or empty capabilities yield `modes: []`. The same
+check applies to a direct mode request before calling the client. The
+T8010 route offers no `extra_modes`. A shared account cannot change modes.
+With `listed_modes_only: true`, the selector displays only the offered
+modes, even when the station reports a different profile. The alarm panel
+still reports the effective mode. The flag is absent on older bridges and
+the original HomeBase 3 profile, which keeps its keypad Off display.
+
 ## Custom guard mode names, 0.8.63
 
 From bridge 0.8.63 with client 0.31.18, each station row in `/v1/state` has
