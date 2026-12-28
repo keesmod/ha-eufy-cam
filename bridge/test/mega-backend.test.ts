@@ -6044,3 +6044,38 @@ test('a later transport error cannot activate a rejected inventory during reconn
     assert.equal(f.backend.cameraCapabilities('CAM')?.recordings.available, true);
   } finally { await f.backend.close(); }
 });
+
+test('a calendar cannot start between fetching and verifying a replacement inventory', async () => {
+  for (const empty of [true, false]) {
+    const f = mixedRecordingFixture();
+    const discover = f.client.discoverDevices;
+    const started = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<DiscoveryResult>();
+    const reads: string[] = [];
+    Object.assign(f.client, {
+      recordingCalendar: async (station: string) => { reads.push(station); return ['2026-09-10']; },
+    });
+    const calendar = () => f.backend.recordings.calendar(['CAM'], '2026-09', new AbortController().signal);
+    try {
+      await f.backend.login(account);
+      f.client.discoverDevices = () => { started.resolve(); return reply.promise; };
+      const changes: boolean[] = [];
+      f.backend.on('change', () => changes.push(f.backend.stations.inventory().some(row => row.connected)));
+      const changing = f.interrupt();
+      await started.promise;
+      f.client.emit('station', await f.client.refreshStationState());
+      const during = calendar();
+      if (empty) reply.resolve({ devices: [], relationships: [], issues: [] });
+      else reply.reject(new EufyError('http_error', 503));
+      await Promise.all([changing, assert.rejects(during, { code: 'recording_unavailable', status: 503 })]);
+      assert.deepEqual(reads, []);
+      assert.equal(changes.at(-1), !empty);
+      if (empty) await assert.rejects(calendar(), { code: 'recording_unavailable', status: 503 });
+      else assert.deepEqual(await calendar(), { days: ['2026-09-10'] });
+      f.client.discoverDevices = discover;
+      await f.recover();
+      assert.deepEqual(await calendar(), { days: ['2026-09-10'] });
+      assert.deepEqual(reads, empty ? ['BASE'] : ['BASE', 'BASE']);
+    } finally { await f.backend.close(); }
+  }
+});

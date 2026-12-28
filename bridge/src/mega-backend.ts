@@ -1119,11 +1119,14 @@ export class MegaBackend extends EventEmitter implements Backend {
     let outcome = 'accepted';
     const reportedCapabilities = new Map<string, CameraCapabilities>();
     const reportedStates = new Map<string, StationState>();
+    // Discovery and a multi-station request must not race. The client can
+    // replace its inventory before this await resumes. Keep admission closed
+    // until the new rows pass, or restore the prior decision on a transport error.
+    if (this.recordings.busy) throw new EufyError('devices_busy');
+    const previouslyUnverified = this.inventoryUnverified;
+    this.inventoryUnverified = true;
     try {
       result = await client.discoverDevices();
-      // The next device call loads this inventory. Block it until the bridge
-      // accepts the rows, even if a later retry fails before returning any.
-      this.inventoryUnverified = true;
       this.discoveryDiagnostics.prepare(result);
       const { devices, issues } = result;
       const reported = new Set<string>();
@@ -1280,6 +1283,11 @@ export class MegaBackend extends EventEmitter implements Backend {
       );
       throw error;
     } finally {
+      if (!result) {
+        this.inventoryUnverified = previouslyUnverified;
+        // Station updates during the fetch could have published the temporary gate.
+        if (this.ready && !this.closed && !previouslyUnverified) this.emit('change');
+      }
       this.discoveryDiagnostics.inventory(
         result,
         outcome,
