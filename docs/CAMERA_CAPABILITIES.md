@@ -23,8 +23,13 @@ control its read-only recording route. A missing field grants no new access.
   A private `recording_context` binds temporary HA media to the current
   camera and station. Only a memory-backed reader can request this route.
   A changed owner or mismatched context invalidates the prepared session.
-  Deleting recordings, controlling accessories and changing guard mode remain
-  unavailable on this route.
+  Deleting recordings and controlling accessories remain unavailable on this route.
+
+[Guard Mode](USAGE.md#homebase-2-guard-mode) is a station capability.
+On the T8010 route the bridge needs an explicit owner grant from the client,
+an encrypted local connection and the station's own list of allowed modes.
+An empty list disables changes. The camera's media capabilities and the
+playback option do not grant any station controls.
 
 Camera story [#19](https://github.com/keesmod/ha-eufy-cam/issues/19) adds optional
 `capabilities` to each camera in the existing bridge protocol 1. Snapshot, live and

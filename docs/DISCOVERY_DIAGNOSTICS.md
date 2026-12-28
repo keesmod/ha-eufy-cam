@@ -535,6 +535,16 @@ else, including a serial number, a lowercase letter or a space, shows as
 and integrations before 0.8.45 also show an unhyphenated code such as `T8410C`
 as `unavailable`.
 
+### HomeBase 2 Guard Mode
+
+If the selector is missing or unavailable, check the T8010 firmware and
+its most recent `station_connection` outcome. A successful connection
+alone does not grant writes. Confirm locally that the bridge uses the
+owner account and that the paired builds include [Guard Mode](USAGE.md#homebase-2-guard-mode).
+For a failed command use the [reported error](PROTOCOL.md#guard-mode-errors-and-bounds-0853).
+Keep account details, mode names and the current security state private.
+No live change is needed to diagnose a missing selector.
+
 ### HomeBase connection timeouts
 
 With bridge and integration 0.8.16, `station_connection.reason` preserves codes

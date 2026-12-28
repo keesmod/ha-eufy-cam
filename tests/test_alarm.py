@@ -133,3 +133,101 @@ def test_invalid_station_telemetry(key, value):
     station[key] = value
     with pytest.raises(BridgeError):
         BridgeState.parse({**STATE, "stations": [station]})
+
+
+async def test_homebase_2_guard_controls_follow_each_stations_grant(hass, bridge):
+    """Offer the owner's actual modes and retire the selector on loss of rights."""
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="bridge-123", data=DATA)
+    entry.add_to_hass(hass)
+    selector, panel = "select.homebase_2_guard_mode", "alarm_control_panel.homebase_2"
+    base = {
+        **STATION,
+        "serial": "HB2",
+        "name": "HomeBase 2",
+        "model": "T8010",
+        "software": "3.4.2.6",
+        "modes": [0, 1, 2, 4, 47, 63],
+        "mode_names": {"4": "Night"},
+        "guard_mode": 2,
+        "current_mode": 1,
+    }
+    with (
+        patch("custom_components.eufy_viewer.coordinator.EufyCoordinator.start"),
+        patch(
+            "custom_components.eufy_viewer.api.BridgeClient.set_guard_mode",
+            new_callable=AsyncMock,
+        ) as command,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+
+        async def update(**values):
+            entry.runtime_data.async_set_updated_data(
+                BridgeState.parse({**STATE, "stations": [STATION, {**base, **values}]})
+            )
+            await hass.async_block_till_done()
+
+        await update(modes=[])
+        assert hass.states.get(selector) is None
+        await update()
+        assert hass.states.get(selector).state == "Schedule"
+        assert hass.states.get(panel).state == "armed_home"
+        assert hass.states.get(selector).attributes["options"] == [
+            "Away",
+            "Home",
+            "Schedule",
+            "Night",
+            "Geofencing",
+            "Disarmed",
+        ]
+        for option, mode in [
+            ("Away", 0),
+            ("Home", 1),
+            ("Schedule", 2),
+            ("Night", 4),
+            ("Custom 2", 4),
+            ("Geofencing", 47),
+            ("Disarmed", 63),
+        ]:
+            await hass.services.async_call(
+                "select",
+                "select_option",
+                {"entity_id": selector, "option": option},
+                blocking=True,
+            )
+            command.assert_awaited_once_with("HB2", mode)
+            command.reset_mock()
+        for service, mode in [
+            ("alarm_arm_home", 1),
+            ("alarm_arm_away", 0),
+            ("alarm_disarm", 63),
+            ("alarm_arm_night", 4),
+        ]:
+            await hass.services.async_call(
+                "alarm_control_panel", service, {"entity_id": panel}, blocking=True
+            )
+            command.assert_awaited_once_with("HB2", mode)
+            command.reset_mock()
+
+        # There is no optimistic state and each HomeBase keeps its own choices.
+        assert hass.states.get(selector).state == "Schedule"
+        assert hass.states.get(panel).state == "armed_home"
+        await update(connected=False)
+        assert hass.states.get(selector).state == "unavailable"
+        await update(modes=[])
+        assert hass.states.get(selector).state == "unavailable"
+        assert hass.states.get(panel).state == "armed_home"
+        assert not hass.states.get(panel).attributes["supported_features"]
+        assert hass.states.get("select.homebase_3_guard_mode").state == "Home"
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                "alarm_control_panel",
+                "alarm_disarm",
+                {"entity_id": panel},
+                blocking=True,
+            )
+        command.assert_not_awaited()
+        await update(guard_mode=63, current_mode=63)
+        assert hass.states.get(selector).state == "Disarmed"
+        assert hass.states.get(panel).state == "disarmed"
+        assert await hass.config_entries.async_unload(entry.entry_id)

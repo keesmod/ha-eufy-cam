@@ -1044,6 +1044,11 @@ modes were readable. The isolated HAOS installation also confirmed manual
 refresh, WebRTC video and audio, JPEG fallback and stop on that camera.
 Alarm actions were not tested.
 
+For [#554](https://github.com/keesmod/ha-eufy-cam/issues/554), software tests
+cover the owner's [Guard Mode selector and alarm panel](USAGE.md#homebase-2-guard-mode)
+on this T8010 profile, including a mixed account. No security mode was
+changed on a physical HomeBase 2. Shared accounts remain read-only.
+
 For [#550](https://github.com/keesmod/ha-eufy-cam/issues/550) the same site
 ran Home Assistant Core 2026.12.3 on HAOS with [Viewer 0.8.72-beta.6](https://github.com/keesmod/ha-eufy-cam/releases/tag/v0.8.72-beta.6),
 bridge 0.8.63-beta.6 and client 0.31.18-beta.5. With playback off, HA
@@ -1081,7 +1086,10 @@ camera and firmware combinations remain unverified.
 | Complete day history | Unsupported | Hardware validated |
 | Recording playback in HA | Hardware validated (one T8140-R clip, EU owner opt-in) | Hardware validated |
 | Recording deletion | Unsupported | Hardware validated |
-| Guard Mode | Experimental (read only) | Hardware validated |
+| Read Guard Mode and current mode | Hardware validated | Hardware validated |
+| Select Away, Home and Disarmed | Implemented, hardware test required (owner) | Hardware validated for mode changes, individual modes not recorded |
+| Select Schedule, Geofencing and named custom modes | Experimental (owner) | Implemented, hardware test required for each mode |
+| Select keypad Off | Unsupported | Hardware validated |
 | Alarm state | Unknown | Experimental |
 | Entry sensor and keypad | Unsupported | Experimental |
 | Dashboard media cards | Hardware validated (Events player in isolated Chromium) | Hardware validated |

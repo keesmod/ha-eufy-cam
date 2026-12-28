@@ -4,8 +4,8 @@
 
 With a bridge containing the updated client, check the device rows for
 T8010 and T8140-R, the owner reference and individual media capabilities.
-A read-only station has no guard mode selector. The alarm panel reports
-state when the station reports it.
+A read-only station has no active [Guard Mode selector](#homebase-2-guard-mode).
+The alarm panel reports state when the station reports it.
 
 Close live view first. On the camera card open **Recordings** or use
 **Eufy Events**. Select a camera and date, press **Show recordings** if
@@ -844,6 +844,29 @@ A device that has left the Eufy inventory, such as a removed sensor or chime,
 can be deleted from its device page. A device the bridge still reports cannot
 be deleted.
 
+### HomeBase 2 Guard Mode
+
+On the [supported T8010 profile](COMPATIBILITY.md#homebase-stations), open
+**Settings → Devices & services → Eufy Security Viewer** and select the
+correct HomeBase. With an owner account, **Guard Mode** offers **Away**,
+**Home** and **Disarmed**. The alarm panel provides the corresponding
+arm and disarm actions. Mode changes affect the whole station and are
+experimental on HomeBase 2. No mode is changed during setup.
+
+Use the selector for **Schedule**, **Geofencing** and any named custom
+modes the station offers. Configure the rules and location settings in the
+Eufy app first. The selector shows the selected profile. The panel shows
+the effective mode, which can differ while a schedule is active. Keypad
+**Off** is unavailable on HomeBase 2.
+
+For automations use `select.select_option` on this HomeBase's selector.
+Use one of its listed options or a [custom slot name](#custom-guard-mode-names).
+Only issue a command when it is safe to change the site's security mode.
+If the station is busy or a change is unconfirmed, check the
+[reported state](#when-a-mode-change-fails) before sending another command.
+Shared accounts, missing permissions or a failed local connection leave
+the selector absent or unavailable. The playback option is independent.
+
 ### Guard mode Off
 
 Off is the mode a keypad sets. When the HomeBase is in Off, **Guard Mode** shows
@@ -877,7 +900,8 @@ that name too. This is read on one HomeBase 3.
   rest of the scene still runs. If another custom mode has that name now, that mode
   is selected. A scene saved in Home Assistant holds the app name, so change it to
   `Custom 1`, `Custom 2` or `Custom 3` in the YAML of the scene. The list keeps
-  its order: the three modes after Schedule are Custom 1, Custom 2 and Custom 3.
+  its order. HomeBase 3 lists all three custom slots after Schedule. HomeBase
+  2 can omit slots, so do not infer a slot number from its position.
 - A trigger, condition or template that **compares** the state with `Custom 1`
   no longer matches once the mode has a name. Change it to the new name.
 - The states of the alarm panel do not change: `armed_custom_bypass` is Custom 1,
