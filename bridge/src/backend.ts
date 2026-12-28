@@ -137,7 +137,7 @@ export interface Recording {
 }
 export type RecordingPage = { recordings: Recording[]; returned: number } & (
   | { complete: true }
-  | { complete: boolean; preview_cameras: string[]; truncated: boolean }
+  | { complete: false; preview_cameras: string[]; truncated: boolean }
 );
 export interface BackendRecordings {
   previewPaging?(serial: string, date: string, signal: AbortSignal): Promise<{

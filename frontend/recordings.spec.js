@@ -402,7 +402,7 @@ test('HomeBase 2 offers Recordings with previews only and closes when access is 
   },on);
   await previews(true);
   await page.getByRole('button',{name:'Recordings',exact:true}).click();
-  await expect(events(page).locator('.status')).toContainText('20 newest');
+  await expect(events(page).locator('.status')).toContainText('may be missing');
   await previews(false);
   await expect(page.locator('.record-dialog')).toBeHidden();
   await expect(page.getByRole('button',{name:'Recordings',exact:true})).toBeHidden();

@@ -12,8 +12,8 @@ HomeBase 2 keeps `recordings.available` false. Two optional capabilities
 control its read-only recording route. A missing field grants no new access.
 
 - `recordingPreviews` admits calendar, day list and thumbnails. A preview
-  bridge response has `complete`, `preview_cameras` and `truncated`. Only
-  verified station pages can set `complete: true` with `truncated: false`.
+  bridge response has `complete: false`, `preview_cameras` and `truncated`.
+  The client may return multiple pages without proving day coverage.
   HA checks the exact camera set and sends `preview_entities` with the list.
   A short page does not guarantee completeness. Each preview ID opens only
   the thumbnail. See [day limits](USAGE.md#homebase-2-diagnostics).

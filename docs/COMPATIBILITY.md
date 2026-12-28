@@ -1078,7 +1078,7 @@ camera and firmware combinations remain unverified.
 | Motion and doorbell events | Unsupported | Hardware validated |
 | Calendar and limited history | Hardware validated | Hardware validated |
 | JPEG thumbnails | Experimental (distorted in 0.8.72-beta.6) | Hardware validated |
-| Complete day history | Experimental, not yet confirmed on hardware | Hardware validated |
+| Complete day history | Unsupported, paging is experimental | Hardware validated |
 | Recording playback in HA | Hardware validated (one T8140-R clip, EU owner opt-in) | Hardware validated |
 | Recording deletion | Unsupported | Hardware validated |
 | Guard Mode | Experimental (read only) | Hardware validated |

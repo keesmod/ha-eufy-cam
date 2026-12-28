@@ -17,8 +17,8 @@ Home Assistant manages the app's container on your HA machine. You do not need t
 ### HomeBase 2 recordings
 
 Use the beta integration and bridge with a paired T8140-R. **Recordings** lists
-the day when the bridge can verify the station pages. Otherwise it warns
-that only the newest 20 station entries are available before camera filters.
+available entries and warns that recordings may be missing. Update the
+integration first, then the bridge, then refresh the dashboard.
 Paging is not yet confirmed on hardware.
 For playback the EU account owner can enable `homebase2_playback` in
 **Configuration**, save and restart the app. It defaults to off. This allows

@@ -305,7 +305,7 @@ export class MegaRecordings implements BackendRecordings {
       if (!Array.isArray(rows) || !rows.length || rows.length > 64 ||
           rows.some(n => !Number.isInteger(n) || n < 0 || n > 20) ||
           typeof advances !== 'number' || !Number.isInteger(advances) || advances < 0 || advances >= rows.length ||
-          typeof end !== 'string' || !['verified','unverified','changed','limit','timeout','rejected'].includes(end))
+          typeof end !== 'string' || !['end_reached','changed','limit','timeout','rejected'].includes(end))
         throw new RecordingError('history_incomplete', 503);
       return { pages: rows.length, rows, advances, end };
     });
@@ -332,28 +332,31 @@ export class MegaRecordings implements BackendRecordings {
         list.push(serial);
       }
       const rows: ListedRecording[] = [], previews: string[] = [];
-      let returned = 0, truncated = false, complete = true;
-      for (const [id, stationSerials] of byStation) {
+      let returned = 0, truncated = false;
+      // Preserve the full-history budget before optional preview continuation.
+      const boundedOwner = (ids: string[]) => Number(scopes.get(ids[0]!) !== 'full');
+      const ordered = [...byStation].sort((a,b) => boundedOwner(a[1]) - boundedOwner(b[1]));
+      const previewDeadline = performance.now() + 50000;
+      for (const [id, stationSerials] of ordered) {
         const bounded = scopes.get(stationSerials[0]!) !== 'full';
         if (stationSerials.some(serial => (scopes.get(serial) !== 'full') !== bounded))
           throw new RecordingError('history_incomplete', 503);
         this.metrics.queries++;
+        const previewOptions = () => ({ ...options(id), previewFirstPageOnly: summary, previewDeadline });
         const result = bounded
-          ? await client.listRecordingPreviews(id, date, stationSerials, options(id))
+          ? await client.listRecordingPreviews(id, date, stationSerials, previewOptions())
           : await client.listRecordings(id, date, stationSerials, options(id));
         if (bounded) {
           // Older clients cannot establish coverage even on a short page.
           const paged = Object.hasOwn(result, 'complete');
-          const verified = 'complete' in result ? result.complete : undefined;
+          const coverage: unknown = 'complete' in result ? result.complete : undefined;
           if (!('truncated' in result) || !Array.isArray(result.recordings) ||
               !Number.isInteger(result.returned) || result.returned < result.recordings.length ||
               typeof result.truncated !== 'boolean' ||
-              (paged ? typeof verified !== 'boolean' || verified === result.truncated ||
-                result.returned > (verified ? 1280 : 20) || (verified && result.returned < 3)
+              (paged ? coverage !== false || !result.truncated || result.returned > (summary ? 20 : 1280)
                 : result.returned > 20 || result.truncated !== (result.returned === 20)))
             throw new RecordingError('history_incomplete', 503);
           previews.push(...stationSerials);
-          complete &&= paged && verified === true;
           truncated ||= result.truncated;
         } else if (!('complete' in result) || result.complete !== true)
           throw new RecordingError('history_incomplete', 503);
@@ -399,7 +402,7 @@ export class MegaRecordings implements BackendRecordings {
         ),
         returned,
         ...(previews.length
-          ? { complete, preview_cameras: previews, truncated }
+          ? { complete: false as const, preview_cameras: previews, truncated }
           : { complete: true as const }),
       };
     });

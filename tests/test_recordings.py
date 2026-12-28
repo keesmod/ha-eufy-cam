@@ -661,21 +661,23 @@ async def test_bounded_camera_history_and_no_delete(
         }
         query.return_value = {
             **page,
-            "complete": True,
+            "truncated": True,
             "recordings": [{**row, "id": f"{i:032x}"} for i in range(25)],
         }
-        verified = await (await client.get(url)).json()
-        assert verified["complete"] is True
-        assert verified["preview_entities"] == ["camera.front_door"]
-        assert len(verified["recordings"]) == 25
-        assert all(item["preview"] for item in verified["recordings"])
+        partial = await (await client.get(url)).json()
+        assert partial["complete"] is False
+        assert partial["preview_entities"] == ["camera.front_door"]
+        assert len(partial["recordings"]) == 25
+        assert all(item["preview"] for item in partial["recordings"])
         single = await (await client.get(BASE + "?date=2026-09-11")).json()
-        assert single["complete"] is True
+        assert single["complete"] is False
         assert single["returned"] == 25
         assert "CAM123" not in str(single)
-        assert (await (await client.get(url + "&summary=types")).json())["complete"]
+        assert not (await (await client.get(url + "&summary=types")).json())["complete"]
+        query.return_value = {**page, "recordings": [row] * 1281}
+        assert (await client.get(BASE + "?date=2026-09-11")).status == 502
         for change in (
-            {"complete": True, "truncated": True},
+            {"complete": True},
             {"complete": 1},
             {"preview_cameras": ["other"]},
             {"preview_cameras": ["CAM123", "CAM123"]},

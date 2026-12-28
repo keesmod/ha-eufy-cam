@@ -44,7 +44,7 @@ test('mixed station scopes keep bounded pages separate and complete history mand
   const ids=['ONE','TWO'];
   assert.deepEqual(await api.calendar(ids,'2026-09',signal),{days:[day]});
   const page=await api.timeline(ids,day,signal);
-  assert.deepEqual(calls,['calendar-A','calendar-B','preview-A','list-B']);
+  assert.deepEqual(calls,['calendar-A','calendar-B','list-B','preview-A']);
   assert.equal(page.complete,false);
   assert.deepEqual(page.preview_cameras,['ONE']);
   assert.equal(page.truncated,true);
@@ -167,28 +167,30 @@ test('late preview replies cannot repopulate retired handles or return content f
   assert.deepEqual(await api.thumbnail('ONE', fresh.id, signal), Buffer.from('fake'));
 });
 
-test('verified paging keeps preview rights in mixed history and only reports bounded counts',async()=>{
+test('partial paging keeps preview rights in mixed history and only reports bounded counts',async()=>{
   const {client,api,state,calls}=fixture();
   const previews=Array.from({length:25},(_,i)=>({...row('ONE','A'),id:'private-'+i}));
-  const paging={rows:[20,7,1,20],advances:1,end:'verified',private:'excluded'};
-  const result={complete:true,truncated:false,returned:25,recordings:previews,paging};
+  const paging={rows:[20,7],advances:1,end:'end_reached',private:'excluded'};
+  const result={complete:false,truncated:true,returned:25,recordings:previews,paging};
   client.listRecordingPreviews=async()=>result;
   const page=await api.timeline(['ONE','TWO'],day,signal);
-  assert.equal(page.complete,true);
+  assert.equal(page.complete,false);
   assert.equal(page.returned,26);
   assert.deepEqual(page.preview_cameras,['ONE']);
-  assert.equal(page.truncated,false);
+  assert.equal(page.truncated,true);
   const clip=page.recordings.find(r=>r.serial==='ONE')!;
   assert.equal(clip.playback_id,undefined);
   await assert.rejects(api.delete([{serial:'ONE',id:clip.id}],signal),{code:'capability_unavailable'});
-  assert.deepEqual(await api.previewPaging('ONE',day,signal),{pages:4,rows:[20,7,1,20],advances:1,end:'verified'});
+  assert.deepEqual(await api.previewPaging('ONE',day,signal),{pages:2,rows:[20,7],advances:1,end:'end_reached'});
   assert.deepEqual(calls,['list-B']);
   await assert.rejects(api.previewPaging('TWO',day,signal),{code:'capability_unavailable'});
   paging.end='private';
   await assert.rejects(api.previewPaging('ONE',day,signal),{code:'history_incomplete'});
-  result.truncated=true;
+  result.complete=true;
   await assert.rejects(api.list('ONE',day,signal),{code:'history_incomplete'});
-  result.truncated=false;state.complete=false;
+  result.complete=false;result.returned=1281;
+  await assert.rejects(api.list('ONE',day,signal),{code:'history_incomplete'});
+  result.returned=25;state.complete=false;
   await assert.rejects(api.timeline(['ONE','TWO'],day,signal),{code:'history_incomplete'});
 });
 
@@ -197,4 +199,20 @@ test('owner replacement while loading a later station revokes a paged result',as
   const original=client.listRecordings;
   client.listRecordings=async(...args)=>{api.forgetCamera('ONE');return original(...args);};
   await assert.rejects(api.timeline(['ONE','TWO'],day,signal),{code:'recording_expired'});
+});
+
+test('calendar summaries request only one HomeBase 2 page and leave full history unchanged',async()=>{
+  const {client,api,calls}=fixture();
+  const original=client.listRecordingPreviews;
+  client.listRecordingPreviews=async(owner,date,ids,settings)=>{
+    assert.equal(settings.previewFirstPageOnly,true);
+    assert.ok(settings.previewDeadline>performance.now());
+    return original(owner,date,ids);
+  };
+  const page=await api.timeline(['ONE','TWO'],day,signal,true);
+  assert.deepEqual(calls,['list-B','preview-A']);
+  assert.equal(page.complete,false);
+  const full=await api.timeline(['TWO'],day,signal);
+  assert.equal(full.complete,true);
+  assert.equal(full.returned,1);
 });
