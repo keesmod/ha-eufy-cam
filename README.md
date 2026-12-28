@@ -2,7 +2,8 @@
 
 View snapshots, watch live video with optional sound, and browse existing
 HomeBase recordings in Home Assistant, for Eufy cameras connected to a
-HomeBase 3 (T8030). This is an independent project, not affiliated with Eufy or
+HomeBase 3 (T8030) or [selected HomeBase 2 setups](docs/COMPATIBILITY.md#homebase-stations) (T8010).
+This is an independent project, not affiliated with Eufy or
 Anker.
 
 [Install](#installation) · [Upgrade](#upgrading) · [Compatibility and help](#compatibility-and-help)
@@ -62,7 +63,9 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
   [experimental standalone option](docs/USAGE.md#experimental-standalone-cameras).
 - A Eufy account that can see your cameras in the Eufy app. Use a dedicated
   shared account where possible. HomeBase 2 playback requires the EU owner
-  account. The tested HomeBase recordings need no cloud recording subscription.
+  account. Experimental [Guard Mode on HomeBase 2](docs/USAGE.md#homebase-2-guard-mode)
+  also requires the station owner. The tested HomeBase recordings need no cloud
+  recording subscription.
 - A 64-bit Intel/AMD (amd64) or 64-bit ARM (aarch64) machine for the Home
   Assistant OS app. Only amd64 is tested on hardware. Testing on a 64-bit
   Raspberry Pi is pending, and there is no 32-bit ARM build.
