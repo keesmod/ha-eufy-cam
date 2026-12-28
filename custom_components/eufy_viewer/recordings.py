@@ -92,7 +92,8 @@ def check_preview_page(data: dict[str, Any], bounded: set[str]) -> None:
     """Only explicitly bounded cameras can return an incomplete list."""
     listed = data.get("preview_cameras")
     if (
-        data.get("complete") is not False
+        type(data.get("complete")) is not bool
+        or (data["complete"] and data.get("truncated") is not False)
         or not isinstance(listed, list)
         or not all(isinstance(s, str) for s in listed)
         or len(listed) != len(bounded)
@@ -229,7 +230,9 @@ class RecordingsView(HomeAssistantView):
             # The station limit applies before filtering. Do not expose the
             # station's count or truncation flag to a single-camera reader.
             rows = result.get("recordings")
-            if not isinstance(rows, list) or len(rows) > 20:
+            if not isinstance(rows, list) or len(rows) > (
+                1280 if result["complete"] else 20
+            ):
                 raise BridgeError("Invalid preview response")
             visible = []
             for row in rows:
@@ -246,7 +249,11 @@ class RecordingsView(HomeAssistantView):
                     )
                 )
                 visible.append(item)
-            return {"complete": False, "recordings": visible, "returned": len(visible)}
+            return {
+                "complete": result["complete"],
+                "recordings": visible,
+                "returned": len(visible),
+            }
 
         return await serve(
             request,
@@ -360,6 +367,7 @@ class EventsView(HomeAssistantView):
         async def fetch() -> dict[str, Any]:
             days: set[str] = set()
             preview_entities: list[str] = []
+            complete = True
             recordings: list[dict[str, Any]] = []
             # #353: the HomeBase rows carry no detection type. Recorded Eufy
             # notifications of the same cameras supply it. The recorder is read
@@ -426,6 +434,7 @@ class EventsView(HomeAssistantView):
                         }
                         if bounded:
                             check_preview_page(data, bounded)
+                            complete = complete and data["complete"]
                             preview_entities.extend(serial_map[s] for s in bounded)
                         elif (
                             data.get("complete") is not True
@@ -494,7 +503,7 @@ class EventsView(HomeAssistantView):
                     if current_sources.get(event) == camera and camera in notices
                 }
                 assign(recordings, visible, dt_util.get_default_time_zone())
-            coverage: dict[str, Any] = {"complete": not preview_entities}
+            coverage: dict[str, Any] = {"complete": complete}
             if preview_entities:
                 coverage["preview_entities"] = sorted(preview_entities)
             if summary:

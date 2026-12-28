@@ -166,3 +166,35 @@ test('late preview replies cannot repopulate retired handles or return content f
   const fresh = (await api.list('ONE', day, signal)).recordings[0]!;
   assert.deepEqual(await api.thumbnail('ONE', fresh.id, signal), Buffer.from('fake'));
 });
+
+test('verified paging keeps preview rights in mixed history and only reports bounded counts',async()=>{
+  const {client,api,state,calls}=fixture();
+  const previews=Array.from({length:25},(_,i)=>({...row('ONE','A'),id:'private-'+i}));
+  const paging={rows:[20,7,1,20],advances:1,end:'verified',private:'excluded'};
+  const result={complete:true,truncated:false,returned:25,recordings:previews,paging};
+  client.listRecordingPreviews=async()=>result;
+  const page=await api.timeline(['ONE','TWO'],day,signal);
+  assert.equal(page.complete,true);
+  assert.equal(page.returned,26);
+  assert.deepEqual(page.preview_cameras,['ONE']);
+  assert.equal(page.truncated,false);
+  const clip=page.recordings.find(r=>r.serial==='ONE')!;
+  assert.equal(clip.playback_id,undefined);
+  await assert.rejects(api.delete([{serial:'ONE',id:clip.id}],signal),{code:'capability_unavailable'});
+  assert.deepEqual(await api.previewPaging('ONE',day,signal),{pages:4,rows:[20,7,1,20],advances:1,end:'verified'});
+  assert.deepEqual(calls,['list-B']);
+  await assert.rejects(api.previewPaging('TWO',day,signal),{code:'capability_unavailable'});
+  paging.end='private';
+  await assert.rejects(api.previewPaging('ONE',day,signal),{code:'history_incomplete'});
+  result.truncated=true;
+  await assert.rejects(api.list('ONE',day,signal),{code:'history_incomplete'});
+  result.truncated=false;state.complete=false;
+  await assert.rejects(api.timeline(['ONE','TWO'],day,signal),{code:'history_incomplete'});
+});
+
+test('owner replacement while loading a later station revokes a paged result',async()=>{
+  const {client,api}=fixture();
+  const original=client.listRecordings;
+  client.listRecordings=async(...args)=>{api.forgetCamera('ONE');return original(...args);};
+  await assert.rejects(api.timeline(['ONE','TWO'],day,signal),{code:'recording_expired'});
+});

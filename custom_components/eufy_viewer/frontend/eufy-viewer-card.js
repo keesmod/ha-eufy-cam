@@ -2213,6 +2213,8 @@ export class EufyEventsCard extends HTMLElement {
     ha;
     records = [];
     days = new Set();
+    verifiedLists = new WeakSet();
+    partialDays = new Set();
     dayTypes = new Map();
     calendarReady = false;
     freshDayVersion;
@@ -2290,7 +2292,7 @@ export class EufyEventsCard extends HTMLElement {
         if (!expected.size)
             return data.complete === true && data.preview_entities === undefined;
         const listed = data.preview_entities;
-        return data.complete === false && Array.isArray(listed) && listed.length === expected.size &&
+        return typeof data.complete === 'boolean' && Array.isArray(listed) && listed.length === expected.size &&
             listed.every(id => typeof id === 'string' && expected.delete(id));
     }
     playbackId(row) {
@@ -2957,7 +2959,10 @@ export class EufyEventsCard extends HTMLElement {
         const allowed = new Set(this.cameras());
         if (!this.coverage(data, allowed) || !Array.isArray(data.recordings) || data.recordings.length > 10000 || data.recordings.some((r) => !r || !allowed.has(r.entity_id) || this.bounded(r.entity_id) !== (r.preview === true) || !/^[a-f0-9]{32}$/.test(r.id) || typeof r.start !== 'string' || typeof r.end !== 'string'))
             throw new Error('history_incomplete');
-        return data.recordings.map((r) => { const listed = Array.isArray(r.detections) ? r.detections.filter(type => DETECTIONS.includes(type)) : [], detections = listed.length ? listed : ['motion'], person = detections.includes('person'), persons = person && Array.isArray(r.persons) ? r.persons.filter(name => typeof name === 'string' && PERSON_NAME.test(name)) : []; return { ...r, detections, persons, known: person && (r.known === true || persons.length > 0) }; });
+        const records = data.recordings.map((r) => { const listed = Array.isArray(r.detections) ? r.detections.filter(type => DETECTIONS.includes(type)) : [], detections = listed.length ? listed : ['motion'], person = detections.includes('person'), persons = person && Array.isArray(r.persons) ? r.persons.filter(name => typeof name === 'string' && PERSON_NAME.test(name)) : []; return { ...r, detections, persons, known: person && (r.known === true || persons.length > 0) }; });
+        if (data.complete)
+            this.verifiedLists.add(records);
+        return records;
     }
     followLink = () => {
         if (!location.search.includes('eufy_play') || !this.isConnected || !this.getClientRects().length || !this.ha || this.hasAttribute('embedded') || document.visibilityState !== 'visible')
@@ -3101,6 +3106,7 @@ export class EufyEventsCard extends HTMLElement {
         this.freshDayVersion = undefined;
         this.days.clear();
         this.dayTypes.clear();
+        this.partialDays.clear();
         this.calendarReady = false;
         this.refreshAfterMonth = false;
         this.q('.legend').textContent = '';
@@ -3175,6 +3181,8 @@ export class EufyEventsCard extends HTMLElement {
                         throw new Error();
                     types.set(camera, new Set(values));
                 }
+                if (!data.complete)
+                    this.partialDays.add(day);
                 this.dayTypes.set(day, types);
                 this.updateMarks();
             }
@@ -3197,7 +3205,7 @@ export class EufyEventsCard extends HTMLElement {
         if (!this.calendarReady)
             return;
         this.q('.legend').textContent = !chosen.length ? this.text.calendarHint
-            : this.dayTypes.size === this.days.size ? this.text.calendarMatch + (this.hasPreviews() ? " " + this.text.bounded : "")
+            : this.dayTypes.size === this.days.size ? this.text.calendarMatch + (this.hasPreviews() && this.partialDays.size ? " " + this.text.bounded : "")
                 : this.checking && !this.checking.aborted ? this.text.calendarChecking : this.text.calendarPartial;
     }
     rememberDay() {
@@ -3219,6 +3227,10 @@ export class EufyEventsCard extends HTMLElement {
                 values.add(type);
             types.set(record.entity_id, values);
         }
+        if (this.verifiedLists.has(this.records))
+            this.partialDays.delete(this.loadedDate);
+        else
+            this.partialDays.add(this.loadedDate);
         this.dayTypes.set(this.loadedDate, types);
         this.updateMarks();
     }
@@ -3249,7 +3261,7 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.updateMarks();
     }
-    listStatus(records, text = this.text, shown = this.notice, bounded = this.hasPreviews()) {
+    listStatus(records, text = this.text, shown = this.notice, bounded = this.hasPreviews() && !this.verifiedLists.has(this.records)) {
         const notice = shown?.date === this.loadedDate ? shown : undefined;
         if (!notice)
             return this.countText(records, text, bounded);
@@ -3271,7 +3283,7 @@ export class EufyEventsCard extends HTMLElement {
         if (status.textContent === this.listStatus(records, this.text, notice))
             status.textContent = notice.stopped ? this.text.stopped : this.countText(records);
     }
-    countText(records, text = this.text, bounded = this.hasPreviews()) {
+    countText(records, text = this.text, bounded = this.hasPreviews() && !this.verifiedLists.has(this.records)) {
         if (!records.length && bounded)
             return text.noMatch + " " + text.bounded;
         const count = records.length ? `${records.length} ${text.results} · ${this.loadedDate} · ${text.time}` : this.typeList.chosen.length && this.records.length ? this.typeList.chosen.length > 1 ? text.noneTypes : text.noneType : text.none;
@@ -3610,7 +3622,10 @@ export class EufyEventsCard extends HTMLElement {
                     return;
                 }
                 if (removed.size) {
-                    this.records = this.records.filter(record => !removed.has(record.id));
+                    const remaining = this.records.filter(record => !removed.has(record.id));
+                    if (this.verifiedLists.has(this.records))
+                        this.verifiedLists.add(remaining);
+                    this.records = remaining;
                     this.recordsVersion++;
                     this.types();
                     for (const id of removed) {

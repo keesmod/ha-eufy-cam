@@ -155,6 +155,12 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
         if (!serials.length || serials.length > 100 || serials.some(s => !SERIAL_RE.test(s) || !eufy.hasCamera(s))) throw new Error("Invalid cameras");
         const cancel = new AbortController(); const abort = () => { if (!response.writableFinished) cancel.abort(); }; response.once("close", abort);
         try {
+          if (url.pathname === "/v1/recordings" && url.searchParams.get("summary") === "paging") {
+            if (serials.length !== 1 || !eufy.recordings.previewPaging) throw new Error("Invalid preview diagnostic");
+            const report = await eufy.recordings.previewPaging(serials[0]!, url.searchParams.get("date") ?? "", cancel.signal);
+            if (!response.destroyed) json(response, 200, report);
+            return;
+          }
           const data = url.pathname === "/v1/recording-days"
             ? await eufy.recordings.calendar(serials, url.searchParams.get("month") ?? "", cancel.signal)
             : await eufy.recordings.timeline(serials, url.searchParams.get("date") ?? "", cancel.signal, url.searchParams.get("summary") === "types");

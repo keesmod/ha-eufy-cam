@@ -2712,6 +2712,25 @@ test('HomeBase 2 bounded history keeps preview and playback handles separate in 
   await expect(page.locator('.status')).toContainText('20 nieuwste');
 });
 
+test('verified HomeBase 2 lists beyond 20 keep preview rights and restore the warning on an empty unverified day',async({page})=>{
+  await page.evaluate(()=>{
+    card.ha.states['camera.front'].attributes.capabilities={recordings:{available:false},recordingPreviews:{available:true}};
+    card.hass={...card.ha};
+  });
+  const items=Array.from({length:25},(_,i)=>({...rows[0],preview:true,id:i.toString(16).padStart(32,'0')}));
+  let complete=true;
+  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{complete,preview_entities:['camera.front'],recordings:complete?items:[]}}));
+  const show=page.getByRole('button',{name:'Show recordings',exact:true});
+  await show.click();
+  await expect(page.locator('.status')).toContainText('25');
+  await expect(page.locator('.status')).not.toContainText('20 newest');
+  await expect(page.locator('.event').first()).toBeDisabled();
+  await expect(page.locator('.select-toggle')).toBeHidden();
+  complete=false;
+  await show.click();
+  await expect(page.locator('.status')).toContainText('20 newest');
+});
+
 test('HomeBase 2 empty preview is visibly limited and never masks an incomplete full day',async({page})=>{
   await page.evaluate(()=>{
     const front=card.ha.states['camera.front'];

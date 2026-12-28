@@ -1049,7 +1049,7 @@ ran Home Assistant Core 2026.12.3 on HAOS with [Viewer 0.8.72-beta.6](https://gi
 bridge 0.8.63-beta.6 and client 0.31.18-beta.5. With playback off, HA
 returned a calendar marker, four rows and a JPEG thumbnail for the selected
 clip. No row offered playback. In this beta the JPEG dimensions were
-incorrect and the card showed strips. The limit is the newest 20 records per day
+incorrect and the card showed strips. That beta showed at most the newest 20 records per day
 across the station, before camera filtering.
 
 With [EU owner playback](INSTALLATION.md#homebase-2-playback) enabled, HA
@@ -1078,7 +1078,7 @@ camera and firmware combinations remain unverified.
 | Motion and doorbell events | Unsupported | Hardware validated |
 | Calendar and limited history | Hardware validated | Hardware validated |
 | JPEG thumbnails | Experimental (distorted in 0.8.72-beta.6) | Hardware validated |
-| Complete day history | Unsupported | Hardware validated |
+| Complete day history | Experimental, not yet confirmed on hardware | Hardware validated |
 | Recording playback in HA | Hardware validated (one T8140-R clip, EU owner opt-in) | Hardware validated |
 | Recording deletion | Unsupported | Hardware validated |
 | Guard Mode | Experimental (read only) | Hardware validated |

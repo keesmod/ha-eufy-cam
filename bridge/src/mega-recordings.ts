@@ -126,6 +126,7 @@ export class MegaRecordings implements BackendRecordings {
   }
   /** A removed camera must not regain its old references if it returns later. */
   forgetCamera(serial: string): void {
+    this.previewGeneration++;
     this.contexts.delete(serial);
     for (const [id, ref] of this.references)
       if (ref.record.deviceId === serial) this.references.delete(id);
@@ -288,6 +289,27 @@ export class MegaRecordings implements BackendRecordings {
   async list(serial: string, date: string, signal: AbortSignal) {
     return this.timeline([serial], date, signal);
   }
+  /** Authenticated bridge diagnostic. Never forward rows or handles to HA. */
+  async previewPaging(serial: string, date: string, signal: AbortSignal) {
+    const owners = this.owners([serial]), owner = owners[0]!;
+    return this.run(signal, 'list', owners, async (client, _abort, options) => {
+      const generation = this.previewGeneration;
+      if (await this.checkCapability(serial) === 'full')
+        throw new RecordingError('capability_unavailable', 503);
+      this.metrics.queries++;
+      const page = await client.listRecordingPreviews(owner, date, [serial], options(owner));
+      this.checkPreviewSession(generation);
+      if (!('paging' in page) || !page.paging || typeof page.paging !== 'object')
+        throw new RecordingError('history_incomplete', 503);
+      const { rows, advances, end } = page.paging as Record<string, unknown>;
+      if (!Array.isArray(rows) || !rows.length || rows.length > 64 ||
+          rows.some(n => !Number.isInteger(n) || n < 0 || n > 20) ||
+          typeof advances !== 'number' || !Number.isInteger(advances) || advances < 0 || advances >= rows.length ||
+          typeof end !== 'string' || !['verified','unverified','changed','limit','timeout','rejected'].includes(end))
+        throw new RecordingError('history_incomplete', 503);
+      return { pages: rows.length, rows, advances, end };
+    });
+  }
   async timeline(
     serials: string[],
     date: string,
@@ -310,7 +332,7 @@ export class MegaRecordings implements BackendRecordings {
         list.push(serial);
       }
       const rows: ListedRecording[] = [], previews: string[] = [];
-      let returned = 0, truncated = false;
+      let returned = 0, truncated = false, complete = true;
       for (const [id, stationSerials] of byStation) {
         const bounded = scopes.get(stationSerials[0]!) !== 'full';
         if (stationSerials.some(serial => (scopes.get(serial) !== 'full') !== bounded))
@@ -320,11 +342,18 @@ export class MegaRecordings implements BackendRecordings {
           ? await client.listRecordingPreviews(id, date, stationSerials, options(id))
           : await client.listRecordings(id, date, stationSerials, options(id));
         if (bounded) {
+          // Older clients cannot establish coverage even on a short page.
+          const paged = Object.hasOwn(result, 'complete');
+          const verified = 'complete' in result ? result.complete : undefined;
           if (!('truncated' in result) || !Array.isArray(result.recordings) ||
-              !Number.isInteger(result.returned) || result.returned > 20 || result.returned < result.recordings.length ||
-              result.truncated !== (result.returned === 20))
+              !Number.isInteger(result.returned) || result.returned < result.recordings.length ||
+              typeof result.truncated !== 'boolean' ||
+              (paged ? typeof verified !== 'boolean' || verified === result.truncated ||
+                result.returned > (verified ? 1280 : 20) || (verified && result.returned < 3)
+                : result.returned > 20 || result.truncated !== (result.returned === 20)))
             throw new RecordingError('history_incomplete', 503);
           previews.push(...stationSerials);
+          complete &&= paged && verified === true;
           truncated ||= result.truncated;
         } else if (!('complete' in result) || result.complete !== true)
           throw new RecordingError('history_incomplete', 503);
@@ -370,7 +399,7 @@ export class MegaRecordings implements BackendRecordings {
         ),
         returned,
         ...(previews.length
-          ? { complete: false as const, preview_cameras: previews, truncated }
+          ? { complete, preview_cameras: previews, truncated }
           : { complete: true as const }),
       };
     });
