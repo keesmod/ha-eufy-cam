@@ -2,6 +2,7 @@
 
 ## 0.8.63 - Unreleased
 
+- Added [motion and person events](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R on HomeBase 2, not yet confirmed on hardware.
 - Added HomeBase 2 snapshots and live video with audio ([#412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
 - Added HomeBase 2 previews and [opt-in playback](https://github.com/keesmod/ha-eufy-cam/issues/550) for EU owners, experimental on one T8140-R.
 - HomeBase 2 shows up to 20 entries per station per day. Deletion is [unavailable](https://github.com/keesmod/ha-eufy-cam/issues/550).

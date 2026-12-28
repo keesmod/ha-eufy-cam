@@ -1080,7 +1080,8 @@ camera and firmware combinations remain unverified.
 | Local H.264 video and AAC audio | Hardware validated | Hardware validated |
 | Live video and WebRTC audio | Hardware validated | Hardware validated |
 | JPEG fallback without audio | Hardware validated | Hardware validated |
-| Motion and doorbell events | Unsupported | Hardware validated |
+| Motion and person events | Experimental Mega pushes for T8140-R 3.0.8.6 on T8010 3.4.2.6, not yet confirmed on hardware | Hardware validated |
+| Doorbell events | Unsupported | Hardware validated |
 | Calendar and limited history | Hardware validated | Hardware validated |
 | JPEG thumbnails | Experimental (distorted in 0.8.72-beta.6) | Hardware validated |
 | Complete day history | Unsupported | Hardware validated |
@@ -1093,7 +1094,7 @@ camera and firmware combinations remain unverified.
 | Alarm state | Unknown | Experimental |
 | Entry sensor and keypad | Unsupported | Experimental |
 | Dashboard media cards | Hardware validated (Events player in isolated Chromium) | Hardware validated |
-| Event automations | Unsupported | Implemented, hardware test required |
+| Event automations | Experimental for T8140-R motion and person pushes, not yet confirmed on hardware | Implemented, hardware test required |
 
 See [inventory instructions](INSTALLATION.md#homebase-2-inventory) and
 [diagnostic fields](USAGE.md#homebase-2-diagnostics).

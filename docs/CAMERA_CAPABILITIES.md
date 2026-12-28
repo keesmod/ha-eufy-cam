@@ -8,6 +8,13 @@ cameras with stored snapshots and live video/audio. Use the same camera
 cards. Manual refresh and WebRTC need a working live stream. A T8030
 sibling keeps its own capabilities. See the [matrix](COMPATIBILITY.md#homebase-stations).
 
+Check `media.homeBase2Detections.available` in the support report for a
+T8140-R on firmware 3.0.8.6. True means its motion and person pushes are
+eligible for the camera event entity. An absent field gives no evidence of
+admission. Delivery is not yet confirmed on hardware. Stored snapshot checks
+wait for the primary live session, but live streams on extra sessions with
+`live_streams_per_station` above one do not block them.
+
 HomeBase 2 keeps `recordings.available` false. Two optional capabilities
 control its read-only recording route. A missing field grants no new access.
 
