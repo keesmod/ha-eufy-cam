@@ -834,12 +834,13 @@ export class Eufy extends EventEmitter {
   audioAttempt(serial: string): number | undefined { return this.backend?.audioAttempt?.(serial); }
   async downloadDiagnostics(): Promise<SupportReport> {
     const backend = this.backend;
+    if (this.loginBusy) return {...this.supportReport('busy'), homebase2_switch_refresh:'busy'};
     if (!backend?.refreshDiagnostics)
       return this.supportReport();
     const refresh = await backend.refreshDiagnostics(this.loginBusy);
     return this.supportReport(this.backend === backend ? refresh : undefined);
   }
-  supportReport(refresh?: ReadonlyMap<string, import('./discovery-diagnostics.js').SwitchRefresh>): SupportReport {
+  supportReport(refresh?: 'busy' | ReadonlyMap<string, import('./discovery-diagnostics.js').SwitchRefresh>): SupportReport {
     const setup = this.setupDiagnostics.report();
     const report = this.backend?.supportReport?.(refresh) ?? this.failedSupportReport ?? setup;
     // The failed report keeps the counts of its closed client, the setup report has none (#185).

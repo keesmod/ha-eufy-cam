@@ -169,6 +169,9 @@ at most every 30 seconds. The client diagnostic option avoids ordinary
 refresh recovery, since closing a session would remove the last reply.
 The client waits 2.5 seconds and the bridge caps parallel reads at 3 seconds.
 A failed read retains the last observation until disconnect.
+During login the download marks available rows as busy and includes
+`homebase2_switch_refresh` with the sole value `busy` even before discovery
+can supply an owner reference.
 
 `bridge/src/discovery-diagnostics.ts` constructs allowlisted records. The normal
 logger prefixes their JSON with `Eufy discovery:`. Existing `Eufy backend:` error

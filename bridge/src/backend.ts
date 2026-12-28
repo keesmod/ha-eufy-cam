@@ -233,8 +233,8 @@ export interface LiveMedia {
 export interface Backend extends EventEmitter {
   recordAudioEvent?(serial: string, event: DiagnosticEvent): void;
   audioAttempt?(serial: string): number | undefined;
-  refreshDiagnostics?(loginBusy: boolean): Promise<Map<string, import('./discovery-diagnostics.js').SwitchRefresh>>;
-  supportReport?(refresh?: ReadonlyMap<string, import('./discovery-diagnostics.js').SwitchRefresh>): import('./discovery-diagnostics.js').SupportReport;
+  refreshDiagnostics?(loginBusy: boolean): Promise<'busy' | Map<string, import('./discovery-diagnostics.js').SwitchRefresh>>;
+  supportReport?(refresh?: 'busy' | ReadonlyMap<string, import('./discovery-diagnostics.js').SwitchRefresh>): import('./discovery-diagnostics.js').SupportReport;
   readonly connected: boolean;
   readonly auth: AuthState;
   readonly recordings: BackendRecordings;

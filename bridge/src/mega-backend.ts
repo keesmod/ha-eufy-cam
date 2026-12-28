@@ -876,7 +876,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   private enableAvailable(serial: string): boolean {
     return this.hasCamera(serial) && this.capabilities.get(serial)?.enable?.available === true;
   }
-  supportReport(refresh?: ReadonlyMap<string, SwitchRefresh>) { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), homebase2_switch_reports: this.switchReports(refresh), live_max_seconds_cameras: this.listedCameras() }; }
+  supportReport(refresh?: 'busy' | ReadonlyMap<string, SwitchRefresh>) { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), homebase2_switch_reports: this.switchReports(refresh), ...(refresh === 'busy' ? {homebase2_switch_refresh:'busy' as const} : {}), live_max_seconds_cameras: this.listedCameras() }; }
   /** The longest session any camera may get, in milliseconds: the client's ceiling and the evidence window (#381). */
   get liveCeilingMs(): number {
     return liveCeilingSeconds(this.liveMaxSecondsMains, this.liveMaxSecondsCameras) * 1000;
@@ -941,7 +941,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     }
   }
   private readonly diagnosticReads = new Map<string, number>();
-  private switchReports(refresh?: ReadonlyMap<string, SwitchRefresh>): HomeBase2SwitchRow[] | null {
+  private switchReports(refresh?: 'busy' | ReadonlyMap<string, SwitchRefresh>): HomeBase2SwitchRow[] | null {
     try {
       // Only a client with the new per-owner method supports diagnostics-only reads.
       const client = this.client as {homeBase2SwitchReports?(id: string): unknown} | undefined;
@@ -950,14 +950,15 @@ export class MegaBackend extends EventEmitter implements Backend {
       for (const {id, kind, model} of this.devices.values()) {
         const ref = this.discoveryDiagnostics.ownerRef(id);
         if (kind !== 'station' || model !== 'T8010' || !ref) continue;
-        rows.push(...homeBase2SwitchReports(client.homeBase2SwitchReports(id), ref, refresh?.get(id) ?? 'cached'));
+        rows.push(...homeBase2SwitchReports(client.homeBase2SwitchReports(id), ref, refresh === 'busy' ? 'busy' : refresh?.get(id) ?? 'cached'));
       }
       return rows.slice(0, 255);
     } catch { return null; }
   }
 
   /** Only the explicit HA download requests a read. No timer or login. */
-  async refreshDiagnostics(loginBusy = false): Promise<Map<string, SwitchRefresh>> {
+  async refreshDiagnostics(loginBusy = false): Promise<'busy' | Map<string, SwitchRefresh>> {
+    if (loginBusy || this.loginBusy) return 'busy';
     const result = new Map<string, SwitchRefresh>();
     const client = this.client;
     const rows = this.switchReports();
@@ -968,7 +969,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       if (kind !== 'station' || model !== 'T8010') return;
       const ref = this.discoveryDiagnostics.ownerRef(id);
       if (!rows.some(row => row.owner_ref === ref && (row.status === 'observed' || row.status === 'no_reply'))) return;
-      if (loginBusy || this.loginBusy || this.refreshing || this.streams.size || this.liveBusy() || this.recordings.busy) {
+      if (this.refreshing || this.streams.size || this.liveBusy() || this.recordings.busy) {
         result.set(id, 'busy'); return;
       }
       if (!client.connected || !this.stationStates.get(id)?.connected) { result.set(id, 'disconnected'); return; }

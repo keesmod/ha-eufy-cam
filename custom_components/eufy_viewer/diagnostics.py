@@ -986,6 +986,8 @@ def support_report(
     result["snapshot_refresh"] = snapshot_refresh_report(raw.get("snapshot_refresh"))
     # Null for a bridge before 0.8.54 or a client before 0.31.9.
     result["light_reports"] = light_reports_report(raw.get("light_reports"))
+    if raw.get("homebase2_switch_refresh") == "busy":
+        result["homebase2_switch_refresh"] = "busy"
     result["homebase2_switch_reports"] = _homebase2_switch_reports(
         raw.get("homebase2_switch_reports")
     )

@@ -1815,6 +1815,9 @@ def test_homebase2_switch_reports_allow_only_bounded_channels_and_values():
     key = "homebase2_switch_reports"
     base = {"schema": 2, "last_discovery": [], "recent_events": []}
     assert support_report(base)[key] is None
+    refresh = "homebase2_switch_refresh"
+    assert support_report({**base, refresh: "busy"})[refresh] == "busy"
+    assert refresh not in support_report({**base, refresh: "PRIVATE"})
     row = {
         "owner_ref": 1,
         "status": "observed",

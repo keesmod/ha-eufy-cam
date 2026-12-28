@@ -820,6 +820,7 @@ export interface SupportReport {
   /** Light report counts of the running client, null without one or before client 0.31.9 (#360). */
   light_reports?: LightReportsReport | null;
   /** Anonymous switch observations from camera-info replies, absent on older clients. */
+  homebase2_switch_refresh?: 'busy';
   homebase2_switch_reports?: HomeBase2SwitchRow[] | null;
   /** The listed and matched cameras of live_max_seconds_cameras, null without a backend (#381). */
   live_max_seconds_cameras?: LiveMaxSecondsCamerasReport | null;
