@@ -4790,6 +4790,17 @@ test('a mixed account rediscovery keeps both connected stations and their alarms
     if (other) secondFrames.push([other.connected, other.guard_mode, other.alarm]);
   });
   const provisional: number[][] = [];
+  const discoveryAlarms: [boolean, boolean, boolean][] = [];
+  const discover = f.client.discoverDevices;
+  f.client.discoverDevices = async () => {
+    // Both edges of a short alarm can arrive before cloud discovery returns.
+    for (const alarm of [true, false]) {
+      f.client.emit('station', { ...state('B2'), alarm });
+      discoveryAlarms.push([row('BASE').connected, row('B2').connected, row('B2').alarm]);
+      provisional.push(row('B2').modes);
+    }
+    return discover();
+  };
   f.client.connect = async () => {
     f.client.connected = true;
     return { state: 'connected' };
@@ -4806,7 +4817,8 @@ test('a mixed account rediscovery keeps both connected stations and their alarms
   };
   f.client.connected = false;
   await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
-  assert.deepEqual(provisional, [[], []]);
+  assert.deepEqual(discoveryAlarms, [[true, true, true], [true, true, false]]);
+  assert.deepEqual(provisional, [[], [], [], []]);
   assert.deepEqual(row('B2').modes, [0, 1, 63]);
   assert.ok(frames.length > 0);
   for (const [connected, guard, extra] of frames)
@@ -6337,12 +6349,20 @@ test('a calendar cannot start between fetching and verifying a replacement inven
       const changing = f.interrupt();
       await started.promise;
       f.client.emit('station', await f.client.refreshStationState());
+      assert.equal(changes.at(-1), true);
+      await assert.rejects(f.backend.stations.setMode('BASE', 1), { code: 'station_unavailable' });
+      assert.equal(f.backend.stations.metrics.commands, 0);
       const during = calendar();
       if (empty) reply.resolve({ devices: [], relationships: [], issues: [] });
       else reply.reject(new EufyError('http_error', 503));
       await Promise.all([changing, assert.rejects(during, { code: 'recording_unavailable', status: 503 })]);
       assert.deepEqual(reads, []);
       assert.equal(changes.at(-1), !empty);
+      if (empty) {
+        f.client.emit('station', await f.client.refreshStationState());
+        assert.equal(changes.at(-1), false);
+        await assert.rejects(f.backend.stations.setMode('BASE', 1), { code: 'station_unavailable' });
+      }
       if (empty) await assert.rejects(calendar(), { code: 'recording_unavailable', status: 503 });
       else assert.deepEqual(await calendar(), { days: ['2026-09-10'] });
       f.client.discoverDevices = discover;

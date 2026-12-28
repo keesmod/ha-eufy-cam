@@ -328,11 +328,14 @@ class MegaStations implements BackendStations {
   readonly metrics = { commands: 0, accepted: 0, failed: 0 };
   constructor(
     private client: () => EufyMegaClient | undefined,
+    private telemetryConnected: () => boolean,
     private devices: () => Device[],
     private states: Map<string, StationState>,
     private changed: () => void,
   ) {}
   inventory(): StationInfo[] {
+    const connected = this.telemetryConnected();
+    const writable = this.client()?.connected === true;
     return this.devices()
       .filter((d) => d.kind === 'station')
       .map((device) => {
@@ -343,13 +346,13 @@ class MegaStations implements BackendStations {
           model: device.model,
           hardware: device.hardware ?? '',
           software: device.firmware ?? '',
-          connected: !!this.client()?.connected && !!state?.connected,
+          connected: connected && !!state?.connected,
           guard_mode: state?.guardMode ?? null,
           current_mode: state?.currentMode ?? null,
           alarm: state?.alarm ?? false,
           alarm_delay: state?.alarmDelay ?? 0,
           arm_delay: state?.armDelay ?? 0,
-          ...stationModes(device, state),
+          ...stationModes(device, writable || legacyStation(device) ? state : undefined),
           mode_names: { ...device.guardModeNames },
         };
       });
@@ -776,8 +779,12 @@ export class MegaBackend extends EventEmitter implements Backend {
   private ready = false;
   /** A replacement session has not yet verified the owners of the bounded cameras. */
   private pendingRecordingDiscovery = false;
-  /** A returned inventory already lives in the client. A failed cloud read leaves it there. */
-  private inventoryUnverified = false;
+  /** Automatic refresh may still display the last accepted stations. Only
+   * an accepted inventory can be used to send commands or access media. */
+  private inventoryStatus: 'accepted' | 'refreshing' | 'unverified' = 'unverified';
+  private get inventoryUnverified(): boolean {
+    return this.inventoryStatus !== 'accepted';
+  }
   private get deviceClient(): EufyMegaClient | undefined {
     return this.inventoryUnverified ? undefined : this.client;
   }
@@ -857,6 +864,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     );
     this.stations = new MegaStations(
       () => this.deviceClient,
+      () => this.inventoryStatus !== 'unverified' && this.client?.connected === true,
       () => [...this.devices.values()],
       this.stationStates,
       () => this.emit('change'),
@@ -1157,8 +1165,9 @@ export class MegaBackend extends EventEmitter implements Backend {
     // replace its inventory before this await resumes. Keep admission closed
     // until the new rows pass, or restore the prior decision on a transport error.
     if (this.recordings.busy) throw new EufyError('devices_busy');
-    const previouslyUnverified = this.inventoryUnverified;
-    this.inventoryUnverified = true;
+    const previous = this.inventoryStatus;
+    this.inventoryStatus = previous === 'accepted' && this.ready && this.refreshing
+      ? 'refreshing' : 'unverified';
     try {
       result = await client.discoverDevices();
       this.discoveryDiagnostics.prepare(result);
@@ -1192,7 +1201,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       expected = await migrationInventory(this.storage);
       baselineChecked = true;
       verifyInventory(expected, devices);
-      this.inventoryUnverified = false;
+      this.inventoryStatus = 'accepted';
       // A discovery row has no light state, and its camera state is the cloud
       // value, which can lag an accepted command. Keep the known ones until the
       // client's row is read below (#388, #396).
@@ -1296,9 +1305,14 @@ export class MegaBackend extends EventEmitter implements Backend {
       throw error;
     } finally {
       if (!result) {
-        this.inventoryUnverified = previouslyUnverified;
+        this.inventoryStatus = previous;
         // Station updates during the fetch could have published the temporary gate.
-        if (this.ready && !this.closed && !previouslyUnverified) this.emit('change');
+        if (this.ready && !this.closed && previous === 'accepted') this.emit('change');
+      } else if (this.inventoryStatus === 'refreshing') {
+        // The client has replaced its rows, but they failed verification.
+        // Retire the earlier readings even if no more station events arrive.
+        this.inventoryStatus = 'unverified';
+        if (!this.closed) this.emit('change');
       }
       this.discoveryDiagnostics.inventory(
         result,
