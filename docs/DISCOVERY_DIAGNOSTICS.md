@@ -1067,6 +1067,7 @@ camera without the experimental option is not admitted, so its pushes show as
 | `model` | The model of the admitted camera the push named, else `null` |
 | `station` | The station the push named: the camera's HomeBase (`owner`), the camera itself (`device`), another admitted HomeBase (`station`), something else (`unknown`) or nothing (`missing`) |
 | `push_type`, `event_code`, `msg_type` | The push's type field, event code and message type, or `null` |
+| `rejection` | First failed HomeBase 2 check. For example, `missing_camera` means the push named only the station, `invalid_time` includes a missing time, and `missing_identity` means no usable session or unique ID. |
 | `fields` | For a HomeBase 2 camera, allowlisted normalized field names only. Values and unrecognized names are excluded. |
 | `repeats` | Identical pushes left out since the previous line of the same values. The count shows on the next line of the same values, and is lost when the bridge drops the record to make room for another |
 

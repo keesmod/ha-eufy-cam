@@ -229,6 +229,11 @@ const integer = (value: unknown, min: number, max: number): number | null =>
     : null;
 const recordingQueries: ReadonlySet<unknown> = new Set(['list', 'calendar', 'thumbnail', 'download', 'probe', 'delete']);
 // #283: client 0.31.3 reasons and station relations of a push that produced no event.
+const h2Rejections: ReadonlySet<unknown> = new Set([
+  'missing_camera', 'unsupported_source', 'not_admitted', 'owner_mismatch', 'invalid_type',
+  'channel_mismatch', 'unsupported_code', 'conflicting_event', 'invalid_time', 'missing_identity',
+  'invalid_fetch_id', 'person_without_fetch_id',
+]);
 const unroutedReasons: ReadonlySet<unknown> = new Set([
   'no_serial',
   'unknown_device',
@@ -961,7 +966,8 @@ export class DiscoveryDiagnostics {
     const value = (typeof push === 'object' && push !== null ? push : {}) as Record<string, unknown>;
     const names = value.fields;
     const fields = {
-      ...(value.model === 'T8140-R' && Array.isArray(names)
+      ...(h2Rejections.has(value.rejection) ? { rejection: value.rejection } : {}),
+      ...((value.model === 'T8140-R' || value.rejection === 'missing_camera') && Array.isArray(names)
         ? { fields: ['type', 'event_type', 'msg_type', 'channel', 'event_time', 'event_session', 'unique_id', 'fetch_id']
             .filter((name) => names.includes(name)) }
         : {}),
@@ -1087,8 +1093,10 @@ export class DiscoveryDiagnostics {
         relationship?.kind === 'standalone' && relationship.descriptor
           ? relationship.descriptor
           : undefined;
-      const media = capabilities.get(device.id);
-      const capability = (name: keyof CameraCapabilities) => {
+      // The pinned client may predate the optional HomeBase 2 detection guard.
+      type ReportCapabilities = CameraCapabilities & { homeBase2Detections?: CameraCapabilities['live'] };
+      const media: ReportCapabilities | undefined = capabilities.get(device.id);
+      const capability = (name: keyof ReportCapabilities) => {
         const value = media?.[name];
         return !value
           ? null
@@ -1147,6 +1155,7 @@ export class DiscoveryDiagnostics {
                 snapshot: capability('snapshot'),
                 live: capability('live'),
                 recordings: capability('recordings'),
+                ...(media?.homeBase2Detections ? { homeBase2Detections: capability('homeBase2Detections') } : {}),
                 ...(media?.recordingPreviews ? { recordingPreviews: capability('recordingPreviews') } : {}),
                 ...(media?.recordingPlayback ? { recordingPlayback: capability('recordingPlayback') } : {}),
               }

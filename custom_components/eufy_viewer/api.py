@@ -363,6 +363,7 @@ _VALID_CAPABILITY_FEATURES = (
     "snapshot",
     "live",
     "recordings",
+    "homeBase2Detections",
     "recordingPreviews",
     "recordingPlayback",
     "presets",

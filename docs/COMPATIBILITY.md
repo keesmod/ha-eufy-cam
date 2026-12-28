@@ -1086,7 +1086,7 @@ camera and firmware combinations remain unverified.
 | Alarm state | Unknown | Experimental |
 | Entry sensor and keypad | Unsupported | Experimental |
 | Dashboard media cards | Hardware validated (Events player in isolated Chromium) | Hardware validated |
-| Event automations | Unsupported | Implemented, hardware test required |
+| Event automations | Experimental for T8140-R motion and person pushes, not yet confirmed on hardware | Implemented, hardware test required |
 
 See [inventory instructions](INSTALLATION.md#homebase-2-inventory) and
 [diagnostic fields](USAGE.md#homebase-2-diagnostics).
