@@ -10,6 +10,11 @@ const jpeg=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=teal:s
 const rows=Array.from({length:105},(_,i)=>({id:(i+1).toString(16).padStart(32,'0'),entity_id:i%2?'camera.garden':'camera.front',start:`2026-09-05T12:${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}`,end:'2026-09-05T12:03:00',thumbnail:true,detections:i===104?['alien']:[...(i%3===0?['person']:[]),...(i%7===1?['pet']:[])]}));
 // #463: ticks exactly these cameras in the camera list, none for All cameras, and closes the list with Escape.
 const chooseCameras=async(page,...cameras)=>{await page.locator('.camera').click();await page.locator('.cameras input[value=""]').check();for(const camera of cameras)await page.locator(`.cameras input[value="${camera}"]`).check();await page.keyboard.press('Escape');await expect(page.locator('.cameras')).toBeHidden();};
+const chooseMonth = async (page, value) => {
+ const year = page.locator('.year');
+ if (await year.inputValue() !== value.slice(0, 4)) await year.selectOption(value.slice(0, 4));
+ await page.locator('.month').selectOption(value);
+};
 // #387: Playwright routes do not serve a download from a link, so it ends cancelled. Its download event still names the URL. The integration names the file, see tests/test_playback.py.
 let saved;
 test.beforeEach(async({page})=>{
@@ -25,7 +30,7 @@ test('105 events, camera filter, bounded previews, marked calendar and adjacent 
  expect((await page.evaluate(()=>urls)).filter(u=>u.includes('thumbnail')).length).toBe(12);
  await chooseCameras(page,'camera.garden');await expect(page.locator('.status')).toContainText('52 recordings');await expect(page.locator('.camera-name').first()).toHaveText('Garden');
  await page.getByRole('button',{name:'Next page',exact:true}).click();await expect(page.locator('.page-info')).toHaveText('2 / 5');
- await page.locator('summary').click();await page.locator('.month').fill('2026-09');await expect(page.locator('.marked')).toHaveCount(2);
+ await page.locator('summary').click();await chooseMonth(page,'2026-09');await expect(page.locator('.marked')).toHaveCount(2);
  await page.locator('.event').first().click();await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
  const title=await page.locator('.player-title').textContent();await page.getByRole('button',{name:'Next recording',exact:true}).click();await expect(page.locator('.player-title')).not.toHaveText(title);await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
  await page.getByRole('button',{name:'Close',exact:true}).click();expect(await page.locator('video').getAttribute('src')).toBeNull();await expect.poll(()=>page.evaluate(()=>released.length)).toBe(2);expect((await page.evaluate(()=>urls)).some(u=>u.includes('/live')||u.includes('/snapshot'))).toBe(false);
@@ -711,7 +716,7 @@ test('a language change also relabels a codec failure, Download diagnostics and 
  await expect(page.locator('.list-diagnostics .diagnostic-download')).toHaveText('Diagnose downloaden');await expect(page.locator('.list-diagnostics .diagnostic-download')).toBeHidden();
  expect(await page.evaluate(()=>urls.length)).toBe(requests);
  await page.getByRole('button',{name:'Sluiten',exact:true}).click();
- await page.locator('summary').click();await page.locator('.month').fill('2026-09');await expect(page.locator('.marked')).toHaveCount(2);
+ await page.locator('summary').click();await chooseMonth(page,'2026-09');await expect(page.locator('.marked')).toHaveCount(2);
  await expect(page.locator('.weekday')).toHaveText(['M','D','W','D','V','Z','Z']);await expect(page.locator('.marked').first()).toHaveAttribute('aria-label','2026-09-01 · opnames');
  await page.locator('.marked').nth(1).focus();requests=await page.evaluate(()=>urls.length);
  await page.evaluate(()=>{card.ha.language='en';card.hass={...card.ha};});
@@ -1124,6 +1129,75 @@ const lastList=page=>lists(page).then(dates=>dates.at(-1));
 // Taps an arrow several times in one browser task, so every tap lands inside the wait on a slow runner too.
 const tapArrow=(page,selector,times)=>page.evaluate(([selector,times])=>{for(let n=0;n<times;n++)card.shadowRoot.querySelector(selector).click();},[selector,times]);
 
+test('calendar dropdowns browse month and year without changing the day until a tap',async({page})=>{
+ await fakeNow(page,2026,9,27,12,0);await autoCard(page,{});
+ await page.setViewportSize({width:320,height:680});
+ await page.locator('summary').click();
+ const year=page.getByRole('combobox',{name:'Year',exact:true});
+ const month=page.getByRole('combobox',{name:'Month',exact:true});
+ await expect(page.locator('.calendar input')).toHaveCount(0);
+ await expect(month.locator('option')).toHaveCount(12);
+ await expect(month.locator('option:checked')).toHaveText('October');
+ await expect(year).toHaveValue('2026');
+ const period=page.locator('.calendar-period');
+ expect(await period.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ await month.selectOption('2026-02');await expect(page.locator('.day')).toHaveCount(28);
+ await year.selectOption('2024');await expect(month).toHaveValue('2024-02');
+ await expect(page.locator('.day')).toHaveCount(29);
+ await expect.poll(()=>page.evaluate(()=>urls.at(-1))).toContain('month=2024-02');
+ await expect(page.locator('.date')).toHaveValue('2026-10-27');
+ expect(await lists(page)).toEqual([]);
+ await page.getByRole('button',{name:'2024-02-29',exact:true}).click();
+ await expect.poll(()=>lastList(page)).toBe('2024-02-29');
+ await expect(page.locator('.date')).toHaveValue('2024-02-29');
+ await expect(page.locator('.day.chosen')).toHaveText('29');
+});
+
+test('calendar dropdowns gain the new year on reopen and on a HA update without moving the selected month',async({page})=>{
+ await fakeNow(page,2026,11,31,23,58);await autoCard(page,{});
+ await page.locator('summary').click();await chooseMonth(page,'2026-07');
+ await page.locator('summary').click();
+ await fakeNow(page,2027,0,1,0,1);
+ await page.locator('summary').click();
+ const year=page.locator('.year');
+ await expect(year.locator('option[value="2027"]')).toHaveCount(1,{timeout:1500});
+ await expect(year).toHaveValue('2026');
+ await expect(page.locator('.month')).toHaveValue('2026-07');
+ const requests=await page.evaluate(()=>urls.length);
+ await fakeNow(page,2028,0,1,0,1);
+ await page.evaluate(()=>{card.hass={...card.ha};});
+ await expect(year.locator('option[value="2028"]')).toHaveCount(1);
+ await expect(page.locator('.month')).toHaveValue('2026-07');
+ expect(await page.evaluate(()=>urls.length)).toBe(requests);
+});
+
+test('calendar dropdowns use the HA language even when no cameras are available',async({page})=>{
+ await fakeNow(page,2026,2,14,9,0);await autoCard(page,{});
+ await page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,language:'nl',states:{}};});
+ await page.locator('summary').click();
+ const month=page.getByRole('combobox',{name:'Maand',exact:true});
+ await expect(month.locator('option:checked')).toHaveText('maart',{timeout:1500});
+ await page.evaluate(()=>{card.hass={...fullHass,language:'nl'};});
+ await expect(month.locator('option:checked')).toHaveText('maart');
+});
+
+test('calendar dropdowns keep selection, marks and focus across a language change',async({page})=>{
+ await fakeNow(page,2026,8,5,12,0);await autoCard(page,{});
+ await page.locator('summary').click();await expect(page.locator('.day.marked')).toHaveCount(2);
+ await page.locator('.month').focus();
+ const requests=await page.evaluate(()=>urls.length);
+ await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
+ const month=page.getByRole('combobox',{name:'Maand',exact:true});
+ await expect(month).toBeFocused();
+ await expect(month.locator('option:checked')).toHaveText('september');
+ await expect(page.getByRole('combobox',{name:'Jaar',exact:true})).toHaveValue('2026');
+ await expect(page.locator('.day.marked')).toHaveCount(2);
+ expect(await page.evaluate(()=>urls.length)).toBe(requests);
+ await month.selectOption('2026-07');await expect(month.locator('option:checked')).toHaveText('juli');
+ await expect(page.locator('.day.marked')).toHaveCount(0);
+ await expect(page.locator('.day')).toHaveCount(31);
+});
+
 // #358: previous and next day arrows next to the date.
 test('day arrows step one calendar day across a month and a year, sync the month and load it like a date change',async({page})=>{
  await fakeNow(page,2026,8,1,9,0);await autoCard(page,{});
@@ -1339,7 +1413,7 @@ test('a day arrow while the calendar month still loads closes the calendar, and 
  slow=false;await page.locator('summary').click();await expect(page.locator('.legend')).toHaveText('• Recordings on this HomeBase (all cameras)');await expect(page.locator('.marked')).toHaveCount(2);await expect(page.locator('.day.chosen')).toHaveText('4');
  // A calendar that could not load its days stays open as a day grid.
  await page.route('**/api/eufy_viewer/events?**',route=>new URL(route.request().url()).searchParams.has('month')?route.fulfill({status:403,json:{}}):route.fallback());
- await page.locator('.month').fill('2026-08');await expect(page.locator('.legend')).toHaveText('Recording days unavailable for this user or HomeBase.');
+ await chooseMonth(page,'2026-08');await expect(page.locator('.legend')).toHaveText('Recording days unavailable for this user or HomeBase.');
  await page.getByRole('button',{name:'2026-08-31',exact:true}).click();await expect(page.locator('details')).toHaveAttribute('open','');await expect(page.locator('.day.chosen')).toHaveText('31');
  await prevDay(page).click();await expect(page.locator('details')).toHaveAttribute('open','');await expect(page.locator('.day.chosen')).toHaveText('30');await expect.poll(()=>lastList(page)).toBe('2026-08-30');
 });
