@@ -16,7 +16,9 @@ wait for the primary live session, but live streams on extra sessions with
 `live_streams_per_station` above one do not block them.
 
 HomeBase 2 keeps `recordings.available` false. Two optional capabilities
-control its read-only recording route. A missing field grants no new access.
+control previews and playback. A missing field grants no new access.
+[Single-record deletion](USAGE.md#homebase-2-deletion) requires its own
+opt-in and a separate one-use handle. Neither preview nor playback grants it.
 
 - `recordingPreviews` admits calendar, day list and thumbnails. A preview
   bridge response has `complete: false`, `preview_cameras` and `truncated`.
@@ -31,7 +33,8 @@ control its read-only recording route. A missing field grants no new access.
   A private `recording_context` binds temporary HA media to the current
   camera and station. Only a memory-backed reader can request this route.
   A changed owner or mismatched context invalidates the prepared session.
-  Deleting recordings and controlling accessories remain unavailable on this route.
+  This capability grants no deletion and no accessory control.
+  Deletion has its own [opt-in](USAGE.md#homebase-2-deletion).
 
 [Guard Mode](USAGE.md#homebase-2-guard-mode) is a station capability.
 On the T8010 route the bridge needs an explicit owner grant from the client,

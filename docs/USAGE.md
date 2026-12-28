@@ -38,7 +38,22 @@ marked day with no rows. The list retains rows up to the first failed
 overlap or invalid older entry. Detection summaries use the first page
 only. Paging beyond the first page is not yet confirmed on hardware.
 A mixed view keeps complete HomeBase 3 history checks. No HomeBase 2 entry
-can be selected for deletion.
+can be selected for bulk deletion.
+
+After installing a bridge with the paging client, a bridge administrator
+can check one camera and day over the authenticated local connection.
+Close live view, then send one
+`GET /v1/recordings?cameras=<camera>&date=YYYY-MM-DD&summary=paging`
+with the existing bridge authorization header. Keep the URL and header
+private. Only share the four fields of a successful response. `pages`
+counts answered pages, `rows` lists their sizes, `advances` counts extensions
+and `end` is `end_reached`, `changed`, `limit`, `timeout` or `rejected`.
+A full first page and at least one advance demonstrate paging beyond 20.
+A short page ends the read without proving completeness. The check uses
+at most 64 reads with a 20-second continuation budget. After a cursor
+timeout, the client skips later pages for that station for 15 minutes.
+A later request can retry without a new login.
+It requests no thumbnails, footage or recording keys.
 
 After installing a bridge with the paging client, a bridge administrator
 can check one camera and day over the authenticated local connection.
@@ -473,6 +488,26 @@ time, such as `front_door_2026-09-05_12-06-33.mp4`.
   Download working with integration 0.8.64-beta.3 on an iPad, an iPhone and a
   Mac mini ([issue #387](https://github.com/keesmod/ha-eufy-cam/issues/387)).
   Whether that was a browser or the Home Assistant Companion app was not given.
+
+### HomeBase 2 deletion
+
+Experimental, off by default and not yet confirmed on hardware. Deletion is
+permanent. The bridge must use the Eufy owner account. In the bridge app,
+enable `homebase2_deletion` under **Configuration**, save and restart.
+For Docker set `EUFY_HOMEBASE2_DELETION=true` and recreate the container.
+Playback is independent. Turn the option off and restart to disable deletion.
+
+In **Eufy Events**, load the day as a Home Assistant administrator. Choose
+**Delete** for one unlocked T8140-R recording on firmware 3.0.8.6.
+A duplicate storage path disqualifies those entries. A picture without
+history or an entry from an adjacent day prevents deletion from the list.
+After a timeout or a paging limit, **Delete** is hidden because unread
+rows could share the same storage path. Reaching the end of paging does
+not prove the day is complete. Verify the camera, date and time before confirming. The list reloads after the attempt. A confirmed
+result requires a successful reply and a fresh read of the same page.
+The selected recording must be gone and the other original rows on that
+page must remain. This does not verify the entire day. If the station reports success but
+still lists the recording, the result is unknown because the list may update later. If the result is unknown, check the Eufy app and do not retry.
 
 ### Delete recordings
 

@@ -11,14 +11,14 @@ const row = (deviceId: string,stationId: string) => ({
   id: 'private-preview', deviceId, stationId, start: day+'T11:00:00', end: day+'T11:00:05',
   thumbnail: true, ring: false, bytes: 42,
 });
-function fixture() {
+function fixture(deletion=false) {
   const calls:string[] = [];
   const devices = [
     { id:'ONE',kind:'camera',stationId:'A' },
     { id:'TWO',kind:'camera',stationId:'B' },
   ] as Device[];
   const state = { playback: false, complete: true, returned: 20, truncated: true,
-    previews: [{...row('ONE','A'), playbackId:'private-video'}] };
+    previews: [{...row('ONE','A'), playbackId:'private-video',deletionId:'private-delete'}] };
   const client = {
     connected:true,
     recordingCalendar:async (owner:string) => {calls.push('calendar-'+owner);return [day];},
@@ -32,10 +32,11 @@ function fixture() {
     },
     recordingThumbnail:async (id:string)=>{calls.push('image-'+id);return Buffer.from('fake');},
     downloadRecording:async (id:string):Promise<unknown>=>{calls.push('video-'+id);throw Error('unexpected download');},
+    deleteHomeBase2Recording:async(id:string)=>{calls.push('single-'+id);return {outcome:'confirmed',reason:'confirmed',sends:1,resultCode:0};},
     deleteRecordings:async ()=>{calls.push('delete');return {deleted:1};},
   };
   const api=new MegaRecordings(()=>client as unknown as EufyMegaClient,()=>devices,()=>false,
-    async serial=>serial==='TWO'?'full':state.playback?'playback':'preview');
+    async serial=>serial==='TWO'?'full':state.playback?'playback':'preview',undefined,undefined,deletion);
   return {api,client,calls,state,devices};
 }
 
@@ -232,4 +233,58 @@ test('one-page summaries do not report errors and a partial disconnect retains i
   assert.equal(reports.length,1);
   assert.equal(reports[0].observation.code,'device_disconnected');
   assert.equal(reports[0].returned,200);
+});
+test('only one scoped HomeBase 2 handle authorizes deletion, independent of playback',async()=>{
+ const off=fixture();
+ assert.equal((await off.api.timeline(['ONE'],day,signal)).recordings[0]!.deletion_id,undefined);
+ const {api,calls,state}=fixture(true);
+ state.playback=true;
+ const page=await api.timeline(['ONE','TWO'],day,signal);
+ const row=page.recordings.find(r=>r.serial==='ONE')!;
+ const id=row.deletion_id!;
+ assert.match(id,/^[a-f0-9]{32}$/);
+ assert.ok(!JSON.stringify(page).includes('private-delete'));
+ for (const item of [{serial:'ONE',id:row.id},{serial:'ONE',id:row.playback_id!},{serial:'TWO',id}])
+   assert.equal((await api.deleteSelected(item,signal)).outcome,'rejected');
+ await assert.rejects(api.thumbnail('ONE',id,signal));
+ await assert.rejects(api.delete([{serial:'ONE',id}],signal));
+ assert.equal((await api.deleteSelected({serial:'ONE',id},signal)).outcome,'confirmed');
+ assert.equal((await api.deleteSelected({serial:'ONE',id},signal)).reason,'expired');
+ assert.deepEqual(calls.filter(x=>x.startsWith('single-')),['single-private-delete']);
+});
+
+test('a lost client report cannot invent a send count or imply a refusal',async()=>{
+ const {api,client}=fixture(true);
+ const [row]=(await api.timeline(['ONE'],day,signal)).recordings;
+ client.deleteHomeBase2Recording=async()=>{throw new Error('lost result');};
+ assert.deepEqual(await api.deleteSelected({serial:'ONE',id:row!.deletion_id!},signal),
+   {outcome:'unknown',reason:'uncertain',sends:null,resultCode:null});
+});
+
+test('session revocation aborts a pending single deletion and invalidates the handle',async()=>{
+  const {client,api}=fixture(true);
+  const [row]=(await api.timeline(['ONE'],day,signal)).recordings;
+  const item={serial:'ONE',id:row!.deletion_id!};
+  const started=Promise.withResolvers<AbortSignal>();
+  client.deleteHomeBase2Recording=async (_id:string,abort:AbortSignal)=>{
+    started.resolve(abort);
+    await new Promise(resolve=>abort.addEventListener('abort',resolve,{once:true}));
+    return {outcome:'unknown',reason:'uncertain',sends:1,resultCode:null};
+  };
+  const pending=api.deleteSelected(item,signal);
+  const active=await started.promise;
+  assert.equal(active.aborted,false);
+  api.revokePreviews();
+  assert.equal(active.aborted,true);
+  assert.equal((await pending).outcome,'unknown');
+  assert.equal((await api.deleteSelected(item,signal)).reason,'expired');
+});
+
+test('a disconnected client cannot start single deletion',async()=>{
+  const {client,api,calls}=fixture(true);
+  const [row]=(await api.timeline(['ONE'],day,signal)).recordings;
+  client.connected=false;
+  assert.deepEqual(await api.deleteSelected({serial:'ONE',id:row!.deletion_id!},signal),
+    {outcome:'rejected',reason:'disconnected',sends:0,resultCode:null});
+  assert.equal(calls.some(x=>x.startsWith('single-')),false);
 });

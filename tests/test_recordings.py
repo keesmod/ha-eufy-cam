@@ -600,6 +600,7 @@ async def test_bounded_camera_history_and_no_delete(
     row = {
         "id": CLIP,
         "playback_id": "b" * 32,
+        "deletion_id": "c" * 32,
         "serial": "CAM123",
         "start": "2026-09-11T08:30:00",
         "end": "2026-09-11T08:30:12",
@@ -623,6 +624,7 @@ async def test_bounded_camera_history_and_no_delete(
         assert result["complete"] is False
         assert result["preview_entities"] == ["camera.front_door"]
         assert result["recordings"][0]["preview"] is True
+        assert result["recordings"][0]["deletion_id"] == "c" * 32
         assert result["recordings"][0].get("playback_id") == (
             "b" * 32 if opt_in else None
         )
@@ -769,3 +771,46 @@ async def test_recording_access_after_calendar_or_slow_labels(
     ):
         assert (await client.get(url)).status == 403
         requested.assert_awaited_once()
+
+
+async def test_selected_delete_requires_one_bounded_camera(hass_client, viewer_setup):
+    coordinator = delete_ready(viewer_setup)
+    client = await hass_client()
+    data = {"entity_id": "camera.front_door", "deletion_id": "c" * 32}
+    with patch.object(coordinator.api, "request", AsyncMock()) as send:
+        assert (
+            await client.post(DELETE, json={**data, "recordings": []})
+        ).status == 400
+        assert await (await client.post(DELETE, json=data)).json() == {
+            "outcome": "rejected"
+        }
+        send.assert_not_awaited()
+        coordinator.data.cameras["CAM123"].capabilities.update(
+            recordings={"available": False}, recordingPreviews={"available": True}
+        )
+        for reason in (
+            "busy",
+            "expired",
+            "changed",
+            "station",
+            "disconnected",
+            "unrecognized",
+        ):
+            send.return_value = {"outcome": "rejected", "reason": reason}
+            response = await client.post(DELETE, json=data)
+            assert (await response.json()).get("reason") == (
+                None if reason == "unrecognized" else reason
+            )
+            send.reset_mock()
+        for result in ("confirmed", "rejected", "unexpected"):
+            send.return_value = {"outcome": result}
+            response = await client.post(DELETE, json=data)
+            assert await response.json() == {
+                "outcome": "unknown" if result == "unexpected" else result
+            }
+            send.assert_awaited_once_with(
+                "POST",
+                "/v1/recordings/delete-selected",
+                {"serial": "CAM123", "id": "c" * 32},
+            )
+            send.reset_mock()

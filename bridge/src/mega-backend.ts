@@ -150,6 +150,13 @@ export function liveMaxSecondsCamerasNotice(cameras: ReadonlyMap<string, number>
   const count = cameras.size === 1 ? '1 listed camera has its own limit' : `${cameras.size} listed cameras have their own limit`;
   return `Eufy live bound: ${count} from live_max_seconds_cameras, up to ${Math.max(...cameras.values())} seconds, also with a battery value, see docs/USAGE.md`;
 }
+export function homeBase2Deletion(env: NodeJS.ProcessEnv, warn: (message: string) => void = console.warn): boolean {
+  const value = env.EUFY_HOMEBASE2_DELETION;
+  if (value === 'true') return true;
+  if (value !== undefined && value !== 'false')
+    warn('EUFY_HOMEBASE2_DELETION must be true or false. HomeBase 2 deletion is disabled.');
+  return false;
+}
 /** Never infer permission to request recording keys from other options. */
 export function homeBase2Playback(value?: string): boolean {
   const text = value?.trim() ?? '';
@@ -830,6 +837,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     /** Own session cap in seconds, 120 to 3600, per listed camera serial, battery or not (#381). */
     readonly liveMaxSecondsCameras: ReadonlyMap<string, number> = new Map(),
     readonly homeBase2Playback = false,
+    readonly homeBase2Deletion = false,
   ) {
     super();
     if (!Number.isInteger(liveStreamsPerStation) || liveStreamsPerStation < 1 || liveStreamsPerStation > 4)
@@ -862,6 +870,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       recordingMedia,
       // Each recording operation on its owner, in recent_events and on the log line (#152).
       (owner, report) => this.discoveryDiagnostics.recording(owner, report),
+      this.homeBase2Deletion,
     );
     this.stations = new MegaStations(
       () => this.deviceClient,
@@ -1089,6 +1098,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         // The highest bound of any camera, so a listed camera above the mains bound starts (#381).
         liveUpperBoundMs: this.liveCeilingMs,
         experimentalStandalone: this.experimentalStandalone,
+        homeBase2Deletion: this.homeBase2Deletion === true,
         homeBase2Playback: this.homeBase2Playback === true,
         ...(this.localP2pPorts ? { localP2pPorts: { ...this.localP2pPorts } } : {}),
         credentials: {

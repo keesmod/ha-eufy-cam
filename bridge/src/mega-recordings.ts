@@ -1,3 +1,4 @@
+import type { SelectedDeletion } from './backend.js';
 import { RecordingDiagnostics } from './recording-diagnostics.js';
 import { createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
@@ -11,6 +12,7 @@ import {
   type Device,
   type Recording as MegaRecording,
   type RecordingDownload,
+  type RecordingDeletionResult,
   type RecordingObservation,
   type RecordingOperationOptions,
 } from '@keesmod/eufy-mega-client';
@@ -78,13 +80,14 @@ function bridgeError(error: unknown): RecordingError {
 type RecordingScope = 'full' | 'preview' | 'playback';
 interface ListedRecording {
   record: MegaRecording;
-  scope: RecordingScope;
+  scope: RecordingScope | 'deletion';
 }
 
 export class MegaRecordings implements BackendRecordings {
   readonly diagnostics = new RecordingDiagnostics();
   private operation?: AbortController;
   private activePlayback?: AbortController;
+  private activeDeletion?: AbortController;
   /** A late day query must not mint handles after its session was revoked. */
   private previewGeneration = 0;
   private references = new Map<string, ListedRecording & { expires: number }>();
@@ -104,6 +107,7 @@ export class MegaRecordings implements BackendRecordings {
     private checkCapability: (serial: string) => Promise<RecordingScope> = async () => 'full',
     private readonly media = new RecordingTranscoder(),
     private readonly recorder?: RecordingQueryRecorder,
+    private readonly allowDeletion = false,
   ) {}
   get busy(): boolean {
     return !!this.operation;
@@ -117,6 +121,7 @@ export class MegaRecordings implements BackendRecordings {
   revokePreviews(): void {
     this.previewGeneration++;
     this.activePlayback?.abort();
+    this.activeDeletion?.abort();
     this.contexts.clear();
     for (const [id, ref] of this.references)
       if (ref.scope !== 'full') this.references.delete(id);
@@ -127,6 +132,7 @@ export class MegaRecordings implements BackendRecordings {
   /** A removed camera must not regain its old references if it returns later. */
   forgetCamera(serial: string): void {
     this.previewGeneration++;
+    this.activeDeletion?.abort();
     this.contexts.delete(serial);
     for (const [id, ref] of this.references)
       if (ref.record.deviceId === serial) this.references.delete(id);
@@ -203,6 +209,7 @@ export class MegaRecordings implements BackendRecordings {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       if (this.operation === operation) this.operation = undefined;
+      if (this.activeDeletion === operation) this.activeDeletion = undefined;
       if (this.activePlayback === operation) this.activePlayback = undefined;
       this.report(query, owners, calls, failure, started, camera);
     }
@@ -382,6 +389,9 @@ export class MegaRecordings implements BackendRecordings {
         // delete handles. Browsing a busy month must not evict an active list.
         const playbackId = scope === 'playback' && !summary ? randomBytes(16).toString('hex') : undefined;
         if (!summary) this.references.set(id, { record, scope: scope === 'full' ? 'full' : 'preview', expires });
+        const deletionId = this.allowDeletion && scope !== 'full' && !summary && record.deletionId &&
+          record.deletionId !== record.id && record.deletionId !== record.playbackId ? randomBytes(16).toString('hex') : undefined;
+        if (deletionId) this.references.set(deletionId, { record, scope: 'deletion', expires });
         if (playbackId) this.references.set(playbackId, { record, scope: 'playback', expires });
         return {
           id,
@@ -391,6 +401,7 @@ export class MegaRecordings implements BackendRecordings {
           bytes: record.bytes,
           thumbnail: record.thumbnail,
           ring: record.ring === true,
+          ...(deletionId ? { deletion_id: deletionId } : {}),
           ...(playbackId ? { playback_id: playbackId } : {}),
         };
       });
@@ -491,11 +502,37 @@ export class MegaRecordings implements BackendRecordings {
       return { deleted };
     });
   }
+  async deleteSelected({ serial, id }: RecordingRef, signal: AbortSignal): Promise<SelectedDeletion> {
+    const reject = (reason: RecordingDeletionResult['reason']): RecordingDeletionResult =>
+      ({outcome:'rejected', reason, sends:0, resultCode:null});
+    if (!this.allowDeletion || !RECORDING_ID.test(id)) return reject('changed');
+    let attempted = false;
+    try {
+      return await this.run(signal, 'delete', this.owners([serial]), async (client, abort) => {
+        const scope = await this.checkCapability(serial);
+        if (scope === 'full') return reject('changed');
+        const ref = this.reference(serial, id, scope);
+        if (ref.scope !== 'deletion' || !ref.record.deletionId) return reject('expired');
+        this.references.delete(id);
+        this.activeDeletion = this.operation;
+        attempted = true;
+        return client.deleteHomeBase2Recording(ref.record.deletionId, abort);
+      });
+    } catch (error) {
+      if (attempted) return {outcome:'unknown',reason:'uncertain',sends:null,resultCode:null};
+      if (error instanceof RecordingError) {
+        if (error.code === 'recording_expired') return reject('expired');
+        if (error.code === 'recording_unavailable') return reject('disconnected');
+        if (['live_busy','live_stopping','recording_busy'].includes(error.code)) return reject('busy');
+      }
+      return reject('changed');
+    }
+  }
   async thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer> {
     return this.run(signal, 'thumbnail', this.owners([serial]), async (client, _abort, options) => {
       const generation = this.previewGeneration;
       const { record, scope } = this.reference(serial, id, await this.checkCapability(serial));
-      if (scope === 'playback') throw new RecordingError('recording_expired', 410);
+      if (scope === 'playback' || scope === 'deletion') throw new RecordingError('recording_expired', 410);
       const data = await client.recordingThumbnail(record.id, options(record.stationId));
       if (scope === 'preview') this.checkPreviewSession(generation);
       return data;

@@ -3,7 +3,11 @@ import type { DiagnosticEvent } from './diagnostics.js';
 import type { EventEmitter } from 'node:events';
 import type { Readable } from 'node:stream';
 import type { LiveAdmission } from './streams.js';
-import type { LiveStartProgress } from '@keesmod/eufy-mega-client';
+import type { RecordingDeletionResult, LiveStartProgress } from '@keesmod/eufy-mega-client';
+
+// A client exception without a report cannot establish a transmission count.
+export type SelectedDeletion = RecordingDeletionResult |
+  { outcome:'unknown'; reason:'uncertain'; sends:null; resultCode:null };
 
 export interface Credentials {
   username: string;
@@ -134,6 +138,7 @@ export interface Recording {
   thumbnail: boolean;
   /** Present only for bounded previews. Never send the client's playback ID. */
   playback_id?: string;
+  deletion_id?: string;
   /** #400: the HomeBase recorded the clip for a doorbell press, from its own row. */
   ring: boolean;
 }
@@ -175,6 +180,7 @@ export interface BackendRecordings {
    * a camera and a recording ID of a bridge list. Resolves with the number of
    * records deleted once every HomeBase confirmed its delete commands.
    */
+  deleteSelected?(item: RecordingRef, signal: AbortSignal): Promise<SelectedDeletion>;
   delete(items: RecordingRef[], signal: AbortSignal): Promise<{ deleted: number }>;
   close(): void;
 }
