@@ -216,3 +216,20 @@ test('calendar summaries request only one HomeBase 2 page and leave full history
   assert.equal(full.complete,true);
   assert.equal(full.returned,1);
 });
+
+test('one-page summaries do not report errors and a partial disconnect retains its cause',async()=>{
+  const {client,devices}=fixture();
+  const reports=[];
+  const api=new MegaRecordings(()=>client as unknown as EufyMegaClient,()=>devices,()=>false,
+    async()=> 'preview',undefined,(_owner,report)=>reports.push(report));
+  client.listRecordingPreviews=async(_owner,_date,_ids,options)=>{
+    options.onObservation({owner:'station',code:options.previewFirstPageOnly?null:'device_disconnected'});
+    return {complete:false,truncated:true,returned:20,recordings:[]};
+  };
+  await api.timeline(['ONE'],day,signal,true);
+  assert.equal(reports.length,0);
+  await api.list('ONE',day,signal);
+  assert.equal(reports.length,1);
+  assert.equal(reports[0].observation.code,'device_disconnected');
+  assert.equal(reports[0].returned,200);
+});

@@ -30,7 +30,8 @@ and `end` is `end_reached`, `changed`, `limit`, `timeout` or `rejected`.
 A full first page and at least one advance demonstrate paging beyond 20.
 A short page ends the read without proving completeness. The check uses
 at most 64 reads with a 20-second continuation budget. After a cursor
-timeout, the connection skips later pages for that station.
+timeout, the client skips later pages for that station for 15 minutes.
+A later request can retry without a new login.
 It requests no thumbnails, footage or recording keys.
 
 Check `media.recordingPreviews` and `media.recordingPlayback` under
