@@ -1137,8 +1137,9 @@ test('HomeBase 2 unrouted pushes retain only known normalized field names', () =
   assert.equal(f.rows()[0]!.rejection, 'invalid_time');
   f.reporter.unroutedPush({ ...push, rejection: 'missing_identity' });
   f.reporter.unroutedPush({ ...push, rejection: 'missing_camera', model: null });
+  f.reporter.unroutedPush({ ...push, rejection: 'empty_fetch_id' });
   f.reporter.unroutedPush({ ...push, rejection: 'PRIVATE' });
-  assert.deepEqual(f.rows().map(row => row.rejection), ['invalid_time', 'missing_identity', 'missing_camera', undefined]);
+  assert.deepEqual(f.rows().map(row => row.rejection), ['invalid_time', 'missing_identity', 'missing_camera', 'empty_fetch_id', undefined]);
   assert.deepEqual(f.rows()[2]!.fields, ['event_type', 'fetch_id']);
   assert.doesNotMatch(JSON.stringify(f.rows()), /PRIVATE|person_name|pic_url/);
 });

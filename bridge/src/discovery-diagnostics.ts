@@ -232,7 +232,7 @@ const recordingQueries: ReadonlySet<unknown> = new Set(['list', 'calendar', 'thu
 const h2Rejections: ReadonlySet<unknown> = new Set([
   'missing_camera', 'unsupported_source', 'not_admitted', 'owner_mismatch', 'invalid_type',
   'channel_mismatch', 'unsupported_code', 'conflicting_event', 'invalid_time', 'missing_identity',
-  'invalid_fetch_id', 'person_without_fetch_id',
+  'empty_fetch_id', 'invalid_fetch_id', 'person_without_fetch_id',
 ]);
 const unroutedReasons: ReadonlySet<unknown> = new Set([
   'no_serial',
