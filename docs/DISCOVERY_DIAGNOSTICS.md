@@ -880,7 +880,8 @@ day. **Download diagnostics** also keeps it in `support.recent_events`.
 A HomeBase 2 list always warns “Some HomeBase 2 recordings for this day
 may be missing.” A short page does not prove complete coverage. A requested
 single-page detection summary is a successful read. It does not report an
-error when the page fills.
+error when the page fills. Calendar filters omit preview-only counts because
+the full list can enable playback after reading the remaining pages.
 
 An interrupted continuation can log `status=error` with `returned=200` because
 the list keeps earlier rows. A changed overlap gives `history_changed`.
@@ -889,10 +890,33 @@ timeout the client skips continuation on that station for 15 minutes.
 The next full-page day can retry without signing in again. For page counts
 and the end reason see [the read-only paging check](USAGE.md#homebase-2-diagnostics).
 
+With bridge 0.8.63, client 0.31.18 and playback enabled, a list with
+**Preview only** recordings produces a `recording_query` record. It counts
+each affected entry once by the first check it or another entry for the same
+file fails.
+
+| Field | Reason |
+|---|---|
+| `preview_only_path` | Invalid recording path, conflicting references, oversized page or a file time mismatch on an unreliable list |
+| `preview_only_account` | The recording belongs to another account than the owner |
+| `preview_only_storage` | Non-local storage or a cloud copy on an unreliable list |
+| `preview_only_locked` | The recording is locked |
+| `preview_only_key` | The current station key is missing or its ID does not match |
+
+Interrupted paging, missing history or entries from another day make a list
+unreliable. The counts contain no clip times, file paths or account identifiers. The bridge
+suppresses repeats when only the positive counts change. Integration 0.8.72
+keeps the fields in **Download diagnostics**. With an earlier integration, read
+them in the bridge log.
+
 ### Deleted recordings
 
-From bridge 0.8.62 with client 0.31.17-beta.1 every delete from the Eufy Events
-card that reaches the client leaves a `recording_query` record with
+On HomeBase 2, bridge 0.8.63 logs the result of a single deletion separately
+as `HomeBase 2 recording deletion`. The line gives the outcome, reason, send
+count, result code and elapsed milliseconds.
+
+On HomeBase 3, from bridge 0.8.62 with client 0.31.17-beta.1 every delete
+from the Eufy Events card that reaches the client leaves a `recording_query` record with
 `query=delete`, also when it succeeds. A delete the bridge refuses first, such
 as while live view runs, leaves none ([issue #499](https://github.com/keesmod/ha-eufy-cam/issues/499)).
 The client first reads the days of the recordings again, then sends delete

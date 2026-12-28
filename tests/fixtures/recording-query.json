@@ -1,5 +1,5 @@
 {
-  "description": "Representative recording_query rows of bridge 0.8.39 as emitted into recent_events and onto the 'Eufy discovery:' log line, without the diagnostic, schema and timestamp fields every row carries. Since bridge 0.8.55 every row carries history_pages, the 10011 pages of a capped HomeBase 3 day (#380). The paged_day rows are such a list on a HomeBase 3, whose last page is a 10011 page of 50 rows. The probe rows are the opt-in standalone recording probe at login (#178), which has no HTTP answer and so returned null. The download rows are HomeBase 3 transfers that ended at their 40 s deadline. Since bridge 0.8.57 with client 0.31.12 a download row carries its camera and what its transfer saw (#403): the download_accepted_silent row got result 0 and no announcement, the download_unanswered row no command result. Since client 0.31.12-beta.3 a download row also counts what reached the session, and the download_discarded row is a stream the session dropped for its key. Since client 0.31.12-beta.4 a download row also says whether the session started a transfer without audio at its finish, and whether the announcement moved the transfer to another channel, null without an announcement. The HA download keeps each row unchanged. Since bridge 0.8.62 with client 0.31.17-beta.1 a delete row records a delete of listed recordings (#499), whose last page is its last delete command 10001: the delete_failed row is a HomeBase that refused that command after the day read.",
+  "description": "Representative recording_query rows of bridge 0.8.39 as emitted into recent_events and onto the 'Eufy discovery:' log line, without the diagnostic, schema and timestamp fields every row carries. Since bridge 0.8.55 every row carries history_pages, the 10011 pages of a capped HomeBase 3 day (#380). The paged_day rows are such a list on a HomeBase 3, whose last page is a 10011 page of 50 rows. The probe rows are the opt-in standalone recording probe at login (#178), which has no HTTP answer and so returned null. The download rows are HomeBase 3 transfers that ended at their 40 s deadline. Since bridge 0.8.57 with client 0.31.12 a download row carries its camera and what its transfer saw (#403): the download_accepted_silent row got result 0 and no announcement, the download_unanswered row no command result. Since client 0.31.12-beta.3 a download row also counts what reached the session, and the download_discarded row is a stream the session dropped for its key. Since client 0.31.12-beta.4 a download row also says whether the session started a transfer without audio at its finish, and whether the announcement moved the transfer to another channel, null without an announcement. The HA download keeps each row unchanged. Since bridge 0.8.62 with client 0.31.17-beta.1 a delete row records a delete of listed recordings (#499), whose last page is its last delete command 10001: the delete_failed row is a HomeBase that refused that command after the day read. Since bridge 0.8.63 with client 0.31.18 a HomeBase 2 list with playback enabled also counts its preview-only recordings by reason (#550): the preview_only_day row has one file outside the camera directory and two locked recordings.",
   "rows": {
     "silent_timeout": {
       "event": "recording_query",
@@ -548,6 +548,42 @@
       "rows_other_day": 0,
       "rows_cipher_id": 12,
       "returned": 503
+    },
+    "preview_only_day": {
+      "event": "recording_query",
+      "report": 3,
+      "device_ref": 2,
+      "model": "T8010",
+      "query": "list",
+      "owner": "station",
+      "status": "completed",
+      "reason": null,
+      "result_code": null,
+      "session_open": true,
+      "query_stage": "validate",
+      "elapsed_ms": 4210,
+      "pages": 1,
+      "history_pages": 0,
+      "query_limit": 20,
+      "query_answered": true,
+      "ack_code": 0,
+      "query_result_code": 0,
+      "query_rows": 8,
+      "unhandled_replies": 0,
+      "unhandled_reason": null,
+      "unhandled_result_code": null,
+      "rows_own": 8,
+      "rows_other_device": 0,
+      "rows_station_mismatch": 0,
+      "rows_invalid_time": 0,
+      "rows_other_day": 0,
+      "rows_cipher_id": 8,
+      "preview_only_path": 1,
+      "preview_only_account": 0,
+      "preview_only_storage": 0,
+      "preview_only_locked": 2,
+      "preview_only_key": 0,
+      "returned": 200
     }
   }
 }

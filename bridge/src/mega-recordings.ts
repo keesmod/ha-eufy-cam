@@ -22,6 +22,7 @@ import { AudioFrameLog } from './eld-audio.js';
 import type { BackendRecordings, RecordingPage, RecordingRef } from './backend.js';
 import {
   connectionAttempt,
+  hasPreviewOnly,
   type RecordingQuery,
   type RecordingQueryReport,
   type StationConnectionDetail,
@@ -218,8 +219,9 @@ export class MegaRecordings implements BackendRecordings {
    * Records the client operations of one request (#152): each operation on an
    * experimental standalone owner except a successful thumbnail, each failed
    * operation on any owner, each list that read a capped HomeBase 3 day page
-   * by page (#380), so a successful paged read shows in the log, and each
-   * delete (#499), so the log shows every delete sent to a HomeBase. A generic
+   * by page (#380), so a successful paged read shows in the log, each
+   * HomeBase 2 day list with preview-only recordings (#550), and each
+   * HomeBase 3 delete (#499). HomeBase 2 deletes have a separate log line. A generic
    * recording_unavailable that no client report explains is recorded with the
    * bridge's own reason.
    */
@@ -238,6 +240,7 @@ export class MegaRecordings implements BackendRecordings {
         observation.code !== null ||
         (observation.owner === 'standalone' && query !== 'thumbnail') ||
         pagedDay(query, observation) ||
+        (query === 'list' && hasPreviewOnly(observation)) ||
         query === 'delete'
       )
         this.record(owner, { query, observation, connection, returned, camera });
@@ -349,7 +352,21 @@ export class MegaRecordings implements BackendRecordings {
         if (stationSerials.some(serial => (scopes.get(serial) !== 'full') !== bounded))
           throw new RecordingError('history_incomplete', 503);
         this.metrics.queries++;
-        const previewOptions = () => ({ ...options(id), previewFirstPageOnly: summary, previewDeadline });
+        const previewOptions = (): RecordingOperationOptions => {
+          const settings = options(id);
+          // A detection summary reads just one page. Its provisional playback
+          // decisions can change after paging, so keep only the query outcome.
+          if (summary) {
+            const observe = settings.onObservation;
+            settings.onObservation = (observation) => {
+              try {
+                const { previewOnly, ...query } = observation;
+                observe?.(query);
+              } catch { /* An unreadable diagnostic must not fail the calendar. */ }
+            };
+          }
+          return { ...settings, previewFirstPageOnly: summary, previewDeadline };
+        };
         const result = bounded
           ? await client.listRecordingPreviews(id, date, stationSerials, previewOptions())
           : await client.listRecordings(id, date, stationSerials, options(id));

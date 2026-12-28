@@ -36,24 +36,9 @@ activity anywhere on the station. The client checks overlapping pages of
 date. HomeBase 2 always warns that recordings may be missing, even on a
 marked day with no rows. The list retains rows up to the first failed
 overlap or invalid older entry. Detection summaries use the first page
-only. Paging beyond the first page is not yet confirmed on hardware.
+only. Paging beyond the first page is software-verified.
 A mixed view keeps complete HomeBase 3 history checks. No HomeBase 2 entry
 can be selected for bulk deletion.
-
-After installing a bridge with the paging client, a bridge administrator
-can check one camera and day over the authenticated local connection.
-Close live view, then send one
-`GET /v1/recordings?cameras=<camera>&date=YYYY-MM-DD&summary=paging`
-with the existing bridge authorization header. Keep the URL and header
-private. Only share the four fields of a successful response. `pages`
-counts answered pages, `rows` lists their sizes, `advances` counts extensions
-and `end` is `end_reached`, `changed`, `limit`, `timeout` or `rejected`.
-A full first page and at least one advance demonstrate paging beyond 20.
-A short page ends the read without proving completeness. The check uses
-at most 64 reads with a 20-second continuation budget. After a cursor
-timeout, the client skips later pages for that station for 15 minutes.
-A later request can retry without a new login.
-It requests no thumbnails, footage or recording keys.
 
 After installing a bridge with the paging client, a bridge administrator
 can check one camera and day over the authenticated local connection.
@@ -76,9 +61,18 @@ The second requires [owner opt-in](INSTALLATION.md#homebase-2-playback).
 Only eligible entries have a play action. **Preview only** means the
 thumbnail can be viewed but the bridge has no playback reference for that
 entry. This can happen with locked clips or when the current station key
-does not match. Updating the thumbnail does not enable playback. If a clip
-expires, reload the day. If playback fails, check the EU session, bridge
-connection and [available memory](RECORDING_STORAGE.md#homebase-2-playback).
+is missing or does not match. When paging reaches the end and all entries
+have history for that day, a local recording can play even if its file time
+differs from the start time or it also has a cloud copy.
+
+A conflicting entry for the same file blocks playback, even on a repeated
+or discarded page. If the HomeBase changes a recording's start or end
+time, reload the list to select the current entry. A page with more than
+20 rows exceeds the station's response limit and expires the station's
+previous selections. The [diagnostics](DISCOVERY_DIAGNOSTICS.md#homebase-2-history-pages)
+count refused entries by reason. If a clip expires, reload the day. If
+playback fails, check the EU session, bridge connection and
+[available memory](RECORDING_STORAGE.md#homebase-2-playback).
 Share only model, firmware, capability states and sanitized result codes.
 Keep recording URLs, keys, timestamps and footage private.
 
@@ -491,15 +485,15 @@ time, such as `front_door_2026-09-05_12-06-33.mp4`.
 
 ### HomeBase 2 deletion
 
-Experimental, off by default and not yet confirmed on hardware. Deletion is
-permanent. The bridge must use the Eufy owner account. In the bridge app,
-enable `homebase2_deletion` under **Configuration**, save and restart.
+Experimental, off by default and confirmed for one recording on one
+T8140-R. Deletion is permanent. The bridge must use the Eufy owner account.
+In the bridge app, enable `homebase2_deletion` under **Configuration**, save and restart.
 For Docker set `EUFY_HOMEBASE2_DELETION=true` and recreate the container.
 Playback is independent. Turn the option off and restart to disable deletion.
 
 In **Eufy Events**, load the day as a Home Assistant administrator. Choose
 **Delete** for one unlocked T8140-R recording on firmware 3.0.8.6.
-A duplicate storage path disqualifies those entries. A picture without
+A cloud copy or duplicate storage path disqualifies an entry. A picture without
 history or an entry from an adjacent day prevents deletion from the list.
 After a timeout or a paging limit, **Delete** is hidden because unread
 rows could share the same storage path. Reaching the end of paging does

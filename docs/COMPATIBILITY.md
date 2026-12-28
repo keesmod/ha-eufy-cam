@@ -1046,8 +1046,11 @@ Alarm actions were not tested.
 
 For [#554](https://github.com/keesmod/ha-eufy-cam/issues/554), software tests
 cover the owner's [Guard Mode selector and alarm panel](USAGE.md#homebase-2-guard-mode)
-on this T8010 profile, including a mixed account. No security mode was
-changed on a physical HomeBase 2. Shared accounts remain read-only.
+on this T8010 profile, including a mixed account. Viewer 0.8.72-beta.7 with
+bridge 0.8.63-beta.7 and client 0.31.18-beta.6 confirmed Home and then
+Disarmed within two seconds each on one T8010. Shared accounts remain read-only.
+The same installation confirmed deletion of one selected recording in
+under a second. A fresh read of both marked days showed only that clip missing.
 
 For [#550](https://github.com/keesmod/ha-eufy-cam/issues/550) the same site
 ran Home Assistant Core 2026.12.3 on HAOS with [Viewer 0.8.72-beta.6](https://github.com/keesmod/ha-eufy-cam/releases/tag/v0.8.72-beta.6),
@@ -1083,12 +1086,12 @@ camera and firmware combinations remain unverified.
 | Motion and person events | Experimental Mega pushes for T8140-R 3.0.8.6 on T8010 3.4.2.6, not yet confirmed on hardware | Hardware validated |
 | Doorbell events | Unsupported | Hardware validated |
 | Calendar and limited history | Hardware validated | Hardware validated |
-| JPEG thumbnails | Experimental (distorted in 0.8.72-beta.6) | Hardware validated |
+| JPEG thumbnails | Hardware validated | Hardware validated |
 | Complete day history | Unsupported, paging is experimental | Hardware validated |
 | Recording playback in HA | Hardware validated (one T8140-R clip, EU owner opt-in) | Hardware validated |
-| Recording deletion | [Experimental, one clip](USAGE.md#homebase-2-deletion), not yet confirmed on hardware | Hardware validated |
+| Recording deletion | Hardware validated ([one T8140-R clip](USAGE.md#homebase-2-deletion), owner opt-in) | Hardware validated |
 | Read Guard Mode and current mode | Hardware validated | Hardware validated |
-| Select Away, Home and Disarmed | Implemented, hardware test required (owner) | Hardware validated for mode changes, individual modes not recorded |
+| Select Away, Home and Disarmed | Hardware validated for Home and Disarmed (owner), Away hardware test required | Hardware validated for mode changes, individual modes not recorded |
 | Select Schedule, Geofencing and named custom modes | Experimental (owner) | Implemented, hardware test required for each mode |
 | Select keypad Off | Unsupported | Hardware validated |
 | Alarm state | Unknown | Experimental |
