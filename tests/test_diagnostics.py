@@ -197,7 +197,7 @@ async def test_download_without_successful_setup(hass, failure):
         AsyncMock(return_value=response, side_effect=failure),
     ) as request:
         result = await async_get_config_entry_diagnostics(hass, entry)
-    request.assert_awaited_once_with("GET", "/v1/diagnostics")
+    request.assert_awaited_once_with("GET", "/v1/diagnostics?refresh=homebase2")
     assert result["active_viewers"] == 0
     assert result["bridge_available"] is None
     assert result["home_assistant"] != "unavailable"
@@ -1811,3 +1811,45 @@ def test_inventory_only_station_diagnostics_are_bounded():
     row = support_report(report)["last_discovery"][-2]
     assert row.get("parent_inventory_row") is None
     assert "PRIVATE" not in json.dumps(row)
+
+
+def test_homebase2_switch_reports_allow_only_bounded_channels_and_values():
+    key = "homebase2_switch_reports"
+    base = {"schema": 2, "last_discovery": [], "recent_events": []}
+    assert support_report(base)[key] is None
+    refresh = "homebase2_switch_refresh"
+    assert support_report({**base, refresh: "busy"})[refresh] == "busy"
+    assert refresh not in support_report({**base, refresh: "PRIVATE"})
+    row = {
+        "owner_ref": 1,
+        "status": "observed",
+        "refresh": "failed",
+        "received_at_ms": 123456,
+        "channel": 0,
+        "sample": 3,
+        "99904": 0,
+        "1035": 1,
+        "2001": "other",
+    }
+    raw = [
+        {**row, "serial": "PRIVATE", "1234": "PRIVATE"},
+        None,
+        {**row, "channel": 255},
+        {**row, "sample": False},
+        {**row, "owner_ref": "PRIVATE"},
+        {**row, "received_at_ms": False},
+        {**row, "refresh": "PRIVATE"},
+        {**row, "status": "PRIVATE"},
+        {**row, "channel": 2, "99904": True, "1035": "PRIVATE"},
+    ]
+    assert support_report({**base, key: raw})[key] == [
+        row,
+        {**row, "channel": 2, "99904": None, "1035": None},
+    ]
+    assert len(support_report({**base, key: [row] * 300})[key]) == 255
+    for status in ("no_camera", "not_loaded"):
+        only = support_report(
+            {**base, key: [{**row, "status": status, "refresh": "busy"}]}
+        )[key][0]
+        assert only["status"] == status and only["refresh"] == "busy"
+        assert only["channel"] is None and only["99904"] is None
