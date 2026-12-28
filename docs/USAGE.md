@@ -27,8 +27,10 @@ can be selected for deletion.
 Check `media.recordingPreviews` and `media.recordingPlayback` under
 `support.last_discovery`. The first allows calendar, day previews and JPEGs.
 The second requires [owner opt-in](INSTALLATION.md#homebase-2-playback).
-Only eligible entries have a play action. Locked clips and recordings
-without a matching current station key stay preview-only. If a clip
+Only eligible entries have a play action. **Preview only** means the
+thumbnail can be viewed but the bridge has no playback reference for that
+entry. This can happen with locked clips or when the current station key
+does not match. Updating the thumbnail does not enable playback. If a clip
 expires, reload the day. If playback fails, check the EU session, bridge
 connection and [available memory](RECORDING_STORAGE.md#homebase-2-playback).
 Share only model, firmware, capability states and sanitized result codes.
@@ -163,6 +165,12 @@ card per view, because two cards that load at the same moment refuse each
 other. One card covers every camera through its camera filter.
 
 ### Filter recording days
+
+Open **Calendar** on the Events card or in a camera's **Recordings** dialog.
+Pick a month and year from the dropdowns. The dots follow the selected
+month. The list stays on its current day until you choose a day in the grid.
+To reach an older year, select the earliest year shown or enter a date in
+the day field.
 
 From integration 0.8.72 with bridge 0.8.63, open **Calendar** and choose
 one or more options under **Type** ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)).
