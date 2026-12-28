@@ -232,6 +232,13 @@ function discoveryDetail(issue: DiscoveryIssue): string | undefined {
 /** The cloud refused the session token, and the client ended that session (#417). */
 const sessionRefused = (error: unknown): boolean =>
   error instanceof EufyError && error.code === 'authentication_required';
+/** These discovery failures do not reject the credentials or the saved inventory. */
+function temporaryDiscoveryFailure(error: unknown): error is EufyError {
+  if (!(error instanceof EufyError)) return false;
+  if (error.code !== 'http_error') return ['request_failed', 'request_timeout', 'devices_busy'].includes(error.code);
+  const status = error.remoteCode ?? 0;
+  return status === 408 || status === 429 || (status >= 500 && status < 600);
+}
 const authState = (state: MegaAuth): AuthState => {
   switch (state.state) {
     case 'connected':
@@ -1334,8 +1341,14 @@ export class MegaBackend extends EventEmitter implements Backend {
         signedIn = this.client.connected;
         if (!this.streams.size && !this.recordings.busy) await this.discover();
       } else if (this.pendingRecordingDiscovery && !this.streams.size && !this.recordings.busy && !this.liveBusy()) {
-        // Retry only discovery on the next idle refresh after a busy or failed read.
-        await this.discover();
+        // A temporary inventory failure keeps previews revoked. Still let other
+        // stations and push recover on this authenticated session.
+        try {
+          await this.discover();
+        } catch (error) {
+          if (this.closed || !this.client.connected || !temporaryDiscoveryFailure(error)) throw error;
+          this.emit('backend_fault', error.code);
+        }
       }
       if (!this.streams.size && !this.recordings.busy && !this.liveBusy()) {
         for (const [id, state] of this.stationStates) {
@@ -1611,7 +1624,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         battery: d.battery,
         // The bound the bridge enforces for this camera, in whole seconds (#381).
         live_max_seconds: Math.round(this.liveBoundMs(d.id) / 1000),
-        capabilities: this.capabilities.get(d.id),
+        capabilities: this.cameraCapabilities(d.id),
         ...(!this.pendingRecordingDiscovery && this.capabilities.get(d.id)?.recordingPreviews?.available
           ? { recording_context: this.recordings.context(d.id, d.stationId) } : {}),
         snapshot_received_at: this.pictures.get(d.id)?.received ?? null,
@@ -1622,7 +1635,16 @@ export class MegaBackend extends EventEmitter implements Backend {
       }));
   }
   cameraCapabilities(serial: string): CameraCapabilities | undefined {
-    return this.devices.get(serial)?.kind === 'camera' ? this.capabilities.get(serial) : undefined;
+    const caps = this.devices.get(serial)?.kind === 'camera' ? this.capabilities.get(serial) : undefined;
+    if (!this.pendingRecordingDiscovery || !caps?.recordingPreviews?.available) return caps;
+    // The Events card queries all readable cameras before filtering. Keep
+    // full-history siblings usable while the bounded owner is unverified.
+    const unavailable = { available: false, status: 'unsupported', reason: 'device_initialization_failed' } as const;
+    return {
+      ...caps,
+      recordingPreviews: unavailable,
+      ...(caps.recordingPlayback?.available ? { recordingPlayback: unavailable } : {}),
+    };
   }
   cameraModel(serial: string): string | undefined {
     const device = this.devices.get(serial);

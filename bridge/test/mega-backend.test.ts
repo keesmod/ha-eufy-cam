@@ -5895,3 +5895,117 @@ test('reauthentication withdraws bounded playback before a failed discovery and 
     } finally { await f.backend.close(); }
   }
 });
+
+function mixedRecordingFixture() {
+  const f = fixture(1, 120, false, false, true, undefined, undefined, true);
+  const counters = { discoveries: 0, reconnects: 0, events: 0 };
+  const faults: string[] = [];
+  let unavailable = false;
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  const caps = f.client.getCameraCapabilities;
+  f.client.getCameraCapabilities = async serial => {
+    const current = await caps(serial);
+    if (serial === 'CAM') return current;
+    return {
+      ...current,
+      recordings: { available: false, status: 'unsupported', reason: 'camera_media_unverified' },
+      recordingPreviews: current.live,
+      recordingPlayback: current.live,
+    };
+  };
+  f.client.connect = async () => {
+    f.client.connected = true;
+    return { state: 'connected' };
+  };
+  f.client.discoverDevices = async () => {
+    counters.discoveries++;
+    if (unavailable) throw new EufyError('http_error', 503);
+    return {
+      devices: [
+        ...devices,
+        { ...devices[0]!, id: 'SECOND', stationId: 'SECOND', model: 'T8010', firmware: '3.4.2.6' },
+        { ...devices[1]!, id: 'PAIR', stationId: 'SECOND', model: 'T8140-R', firmware: '3.0.8.6' },
+      ],
+      relationships: [], issues: [],
+    };
+  };
+  const connect = f.client.connectStation;
+  f.client.connectStation = async () => {
+    if (unavailable) counters.reconnects++;
+    return connect();
+  };
+  f.client.startEvents = async () => {
+    if (unavailable) counters.events++;
+    f.client.eventStatus.connected = true;
+  };
+  f.backend.on('backend_fault', code => faults.push(code));
+  return {
+    ...f, counters, faults, refresh,
+    async interrupt() {
+      unavailable = true;
+      f.client.connected = false;
+      await refresh();
+    },
+    async recover() {
+      unavailable = false;
+      await refresh();
+    },
+  };
+}
+
+test('failed discovery hides both bounded permissions from a mixed timeline until rediscovery', async () => {
+  const f = mixedRecordingFixture();
+  const pair = () => f.backend.inventory().find(row => row.serial === 'PAIR')!;
+  const readable = () => f.backend.inventory().filter(({ capabilities }) =>
+    capabilities?.recordings.available !== false || capabilities?.recordingPreviews?.available
+  ).map(row => row.serial);
+  try {
+    await f.backend.login(account);
+    assert.deepEqual(readable(), ['CAM', 'PAIR']);
+    await f.interrupt();
+    assert.deepEqual(readable(), ['CAM']);
+    assert.equal(pair().capabilities?.recordingPreviews?.available, false);
+    assert.equal(pair().capabilities?.recordingPlayback?.available, false);
+    assert.equal(pair().recording_context, undefined);
+    assert.deepEqual(pair().capabilities, f.backend.cameraCapabilities('PAIR'));
+    assert.equal(f.backend.cameraCapabilities('CAM')?.recordings.available, true);
+    assert.equal(pair().capabilities?.live.available, true);
+    await f.recover();
+    assert.deepEqual(readable(), ['CAM', 'PAIR']);
+    assert.equal(pair().capabilities?.recordingPlayback?.available, true);
+    assert.ok(pair().recording_context);
+  } finally { await f.backend.close(); }
+});
+
+test('a failing preview discovery retry does not starve other station and push recovery', async () => {
+  const f = mixedRecordingFixture();
+  try {
+    await f.backend.login(account);
+    await f.interrupt();
+    f.client.eventStatus.connected = false;
+    f.client.emit('station', { ...await f.client.refreshStationState(), id: 'BASE', connected: false });
+    await f.refresh();
+    await f.refresh();
+    assert.deepEqual(f.counters, { discoveries: 4, reconnects: 1, events: 1 });
+    assert.deepEqual(f.faults, ['http_error', 'http_error', 'http_error']);
+    assert.equal(f.backend.stations.inventory().find(row => row.serial === 'BASE')?.connected, true);
+    assert.equal(f.backend.cameraCapabilities('PAIR')?.recordingPreviews?.available, false);
+    await f.recover();
+    assert.equal(f.backend.cameraCapabilities('PAIR')?.recordingPreviews?.available, true);
+  } finally { await f.backend.close(); }
+});
+
+test('a refused inventory retry cannot restart push or reconnect using the rejected inventory', async () => {
+  const f = mixedRecordingFixture();
+  try {
+    await f.backend.login(account);
+    await f.interrupt();
+    f.client.eventStatus.connected = false;
+    f.client.emit('station', { ...await f.client.refreshStationState(), id: 'BASE', connected: false });
+    f.client.discoverDevices = async () => { throw new EufyError('http_error', 403); };
+    await f.refresh();
+    assert.equal(f.counters.reconnects, 0);
+    assert.equal(f.counters.events, 0);
+    assert.equal(f.backend.cameraCapabilities('PAIR')?.recordingPreviews?.available, false);
+  } finally { await f.backend.close(); }
+});
