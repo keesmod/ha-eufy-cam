@@ -6009,3 +6009,38 @@ test('a refused inventory retry cannot restart push or reconnect using the rejec
     assert.equal(f.backend.cameraCapabilities('PAIR')?.recordingPreviews?.available, false);
   } finally { await f.backend.close(); }
 });
+
+test('a later transport error cannot activate a rejected inventory during reconnect or push recovery', async () => {
+  const f = mixedRecordingFixture();
+  const discover = f.client.discoverDevices;
+  try {
+    await f.backend.login(account);
+    const old = f.backend.inventory().find(row => row.serial === 'PAIR')!.recording_context;
+    f.client.discoverDevices = async () => ({ devices: [], relationships: [], issues: [] });
+    await f.interrupt();
+    f.client.discoverDevices = discover;
+    f.client.eventStatus.connected = false;
+    f.client.emit('station', { ...await f.client.refreshStationState(), id: 'BASE', connected: false });
+    await f.refresh();
+    await f.refresh();
+    assert.equal(f.counters.reconnects, 0);
+    assert.equal(f.counters.events, 0);
+    assert.equal(f.client.eventStatus.connected, false);
+    assert.equal(f.backend.inventory().find(row => row.serial === 'PAIR')!.recording_context, undefined);
+    assert.equal(f.backend.canStartLive('CAM'), false);
+    await assert.rejects(f.backend.startLive('CAM'), /Camera unavailable/);
+    let capabilityReads = 0;
+    const get = f.client.getCameraCapabilities;
+    f.client.getCameraCapabilities = async serial => { capabilityReads++; return get(serial); };
+    f.client.emit('device', devices[1]);
+    await assert.rejects(f.backend.recordings.calendar(['CAM'], '2026-09', new AbortController().signal),
+      { code: 'recording_unavailable', status: 503 });
+    assert.equal(capabilityReads, 0);
+    await f.recover();
+    assert.equal(f.client.eventStatus.connected, true);
+    assert.ok(f.backend.canStartLive('CAM'));
+    const restored = f.backend.inventory().find(row => row.serial === 'PAIR')!.recording_context;
+    assert.ok(restored && restored !== old);
+    assert.equal(f.backend.cameraCapabilities('CAM')?.recordings.available, true);
+  } finally { await f.backend.close(); }
+});

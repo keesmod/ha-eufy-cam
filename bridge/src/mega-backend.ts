@@ -756,6 +756,11 @@ export class MegaBackend extends EventEmitter implements Backend {
   private ready = false;
   /** A replacement session has not yet verified the owners of the bounded cameras. */
   private pendingRecordingDiscovery = false;
+  /** A returned inventory already lives in the client. A failed cloud read leaves it there. */
+  private inventoryUnverified = false;
+  private get deviceClient(): EufyMegaClient | undefined {
+    return this.inventoryUnverified ? undefined : this.client;
+  }
   /** Whether the listed cameras without a match were logged (#381). */
   private unmatchedReported = false;
   private readonly liveAudio = new LiveAudioDiagnostics();
@@ -813,11 +818,13 @@ export class MegaBackend extends EventEmitter implements Backend {
       throw new Error('liveMaxSecondsCameras must map at most 100 camera serials to whole numbers of seconds from 120 to 3600');
     this.on('backend_fault', (code) => this.discoveryDiagnostics.fault(code));
     this.recordings = new MegaRecordings(
-      () => this.client,
+      () => this.deviceClient,
       () => [...this.devices.values()],
       liveBusy,
       async (serial) => {
-        const capabilities = await this.client!.getCameraCapabilities(serial);
+        const client = this.deviceClient;
+        if (!client) throw new RecordingError('recording_unavailable', 503);
+        const capabilities = await client.getCameraCapabilities(serial);
         if (capabilities.recordings.available) return 'full';
         if (!this.pendingRecordingDiscovery && capabilities.recordingPreviews?.available === true)
           return this.homeBase2Playback && capabilities.recordingPlayback?.available === true ? 'playback' : 'preview';
@@ -828,33 +835,33 @@ export class MegaBackend extends EventEmitter implements Backend {
       (owner, report) => this.discoveryDiagnostics.recording(owner, report),
     );
     this.stations = new MegaStations(
-      () => this.client,
+      () => this.deviceClient,
       () => [...this.devices.values()],
       this.stationStates,
       () => this.emit('change'),
     );
     this.presets = new MegaPresets(
-      () => this.client,
+      () => this.deviceClient,
       (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.presets?.available === true,
       () => this.emit('change'),
     );
     this.panTilts = new MegaPanTilts(
-      () => this.client,
+      () => this.deviceClient,
       (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.panTilt?.available === true,
       () => this.emit('change'),
     );
     this.talkbacks = new MegaTalkbacks(
-      () => this.client,
+      () => this.deviceClient,
       (serial) => this.hasCamera(serial) && this.capabilities.get(serial)?.talkback?.available === true,
       () => this.emit('change'),
     );
     this.lights = new MegaLights(
-      () => this.client,
+      () => this.deviceClient,
       (serial) => this.lightAvailable(serial),
       () => this.emit('change'),
     );
     this.enables = new MegaEnables(
-      () => this.client,
+      () => this.deviceClient,
       (serial) => this.enableAvailable(serial),
       () => this.emit('change'),
     );
@@ -1114,6 +1121,9 @@ export class MegaBackend extends EventEmitter implements Backend {
     const reportedStates = new Map<string, StationState>();
     try {
       result = await client.discoverDevices();
+      // The next device call loads this inventory. Block it until the bridge
+      // accepts the rows, even if a later retry fails before returning any.
+      this.inventoryUnverified = true;
       this.discoveryDiagnostics.prepare(result);
       const { devices, issues } = result;
       const reported = new Set<string>();
@@ -1145,6 +1155,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       expected = await migrationInventory(this.storage);
       baselineChecked = true;
       verifyInventory(expected, devices);
+      this.inventoryUnverified = false;
       // A discovery row has no light state, and its camera state is the cloud
       // value, which can lag an accepted command. Keep the known ones until the
       // client's row is read below (#388, #396).
@@ -1340,7 +1351,8 @@ export class MegaBackend extends EventEmitter implements Backend {
         if (this.auth.state !== 'connected') return;
         signedIn = this.client.connected;
         if (!this.streams.size && !this.recordings.busy) await this.discover();
-      } else if (this.pendingRecordingDiscovery && !this.streams.size && !this.recordings.busy && !this.liveBusy()) {
+      } else if ((this.pendingRecordingDiscovery || this.inventoryUnverified) &&
+          !this.streams.size && !this.recordings.busy && !this.liveBusy()) {
         // A temporary inventory failure keeps previews revoked. Still let other
         // stations and push recover on this authenticated session.
         try {
@@ -1350,6 +1362,7 @@ export class MegaBackend extends EventEmitter implements Backend {
           this.emit('backend_fault', error.code);
         }
       }
+      if (this.inventoryUnverified) return;
       if (!this.streams.size && !this.recordings.busy && !this.liveBusy()) {
         for (const [id, state] of this.stationStates) {
           if (this.closed) return;
@@ -1396,7 +1409,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     }
   }
   private async refreshCapabilities(id: string): Promise<void> {
-    const client = this.client;
+    const client = this.deviceClient;
     if (!client) return;
     try {
       const capabilities = await client.getCameraCapabilities(id);
@@ -1483,7 +1496,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     );
   }
   canStartLive(serial: string): LiveAdmission {
-    if (!this.capabilities.get(serial)?.live.available || this.streams.has(serial)) return false;
+    if (this.inventoryUnverified || !this.capabilities.get(serial)?.live.available || this.streams.has(serial)) return false;
     const station = this.devices.get(serial)?.stationId;
     if (!station) return false;
     // Starting cameras count: the client rejects a start beyond its own limit
@@ -1508,11 +1521,11 @@ export class MegaBackend extends EventEmitter implements Backend {
     return this.liveMaxSecondsMains * 1000;
   }
   async startLive(serial: string, maxDurationMs?: number, onProgress?: (progress: LiveStartProgress) => void): Promise<void> {
-    if (!this.client || !this.hasCamera(serial) || this.streams.has(serial))
+    const client = this.deviceClient;
+    if (!client || !this.hasCamera(serial) || this.streams.has(serial))
       throw new Error('Camera unavailable');
     // The caller may lower the bound, never raise it above this camera's own.
     const bound = Math.min(maxDurationMs ?? this.liveBoundMs(serial), this.liveBoundMs(serial));
-    const client = this.client;
     const abort = new AbortController();
     const owned: {
       abort: AbortController;
