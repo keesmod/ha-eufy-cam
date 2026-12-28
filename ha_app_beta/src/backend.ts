@@ -3,7 +3,11 @@ import type { DiagnosticEvent } from './diagnostics.js';
 import type { EventEmitter } from 'node:events';
 import type { Readable } from 'node:stream';
 import type { LiveAdmission } from './streams.js';
-import type { LiveStartProgress } from '@keesmod/eufy-mega-client';
+import type { RecordingDeletionResult, LiveStartProgress } from '@keesmod/eufy-mega-client';
+
+// A client exception without a report cannot establish a transmission count.
+export type SelectedDeletion = RecordingDeletionResult |
+  { outcome:'unknown'; reason:'uncertain'; sends:null; resultCode:null };
 
 export interface Credentials {
   username: string;
@@ -87,6 +91,8 @@ export interface StationInfo {
   modes: number[];
   /** Further settable modes, today only 6 (Off) on a HomeBase with an admitted keypad (#275). */
   extra_modes: number[];
+  /** Do not append a reported but unselectable keypad mode to the selector (#554). */
+  listed_modes_only?: true;
   /** The names from the Eufy app of the custom modes 3, 4 and 5, by mode number (#538). Empty without names. */
   mode_names: Record<string, string>;
 }
@@ -132,6 +138,7 @@ export interface Recording {
   thumbnail: boolean;
   /** Present only for bounded previews. Never send the client's playback ID. */
   playback_id?: string;
+  deletion_id?: string;
   /** #400: the HomeBase recorded the clip for a doorbell press, from its own row. */
   ring: boolean;
 }
@@ -140,6 +147,9 @@ export type RecordingPage = { recordings: Recording[]; returned: number } & (
   | { complete: false; preview_cameras: string[]; truncated: boolean }
 );
 export interface BackendRecordings {
+  previewPaging?(serial: string, date: string, signal: AbortSignal): Promise<{
+    pages: number; rows: number[]; advances: number; end: string;
+  }>;
   readonly busy: boolean;
   readonly metrics: {
     queries: number;
@@ -170,6 +180,7 @@ export interface BackendRecordings {
    * a camera and a recording ID of a bridge list. Resolves with the number of
    * records deleted once every HomeBase confirmed its delete commands.
    */
+  deleteSelected?(item: RecordingRef, signal: AbortSignal): Promise<SelectedDeletion>;
   delete(items: RecordingRef[], signal: AbortSignal): Promise<{ deleted: number }>;
   close(): void;
 }
@@ -233,7 +244,8 @@ export interface LiveMedia {
 export interface Backend extends EventEmitter {
   recordAudioEvent?(serial: string, event: DiagnosticEvent): void;
   audioAttempt?(serial: string): number | undefined;
-  supportReport?(): import('./discovery-diagnostics.js').SupportReport;
+  refreshDiagnostics?(loginBusy: boolean): Promise<'busy' | Map<string, import('./discovery-diagnostics.js').SwitchRefresh>>;
+  supportReport?(refresh?: 'busy' | ReadonlyMap<string, import('./discovery-diagnostics.js').SwitchRefresh>): import('./discovery-diagnostics.js').SupportReport;
   readonly connected: boolean;
   readonly auth: AuthState;
   readonly recordings: BackendRecordings;
