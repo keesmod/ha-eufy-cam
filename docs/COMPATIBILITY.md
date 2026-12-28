@@ -1031,12 +1031,19 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
 Status on 2026-12-28. Hardware validated refers only to the combinations
 documented above, including T8030 firmware 3.8.6.0 with T8160 and T8213.
 Unsupported describes Viewer behavior. Unknown means the hardware or account
-has not supplied evidence. No T8010 Mega connection has been tested.
+has not supplied evidence.
+
+An [authorized client inventory](https://github.com/keesmod/eufy-mega-client/issues/410)
+confirmed one T8010/type 0 with three T8140-R/type 14 cameras on channels
+0, 1 and 2, all on camera firmware 3.0.8.6. Station firmware remains unknown.
+This validates cloud login and discovery for this account only. The T8140-R
+rows are visible in discovery diagnostics only. Battery and online state
+were not established. No station session or Viewer installation was tested.
 
 | Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
 |---|---|---|
-| Mega account login at the site | Unknown | Hardware validated |
-| Station discovery and child ownership | Experimental | Hardware validated |
+| Mega account login at the site | Hardware validated | Hardware validated |
+| Cloud discovery and child ownership | Hardware validated | Hardware validated |
 | Mixed T8010 and T8030 inventory | Implemented, hardware test required | Implemented, hardware test required |
 | Camera cloud availability and battery when present | Experimental | Hardware validated |
 | Station connection and recovery | Unsupported | Hardware validated |
