@@ -1,25 +1,25 @@
 # Changelog
 
-## 0.8.72 - Unreleased
+## 0.8.72 - 2026-12-28
 
-- Choose the month and year from dropdowns in the recording calendar ([#550](https://github.com/keesmod/ha-eufy-cam/issues/550)), tested in Chromium.
-- Added [motion and person events](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R on HomeBase 2, not yet confirmed on hardware.
-- Added read-only T8140-R switch diagnostics on HomeBase 2 ([#558](https://github.com/keesmod/ha-eufy-cam/pull/558)), not yet confirmed on hardware.
-- Added HomeBase 2 640×360 snapshots and live video with audio ([#412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
-- Added HomeBase 2 previews and [opt-in playback](https://github.com/keesmod/ha-eufy-cam/issues/550) for EU owners, confirmed on one T8140-R.
-- Allow different recording and file times and [count preview-only clips by reason](https://github.com/keesmod/eufy-mega-client/pull/427) on HomeBase 2, software-verified.
-- Added [HomeBase 2 history paging](https://github.com/keesmod/ha-eufy-cam/issues/550), software-verified.
-- Added opt-in [single recording deletion](https://github.com/keesmod/ha-eufy-cam/issues/550) on HomeBase 2, confirmed for one recording on one T8140-R.
-- HomeBase 2 owners can change [Guard Mode](https://github.com/keesmod/ha-eufy-cam/issues/554), Home and Disarmed confirmed on one T8010.
-- **Guard Mode** shows custom modes under their [name from the Eufy app](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#custom-guard-mode-names) instead of Custom 1, 2 or 3 ([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)), read on one HomeBase 3.
-- Automations can still select `Custom 1`, but a trigger or condition that compares the **Guard Mode** state with `Custom 1` needs the new name ([#538](https://github.com/keesmod/ha-eufy-cam/issues/538)).
-- Added pan and tilt buttons and live view arrows for the `T8410C` and 12 more models ([#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.
-- The Eufy Events calendar marks days with recordings matching the selected detection types ([#532](https://github.com/keesmod/ha-eufy-cam/issues/532)), software-verified.
-- The Eufy Events card can hide the title and calendar and put **Select** beside the filters ([#519](https://github.com/keesmod/ha-eufy-cam/issues/519)), software-verified.
-- New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, are now accepted without waiting for a release ([#530](https://github.com/keesmod/ha-eufy-cam/pull/530)), not yet confirmed on hardware.
-- Updated the bridge dependencies qs to 6.17.2 and strtok3 to 10.9.0 ([#522](https://github.com/keesmod/ha-eufy-cam/pull/522), [#523](https://github.com/keesmod/ha-eufy-cam/pull/523)), software-verified.
+- Added [HomeBase 2 snapshots at 640×360 and live video with audio](https://github.com/keesmod/eufy-mega-client/issues/412), confirmed on one T8140-R.
+- Added HomeBase 2 previews and [opt-in playback for EU owners](https://github.com/keesmod/ha-eufy-cam/issues/550), confirmed on one T8140-R.
+- [Local recordings can play even if the file time differs](https://github.com/keesmod/eufy-mega-client/pull/427), confirmed on three previously preview-only clips.
+- [Count preview-only recordings by reason](https://github.com/keesmod/ha-eufy-cam/pull/561) in diagnostics, software-verified.
+- Added [HomeBase 2 history paging](https://github.com/keesmod/ha-eufy-cam/issues/550) beyond 20 recordings, software-verified.
+- Added opt-in [single recording deletion](https://github.com/keesmod/ha-eufy-cam/issues/550) on HomeBase 2, confirmed for one clip.
+- HomeBase 2 owners can [change Guard Mode](https://github.com/keesmod/ha-eufy-cam/issues/554), Home and Disarmed confirmed on one T8010.
+- Added [motion and person push notifications](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R on HomeBase 2, not yet confirmed on hardware.
+- Added [read-only switch diagnostics](https://github.com/keesmod/ha-eufy-cam/pull/558) on HomeBase 2, observed on three T8140-R cameras.
+- Show [custom guard mode names](https://github.com/keesmod/ha-eufy-cam/issues/538) from the Eufy app, confirmed on one HomeBase 3.
+- Added [pan and tilt](https://github.com/keesmod/ha-eufy-cam/issues/535) for T8410C and 12 other models, not yet confirmed on hardware.
+- Recognize [variants of known HomeBase 3 cameras](https://github.com/keesmod/ha-eufy-cam/pull/530), not yet confirmed on hardware.
+- Filter [calendar days by detection type](https://github.com/keesmod/ha-eufy-cam/issues/532), tested with four cameras.
+- Updated [bridge dependencies](https://github.com/keesmod/ha-eufy-cam/pull/527), software-verified.
+- Choose the [recording month and year](https://github.com/keesmod/ha-eufy-cam/pull/553) from dropdowns, tested in Chromium.
+- [Hide the Events title or calendar and move Select beside the filters](https://github.com/keesmod/ha-eufy-cam/issues/519), tested in Chromium.
 
-Upgrade: update the integration first, then the bridge to 0.8.63, then refresh the dashboard. Rollback: 0.8.71 with bridge 0.8.62.
+Upgrade the integration first, then the bridge to 0.8.63 and refresh the dashboard. Update automations that compare a custom guard mode state to use its [Eufy app name](https://github.com/keesmod/ha-eufy-cam/issues/538). Roll back to 0.8.71 with bridge 0.8.62.
 
 ## 0.8.71 - 2026-12-21
 

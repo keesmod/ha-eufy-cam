@@ -229,6 +229,11 @@ const integer = (value: unknown, min: number, max: number): number | null =>
     : null;
 const recordingQueries: ReadonlySet<unknown> = new Set(['list', 'calendar', 'thumbnail', 'download', 'probe', 'delete']);
 // #283: client 0.31.3 reasons and station relations of a push that produced no event.
+const h2Rejections: ReadonlySet<unknown> = new Set([
+  'missing_camera', 'unsupported_source', 'not_admitted', 'owner_mismatch', 'invalid_type',
+  'channel_mismatch', 'unsupported_code', 'conflicting_event', 'invalid_time', 'missing_identity',
+  'empty_fetch_id', 'invalid_fetch_id', 'person_without_fetch_id',
+]);
 const unroutedReasons: ReadonlySet<unknown> = new Set([
   'no_serial',
   'unknown_device',
@@ -252,12 +257,25 @@ const rowClasses = [
   ['otherDay', 'rows_other_day'],
   ['cipherId', 'rows_cipher_id'],
 ] as const;
+/** Why rows of a HomeBase 2 list have no playback, since client 0.31.18 (#550). */
+const previewReasons = ['path', 'account', 'storage', 'locked', 'key'] as const;
+/** Successful HomeBase 2 lists only need a report when a known count is positive. */
+export function hasPreviewOnly(observation: RecordingObservation): boolean {
+  try {
+    const counts = observation.previewOnly;
+    return !!counts && previewReasons.some((reason) => integer(counts[reason], 1, 10000) !== null);
+  } catch {
+    // An unreadable observation cannot fail a successful list.
+    return false;
+  }
+}
 /** Counts whose change alone repeats the previous recording_query record. */
 const recordingCounts: ReadonlySet<string> = new Set([
   'query_rows',
   'history_pages',
   'unhandled_replies',
   ...rowClasses.map(([, field]) => field),
+  ...previewReasons.map((reason) => `preview_only_${reason}`),
   // A download's transfer times and announced size (#403): only whether they are there.
   'transfer_result_ms',
   'transfer_announced_ms',
@@ -305,6 +323,7 @@ function recordingFields(
   const page = pages?.length ? record(pages.at(-1)) : undefined;
   const none = pages?.length === 0;
   const classes = observation ? observation.rowClasses : null;
+  const previews = observation ? record(observation.previewOnly) : undefined;
   const code = observation ? observation.code : value.reason;
   const failed = !observation || code !== null;
   const connection = value.connection;
@@ -357,6 +376,12 @@ function recordingFields(
         classes === null || classes === undefined ? 0 : integer(record(classes)?.[key], 0, 10000),
       ]),
     ),
+    // Only on a HomeBase 2 list with playback enabled. Counts, never the rows.
+    ...(value.query === 'list' && previews
+      ? Object.fromEntries(
+          previewReasons.map((reason) => [`preview_only_${reason}`, integer(previews[reason], 0, 10000)]),
+        )
+      : {}),
     ...(value.query === 'download' ? downloadFields(observation, camera) : {}),
     returned: integer(value.returned, 100, 599),
   };
@@ -644,6 +669,43 @@ export function snapshotRefreshReport(value: unknown): SnapshotRefreshReport | n
     downloads: [...downloads.values()],
   };
 }
+type SwitchValue = 0 | 1 | 'other' | null;
+export type SwitchRefresh = 'cached' | 'busy' | 'disconnected' | 'limited' | 'failed' | 'refreshed';
+export interface HomeBase2SwitchRow {
+  owner_ref: number;
+  channel: number | null;
+  status: 'observed' | 'no_reply' | 'other_firmware' | 'no_camera' | 'not_loaded';
+  refresh: SwitchRefresh;
+  received_at_ms: number | null;
+  sample: number | null;
+  99904: SwitchValue;
+  1035: SwitchValue;
+  2001: SwitchValue;
+}
+export function homeBase2SwitchReports(value: unknown, owner_ref: number, refresh: SwitchRefresh): HomeBase2SwitchRow[] {
+  if (value === 'not_loaded') return [{owner_ref, refresh, channel:null, status:'not_loaded', received_at_ms:null,
+    sample:null,99904:null,1035:null,2001:null}];
+  if (!Array.isArray(value)) return [];
+  const rows: HomeBase2SwitchRow[] = [];
+  const bit = (v: unknown): SwitchValue => v === 0 || v === 1 || v === 'other' ? v : null;
+  if (!value.length) return [{owner_ref, refresh, channel:null, status:'no_camera', received_at_ms:null,
+    sample:null,99904:null,1035:null,2001:null}];
+  for (const item of value.slice(0, 255)) {
+    const row = record(item);
+    if (!row) continue;
+    const channel = integer(row.channel, 0, 254);
+    const status = row.status;
+    if (channel === null || (status !== 'observed' && status !== 'no_reply' && status !== 'other_firmware')) continue;
+    const observed = status === 'observed';
+    const sample = observed ? integer(row.sample, 1, Number.MAX_SAFE_INTEGER) : null;
+    const received_at_ms = observed ? integer(row.receivedAt, 1, 253402300799999) : null;
+    if (observed && (sample === null || received_at_ms === null)) continue;
+    rows.push({owner_ref, channel, status, refresh, received_at_ms, sample,
+      99904: observed ? bit(row[99904]) : null, 1035: observed ? bit(row[1035]) : null, 2001: observed ? bit(row[2001]) : null});
+  }
+  return rows;
+}
+
 /** The routes, targets and values of the client's light report counts, client 0.31.9 (#360). */
 export const lightReportRoutes = ['data', 'camera_info', 'hub_notify'] as const;
 export const lightReportTargets = ['light_camera', 'other_camera', 'no_camera'] as const;
@@ -782,6 +844,9 @@ export interface SupportReport {
   entry_sensor_parameters?: AccessoryParameterReport[] | null;
   /** Light report counts of the running client, null without one or before client 0.31.9 (#360). */
   light_reports?: LightReportsReport | null;
+  /** Anonymous switch observations from camera-info replies, absent on older clients. */
+  homebase2_switch_refresh?: 'busy';
+  homebase2_switch_reports?: HomeBase2SwitchRow[] | null;
   /** The listed and matched cameras of live_max_seconds_cameras, null without a backend (#381). */
   live_max_seconds_cameras?: LiveMaxSecondsCamerasReport | null;
   cache_age_ms?: number;
@@ -823,6 +888,7 @@ export class DiscoveryDiagnostics {
   private recordingEvents = new Map<string, { report: number; outcome: string }>();
   /** #283: the last unrouted_push line per distinct record, and the copies since. */
   private unrouted = new Map<string, { at: number; repeats: number }>();
+  ownerRef(id: string) { return this.refs.get(id); }
   prepare(result: DiscoveryResult): void {
     this.refs = new Map(result.devices.slice(0, 99).map((device, index) => [device.id, index + 1]));
     this.pendingReport = this.sequence + 1;
@@ -959,7 +1025,13 @@ export class DiscoveryDiagnostics {
    */
   unroutedPush(push: unknown, now = Date.now()): void {
     const value = (typeof push === 'object' && push !== null ? push : {}) as Record<string, unknown>;
+    const names = value.fields;
     const fields = {
+      ...(h2Rejections.has(value.rejection) ? { rejection: value.rejection } : {}),
+      ...((value.model === 'T8140-R' || value.rejection === 'missing_camera') && Array.isArray(names)
+        ? { fields: ['type', 'event_type', 'msg_type', 'channel', 'event_time', 'event_session', 'unique_id', 'fetch_id']
+            .filter((name) => names.includes(name)) }
+        : {}),
       reason: unroutedReasons.has(value.reason) ? value.reason : 'unavailable',
       source: value.source === 'cloud' || value.source === 'local' ? value.source : 'unavailable',
       model: value.model === null ? null : model(value.model),
@@ -1082,8 +1154,10 @@ export class DiscoveryDiagnostics {
         relationship?.kind === 'standalone' && relationship.descriptor
           ? relationship.descriptor
           : undefined;
-      const media = capabilities.get(device.id);
-      const capability = (name: keyof CameraCapabilities) => {
+      // The pinned client may predate the optional HomeBase 2 detection guard.
+      type ReportCapabilities = CameraCapabilities & { homeBase2Detections?: CameraCapabilities['live'] };
+      const media: ReportCapabilities | undefined = capabilities.get(device.id);
+      const capability = (name: keyof ReportCapabilities) => {
         const value = media?.[name];
         return !value
           ? null
@@ -1142,12 +1216,31 @@ export class DiscoveryDiagnostics {
                 snapshot: capability('snapshot'),
                 live: capability('live'),
                 recordings: capability('recordings'),
+                ...(media?.homeBase2Detections ? { homeBase2Detections: capability('homeBase2Detections') } : {}),
+                ...(media?.recordingPreviews ? { recordingPreviews: capability('recordingPreviews') } : {}),
+                ...(media?.recordingPlayback ? { recordingPlayback: capability('recordingPlayback') } : {}),
               }
             : null,
       };
     });
+    // The pinned client may predate stationInventory. Link rejected parents by
+    // inventory position even then, without treating them as connection owners.
+    const rejectedParents = new Map(issues.filter(issue =>
+      issue.deviceId && issue.code === 'unsupported_device' &&
+      (issue.context?.parentStatus === 'self' || issue.context?.parentStatus === 'none')
+    ).map(issue => [issue.deviceId, integer(issue.index, 0, 98)]));
+    const inventory = (result as (DiscoveryResult & {
+      stationInventory?: { id: string; transport: string; index: number }[];
+    }) | undefined)?.stationInventory;
+    const inventoryOnly = new Set((inventory ?? []).slice(0, 99)
+      .filter(s => s.transport === 'unsupported' && rejectedParents.get(s.id) === s.index)
+      .map(s => s.id));
     const rejections = issues.map((issue) => ({
       event: 'issue',
+      ...(issue.deviceId && inventoryOnly.has(issue.deviceId) ? { station_transport: 'unsupported' } : {}),
+      ...(issue.context?.parentStatus === 'present' && issue.context.parentId &&
+        rejectedParents.has(issue.context.parentId)
+        ? { parent_inventory_row: rejectedParents.get(issue.context.parentId) } : {}),
       inventory_row: integer(issue.index, 0, 98),
       code: diagnosticCode(issue.code),
       device_ref: issue.deviceId === null ? null : (refs.get(issue.deviceId) ?? null),

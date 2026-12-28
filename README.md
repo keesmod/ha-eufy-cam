@@ -55,7 +55,7 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
   recordings. Entry sensors and a keypad need to be paired with that
   HomeBase 3. [HomeBase 2](docs/COMPATIBILITY.md#homebase-stations) has
   experimental snapshots, live audio/video and recording previews on
-  T8140-R cameras in [the beta](docs/INSTALLATION.md#beta-testing).
+  T8140-R cameras from integration 0.8.72 with bridge 0.8.63.
   The EU account owner can [enable playback](docs/INSTALLATION.md#homebase-2-playback).
   See [day coverage](docs/USAGE.md#homebase-2-diagnostics). HomeBase Mini and NVR setups
   are unsupported. Cameras without a HomeBase normally show these
@@ -147,7 +147,7 @@ See [card options](docs/USAGE.md#card-options) for YAML and automatic live start
 <details>
 <summary>Cards missing or resources managed in YAML?</summary>
 
-The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.71`.
+The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.72`.
 See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 </details>
@@ -156,9 +156,11 @@ See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 <!-- Keep this section to the current release pair. Version history belongs in CHANGELOG.md and the GitHub release notes. -->
 
-The current release is integration **0.8.71** with bridge **0.8.62**, which
+The current release is integration **0.8.72** with bridge **0.8.63**, which
 bundles the [Eufy Mega client](https://github.com/keesmod/eufy-mega-client)
-library **0.31.17**. Update both parts in the order below. The
+library **0.31.18**. HomeBase 2 playback and deletion are separate opt-ins.
+If an automation compares a custom guard mode state, update it to match the
+[name in the Eufy app](docs/USAGE.md#custom-guard-mode-names). The
 [release notes](https://github.com/keesmod/ha-eufy-cam/releases/latest) list
 the changes and any version-specific steps. Earlier versions are described in
 the [GitHub releases](https://github.com/keesmod/ha-eufy-cam/releases) and the
@@ -173,11 +175,11 @@ For installations already on 0.8.0 or newer:
 
 1. Close live viewers and recordings. Back up Home Assistant and the bridge's
    private data.
-2. In **Settings → Apps**, update **Eufy Security Viewer Bridge** to the
+2. Update **Eufy Security Viewer** through Marketplace or HACS and restart
+   Home Assistant.
+3. In **Settings → Apps**, update **Eufy Security Viewer Bridge** to the
    version named in the release notes. For Docker, follow the
    [Docker update steps](docs/DOCKER.md#update-the-docker-bridge).
-3. Update **Eufy Security Viewer** through Marketplace or HACS and restart
-   Home Assistant.
 4. Reload your dashboard and check snapshots, live video, recordings and events.
    If you manage card resources in YAML, use the resource URL under
    [3. Add the dashboard cards](#3-add-the-dashboard-cards).

@@ -16,9 +16,10 @@ Home Assistant manages the app's container on your HA machine. You do not need t
 
 ### HomeBase 2 recordings
 
-Use the beta integration and bridge with a paired T8140-R. **Recordings** lists
-available entries and warns that recordings may be missing. Update the
-integration first, then the bridge, then refresh the dashboard.
+Use integration 0.8.72 and bridge 0.8.63 or newer with a paired T8140-R.
+**Recordings** lists available entries and warns that recordings may be missing.
+Update the integration and restart Home Assistant first. Then update the bridge
+and refresh the dashboard.
 Paging beyond 20 recordings is software-verified.
 The separate `homebase2_deletion` option allows an administrator to
 [delete one recording](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#homebase-2-deletion)

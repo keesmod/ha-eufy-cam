@@ -14,6 +14,23 @@ Home Assistant manages the app's container on your HA machine. You do not need t
 5. Use `http://127.0.0.1:8063` as the bridge URL. The app shares the HA host network and listens on loopback.
 6. Follow the [HACS integration and card setup](https://github.com/keesmod/ha-eufy-cam#2-install-and-connect-the-hacs-integration). Enter the bridge URL and token first, then your dedicated Eufy account's email and password when prompted.
 
+### HomeBase 2 recordings
+
+Use integration 0.8.72 and bridge 0.8.63 or newer with a paired T8140-R.
+**Recordings** lists available entries and warns that recordings may be missing.
+Update the integration and restart Home Assistant first. Then update the bridge
+and refresh the dashboard.
+Paging beyond 20 recordings is software-verified.
+The separate `homebase2_deletion` option allows an administrator to
+[delete one recording](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/USAGE.md#homebase-2-deletion)
+permanently. It is experimental, off by default and confirmed for one recording.
+
+For playback the EU account owner can enable `homebase2_playback` in
+**Configuration**, save and restart the app. It defaults to off. This allows
+a key request for the selected recording to `security-app-eu.eufylife.com`
+using the current session. Media comes from the local station. Disable the
+option and restart to return to previews. See [requirements and limits](https://github.com/keesmod/ha-eufy-cam/blob/main/docs/INSTALLATION.md#homebase-2-playback).
+
 The app provides `amd64` and `aarch64` builds. Only `amd64` has been tested on hardware. Testing on a 64-bit Raspberry Pi is still pending; no 32-bit ARM build is provided. The app needs internet access to Eufy and local network access to your cameras/HomeBase. Live video conversion also uses the host's CPU.
 
 ## Updates and private data
