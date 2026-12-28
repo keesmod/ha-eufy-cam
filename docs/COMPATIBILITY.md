@@ -1071,6 +1071,20 @@ early stop in a separate test. The owner confirmed playback in HA.
 Audible output, mobile playback and other
 camera and firmware combinations remain unverified.
 
+On 2026-12-28 the same site ran [Viewer 0.8.72-beta.8](https://github.com/keesmod/ha-eufy-cam/releases/tag/v0.8.72-beta.8)
+with bridge 0.8.63-beta.8 and client 0.31.18-beta.7. All three dashboard
+snapshots decoded at 640×360. Only the dimensions had changed on the
+previously distorted snapshot. A 3.5-second JPEG live view returned three
+960×540 frames and closed with zero viewers. Read-only switch diagnostics
+returned observations for all three cameras.
+
+Across two marked days eight recordings offered playback, up from five.
+The three previously preview-only clips returned 640×360 thumbnails
+and decoded as 2304×1296 H.264 with AAC. Signed range reads matched
+the corresponding MP4 bytes. Each test took under nine seconds, including
+cleanup. The bridge confirmed source cleanup and HA closed all three
+temporary files. Days with more than 20 recordings were tested in software.
+
 | Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
 |---|---|---|
 | Mega account login at the site | Hardware validated | Hardware validated |
@@ -1088,7 +1102,7 @@ camera and firmware combinations remain unverified.
 | Calendar and limited history | Hardware validated | Hardware validated |
 | JPEG thumbnails | Hardware validated | Hardware validated |
 | Complete day history | Unsupported, paging is experimental | Hardware validated |
-| Recording playback in HA | Hardware validated (one T8140-R clip, EU owner opt-in) | Hardware validated |
+| Recording playback in HA | Hardware validated (T8140-R clips, EU owner opt-in) | Hardware validated |
 | Recording deletion | Hardware validated ([one T8140-R clip](USAGE.md#homebase-2-deletion), owner opt-in) | Hardware validated |
 | Read Guard Mode and current mode | Hardware validated | Hardware validated |
 | Select Away, Home and Disarmed | Hardware validated for Home and Disarmed (owner), Away hardware test required | Hardware validated for mode changes, individual modes not recorded |

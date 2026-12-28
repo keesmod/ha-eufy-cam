@@ -222,17 +222,14 @@ UDP broadcasts do not cross a router, so the bridge uses the HomeBase's LAN
 address from the Eufy account. That address must be private and reachable from
 the bridge host.
 
-## Beta testing
+## HomeBase 2 playback
 
-Betas are prereleases such as `v0.8.47-beta.1` for opt-in testing before a stable release. They can still contain faults. Their [release notes](https://github.com/keesmod/ha-eufy-cam/releases) name the issues they address and the bridge version they need. Make sure you have a recent backup before installing a beta.
-
-### HomeBase 2 playback
-
-1. Back up the installation. Update the beta integration first, then the
-   matching [beta bridge app](#beta-bridge-app), then refresh the dashboard.
+1. Back up the installation. Update the integration to 0.8.72 or newer,
+   restart Home Assistant, then update the bridge to 0.8.63 or newer and
+   refresh the dashboard.
    In **Recordings**, check the calendar and thumbnails first. They work
    without the playback option. See [the tested models](COMPATIBILITY.md#homebase-stations).
-2. On an EU owner account, open **Eufy Security Viewer Bridge (beta) →
+2. On an EU owner account, open **Eufy Security Viewer Bridge →
    Configuration**, show optional settings, enable `homebase2_playback`,
    save and restart the bridge. Docker users set
    `EUFY_HOMEBASE2_PLAYBACK=true` and recreate the Linux container with
@@ -250,6 +247,10 @@ for the selected clip's key using the existing EU session. There is no
 second login, key cache or fallback to another region. Video and audio
 come from the local HomeBase. The bridge needs a memory-backed `/dev/shm`
 and HA needs Linux anonymous memory files. See [storage limits](RECORDING_STORAGE.md#homebase-2-playback).
+
+## Beta testing
+
+Betas are prereleases such as `v0.8.47-beta.1` for opt-in testing before a stable release. They can still contain faults. Their [release notes](https://github.com/keesmod/ha-eufy-cam/releases) name the issues they address and the bridge version they need. Make sure you have a recent backup before installing a beta.
 
 ### Integration beta through Marketplace
 
@@ -336,9 +337,9 @@ load. It never guesses the result from the configured acceleration.
 
 This behavior requires integration/card 0.8.12 and bridge 0.8.11. With an older
 bridge, Auto uses browser compatibility alone and processing is shown as unknown.
-Update the bridge, then the integration, restart Home Assistant and refresh the
-dashboard. Back up both components first and retain their previous files for
-rollback. No credential or entity migration is required.
+Follow the [upgrade order for the current release](../README.md#upgrading).
+Back up both components first and retain their previous files for rollback.
+No credential or entity migration is required.
 
 A community reporter confirmed the Auto selection, NVIDIA indicator, playback
 and GPU cleanup on a T600/T8030/T8425 setup with these versions. See the

@@ -20,12 +20,12 @@ installation. Mega is the only backend. The command below selects it explicitly.
 
 ## 1. Download and build
 
-These commands check out a release and build its Docker image locally. The example uses release 0.8.46, which contains bridge 0.8.37. Use the tag of the [latest release](https://github.com/keesmod/ha-eufy-cam/releases/latest) instead, and the same version for the image tag:
+These commands check out a release and build its Docker image locally. The example uses release 0.8.72, which contains bridge 0.8.63. Use the tag of the [latest release](https://github.com/keesmod/ha-eufy-cam/releases/latest) instead, and the same version for the image tag:
 
 ```sh
-git clone --branch v0.8.46 --depth 1 https://github.com/keesmod/ha-eufy-cam.git
+git clone --branch v0.8.72 --depth 1 https://github.com/keesmod/ha-eufy-cam.git
 cd ha-eufy-cam
-docker build -t eufy-viewer-bridge:0.8.46 ./bridge
+docker build -t eufy-viewer-bridge:0.8.72 ./bridge
 ```
 
 Stay in this directory for the remaining commands. The first build may take several minutes.
@@ -52,7 +52,7 @@ docker run -d --name eufy-viewer-bridge \
   --network host --stop-timeout 20 \
   -e EUFY_BACKEND=mega -e BIND_ADDRESS=YOUR_LAN_IP \
   -v eufy-viewer-data:/data \
-  eufy-viewer-bridge:0.8.46
+  eufy-viewer-bridge:0.8.72
 ```
 
 Port 8080 on that address must be free. Host networking uses the chosen bind address directly; do not add Docker `-p` mappings. If HA shares the host network, you can bind to `127.0.0.1` and use that address in HA instead. Home Assistant connects to `http://YOUR_LAN_IP:8080`. Use the Docker host's LAN address even if Home Assistant also runs in Docker; `localhost` inside HA points to HA's own container.
@@ -85,15 +85,21 @@ Never attach the data volume or environment file to a support report.
 
 ## Update the Docker bridge
 
-Update the bridge first with these steps, then update and restart the HA integration, as in the [upgrade steps](../README.md#upgrading). Integration 0.8.72 and its betas are an exception: update the integration and restart Home Assistant first, then update the bridge to 0.8.63. An older integration rejects the longer HomeBase 2 recording lists of that bridge. A bridge older than 0.8.0 is another exception: update and restart the integration first and wait for its migration-ready notification, or without HA run the migration helper from [the short guide](MEGA_MIGRATION.md). These steps update the Docker bridge to the release in the example. Run them from your existing checkout and keep the original `bridge.env`. If you used a different container name, volume name, image tag or port mapping, use those values instead of the examples below.
+Before installing bridge 0.8.63, [update the integration](../README.md#upgrading)
+to 0.8.72 and restart Home Assistant. An older integration rejects the longer
+HomeBase 2 recording lists. For a bridge older than 0.8.0, wait for the
+migration-ready notification. Without HA, follow the
+[migration guide](MEGA_MIGRATION.md) for that upgrade.
+
+These steps update the Docker bridge to the release in the example. Run them from your existing checkout and keep the original `bridge.env`. If you used a different container name, volume name, image tag or port mapping, use those values instead of the examples below.
 
 1. Close all live viewers and recording dialogs.
 2. Download and build the new release while the old container is still available:
 
    ```sh
-   git fetch origin tag v0.8.46
-   git checkout v0.8.46
-   docker build -t eufy-viewer-bridge:0.8.46 ./bridge
+   git fetch origin tag v0.8.72
+   git checkout v0.8.72
+   docker build -t eufy-viewer-bridge:0.8.72 ./bridge
    ```
 
 3. Stop the bridge, then back up its named volume and `bridge.env` using your Docker host's backup tools:

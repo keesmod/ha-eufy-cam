@@ -36,6 +36,9 @@ if (Number.isInteger(options.live_max_seconds_mains)) process.env.EUFY_LIVE_MAX_
 if (typeof options.live_max_seconds_cameras === 'string' && options.live_max_seconds_cameras.trim()) process.env.EUFY_LIVE_MAX_SECONDS_CAMERAS = options.live_max_seconds_cameras.trim();
 // Optional live playback on the camera's clock with a 0.7 s buffer, on unless explicitly false.
 if (options.live_smoothing === false) process.env.EUFY_LIVE_SMOOTHING = 'false';
+// #550: only an explicit boolean in the installed app can enable recording key requests.
+process.env.EUFY_HOMEBASE2_DELETION = options.homebase2_deletion === true ? 'true' : 'false';
+process.env.EUFY_HOMEBASE2_PLAYBACK = options.homebase2_playback === true ? 'true' : 'false';
 // Optional experimental standalone cameras, off unless explicitly true.
 if (options.experimental_standalone === true) process.env.EUFY_EXPERIMENTAL_STANDALONE = 'true';
 // Optional recording probe of experimental standalone cameras during the login discovery, off unless explicitly true.

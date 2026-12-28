@@ -1,7 +1,26 @@
 # Changelog
 
-## 0.8.62
-2026-12-21
+## 0.8.63
+2026-12-28
+
+- Added [HomeBase 2 snapshots at 640×360 and live video with audio](https://github.com/keesmod/eufy-mega-client/issues/412), confirmed on one T8140-R.
+- Added HomeBase 2 previews and [opt-in playback for EU owners](https://github.com/keesmod/ha-eufy-cam/issues/550), confirmed on one T8140-R.
+- [Local recordings can play even if the file time differs](https://github.com/keesmod/eufy-mega-client/pull/427), confirmed on three previously preview-only clips.
+- [Count preview-only recordings by reason](https://github.com/keesmod/ha-eufy-cam/pull/561) in diagnostics, software-verified.
+- Added [HomeBase 2 history paging](https://github.com/keesmod/ha-eufy-cam/issues/550) beyond 20 recordings, software-verified.
+- Added opt-in [single recording deletion](https://github.com/keesmod/ha-eufy-cam/issues/550) on HomeBase 2, confirmed for one clip.
+- HomeBase 2 owners can [change Guard Mode](https://github.com/keesmod/ha-eufy-cam/issues/554), Home and Disarmed confirmed on one T8010.
+- Added [motion and person push notifications](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R on HomeBase 2, not yet confirmed on hardware.
+- Added [read-only switch diagnostics](https://github.com/keesmod/ha-eufy-cam/pull/558) on HomeBase 2, observed on three T8140-R cameras.
+- Show [custom guard mode names](https://github.com/keesmod/ha-eufy-cam/issues/538) from the Eufy app, confirmed on one HomeBase 3.
+- Added [pan and tilt](https://github.com/keesmod/ha-eufy-cam/issues/535) for T8410C and 12 other models, not yet confirmed on hardware.
+- Recognize [variants of known HomeBase 3 cameras](https://github.com/keesmod/ha-eufy-cam/pull/530), not yet confirmed on hardware.
+- Filter [calendar days by detection type](https://github.com/keesmod/ha-eufy-cam/issues/532), tested with four cameras.
+- Updated [bridge dependencies](https://github.com/keesmod/ha-eufy-cam/pull/527), software-verified.
+
+Upgrade the integration to 0.8.72 first, then the bridge to 0.8.63 and refresh the dashboard. HomeBase 2 playback and deletion default to off. Roll back to bridge 0.8.62 with integration 0.8.71.
+
+## 0.8.62 - 2026-12-21
 
 - Administrators can permanently delete recordings from HomeBase storage through Eufy Security Viewer ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.
 - Deleting more than 20 recordings on one HomeBase could report success too early. Reload the day to check ([#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), unconfirmed on hardware.

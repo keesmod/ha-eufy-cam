@@ -384,6 +384,7 @@ export class Eufy extends EventEmitter {
     backend.on('backend_fault', (code, detail) =>
       this.emit('backend_fault', code, ...(detail ? [detail] : [])));
     backend.on('standalone_not_admitted', (model) => this.emit('standalone_not_admitted', model));
+    backend.on('model_variant', (model) => this.emit('model_variant', model));
     backend.on('live_limit_unmatched', (unmatched, listed) => this.emit('live_limit_unmatched', unmatched, listed));
     backend.on('notification', (event) => this.emit('notification', event));
     backend.on('disconnected', () => this.hub.close());
@@ -831,11 +832,20 @@ export class Eufy extends EventEmitter {
     });
   }
   audioAttempt(serial: string): number | undefined { return this.backend?.audioAttempt?.(serial); }
-  supportReport(): SupportReport {
+  async downloadDiagnostics(): Promise<SupportReport> {
+    const backend = this.backend;
+    if (this.loginBusy) return {...this.supportReport('busy'), homebase2_switch_refresh:'busy'};
+    if (!backend?.refreshDiagnostics)
+      return this.supportReport();
+    const refresh = await backend.refreshDiagnostics(this.loginBusy);
+    if (this.loginBusy) return {...this.supportReport('busy'), homebase2_switch_refresh:'busy'};
+    return this.supportReport(this.backend === backend ? refresh : undefined);
+  }
+  supportReport(refresh?: 'busy' | ReadonlyMap<string, import('./discovery-diagnostics.js').SwitchRefresh>): SupportReport {
     const setup = this.setupDiagnostics.report();
-    const report = this.backend?.supportReport?.() ?? this.failedSupportReport ?? setup;
+    const report = this.backend?.supportReport?.(refresh) ?? this.failedSupportReport ?? setup;
     // The failed report keeps the counts of its closed client, the setup report has none (#185).
-    return {...report, standalone_pushes: report.standalone_pushes ?? null, accessory_observations: report.accessory_observations ?? null, keypad_parameters: report.keypad_parameters ?? null, entry_sensor_parameters: report.entry_sensor_parameters ?? null, live_max_seconds_cameras: report.live_max_seconds_cameras ?? null, live_video: this.liveVideo.report(liveCeilingSeconds(this.liveMaxSecondsMains, this.liveMaxSecondsCameras) * 1000 + 900_000), cache_age_ms: report === this.failedSupportReport ? Math.max(0, Math.round(performance.now() - this.failedSupportAt)) : 0, software: diagnosticSoftware(), generated_at:setup.generated_at, recent_events:
+    return {...report, homebase2_switch_reports: this.backend ? report.homebase2_switch_reports : null, standalone_pushes: report.standalone_pushes ?? null, accessory_observations: report.accessory_observations ?? null, keypad_parameters: report.keypad_parameters ?? null, entry_sensor_parameters: report.entry_sensor_parameters ?? null, live_max_seconds_cameras: report.live_max_seconds_cameras ?? null, live_video: this.liveVideo.report(liveCeilingSeconds(this.liveMaxSecondsMains, this.liveMaxSecondsCameras) * 1000 + 900_000), cache_age_ms: report === this.failedSupportReport ? Math.max(0, Math.round(performance.now() - this.failedSupportAt)) : 0, software: diagnosticSoftware(), generated_at:setup.generated_at, recent_events:
       report === setup ? setup.recent_events : [...report.recent_events, ...setup.recent_events]
         .sort((a,b) => String(a.timestamp).localeCompare(String(b.timestamp))).slice(-100)};
   }
