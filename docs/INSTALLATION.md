@@ -1,5 +1,26 @@
 # Detailed installation and troubleshooting
 
+## HomeBase 2 inventory
+
+For a separate test site, first verify the HomeKit model locally. Keep the
+site's account, storage, session, network and backups separate. Obtain separate
+approval for account access, installation, deployment and any physical action.
+No HACS or bridge installation is needed for the initial client inventory.
+
+With authorized access to a dedicated account limited to this site, use the
+[client](https://github.com/keesmod/eufy-mega-client) on Node 24. Call
+`connect()`, then `discoverDevices()` once after successful authentication,
+and `close()` in a finally block. Stop on a login challenge or unexpected site.
+Do not start the bridge for this step. Normal startup may connect other owners
+and register events.
+
+Record only model, numeric firmware, type, anonymous parent row, channel if
+observed and available state fields. Compare with the app. Keep raw data private.
+For an already authorized private device array, run
+`node scripts/inspect-camera-transport.mjs /private/devices.json` offline in the
+client checkout. Review its output before sharing. Leave streams, alarm, mode
+changes and recording commands untouched. See [diagnostics](USAGE.md#homebase-2-diagnostics).
+
 Return to the [quick start](../README.md). To update an existing installation,
 follow the [upgrade steps](../README.md#upgrading). Installations from before
 0.8.0 follow the [upgrade and recovery guide](MEGA_MIGRATION.md) before changing

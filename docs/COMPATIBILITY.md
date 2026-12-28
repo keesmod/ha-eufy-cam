@@ -35,7 +35,7 @@ certify whole camera families or additional installations.
 | Bridge app | amd64 tested on hardware | aarch64 hardware acceptance |
 | Viewer cleanup | Normal close, cancellation and zero remaining active/quarantined streams in live validation | Long-term battery measurements and physical stop during a hard host/network failure |
 
-Older HomeBase models and HomeBase Mini are not supported by the client. See its
+Older stations lack an active connection route. See the [station comparison](#homebase-stations) and the client’s
 [topology inventory](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#topology-inventory).
 
 Detailed evidence: [0.3.0 validation](VALIDATION_0.3.md). Model support in the underlying SDK alone does not count as a successful installation report.
@@ -1025,3 +1025,32 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
   confirmed on hardware for those cameras. A delete of more than two recordings
   at once and other HomeBase models are not confirmed. See
   [delete recordings](USAGE.md#delete-recordings).
+
+## HomeBase stations
+
+Status on 2026-12-28. Hardware validated refers only to the combinations
+documented above, including T8030 firmware 3.8.6.0 with T8160 and T8213.
+Unsupported describes Viewer behavior. Unknown means the hardware or account
+has not supplied evidence. No T8010 Mega connection has been tested.
+
+| Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
+|---|---|---|
+| Mega account login at the site | Unknown | Hardware validated |
+| Station discovery and child ownership | Experimental | Hardware validated |
+| Mixed T8010 and T8030 inventory | Implemented, hardware test required | Implemented, hardware test required |
+| Camera cloud availability and battery when present | Experimental | Hardware validated |
+| Station connection and recovery | Unsupported | Hardware validated |
+| Stored snapshots | Unsupported | Hardware validated |
+| Manual snapshot refresh | Unsupported | Experimental |
+| Live video and WebRTC audio | Unsupported | Hardware validated |
+| JPEG fallback without audio | Unsupported | Hardware validated |
+| Motion and doorbell events | Unsupported | Hardware validated |
+| Recording history and playback | Unsupported | Hardware validated |
+| Guard Mode | Unsupported | Hardware validated |
+| Alarm state | Unsupported | Experimental |
+| Entry sensor and keypad | Unsupported | Experimental |
+| Dashboard media cards | Unsupported | Hardware validated |
+| Event automations | Unsupported | Implemented, hardware test required |
+
+See [inventory instructions](INSTALLATION.md#homebase-2-inventory) and
+[diagnostic fields](USAGE.md#homebase-2-diagnostics).

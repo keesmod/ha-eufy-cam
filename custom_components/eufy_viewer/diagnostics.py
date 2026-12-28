@@ -40,6 +40,7 @@ _ENUMS = {
     "kind": {"camera", "station", "unavailable"},
     "availability": {"online", "offline", "disabled"},
     "relationship": {"station", "standalone", "unsupported", "unavailable"},
+    "station_transport": {"unsupported"},
     "relationship_transport": {"experimental"},
     "parent_status": set(
         "none self present missing ambiguous invalid unavailable".split()
@@ -78,6 +79,7 @@ _ENUMS = {
 _NUMBERS = {
     **dict.fromkeys("ref owner_ref device_ref".split(), (1, 99)),
     "inventory_row": (0, 98),
+    "parent_inventory_row": (0, 98),
     "schema": (2, 2),
     "report": (0, 2**53 - 1),
     "device_type": (0, 65535),

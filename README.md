@@ -51,8 +51,9 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
 - Home Assistant **2026.9.0 or newer** and [HACS](https://hacs.xyz/docs/use/download/download/).
 - Eufy cameras connected to a HomeBase 3 (T8030) for snapshots, live view and
   recordings. Entry sensors and a keypad need to be paired with that
-  HomeBase 3. Other HomeBase models, such as HomeBase 2 or HomeBase Mini, and
-  NVR setups are not supported. Cameras without a HomeBase normally show these
+  HomeBase 3. [HomeBase 2](docs/COMPATIBILITY.md#homebase-stations) has
+  experimental inventory diagnostics only. HomeBase Mini and NVR setups
+  are unsupported. Cameras without a HomeBase normally show these
   features as unsupported, but seven models can try an
   [experimental standalone option](docs/USAGE.md#experimental-standalone-cameras).
 - A Eufy account that can see your cameras in the Eufy app. A dedicated Eufy
