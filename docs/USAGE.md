@@ -470,8 +470,8 @@ rows could share the same storage path. Reaching the end of paging does
 not prove the day is complete. Verify the camera, date and time before confirming. The list reloads after the attempt. A confirmed
 result requires a successful reply and a fresh read of the same page.
 The selected recording must be gone and the other original rows on that
-page must remain. This does not verify the entire day. A rejection can
-also mean the station still lists the unchanged recording. If the result is unknown, check the Eufy app and do not retry.
+page must remain. This does not verify the entire day. If the station reports success but
+still lists the recording, the result is unknown because the list may update later. If the result is unknown, check the Eufy app and do not retry.
 
 ### Delete recordings
 
