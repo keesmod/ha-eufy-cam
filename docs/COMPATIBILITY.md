@@ -1041,9 +1041,9 @@ received a stored JPEG and decoded 1080p H.264 and AAC on one online camera.
 The station confirmed stop. Two other cameras were offline. Guard and current
 modes were readable. No HA installation, browser playback or alarms were tested.
 
-The table describes development support. The bridge still pins client
-0.31.18-beta.3. Local T8010 media needs a client release containing #412 and
-a bridge built with that release. The current store app does not include it.
+The [opt-in beta](INSTALLATION.md#beta-testing) pairs integration 0.8.72-beta.5
+with bridge 0.8.63-beta.5 and client 0.31.18-beta.4. The stable app does not
+include this route yet.
 
 | Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
 |---|---|---|
