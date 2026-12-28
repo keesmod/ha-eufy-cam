@@ -299,7 +299,7 @@ stable version is available before following the steps below.
 
 ### Docker beta
 
-A Docker bridge keeps its data volume and identity, so the existing integration entry stays. Follow the [Docker update steps](DOCKER.md#update-the-docker-bridge) with the beta tag, or start from a new checkout:
+A Docker bridge keeps its data volume and identity, so the existing integration entry stays. For a 0.8.72 beta, update the integration and restart Home Assistant first. Then follow the [Docker update steps](DOCKER.md#update-the-docker-bridge) with the beta tag, or start from a new checkout:
 
 ```sh
 git clone --branch v0.8.47-beta.1 --depth 1 https://github.com/keesmod/ha-eufy-cam.git
