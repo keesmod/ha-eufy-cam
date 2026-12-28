@@ -35,7 +35,8 @@ certify whole camera families or additional installations.
 | Bridge app | amd64 tested on hardware | aarch64 hardware acceptance |
 | Viewer cleanup | Normal close, cancellation and zero remaining active/quarantined streams in live validation | Long-term battery measurements and physical stop during a hard host/network failure |
 
-Older stations lack an active connection route. See the [station comparison](#homebase-stations) and the client’s
+HomeBase 2 supports a limited set of local media features. See the
+[station comparison](#homebase-stations) and the client’s
 [topology inventory](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#topology-inventory).
 
 Detailed evidence: [0.3.0 validation](VALIDATION_0.3.md). Model support in the underlying SDK alone does not count as a successful installation report.
@@ -1043,14 +1044,22 @@ modes were readable. The isolated HAOS installation also confirmed manual
 refresh, WebRTC video and audio, JPEG fallback and stop on that camera.
 Alarm actions were not tested.
 
-For [#550](https://github.com/keesmod/ha-eufy-cam/issues/550) the client
-read one station day and decoded a selected local type-8 recording with
-2304×1296 H.264 and AAC. A separate early stop was confirmed. Viewer playback
-is experimental. The station page is limited to 20 rows before filtering.
+For [#550](https://github.com/keesmod/ha-eufy-cam/issues/550) the same site
+ran Home Assistant Core 2026.12.3 on HAOS with [Viewer 0.8.72-beta.6](https://github.com/keesmod/ha-eufy-cam/releases/tag/v0.8.72-beta.6),
+bridge 0.8.63-beta.6 and client 0.31.18-beta.5. With playback off, HA
+returned a calendar marker, four rows and a JPEG thumbnail for the selected
+clip. No row offered playback. The limit is the newest 20 records per day
+across the station, before camera filtering.
 
-The [opt-in beta](INSTALLATION.md#beta-testing) pairs integration 0.8.72-beta.6
-with bridge 0.8.63-beta.6 and client 0.31.18-beta.5. See the separate
-[EU owner playback option](INSTALLATION.md#homebase-2-playback).
+With [EU owner playback](INSTALLATION.md#homebase-2-playback) enabled, HA
+served one local type-8 recording from one T8140-R. Signed byte ranges
+worked. The MP4 contained 144 H.264 frames at 2304×1296 and 138 AAC frames.
+An isolated Chromium test loaded the shipped Events card with anonymized
+row details and the actual HA media in memory. It decoded video and audio,
+resumed after seeking and closed the player. The bridge confirmed source
+cleanup and HA released the temporary file. The client also confirmed an
+early stop in a separate test. Audible output, mobile playback and other
+camera and firmware combinations remain unverified.
 
 | Feature | HomeBase 2 T8010 | HomeBase 3 T8030 |
 |---|---|---|
@@ -1065,14 +1074,14 @@ with bridge 0.8.63-beta.6 and client 0.31.18-beta.5. See the separate
 | Live video and WebRTC audio | Hardware validated | Hardware validated |
 | JPEG fallback without audio | Hardware validated | Hardware validated |
 | Motion and doorbell events | Unsupported | Hardware validated |
-| Calendar, limited history and JPEG thumbnails | Hardware validated (client) | Hardware validated |
+| Calendar, limited history and JPEG thumbnails | Hardware validated | Hardware validated |
 | Complete day history | Unsupported | Hardware validated |
-| Recording playback in HA | Experimental | Hardware validated |
+| Recording playback in HA | Hardware validated (one T8140-R clip, EU owner opt-in) | Hardware validated |
 | Recording deletion | Unsupported | Hardware validated |
 | Guard Mode | Experimental (read only) | Hardware validated |
 | Alarm state | Unknown | Experimental |
 | Entry sensor and keypad | Unsupported | Experimental |
-| Dashboard media cards | Implemented, hardware test required | Hardware validated |
+| Dashboard media cards | Hardware validated (Events player in isolated Chromium) | Hardware validated |
 | Event automations | Unsupported | Implemented, hardware test required |
 
 See [inventory instructions](INSTALLATION.md#homebase-2-inventory) and
