@@ -8,19 +8,23 @@ A read-only station has no guard mode selector. The alarm panel reports
 state when the station reports it.
 
 **Camera switch investigation.** Neither switching nor Talk is enabled.
-After the joint beta, only with the owner's explicit permission and alternative
-security coverage, close live views and recordings. Wait 30 seconds after any
-previous download. The owner switches one camera off in the Eufy app, downloads
-HA diagnostics and immediately switches it back on, even if the download fails.
-Verify live view, close it and download again at least 30 seconds after the
-first download. No restart or new login is needed.
+After the joint beta, obtain explicit permission and arrange alternative
+coverage. Close recordings and keep live view closed until all three HA
+diagnostics downloads are complete. Wait at least 30 seconds between downloads.
+First download with the camera on. After the wait, the owner switches it off
+in the Eufy app, downloads again and immediately switches it back on even if
+the download fails. Wait at least 30 seconds, download a third time with the
+camera on and only then verify live view. Do not restart the bridge.
+Compare three successful refreshes with distinct receipt times for the same
+owner reference and channel. Only count a parameter that changes and returns
+to its initial value while the other camera's parameter values stay unchanged.
 
 In `homebase2_switch_reports`, compare the same `owner_ref` and channel.
 Require `refresh: refreshed`, `status: observed` and a new `received_at_ms`
 for each reading. The sample counter restarts with the client. A 0 or 1
 for 99904, 1035 or 2001 has no established polarity. `other` means present
-but unusable and null in an observed row means absent. `no_camera` means no
-admitted camera, `other_firmware` is outside 3.0.8.6 and `no_reply` means no
+but unusable and null in an observed row means absent. `not_loaded` means the station or inventory is unavailable,
+`no_camera` means a loaded station has no admitted camera, `other_firmware` is outside 3.0.8.6 and `no_reply` means no
 reply on the current session. Cached, busy, disconnected, rate-limited
 (`limited`) or failed reads cannot confirm a change.
 

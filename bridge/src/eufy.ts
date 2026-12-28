@@ -834,9 +834,9 @@ export class Eufy extends EventEmitter {
   audioAttempt(serial: string): number | undefined { return this.backend?.audioAttempt?.(serial); }
   async downloadDiagnostics(): Promise<SupportReport> {
     const backend = this.backend;
-    if (this.loginBusy || this.hub.active || this.recordings.busy || !backend?.refreshDiagnostics)
+    if (!backend?.refreshDiagnostics)
       return this.supportReport();
-    const refresh = await backend.refreshDiagnostics();
+    const refresh = await backend.refreshDiagnostics(this.loginBusy);
     return this.supportReport(this.backend === backend ? refresh : undefined);
   }
   supportReport(refresh?: ReadonlyMap<string, import('./discovery-diagnostics.js').SwitchRefresh>): SupportReport {

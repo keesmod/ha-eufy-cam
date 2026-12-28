@@ -1842,3 +1842,9 @@ def test_homebase2_switch_reports_allow_only_bounded_channels_and_values():
         {**row, "channel": 2, "99904": None, "1035": None},
     ]
     assert len(support_report({**base, key: [row] * 300})[key]) == 255
+    for status in ("no_camera", "not_loaded"):
+        only = support_report(
+            {**base, key: [{**row, "status": status, "refresh": "busy"}]}
+        )[key][0]
+        assert only["status"] == status and only["refresh"] == "busy"
+        assert only["channel"] is None and only["99904"] is None

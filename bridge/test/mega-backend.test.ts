@@ -6202,6 +6202,8 @@ test('HomeBase 2 downloads isolate owners, validate fields and rate limit only e
     f.client.emit('station',{...state,id:'SECOND',connected:false});
     assert.deepEqual((await download())?.map(r=>r.refresh),['refreshed','refreshed','disconnected']);
     assert.deepEqual(calls,['BASE','SECOND','BASE']);
+    value = 'not_loaded';
+    assert.equal((await download())?.[0]?.status,'not_loaded');
     value = [];
     assert.equal((await download())?.[0]?.status,'no_camera');
     value = [{channel:0,status:'other_firmware',99904:1}];
@@ -6230,14 +6232,18 @@ test('HA diagnostics skip busy sessions and a stalled read returns cached eviden
       connect: () => assert.fail('diagnostics must not authenticate'),
     });
     const flags = f.backend as unknown as {loginBusy:boolean; streams:Map<string,unknown>};
+    const outer = bridge as unknown as {loginBusy:boolean};
+    outer.loginBusy = true;
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
+    outer.loginBusy = false;
     flags.loginBusy = true;
     assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
     flags.loginBusy = false;
     flags.streams.set('CAM',{});
-    await bridge.downloadDiagnostics();
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
     flags.streams.clear();
     const recording = t.mock.getter(f.backend.recordings,'busy',()=>true);
-    await bridge.downloadDiagnostics();
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
     recording.mock.restore();
     assert.equal(reads,0);
     const signal = new AbortController();

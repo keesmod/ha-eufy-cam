@@ -957,7 +957,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   }
 
   /** Only the explicit HA download requests a read. No timer or login. */
-  async refreshDiagnostics(): Promise<Map<string, SwitchRefresh>> {
+  async refreshDiagnostics(loginBusy = false): Promise<Map<string, SwitchRefresh>> {
     const result = new Map<string, SwitchRefresh>();
     const client = this.client;
     const rows = this.switchReports();
@@ -968,7 +968,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       if (kind !== 'station' || model !== 'T8010') return;
       const ref = this.discoveryDiagnostics.ownerRef(id);
       if (!rows.some(row => row.owner_ref === ref && (row.status === 'observed' || row.status === 'no_reply'))) return;
-      if (this.loginBusy || this.refreshing || this.streams.size || this.liveBusy() || this.recordings.busy) {
+      if (loginBusy || this.loginBusy || this.refreshing || this.streams.size || this.liveBusy() || this.recordings.busy) {
         result.set(id, 'busy'); return;
       }
       if (!client.connected || !this.stationStates.get(id)?.connected) { result.set(id, 'disconnected'); return; }

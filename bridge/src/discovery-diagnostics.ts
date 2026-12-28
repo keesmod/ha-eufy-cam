@@ -649,7 +649,7 @@ export type SwitchRefresh = 'cached' | 'busy' | 'disconnected' | 'limited' | 'fa
 export interface HomeBase2SwitchRow {
   owner_ref: number;
   channel: number | null;
-  status: 'observed' | 'no_reply' | 'other_firmware' | 'no_camera';
+  status: 'observed' | 'no_reply' | 'other_firmware' | 'no_camera' | 'not_loaded';
   refresh: SwitchRefresh;
   received_at_ms: number | null;
   sample: number | null;
@@ -658,6 +658,8 @@ export interface HomeBase2SwitchRow {
   2001: SwitchValue;
 }
 export function homeBase2SwitchReports(value: unknown, owner_ref: number, refresh: SwitchRefresh): HomeBase2SwitchRow[] {
+  if (value === 'not_loaded') return [{owner_ref, refresh, channel:null, status:'not_loaded', received_at_ms:null,
+    sample:null,99904:null,1035:null,2001:null}];
   if (!Array.isArray(value)) return [];
   const rows: HomeBase2SwitchRow[] = [];
   const bit = (v: unknown): SwitchValue => v === 0 || v === 1 || v === 'other' ? v : null;

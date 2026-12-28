@@ -805,12 +805,15 @@ def _homebase2_switch_reports(raw: Any) -> list[dict[str, Any]] | None:
         if (
             type(owner) is not int
             or not 1 <= owner <= 99
-            or status not in ("observed", "no_reply", "other_firmware", "no_camera")
+            or status
+            not in ("observed", "no_reply", "other_firmware", "no_camera", "not_loaded")
             or refresh
             not in ("cached", "busy", "disconnected", "limited", "failed", "refreshed")
         ):
             continue
-        if status != "no_camera" and not (type(channel) is int and 0 <= channel < 255):
+        if status not in ("no_camera", "not_loaded") and not (
+            type(channel) is int and 0 <= channel < 255
+        ):
             continue
         observed = status == "observed"
         sample, stamp = item.get("sample"), item.get("received_at_ms")
@@ -823,7 +826,7 @@ def _homebase2_switch_reports(raw: Any) -> list[dict[str, Any]] | None:
             continue
         row: dict[str, Any] = {
             "owner_ref": owner,
-            "channel": channel if status != "no_camera" else None,
+            "channel": channel if status not in ("no_camera", "not_loaded") else None,
             "status": status,
             "refresh": refresh,
             "sample": sample if observed else None,
