@@ -6,6 +6,13 @@ Local media requires a bridge with the [updated client](COMPATIBILITY.md#homebas
 Run the bridge on the station LAN. There is no separate HomeBase 2 app.
 Keep standalone mode off for these paired cameras.
 
+For [HomeBase 2 Guard Mode](USAGE.md#homebase-2-guard-mode), use matching
+bridge and integration builds that include [#554](https://github.com/keesmod/ha-eufy-cam/issues/554).
+The station owner must already be signed in on the bridge. No playback
+setting, extra login or second bridge is needed. A shared account can read
+the reported state. Check which HA users and automations have control of
+the selector and alarm panel before using them.
+
 For a separate test site, first verify the HomeKit model locally. Keep the
 site's account, storage, session, network and backups separate. Obtain separate
 approval for account access, installation, deployment and any physical action.
