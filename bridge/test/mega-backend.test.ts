@@ -6509,3 +6509,165 @@ test('close prevents a queued verification from signing in after refresh and dup
   await Promise.all([refreshing, verification]);
   assert.equal(connects, 1);
 });
+
+test('HomeBase 2 downloads isolate owners, validate fields and rate limit only explicit reads', async (t) => {
+  const f = fixture();
+  const base = {...devices[0]!, model:'T8010', firmware:'3.4.2.6'};
+  f.client.discoverDevices = async () => ({devices:[base, {...devices[1]!,model:'T8140-R'},
+    {...base,id:'SECOND',stationId:'SECOND'}, {...devices[0]!,id:'THIRD',stationId:'THIRD'}],relationships:[],issues:[]});
+  try {
+    await f.backend.login(presetLogin);
+    assert.equal(f.backend.supportReport().homebase2_switch_reports, null);
+    const row = {channel:0, status:'observed', receivedAt:123456, sample:3, 99904:0, 1035:1, 2001:'other'};
+    let value: unknown = [{...row,serial:'PRIVATE',1234:'PRIVATE'}, {...row,channel:255}, {...row,sample:0},
+      {...row,channel:2,1035:'PRIVATE',99904:true}];
+    Object.assign(f.client,{homeBase2SwitchReports(id:string) {
+      if (value instanceof Error) throw value;
+      return id === 'BASE' ? value : [row];
+    }});
+    const calls: string[] = [];
+    const state = await f.client.refreshStationState();
+    Object.assign(f.client,{async refreshStationState(id:string,signal:AbortSignal,options:unknown){
+      assert.deepEqual(options,{diagnosticsOnly:true});
+      assert.ok(signal instanceof AbortSignal);
+      calls.push(id);
+      if (id === 'SECOND') throw new EufyError('device_request_timeout');
+      return state;
+    }});
+    const download = async () => f.backend.supportReport(await f.backend.refreshDiagnostics()).homebase2_switch_reports;
+    const expected = {channel:0,owner_ref:1,received_at_ms:123456,sample:3,status:'observed',refresh:'cached',99904:0,1035:1,2001:'other'};
+    assert.deepEqual(f.backend.supportReport().homebase2_switch_reports, [expected,
+      {...expected,channel:2,99904:null,1035:null},{...expected,owner_ref:3}]);
+    assert.deepEqual(calls,[]);
+    const time = t.mock.method(performance,'now',()=>100);
+    assert.deepEqual((await download())?.map(r=>r.refresh),['refreshed','refreshed','failed']);
+    assert.deepEqual((await download())?.map(r=>r.refresh),['limited','limited','limited']);
+    assert.deepEqual(calls,['BASE','SECOND']);
+    time.mock.mockImplementation(()=>30100);
+    f.client.emit('station',{...state,id:'SECOND',connected:false});
+    assert.deepEqual((await download())?.map(r=>r.refresh),['refreshed','refreshed','disconnected']);
+    assert.deepEqual(calls,['BASE','SECOND','BASE']);
+    value = 'not_loaded';
+    assert.equal((await download())?.[0]?.status,'not_loaded');
+    value = [];
+    assert.equal((await download())?.[0]?.status,'no_camera');
+    value = [{channel:0,status:'other_firmware',99904:1}];
+    assert.equal((await download())?.[0]?.[99904],null);
+    value = Array(300).fill(row);
+    assert.equal(f.backend.supportReport().homebase2_switch_reports?.length,255);
+    value = new Error('PRIVATE');
+    assert.equal(f.backend.supportReport().homebase2_switch_reports,null);
+    assert.deepEqual(f.enables,[]);
+  } finally { await f.backend.close(); }
+});
+
+test('HA diagnostics skip busy sessions and a stalled read returns cached evidence without login', async t => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = fixture();
+  f.client.discoverDevices = async () => ({devices:[{...devices[0]!,model:'T8010'},
+    {...devices[1]!,model:'T8140-R'}],relationships:[],issues:[]});
+  const bridge = new Eufy(f.storage,'mega',false,()=>f.backend);
+  try {
+    await bridge.login(presetLogin);
+    let reads = 0;
+    const previous = {channel:0,status:'observed',receivedAt:12345,sample:2,99904:1};
+    Object.assign(f.client, {
+      homeBase2SwitchReports: () => [previous],
+      refreshStationState: () => { reads++; return new Promise(()=>{}); },
+      connect: () => assert.fail('diagnostics must not authenticate'),
+    });
+    const flags = f.backend as unknown as {loginBusy:boolean; streams:Map<string,unknown>};
+    const outer = bridge as unknown as {loginBusy:boolean};
+    outer.loginBusy = true;
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
+    outer.loginBusy = false;
+    flags.loginBusy = true;
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
+    flags.loginBusy = false;
+    flags.streams.set('CAM',{});
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
+    flags.streams.clear();
+    const busy = f.backend as unknown as {refreshing?:Promise<void>; liveBusy:()=>boolean};
+    busy.refreshing = Promise.resolve();
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
+    delete busy.refreshing;
+    const live = t.mock.method(busy,'liveBusy',()=>true);
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
+    live.mock.restore();
+    const recording = t.mock.getter(f.backend.recordings,'busy',()=>true);
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
+    recording.mock.restore();
+    assert.equal(reads,0);
+    const occupied = t.mock.method(f.client,'refreshStationState',async()=>{throw new EufyError('station_busy');});
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_reports?.[0]?.refresh,'busy');
+    assert.equal(occupied.mock.callCount(),1);
+    occupied.mock.restore();
+    const signal = new AbortController();
+    const limit = t.mock.method(AbortSignal,'timeout',(ms:number)=>{assert.equal(ms,3000);return signal.signal;});
+    const pending = bridge.downloadDiagnostics();
+    assert.equal(reads,1);
+    signal.abort();
+    const row = (await pending).homebase2_switch_reports?.[0];
+    limit.mock.restore();
+    assert.equal(row?.refresh,'failed');
+    assert.equal(row?.[99904],1);
+    assert.equal(row?.received_at_ms,12345);
+  } finally { await bridge.close(); }
+});
+
+test('a login that starts during an HA download reports busy', async () => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = fixture();
+  const bridge = new Eufy(f.storage,'mega',false,()=>f.backend);
+  await bridge.login(presetLogin);
+  const flags = bridge as unknown as {loginBusy: boolean};
+  try {
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_refresh,undefined);
+    f.backend.refreshDiagnostics = async () => { flags.loginBusy = true; return new Map(); };
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_refresh,'busy');
+  } finally {
+    flags.loginBusy = false;
+    await bridge.close();
+  }
+});
+test('HA downloads during login report busy before discovery and while devices load', async () => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = fixture();
+  const bridge = new Eufy(f.storage,'mega',false,()=>f.backend);
+  const discovery = Promise.withResolvers<void>();
+  const devicesLoading = Promise.withResolvers<void>();
+  const finishDiscovery = Promise.withResolvers<void>();
+  const finishLoading = Promise.withResolvers<void>();
+  f.client.discoverDevices = async () => {
+    discovery.resolve();
+    await finishDiscovery.promise;
+    return {devices:[{...devices[0]!,model:'T8010'}, {...devices[1]!,model:'T8140-R'}],relationships:[],issues:[]};
+  };
+  const capabilities = f.client.getCameraCapabilities;
+  f.client.getCameraCapabilities = async id => {
+    devicesLoading.resolve();
+    await finishLoading.promise;
+    return capabilities(id);
+  };
+  Object.assign(f.client,{homeBase2SwitchReports:()=> 'not_loaded'});
+  const login = bridge.login(presetLogin);
+  // No backend exists yet.
+  const first = bridge.downloadDiagnostics();
+  try {
+    assert.equal((await first).homebase2_switch_refresh,'busy');
+    await discovery.promise;
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_refresh,'busy');
+    assert.equal(await f.backend.refreshDiagnostics(),'busy');
+    finishDiscovery.resolve();
+    await devicesLoading.promise;
+    const report = await bridge.downloadDiagnostics();
+    assert.equal(report.homebase2_switch_refresh,'busy');
+    assert.equal(report.homebase2_switch_reports?.[0]?.refresh,'busy');
+    assert.equal(report.homebase2_switch_reports?.[0]?.status,'not_loaded');
+  } finally {
+    finishDiscovery.resolve();
+    finishLoading.resolve();
+    await login;
+    await bridge.close();
+  }
+});

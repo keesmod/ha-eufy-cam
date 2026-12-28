@@ -440,7 +440,10 @@ test('explicit unavailable capabilities reject cached snapshots and websocket me
 
 test('support download is authenticated, available during failed setup and starts no operations', async () => {
   const report={schema:2,generated_at:new Date().toISOString(),last_discovery:[{event:'summary',outcome:'camera_inventory_empty'}],recent_events:[]};
-  const fake=Object.assign(new EventEmitter(),{auth:{state:'error'},supportReport:()=>report});
+  let reads=0;
+  const fake=Object.assign(new EventEmitter(),{auth:{state:'error'},supportReport:()=>report,
+    downloadDiagnostics:async()=>{reads++;return report;}});
+
   const server=createBridge(fake as unknown as Eufy,token,'PRIVATE_BRIDGE');
   server.listen(0,'127.0.0.1');await once(server,'listening');
   const address=server.address();assert.ok(address&&typeof address!=='string');
@@ -452,6 +455,11 @@ test('support download is authenticated, available during failed setup and start
     assert.match(response.headers.get('content-disposition')!,/eufy-diagnostics\.json/);
     assert.equal(response.headers.get('cache-control'),'no-store');
     assert.deepEqual(await response.json(),report);
+    const refresh = url+'?refresh=homebase2';
+    assert.equal((await fetch(refresh)).status,401);
+    assert.equal(reads,0);
+    assert.equal((await fetch(refresh,{headers:{Authorization:'Bearer '+token}})).status,200);
+    assert.equal(reads,1);
   } finally {server.emit('shutdown');server.closeAllConnections();server.close();await once(server,'close');}
 });
 

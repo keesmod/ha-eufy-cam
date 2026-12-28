@@ -158,6 +158,21 @@ logging, retention and the authenticated download. The HA integration owns its
 version/setup context and independently validates the bridge output. Other
 consumers retain their own endpoints and sessions.
 
+The optional schema 2 field `homebase2_switch_reports` needs client 0.31.18,
+bridge 0.8.63 and integration 0.8.72 with this change. Older clients give null
+and older integrations ignore it. Both filters keep at most 255 rows with
+the inventory owner reference (1–99), channel (0–254), status and refresh
+enums, sample number, Unix receipt time in milliseconds and three
+[switch candidates](USAGE.md#homebase-2-diagnostics). No names or serials.
+Only an explicit HA download requests a fresh read per idle connected T8010
+at most every 30 seconds. The client diagnostic option avoids ordinary
+refresh recovery, since closing a session would remove the last reply.
+The client waits 2.5 seconds and the bridge caps parallel reads at 3 seconds.
+A failed read retains the last observation until disconnect.
+During login the download marks available rows as busy and includes
+`homebase2_switch_refresh` with the sole value `busy` even before discovery
+can supply an owner reference.
+
 `bridge/src/discovery-diagnostics.ts` constructs allowlisted records. The normal
 logger prefixes their JSON with `Eufy discovery:`. Existing `Eufy backend:` error
 lines remain available. Since bridge 0.8.37, with `experimental_standalone` on, an

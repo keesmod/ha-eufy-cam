@@ -81,7 +81,10 @@ that case. No automatic upload or issue submission takes place.
 
 Bridge-only consumers can use the existing Bearer authentication to request
 `GET /v1/diagnostics`. The response reads cached evidence and triggers no cloud
-or device requests. Never put the token in a shared command or URL.
+or device requests. HA downloads add `?refresh=homebase2` to request one
+read-only camera-info reply per eligible connected, idle HomeBase 2, at most
+once every 30 seconds. See [switch diagnostics](USAGE.md#homebase-2-diagnostics).
+Never put the token in a shared command or URL.
 
 ## Interpret the report
 

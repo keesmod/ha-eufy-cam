@@ -29,6 +29,7 @@ import {
   standalonePushReport,
   accessoryObservationReport,
   snapshotRefreshReport,
+  homeBase2SwitchReports, type SwitchRefresh, type HomeBase2SwitchRow,
   lightReportsReport,
   type LightReportsReport,
   type SnapshotRefreshReport,
@@ -912,7 +913,7 @@ export class MegaBackend extends EventEmitter implements Backend {
   private enableAvailable(serial: string): boolean {
     return this.hasCamera(serial) && this.capabilities.get(serial)?.enable?.available === true;
   }
-  supportReport() { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), live_max_seconds_cameras: this.listedCameras() }; }
+  supportReport(refresh?: 'busy' | ReadonlyMap<string, SwitchRefresh>) { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), homebase2_switch_reports: this.switchReports(refresh), ...(refresh === 'busy' ? {homebase2_switch_refresh:'busy' as const} : {}), live_max_seconds_cameras: this.listedCameras() }; }
   /** The longest session any camera may get, in milliseconds: the client's ceiling and the evidence window (#381). */
   get liveCeilingMs(): number {
     return liveCeilingSeconds(this.liveMaxSecondsMains, this.liveMaxSecondsCameras) * 1000;
@@ -975,6 +976,60 @@ export class MegaBackend extends EventEmitter implements Backend {
     } catch {
       return null;
     }
+  }
+  private readonly diagnosticReads = new Map<string, number>();
+  private switchReports(refresh?: 'busy' | ReadonlyMap<string, SwitchRefresh>): HomeBase2SwitchRow[] | null {
+    try {
+      // Only a client with the new per-owner method supports diagnostics-only reads.
+      const client = this.client as {homeBase2SwitchReports?(id: string): unknown} | undefined;
+      if (!client?.homeBase2SwitchReports || this.closed || this.inventoryUnverified) return null;
+      const rows: HomeBase2SwitchRow[] = [];
+      for (const {id, kind, model} of this.devices.values()) {
+        const ref = this.discoveryDiagnostics.ownerRef(id);
+        if (kind !== 'station' || model !== 'T8010' || !ref) continue;
+        rows.push(...homeBase2SwitchReports(client.homeBase2SwitchReports(id), ref, refresh === 'busy' ? 'busy' : refresh?.get(id) ?? 'cached'));
+      }
+      return rows.slice(0, 255);
+    } catch { return null; }
+  }
+
+  /** Only the explicit HA download requests a read. No timer or login. */
+  async refreshDiagnostics(loginBusy = false): Promise<'busy' | Map<string, SwitchRefresh>> {
+    if (loginBusy || this.loginBusy) return 'busy';
+    const result = new Map<string, SwitchRefresh>();
+    const client = this.client;
+    const rows = this.switchReports();
+    if (!client || !rows) return result;
+    const now = performance.now();
+    for (const [id, at] of this.diagnosticReads) if (now - at >= 30000) this.diagnosticReads.delete(id);
+    await Promise.all([...this.devices.values()].map(async ({id,kind,model}) => {
+      if (kind !== 'station' || model !== 'T8010') return;
+      const ref = this.discoveryDiagnostics.ownerRef(id);
+      if (!rows.some(row => row.owner_ref === ref && (row.status === 'observed' || row.status === 'no_reply'))) return;
+      if (this.refreshing || this.streams.size || this.liveBusy() || this.recordings.busy) {
+        result.set(id, 'busy'); return;
+      }
+      if (!client.connected || !this.stationStates.get(id)?.connected) { result.set(id, 'disconnected'); return; }
+      if (this.diagnosticReads.has(id)) { result.set(id, 'limited'); return; }
+      this.diagnosticReads.set(id, now);
+      const signal = AbortSignal.timeout(3000);
+      try {
+        const reader = client as unknown as {
+          refreshStationState(id: string, signal: AbortSignal, options: { diagnosticsOnly: true }): Promise<StationState>;
+        };
+        await Promise.race([
+          reader.refreshStationState(id, signal, {diagnosticsOnly:true}),
+          new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once:true})),
+        ]);
+        result.set(id, 'refreshed');
+      } catch (error) {
+        if (error instanceof EufyError && error.code === 'station_busy') {
+          this.diagnosticReads.delete(id);
+          result.set(id, 'busy');
+        } else result.set(id, 'failed');
+      }
+    }));
+    return result;
   }
   /**
    * The client's light report counts (#360), revalidated at this library

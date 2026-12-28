@@ -793,6 +793,58 @@ def _light_channels(raw: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def _homebase2_switch_reports(raw: Any) -> list[dict[str, Any]] | None:
+    """Revalidate the anonymous per-owner switch observations."""
+    if not isinstance(raw, list):
+        return None
+    rows: list[dict[str, Any]] = []
+    for item in raw[:255]:
+        if not isinstance(item, dict):
+            continue
+        owner, channel = item.get("owner_ref"), item.get("channel")
+        status, refresh = item.get("status"), item.get("refresh")
+        if (
+            type(owner) is not int
+            or not 1 <= owner <= 99
+            or status
+            not in ("observed", "no_reply", "other_firmware", "no_camera", "not_loaded")
+            or refresh
+            not in ("cached", "busy", "disconnected", "limited", "failed", "refreshed")
+        ):
+            continue
+        if status not in ("no_camera", "not_loaded") and not (
+            type(channel) is int and 0 <= channel < 255
+        ):
+            continue
+        observed = status == "observed"
+        sample, stamp = item.get("sample"), item.get("received_at_ms")
+        if observed and not (
+            type(sample) is int
+            and 1 <= sample <= 2**53 - 1
+            and type(stamp) is int
+            and 1 <= stamp <= 253402300799999
+        ):
+            continue
+        row: dict[str, Any] = {
+            "owner_ref": owner,
+            "channel": channel if status not in ("no_camera", "not_loaded") else None,
+            "status": status,
+            "refresh": refresh,
+            "sample": sample if observed else None,
+            "received_at_ms": stamp if observed else None,
+        }
+        for key in ("99904", "1035", "2001"):
+            value = item.get(key)
+            row[key] = (
+                value
+                if observed
+                and (value == "other" or (type(value) is int and value in (0, 1)))
+                else None
+            )
+        rows.append(row)
+    return rows
+
+
 def light_reports_report(raw: Any) -> dict[str, Any] | None:
     """Keep the floodlight report counts, bounded integers and enums only."""
     if not isinstance(raw, dict):
@@ -935,6 +987,11 @@ def support_report(
     result["snapshot_refresh"] = snapshot_refresh_report(raw.get("snapshot_refresh"))
     # Null for a bridge before 0.8.54 or a client before 0.31.9.
     result["light_reports"] = light_reports_report(raw.get("light_reports"))
+    if raw.get("homebase2_switch_refresh") == "busy":
+        result["homebase2_switch_refresh"] = "busy"
+    result["homebase2_switch_reports"] = _homebase2_switch_reports(
+        raw.get("homebase2_switch_reports")
+    )
     # Null for a bridge before 0.8.55 or without a backend.
     result["live_max_seconds_cameras"] = live_max_seconds_cameras_report(
         raw.get("live_max_seconds_cameras")
@@ -1083,7 +1140,7 @@ async def async_get_config_entry_diagnostics(
     }
     try:
         async with asyncio.timeout(10):
-            raw = await api.request("GET", "/v1/diagnostics")
+            raw = await api.request("GET", "/v1/diagnostics?refresh=homebase2")
         result["support"] = support_report(raw, window * 1000)
     except BridgeError, TimeoutError:
         result["support"] = {"status": "unavailable"}
