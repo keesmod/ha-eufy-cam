@@ -4742,6 +4742,79 @@ test('a provisional connection cannot enable Guard Mode and a failed refresh is 
   assert.equal(row().connected, false);
   assert.deepEqual(row().modes, []);
 });
+test('a mixed account rediscovery never publishes an offline frame for a connected T8030 (#554)', async (t) => {
+  const f = fixture();
+  t.after(() => f.backend.close());
+  const second: Device = { ...devices[0]!, id: 'B2', stationId: 'B2', model: 'T8010' };
+  Object.assign(second, { guardModeControl: true });
+  f.client.discoverDevices = async () => ({ devices: [...devices, second], relationships: [], issues: [] });
+  const base = await f.client.connectStation();
+  const state = (id: string) => ({
+    ...base, id, availableModes: id === 'BASE' ? [0, 1, 6, 63] : [0, 1, 63],
+  });
+  f.client.refreshStationState = async (id: string) => state(id);
+  await f.backend.login(login);
+  const row = (id: string) => f.backend.stations.inventory().find((r) => r.serial === id)!;
+  const frames: [boolean, number | null, number[], boolean][] = [];
+  f.backend.on('change', () => {
+    const station = row('BASE');
+    if (station) frames.push([station.connected, station.guard_mode, station.extra_modes, station.alarm]);
+  });
+  const provisional: number[][] = [];
+  f.client.connect = async () => {
+    f.client.connected = true;
+    return { state: 'connected' };
+  };
+  f.client.connectStation = async (id = 'BASE') => {
+    f.client.emit('station', state(id));
+    if (id === 'B2') provisional.push(row(id).modes);
+    return state(id);
+  };
+  f.client.refreshStationState = async (id = 'BASE') => {
+    // A real alarm observation must reach the old HomeBase panel during a read.
+    if (id === 'BASE') f.client.emit('station', { ...state(id), alarm: true });
+    return state(id);
+  };
+  f.client.connected = false;
+  await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  assert.deepEqual(provisional, [[]]);
+  assert.deepEqual(row('B2').modes, [0, 1, 63]);
+  assert.ok(frames.length > 0);
+  for (const [connected, guard, extra] of frames)
+    assert.deepEqual([connected, guard, extra], [true, 1, [6]]);
+  assert.ok(frames.some(([, , , alarm]) => alarm));
+});
+test('a failed idle reconnect retains only the original T8030 keypad permission (#554)', async (t) => {
+  const f = fixture();
+  t.after(() => f.backend.close());
+  const state = { ...await f.client.connectStation(), availableModes: [0, 1, 6, 63] };
+  f.client.refreshStationState = async () => state;
+  await f.backend.login(login);
+  const row = () => f.backend.stations.inventory()[0]!;
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  f.client.emit('station', { ...state, connected: false });
+  f.client.refreshStationState = async () => { throw new EufyError('device_request_timeout'); };
+  await refresh();
+  assert.equal(row().connected, false);
+  assert.deepEqual(row().extra_modes, [6]);
+  await f.backend.stations.setMode('BASE', 6);
+  assert.equal(f.backend.stations.metrics.accepted, 1);
+  // An explicit revocation during a later disconnect must also be retained.
+  f.client.emit('station', { ...state, connected: false });
+  f.client.refreshStationState = async () => {
+    f.client.emit('station', { ...state, connected: false, availableModes: [] });
+    throw new EufyError('device_request_timeout');
+  };
+  await refresh();
+  assert.deepEqual(row().modes, []);
+  assert.deepEqual(row().extra_modes, []);
+  await assert.rejects(f.backend.stations.setMode('BASE', 6), { code: 'invalid_mode' });
+  // Fresh discovery cannot assume a previously admitted keypad is still paired.
+  f.client.emit('station', { ...state, connected: false });
+  f.client.refreshStationState = async () => { throw new EufyError('device_request_timeout'); };
+  await f.backend.login();
+  assert.deepEqual(row().extra_modes, []);
+});
 test('Off is offered and sent only where the client reports it settable, and modes never holds 6 (#275)', async () => {
   const f = fixture();
   const sent: [string, number][] = [];

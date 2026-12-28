@@ -301,11 +301,14 @@ function disconnectedStation(id: string): StationState {
     alarmDelay: 0, armDelay: 0, commandEncryption: null,
   };
 }
+/** Only the original T8030 profile predates explicit guard mode grants. */
+function legacyStation(device?: Device): boolean {
+  return device?.model === 'T8030' && !('guardModeControl' in device);
+}
 /** One policy for both the state frame and a direct mode request (#554). */
 function stationModes(device: Device, state?: StationState): Pick<StationInfo, 'modes' | 'extra_modes'> {
   const available = state?.availableModes;
-  // Only the original T8030 profile predates explicit guard mode grants.
-  if ('guardModeControl' in device || device.model !== 'T8030') {
+  if (!legacyStation(device)) {
     // Explicit control needs a positive grant and the station's own current
     // list. A failed refresh or a missing list never grants the legacy set.
     const control: unknown = 'guardModeControl' in device && device.guardModeControl;
@@ -1257,7 +1260,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       }
       this.capabilities = capabilities;
       for (const station of devices.filter((d) => d.kind === 'station'))
-        reportedStates.set(station.id, await this.readStation(client, station.id));
+        reportedStates.set(station.id, await this.readStation(client, station.id, 'discovery'));
       // An opted-in standalone camera is its own owner. Connect it at each
       // discovery so the report says how far its session got. With the option
       // on, a silent camera adds up to the library's 20-second connect bound to
@@ -1352,12 +1355,16 @@ export class MegaBackend extends EventEmitter implements Backend {
     }
   }
   /** Initial discovery and idle reconnect require the same station-specific reply. */
-  private async readStation(client: EufyMegaClient, id: string): Promise<StationState> {
+  private async readStation(client: EufyMegaClient, id: string, reason: 'discovery' | 'reconnect'): Promise<StationState> {
     const stages = connectionStages();
     let phase: 'connect' | 'refresh_state' = 'connect';
     const offline = disconnectedStation(id);
-    this.stationStates.set(id, offline);
-    this.readingStations.set(id, true);
+    const legacy = legacyStation(this.devices.get(id));
+    // Keep publishing real T8030 observations while refreshing the account.
+    if (!legacy) {
+      this.stationStates.set(id, offline);
+      this.readingStations.set(id, true);
+    }
     try {
       await client.connectStation(id, { onProgress: stages.onProgress, onLookup: stages.onLookup, onKeySetup: stages.onKeySetup });
       if (this.closed || client !== this.client) return offline;
@@ -1365,13 +1372,19 @@ export class MegaBackend extends EventEmitter implements Backend {
       const observed = await client.refreshStationState(id);
       if (this.closed || client !== this.client) return offline;
       if (observed.id !== id) throw new EufyError('invalid_station_state');
-      const state = this.readingStations.get(id) ? observed : offline;
+      const state = legacy || this.readingStations.get(id) ? observed : offline;
       this.stationStates.set(id, state);
       // The refresh record carries the lookup of the connect attempt before it.
       this.discoveryDiagnostics.station(id, phase, state.connected ? 'connected' : 'disconnected', undefined, stages.detail);
       return state;
     } catch (error) {
       if (!this.closed && client === this.client) {
+        // Only a retry within the same inventory can reuse keypad admission.
+        // Respect changes the T8030 reported while the read was pending.
+        const last = this.stationStates.get(id);
+        if (legacy && reason === 'reconnect' && last?.id === id && last.availableModes)
+          offline.availableModes = last.availableModes;
+        this.stationStates.set(id, offline);
         const code = error instanceof EufyError ? error.code : 'connection_failed';
         this.discoveryDiagnostics.station(id, phase, 'error', code, stages.detail);
         this.emit('backend_fault', code);
@@ -1417,7 +1430,7 @@ export class MegaBackend extends EventEmitter implements Backend {
           // Error/cancellation cleanup deliberately closes the device session.
           // Restore station telemetry while idle without waking a camera. Its
           // records carry the attempt's stage and lookup like a discovery connect.
-          await this.readStation(this.client, id);
+          await this.readStation(this.client, id, 'reconnect');
           if (this.closed) return;
           this.emit('change');
         }
