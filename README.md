@@ -52,7 +52,8 @@ See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-
 - Eufy cameras connected to a HomeBase 3 (T8030) for snapshots, live view and
   recordings. Entry sensors and a keypad need to be paired with that
   HomeBase 3. [HomeBase 2](docs/COMPATIBILITY.md#homebase-stations) has
-  experimental inventory diagnostics only. HomeBase Mini and NVR setups
+  inventory diagnostics in the pinned client. Local media requires the
+  updated client described in the compatibility matrix. HomeBase Mini and NVR setups
   are unsupported. Cameras without a HomeBase normally show these
   features as unsupported, but seven models can try an
   [experimental standalone option](docs/USAGE.md#experimental-standalone-cameras).

@@ -2,7 +2,12 @@
 
 ## HomeBase 2 diagnostics
 
-In a diagnostics download, inspect `support.last_discovery`. Find the issue
+With a bridge containing the updated client, check the device rows for
+T8010 and T8140-R, the owner reference and individual media capabilities.
+A read-only station has no guard mode selector. The alarm panel reports
+state. Use snapshots and live view on the camera card.
+
+For inventory-only configurations, inspect `support.last_discovery`. Find the issue
 with model T8010 and type 0. Match its `inventory_row` to each child's
 `parent_inventory_row` in the same report. Zero is a valid row. For known
 cameras, follow `device_ref` to the device row for model and cloud state.

@@ -3,10 +3,11 @@
 ## Station admission
 
 A camera may appear in cloud discovery even when its station is unavailable.
-For a T8010 parent, the Mega backend receives unsupported media capabilities.
-Snapshot refresh needs live video. WebRTC and JPEG fallback need an admitted
-stream. Recording cards require a recording route. No T8010 station entity,
-guard control or accessory route is enabled. A T8030 sibling keeps its own
+With the updated client, a T8010 on firmware 3.4.2.6 can own T8140-R
+cameras with stored snapshots and live video/audio. Use the same camera
+cards. Manual refresh and WebRTC need a working live stream. Recording
+playback, accessory support and guard mode changes stay disabled.
+A T8030 sibling keeps its own
 capabilities. See the [matrix](COMPATIBILITY.md#homebase-stations).
 
 Camera story [#19](https://github.com/keesmod/ha-eufy-cam/issues/19) adds optional

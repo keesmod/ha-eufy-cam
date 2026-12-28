@@ -37,7 +37,9 @@ async def async_setup_entry(
     @callback
     def discover() -> None:
         new = [
-            s for key, s in entry.runtime_data.data.stations.items() if key not in known
+            s
+            for key, s in entry.runtime_data.data.stations.items()
+            if key not in known and s.settable_modes
         ]
         if not new:
             return
