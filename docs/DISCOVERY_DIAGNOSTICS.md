@@ -880,7 +880,8 @@ day. **Download diagnostics** also keeps it in `support.recent_events`.
 A HomeBase 2 list always warns “Some HomeBase 2 recordings for this day
 may be missing.” A short page does not prove complete coverage. A requested
 single-page detection summary is a successful read. It does not report an
-error when the page fills.
+error when the page fills. Calendar filters omit preview-only counts because
+the full list can enable playback after reading the remaining pages.
 
 An interrupted continuation can log `status=error` with `returned=200` because
 the list keeps earlier rows. A changed overlap gives `history_changed`.
@@ -910,8 +911,12 @@ them in the bridge log.
 
 ### Deleted recordings
 
-From bridge 0.8.62 with client 0.31.17-beta.1 every delete from the Eufy Events
-card that reaches the client leaves a `recording_query` record with
+On HomeBase 2, bridge 0.8.63 logs the result of a single deletion separately
+as `HomeBase 2 recording deletion`. The line gives the outcome, reason, send
+count, result code and elapsed milliseconds.
+
+On HomeBase 3, from bridge 0.8.62 with client 0.31.17-beta.1 every delete
+from the Eufy Events card that reaches the client leaves a `recording_query` record with
 `query=delete`, also when it succeeds. A delete the bridge refuses first, such
 as while live view runs, leaves none ([issue #499](https://github.com/keesmod/ha-eufy-cam/issues/499)).
 The client first reads the days of the recordings again, then sends delete

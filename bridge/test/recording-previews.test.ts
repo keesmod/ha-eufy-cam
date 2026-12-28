@@ -235,6 +235,37 @@ test('one-page summaries do not report errors and a partial disconnect retains i
   assert.equal(reports[0].returned,200);
 });
 
+test('a one-page calendar filter cannot report false preview-only counts for a playable day',async()=>{
+  const {client,devices}=fixture();
+  const reports=[];
+  const api=new MegaRecordings(()=>client as unknown as EufyMegaClient,()=>devices,()=>false,
+    async()=> 'playback',undefined,(_owner,report)=>reports.push(report));
+  let failed=false;
+  client.listRecordingPreviews=async(_owner,_date,_ids,options)=>{
+    const summary=options.previewFirstPageOnly;
+    const returned=summary?20:21;
+    const previewOnly=summary?{path:19,account:0,storage:1,locked:0,key:0}:undefined;
+    options.onObservation({owner:'station',code:failed?'device_disconnected':null,previewOnly});
+    if (failed) throw new EufyError('device_disconnected');
+    const recordings=Array.from({length:returned},(_,i)=>({
+      ...row('ONE','A'),id:'preview-'+i,...(summary?{}:{playbackId:'play-'+i}),
+    }));
+    return {complete:false,truncated:true,returned,recordings};
+  };
+  const filter=await api.timeline(['ONE'],day,signal,true);
+  assert.equal(filter.recordings.length,20);
+  assert.ok(filter.recordings.every(r=>!r.playback_id));
+  const dayList=await api.list('ONE',day,signal);
+  assert.equal(dayList.recordings.length,21);
+  assert.ok(dayList.recordings.every(r=>r.playback_id));
+  assert.equal(reports.length,0);
+  failed=true;
+  await assert.rejects(api.timeline(['ONE'],day,signal,true));
+  assert.equal(reports.length,1);
+  assert.equal(reports[0].observation.code,'device_disconnected');
+  assert.equal(reports[0].observation.previewOnly,undefined);
+});
+
 test('a successful list is recorded only when it has preview-only recordings',async()=>{
   const {client,devices}=fixture();
   const reports=[];

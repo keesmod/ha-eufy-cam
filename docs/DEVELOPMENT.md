@@ -360,10 +360,16 @@ recording requests before any client call, normally with
 `capability_unavailable`. Since bridge 0.8.55 with client 0.31.10 the bridge
 also records a successful list that read a capped HomeBase 3 day page by page,
 with `history_pages` above 0
-([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). It also records deletion operations and, since bridge
-0.8.63 with client 0.31.18, HomeBase 2 lists with preview-only entries when
-playback is enabled. Other successful lists stay out of the ring. A timeline
-over several HomeBases can add one record per owner that meets these rules. Three bridge cases have no client report. When the bridge's client is not
+([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). HomeBase 3
+deletions also produce a query record. A HomeBase 2 deletion result appears
+in the separate `HomeBase 2 recording deletion` log line.
+
+Since bridge 0.8.63 with client 0.31.18 a HomeBase 2 day list with playback
+enabled reports preview-only entries. A calendar filter reads just the first
+page and omits these counts. Other successful lists stay out of the ring.
+A timeline over several HomeBases can add one record per qualifying owner.
+
+Three bridge cases have no client report. When the bridge's client is not
 connected, each owner of the request gets a record with reason
 `client_disconnected`. When a request ends with the generic
 `recording_unavailable` and no client report explains it, for example
@@ -404,7 +410,7 @@ attempt](PLAYBACK_REPORT.md#recording-stages-and-limits) keeps the latter.
 | `unhandled_result_code` | Client `unhandledResultCode` | -999999 to 999999 | The database result of the latest of those. `null` without one |
 | `rows_own`, `rows_other_device`, `rows_station_mismatch` | Client `rowClasses` | 0 to 10000 | A list's or probe's latest answered page divided into rows of the owner's cameras, of other devices, and of the owner's cameras with another station or no valid path. 0 without an answered list or probe page |
 | `rows_invalid_time`, `rows_other_day`, `rows_cipher_id` | Client `rowClasses` | 0 to 10000 | Rows of that page with an invalid time, with a start on another day, and with a cipher ID of any value. 0 without an answered list or probe page |
-| `preview_only_path`, `preview_only_account`, `preview_only_storage`, `preview_only_locked`, `preview_only_key` | Client `previewOnly` | 0 to 10000 | Since bridge 0.8.63 with client 0.31.18, only on a HomeBase 2 list with playback enabled: rows without playback by the first failed check |
+| `preview_only_path`, `preview_only_account`, `preview_only_storage`, `preview_only_locked`, `preview_only_key` | Client `previewOnly` | 0 to 10000 | Since bridge 0.8.63 with client 0.31.18, rows without playback by the first failed check on a HomeBase 2 day list with playback enabled, excluding calendar filters |
 | `camera_ref`, `camera_model` | Bridge | As `device_ref` and `model` | Since bridge 0.8.57, a download only: the anonymous reference and model of the recording's camera. `null` and `unavailable` for a camera outside the latest inventory |
 | `storage_type` | Client `transfer.storageType` | 0 to 99 | Since bridge 0.8.57 with client 0.31.12, a download only: the recording's storage type from its list row. The vendored names are 1 eMMC, 2 hard drive and 3 SD card. `null` without one or without a transfer |
 | `transfer_result_code`, `transfer_result_ms` | Client `transfer.resultCode`, `resultMs` | -999999 to 999999, 0 to 3600000 | A download only: the command result for the download command and the milliseconds from that command until it. `null` when none arrived |
