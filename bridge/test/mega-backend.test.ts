@@ -6270,6 +6270,21 @@ test('HA diagnostics skip busy sessions and a stalled read returns cached eviden
   } finally { await bridge.close(); }
 });
 
+test('a login that starts during an HA download reports busy', async () => {
+  const { Eufy } = await import('../src/eufy.js');
+  const f = fixture();
+  const bridge = new Eufy(f.storage,'mega',false,()=>f.backend);
+  await bridge.login(presetLogin);
+  const flags = bridge as unknown as {loginBusy: boolean};
+  try {
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_refresh,undefined);
+    f.backend.refreshDiagnostics = async () => { flags.loginBusy = true; return new Map(); };
+    assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_refresh,'busy');
+  } finally {
+    flags.loginBusy = false;
+    await bridge.close();
+  }
+});
 test('HA downloads during login report busy before discovery and while devices load', async () => {
   const { Eufy } = await import('../src/eufy.js');
   const f = fixture();
@@ -6291,7 +6306,10 @@ test('HA downloads during login report busy before discovery and while devices l
   };
   Object.assign(f.client,{homeBase2SwitchReports:()=> 'not_loaded'});
   const login = bridge.login(presetLogin);
+  // No backend exists yet.
+  const first = bridge.downloadDiagnostics();
   try {
+    assert.equal((await first).homebase2_switch_refresh,'busy');
     await discovery.promise;
     assert.equal((await bridge.downloadDiagnostics()).homebase2_switch_refresh,'busy');
     assert.equal(await f.backend.refreshDiagnostics(),'busy');

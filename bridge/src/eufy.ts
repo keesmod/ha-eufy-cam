@@ -838,6 +838,7 @@ export class Eufy extends EventEmitter {
     if (!backend?.refreshDiagnostics)
       return this.supportReport();
     const refresh = await backend.refreshDiagnostics(this.loginBusy);
+    if (this.loginBusy) return {...this.supportReport('busy'), homebase2_switch_refresh:'busy'};
     return this.supportReport(this.backend === backend ? refresh : undefined);
   }
   supportReport(refresh?: 'busy' | ReadonlyMap<string, import('./discovery-diagnostics.js').SwitchRefresh>): SupportReport {
