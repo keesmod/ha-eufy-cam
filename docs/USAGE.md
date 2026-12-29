@@ -6,8 +6,13 @@ From integration 0.8.74, tap the camera name, battery or empty space in
 the name row on the Viewer card. The gear opens the same settings. You can
 also focus the row and press Enter or Space. The dialog shows the Home
 Assistant controls for that camera or doorbell. Choose **Close** or press
-Escape to return. Opening settings during inline live view ends Talk so
-the microphone is off while its controls are covered.
+Escape to return.
+
+Opening settings stops this card’s live view and ends Talk on every Viewer
+card in the same tab. Close other live views and recordings on the same
+HomeBase before changing a setting, including on other devices. The HomeBase
+cannot apply changes while streaming. Tap the image or **Resume** to watch
+again after closing settings.
 
 For the device page, use integration 0.8.73 and bridge 0.8.64 or newer.
 Go to **Settings → Devices & services → Eufy Security Viewer**,

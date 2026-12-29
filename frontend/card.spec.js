@@ -1595,6 +1595,25 @@ test('camera settings open from the name, space and battery without starting a s
   expect(await page.evaluate(() => [calls.length, created.length])).toEqual([1, 3]);
 });
 
+test('settings pause autostart and warn that other HomeBase streams can block changes', async ({ page }) => {
+  await withCameraSettings(page);
+  await page.evaluate(() => {
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline', live_autostart: true });
+    card.remove();
+    document.body.append(card);
+  });
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(1);
+  await page.locator('.head').click();
+  await expect(page.getByRole('dialog')).toContainText('andere livebeelden');
+  await expect.poll(() => page.evaluate(() => closeCount)).toBe(1);
+  await page.evaluate(() => { card.hass = { ...card._hass }; });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.head')).toBeFocused();
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+  await page.getByRole('button', { name: 'Hervatten' }).click();
+  await expect.poll(() => page.evaluate(() => calls.length)).toBe(2);
+});
+
 test('settings follow state and permission changes, stay usable without battery and close on reassignment', async ({ page }) => {
   await withCameraSettings(page);
   await page.evaluate(() => {
