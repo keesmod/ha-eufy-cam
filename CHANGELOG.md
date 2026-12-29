@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.74 - Unreleased
+
+- Tap the name or battery on the Viewer card to adjust [camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/572), tested in Chromium and WebKit.
+
+Upgrade the integration and refresh the dashboard. Keep bridge 0.8.64. Roll back to integration 0.8.73 and refresh the dashboard.
+
 ## 0.8.73 - 2026-12-29
 
 - [Camera and doorbell switches](https://github.com/keesmod/ha-eufy-cam/issues/569), including camera lights, now show a single toggle when the state is known, software-verified.

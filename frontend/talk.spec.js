@@ -967,3 +967,67 @@ test('#431 the card editor offers the action after Hang up only in answer layout
   expect(result.after).toEqual(['live_mode', 'live_autostart', 'layout', 'lens']);
   expect(result.dutch).toEqual(['Actie na Ophangen', 'Bijvoorbeeld terug naar de weergave van de deur.']);
 });
+
+async function inlineWithSettings(page, secondCamera = false) {
+  await withTalk(page);
+  await page.evaluate(second => {
+    document.body.style.display = 'flex';
+    card.style.width = '360px';
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline' });
+    const entities = { 'camera.front': { entity_id: 'camera.front', device_id: 'front', platform: 'eufy_viewer' } };
+    const states = { ...card._hass.states };
+    if (second) {
+      entities['camera.back'] = { entity_id: 'camera.back', device_id: 'back', platform: 'eufy_viewer' };
+      states['camera.back'] = { state: 'idle', attributes: { friendly_name: 'Back', viewer_card: true } };
+    }
+    card.hass = { ...card._hass, entities, states };
+    if (second) {
+      const other = document.createElement('eufy-viewer-card');
+      other.style.width = '360px';
+      other.setConfig({ entity: 'camera.back' });
+      other.hass = card._hass;
+      document.body.append(other);
+    }
+    window.loadCardHelpers = async () => ({});
+  }, secondCamera);
+  await page.locator('eufy-viewer-card').first().locator('.preview').click();
+  await frame(page);
+}
+
+test('camera settings release the inline stream and Talk without restarting on close', async ({ page }) => {
+  await inlineWithSettings(page);
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  await page.locator('.head').click();
+  await expect(page.locator('.settings-dialog')).toBeVisible();
+  expect(await page.evaluate(() => [stoppedTracks, talkUnsubscribed, closeCount])).toEqual([1, 1, 1]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.preview')).toBeVisible();
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+});
+
+test('settings cover every Talk button, so a second camera releases the first microphone but leaves its video alone', async ({ page }) => {
+  await inlineWithSettings(page, true);
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  await page.getByRole('button', { name: 'Back · Camera settings' }).click();
+  await expect(page.locator('.settings-dialog')).toBeVisible();
+  expect(await page.evaluate(() => [stoppedTracks, talkUnsubscribed, closeCount])).toEqual([1, 1, 0]);
+  await page.keyboard.press('Escape');
+  await frame(page);
+  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toBeVisible();
+});
+
+test('a late microphone grant cannot start Talk after opening and closing another camera’s settings', async ({ page }) => {
+  await inlineWithSettings(page, true);
+  await page.evaluate(() => {
+    const grant = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { window.allow = () => resolve(grant()); });
+  });
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await page.getByRole('button', { name: 'Back · Camera settings' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.evaluate(() => allow());
+  await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(1);
+  expect(await page.evaluate(() => [talkCalls.length, closeCount])).toEqual([0, 0]);
+});
