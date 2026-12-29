@@ -2,7 +2,14 @@
 
 ## Device settings
 
-Use integration 0.8.73 and bridge 0.8.64 or newer.
+From integration 0.8.74, tap the camera name, battery or empty space in
+the name row on the Viewer card. The gear opens the same settings. You can
+also focus the row and press Enter or Space. The dialog shows the Home
+Assistant controls for that camera or doorbell. Choose **Close** or press
+Escape to return. Opening settings during inline live view ends Talk so
+the microphone is off while its controls are covered.
+
+For the device page, use integration 0.8.73 and bridge 0.8.64 or newer.
 Go to **Settings → Devices & services → Eufy Security Viewer**,
 open **Devices**, then choose a camera, doorbell or HomeBase. Look under
 **Configuration** for settings and **Diagnostics** for readings. No dashboard

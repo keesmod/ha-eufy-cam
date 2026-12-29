@@ -44,18 +44,32 @@ interface HAConnection extends EventTarget {
   subscribeMessage(callback: (event: ViewerEvent) => void, message: Record<string, unknown>, options: { resubscribe: boolean }): Promise<Unsubscribe>;
 }
 /** The entity registry display entry Home Assistant gives every card. */
-interface EntityEntry { entity_id: string; device_id?: string | null; platform?: string; translation_key?: string | null }
+interface EntityEntry { entity_id: string; hidden?: boolean; device_id?: string | null; platform?: string; translation_key?: string | null }
 interface HA { user?: { is_admin?: boolean }; fetchWithAuth(path: string, init?: RequestInit): Promise<Response>; language: string; connection: HAConnection; states: Record<string, CameraState>; entities?: Record<string, EntityEntry>; callWS(message: Record<string, unknown>): Promise<{ accepted: boolean }>; callService?(domain: string, service: string, data?: Record<string, unknown>, target?: { entity_id: string }, notifyOnError?: boolean): Promise<unknown>; loadBackendTranslation?(category: string, integration?: string): Promise<(key: string, values?: Record<string, unknown>) => string> }
 interface CardDefinition { type: string; name: string; description: string; preview: boolean }
 /** The Eufy Events card from the same bundle, as the Recordings dialog uses it. */
 interface EmbeddedEvents extends HTMLElement { hass: HA; setConfig(config: { entities: string[]; auto_load: boolean }): void }
 interface EntityPicker extends HTMLElement { label: string; includeDomains: string[]; hass: HA; value: string; entityFilter: (entity: CameraState) => boolean }
-declare global { interface Window { customCards: CardDefinition[] } }
+interface EntitiesCard extends HTMLElement { hass: HA }
+interface CardHelpers {
+  createCardElement(config: { type: "entities"; show_header_toggle: false; entities: { entity: string; name: { type: "entity" } }[] }): EntitiesCard;
+}
+interface SettingsView {
+  dialog: HTMLDialogElement;
+  body: HTMLElement;
+  device: string;
+  helpers?: CardHelpers;
+  registry?: HA["entities"];
+  candidates: string[];
+  key?: string;
+  card?: EntitiesCard;
+}
+declare global { interface Window { customCards: CardDefinition[]; loadCardHelpers?: () => Promise<CardHelpers> } }
 
 /** Eufy Viewer: snapshots at rest, a single explicit user gesture per live session. */
 const TEXT = {
-  en: { battery: "Battery", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", hangUp: "Hang up", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", layoutLabel: "Layout", layoutDefault: "Standard (default)", layoutAnswer: "Answer doorbell (Talk and Hang up)", lensLabel: "Camera view", lensFull: "Full image (default)", lensTop: "Top lens only (dual-camera doorbell)", lensBottom: "Bottom lens only (SoloCam S340 double view)", hangupAction: "Action after Hang up", hangupActionHelper: "For example, go back to the door view.", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", home: "Home (preset 1)", presets: "Presets", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no audio arrived for 3 seconds.", talkStarting: "Starting to talk…", talkRefused: "The camera refused talking." },
-  nl: { battery: "Batterij", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", hangUp: "Ophangen", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", layoutLabel: "Indeling", layoutDefault: "Standaard", layoutAnswer: "Deurbel beantwoorden (Praten en Ophangen)", lensLabel: "Camerabeeld", lensFull: "Volledig beeld (standaard)", lensTop: "Alleen bovenste lens (deurbel met twee camera's)", lensBottom: "Alleen onderste lens (SoloCam S340 dubbel beeld)", hangupAction: "Actie na Ophangen", hangupActionHelper: "Bijvoorbeeld terug naar de weergave van de deur.", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", home: "Thuis (voorinstelling 1)", presets: "Voorinstellingen", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staan browsers en de Home Assistant-app alleen toe via HTTPS.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat er 3 seconden geen geluid binnenkwam.", talkStarting: "Praten starten…", talkRefused: "De camera weigerde het praten." },
+  en: { battery: "Battery", settings: "Camera settings", closeSettings: "Close", loadingSettings: "Loading settings…", noSettings: "No settings are available for this camera.", settingsFailed: "Could not load camera settings. Close and try again.", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", hangUp: "Hang up", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", layoutLabel: "Layout", layoutDefault: "Standard (default)", layoutAnswer: "Answer doorbell (Talk and Hang up)", lensLabel: "Camera view", lensFull: "Full image (default)", lensTop: "Top lens only (dual-camera doorbell)", lensBottom: "Bottom lens only (SoloCam S340 double view)", hangupAction: "Action after Hang up", hangupActionHelper: "For example, go back to the door view.", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", home: "Home (preset 1)", presets: "Presets", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no audio arrived for 3 seconds.", talkStarting: "Starting to talk…", talkRefused: "The camera refused talking." },
+  nl: { battery: "Batterij", settings: "Camera-instellingen", closeSettings: "Sluiten", loadingSettings: "Instellingen laden…", noSettings: "Er zijn geen instellingen beschikbaar voor deze camera.", settingsFailed: "Kan de camera-instellingen niet laden. Sluit dit venster en probeer het opnieuw.", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", hangUp: "Ophangen", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", layoutLabel: "Indeling", layoutDefault: "Standaard", layoutAnswer: "Deurbel beantwoorden (Praten en Ophangen)", lensLabel: "Camerabeeld", lensFull: "Volledig beeld (standaard)", lensTop: "Alleen bovenste lens (deurbel met twee camera's)", lensBottom: "Alleen onderste lens (SoloCam S340 dubbel beeld)", hangupAction: "Actie na Ophangen", hangupActionHelper: "Bijvoorbeeld terug naar de weergave van de deur.", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", home: "Thuis (voorinstelling 1)", presets: "Voorinstellingen", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staan browsers en de Home Assistant-app alleen toe via HTTPS.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat er 3 seconden geen geluid binnenkwam.", talkStarting: "Praten starten…", talkRefused: "De camera weigerde het praten." },
 };
 
 export class EufyViewerCard extends HTMLElement {
@@ -89,6 +103,8 @@ export class EufyViewerCard extends HTMLElement {
   private _recordClose: HTMLButtonElement;
   private _halts: HTMLButtonElement[];
   private _steps: HTMLButtonElement[];
+  private _settingsOpen: HTMLButtonElement;
+  private _settings?: SettingsView;
   private _nameEl: HTMLElement;
   private _liveTitleEl: HTMLElement;
   private _recordTitleEl: HTMLElement;
@@ -153,6 +169,7 @@ export class EufyViewerCard extends HTMLElement {
   /** #434: the Talk button and the running Talk press, if any. */
   private _talkButton: HTMLButtonElement;
   private _talk?: Talk;
+  private _talkRequest = 0;
   private _visibility: () => void;
   private _pagehide: () => void;
   private _disconnected: () => void;
@@ -170,13 +187,13 @@ export class EufyViewerCard extends HTMLElement {
     this._frameUrl = null;
     this._snapshotKey = null;
     this._visibility = () => {
-      if (document.visibilityState !== "visible") { this._stop(); this._closeRecordings(); return; }
+      if (document.visibilityState !== "visible") { this._stop(); this._closeRecordings(); this._closeSettings(); return; }
       // A WebView may have refused to exit fullscreen while hidden.
       void this._exitStoppedFullscreen();
       this._applySnapshot(); this._autostartPending = true; this._autostart();
     };
-    this._pagehide = () => { this._stop(); this._closeRecordings(); };
-    this._disconnected = () => { this._stop("ended"); this._closeRecordings(); };
+    this._pagehide = () => { this._stop(); this._closeRecordings(); this._closeSettings(); };
+    this._disconnected = () => { this._stop("ended"); this._closeRecordings(); this._closeSettings(); };
     // Static markup only. Entity names and all remote strings use textContent.
     // At every card width the inline live controls sit in a compact toolbar below the video and the paused bar sits
     // below the snapshot, so no control covers the camera image or its own timestamp. The popup keeps its bar above.
@@ -184,7 +201,7 @@ export class EufyViewerCard extends HTMLElement {
       <style>
         :host{display:block;min-width:0}*{box-sizing:border-box}ha-card{display:block;position:relative;overflow:hidden;border-radius:16px}button{font:inherit;cursor:pointer}
         .preview{display:block;width:100%;border:0;padding:0;position:relative;color:var(--primary-text-color);background:var(--card-background-color,#18212b)}
-        .preview:focus-visible,.close:focus-visible{outline:3px solid var(--primary-color,#03a9f4);outline-offset:-3px}
+        .preview:focus-visible,.head:focus-visible,.close:focus-visible{outline:3px solid var(--primary-color,#03a9f4);outline-offset:-3px}
         .capability{padding:10px 16px;color:var(--secondary-text-color);font-size:12px;line-height:1.5}.capability:empty{display:none}
         .snapshot,.live{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#10161e}
         .lens-top .snapshot,.lens-top .live,.lens-top .empty{aspect-ratio:4/3}.lens-top .snapshot,.lens-top .live{object-fit:cover;object-position:top}
@@ -196,7 +213,12 @@ export class EufyViewerCard extends HTMLElement {
         .preview[hidden],.stage[hidden],.paused[hidden]{display:none}.stage.inline{background:#10161e}.stage.inline:not([hidden]){display:flex;flex-direction:column}.stage.inline img.live:not([src]){visibility:hidden}.stage.inline .bar{order:1}
         .stage.inline .bar,.bar.paused{justify-content:flex-end;flex-wrap:wrap;gap:4px;padding:6px 8px;background:var(--ha-card-background,var(--card-background-color,#fff))}
         .stage.inline #live-title,.stage.inline .live-status{display:none}.stage.inline .close,.paused .close{flex:1 1 auto;padding:10px 4px;color:inherit;background:var(--secondary-background-color,#eee)}
-        .meta{padding:16px}.head{display:flex;align-items:center;justify-content:space-between;gap:12px}.name{font-weight:600;font-size:16px;line-height:24px;min-width:0}
+        .meta{padding:16px}.head{display:flex;align-items:center;gap:10px;width:calc(100% + 32px);margin:-16px -16px -8px;padding:16px 16px 8px;min-height:48px;border:0;text-align:start;color:inherit;background:transparent}
+        .head:disabled{cursor:default}.head:disabled ha-icon{display:none}.head ha-icon{flex:none;--mdc-icon-size:20px;color:var(--secondary-text-color)}
+        .head:is(:hover,:focus-visible):enabled ha-icon{color:var(--primary-color,#03a9f4)}.name{font-weight:600;font-size:16px;line-height:24px;min-width:0;overflow-wrap:anywhere;flex:1}
+        .settings-dialog{width:min(560px,94vw);max-height:90dvh;overflow:hidden}.settings-dialog[open]{display:flex;flex-direction:column}
+        .settings-dialog .bar{border-bottom:1px solid var(--divider-color,#8884);overflow-wrap:anywhere;font-weight:500}.settings-dialog .close{flex:none}
+        .settings-body{overflow:auto;overscroll-behavior:contain;--ha-card-border-width:0;--ha-card-box-shadow:none}.settings-body[role=status]{padding:16px}
         .battery{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:13px;line-height:24px;color:var(--secondary-text-color)}.battery[hidden]{display:none}.battery svg{display:block;width:28px;height:14px}.battery-body{fill:none;stroke:currentColor;stroke-width:1.5}.battery-cap{fill:currentColor}.battery-fill{fill:var(--battery-color,currentColor);transition:width .4s}
         .battery.high{--battery-color:var(--success-color,#43a047)}.battery.medium{--battery-color:var(--warning-color,#ffa600)}.battery.low{--battery-color:var(--error-color,#db4437)}.battery.low .battery-level{color:var(--error-color,#db4437);font-weight:600}.status:empty{display:none}.status{font-size:13px;color:var(--secondary-text-color);margin-top:5px}
         dialog{border:0;border-radius:16px;padding:0;width:min(960px,94vw);max-width:94vw;background:var(--card-background-color,#fff);color:var(--primary-text-color,#111)}
@@ -215,7 +237,7 @@ export class EufyViewerCard extends HTMLElement {
       <ha-card>
         <button class="preview" type="button"><img class="snapshot" alt="" decoding="async" hidden><span class="empty"></span><span class="play" aria-hidden="true">▶</span></button>
         <div class="bar paused" hidden><button class="close resume" type="button"></button><button class="close halt" type="button"></button></div>
-        <div class="capability" role="note"></div><div class="meta"><div class="head"><div class="name"></div><span class="battery" role="img" hidden><svg viewBox="0 0 28 14" aria-hidden="true" focusable="false"><rect class="battery-body" x="1" y="1" width="23" height="12" rx="2.5"/><rect class="battery-cap" x="25" y="4.5" width="2.5" height="5" rx="1"/><rect class="battery-fill" x="3" y="3" width="0" height="8" rx="1"/></svg><span class="battery-level"></span></span></div><div class="status" role="status" aria-live="polite"></div><button class="close record-open" type="button"></button></div>
+        <div class="capability" role="note"></div><div class="meta"><button class="head" type="button" aria-haspopup="dialog" disabled><span class="name"></span><span class="battery" role="img" hidden><svg viewBox="0 0 28 14" aria-hidden="true" focusable="false"><rect class="battery-body" x="1" y="1" width="23" height="12" rx="2.5"/><rect class="battery-cap" x="25" y="4.5" width="2.5" height="5" rx="1"/><rect class="battery-fill" x="3" y="3" width="0" height="8" rx="1"/></svg><span class="battery-level"></span></span><ha-icon icon="mdi:cog-outline" aria-hidden="true"></ha-icon></button><div class="status" role="status" aria-live="polite"></div><button class="close record-open" type="button"></button></div>
       </ha-card>
       <dialog aria-labelledby="live-title"><div class="stage"><div class="bar"><span id="live-title"></span><button class="close pause" type="button" hidden></button><button class="close halt" type="button" hidden></button><button class="close talk" type="button" hidden></button><button class="sound close" type="button" hidden></button><button class="close stop" type="button"></button></div><div class="live-status" role="status" aria-live="polite"></div><div class="frame"><img class="live" alt=""><video class="live video" playsinline autoplay muted hidden></video><div class="loader" aria-hidden="true" hidden><div class="loader-body"><span class="spinner"></span><span class="loader-text"></span></div></div></div><div class="ptz" role="group" hidden><button class="close step" type="button" data-step="pan_left">◀</button><button class="close step" type="button" data-step="tilt_up">▲</button><button class="close step" type="button" data-step="tilt_down">▼</button><button class="close step" type="button" data-step="pan_right">▶</button><button class="close step home" type="button" data-step="home"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></button></div></div></dialog>
       <dialog class="record-dialog" aria-labelledby="record-title"><div class="bar"><span id="record-title"></span><button class="close record-close" type="button"></button></div></dialog>`;
@@ -233,6 +255,8 @@ export class EufyViewerCard extends HTMLElement {
     this._video = this.shadowRoot!.querySelector<HTMLVideoElement>(".video")!;
     this._loader = this.shadowRoot!.querySelector<HTMLElement>(".loader")!;
     this._sound = this.shadowRoot!.querySelector<HTMLButtonElement>(".sound")!;
+    this._settingsOpen = this.shadowRoot!.querySelector<HTMLButtonElement>(".head")!;
+    this._settingsOpen.addEventListener("click", () => { void this._openSettings(); });
     this._nameEl = this.shadowRoot!.querySelector<HTMLElement>(".name")!;
     this._liveTitleEl = this.shadowRoot!.querySelector<HTMLElement>("#live-title")!;
     this._recordTitleEl = this.shadowRoot!.querySelector<HTMLElement>("#record-title")!;
@@ -295,7 +319,7 @@ export class EufyViewerCard extends HTMLElement {
     if (hangup !== undefined && (typeof hangup !== "object" || hangup === null || Array.isArray(hangup) || typeof (hangup as CardAction).action !== "string")) throw new Error("hangup_action must be an action with an action key, such as action: navigate");
     if (hangup !== undefined && config.layout !== "answer") throw new Error('hangup_action requires layout "answer"');
     if (this._config?.entity !== config.entity) {
-      this._stop(); this._closeRecordings();
+      this._stop(); this._closeRecordings(); this._closeSettings();
       // #430: another camera's frames may have another shape. Its own snapshot and frames set it again.
       for (const element of [this._stage, this._live, this._video]) element.style.removeProperty("--eufy-half");
     }
@@ -316,12 +340,14 @@ export class EufyViewerCard extends HTMLElement {
   set hass(hass: HA) {
     const sameHass = this._hass === hass;
     if (this._hass?.connection !== hass.connection) {
-      this._stop();
+      this._stop(); this._closeSettings();
       this._hass?.connection?.removeEventListener("disconnected", this._disconnected);
       if (this.isConnected) hass.connection?.addEventListener("disconnected", this._disconnected);
     }
     this._hass = hass;
     if (this._events) this._events.hass = hass;
+    // A setting can change without a new camera state.
+    if (this._settings) this._updateSettings();
     if (!sameHass && this._config && !this._autostartPending && this._hassUnchanged(hass)) return;
     this._render();
   }
@@ -331,6 +357,7 @@ export class EufyViewerCard extends HTMLElement {
       || hass.states[this._config!.entity] !== this._renderedState
       || (hass.language ?? "") !== this._renderedLang
       || hass.user?.is_admin !== this._renderedAdmin
+      || this._settingsOpen.disabled !== !this._settingsDevice()
     ) return false;
     if (this._open && !this._answerLayout()) {
       if (
@@ -381,12 +408,12 @@ export class EufyViewerCard extends HTMLElement {
       else if (!this._keepsOutOfView()) this._stop();
     });
     this._observer.observe(this);
-    this._rendered = new ResizeObserver(() => { if (!this.getClientRects().length) this._closeRecordings(); });
+    this._rendered = new ResizeObserver(() => { if (!this.getClientRects().length) { this._closeRecordings(); this._closeSettings(); } });
     this._rendered.observe(this);
     this._render();
   }
   disconnectedCallback() {
-    this._stop(); this._closeRecordings(); this._observer?.disconnect(); this._rendered?.disconnect();
+    this._stop(); this._closeRecordings(); this._closeSettings(); this._observer?.disconnect(); this._rendered?.disconnect();
     document.removeEventListener("visibilitychange", this._visibility);
     document.removeEventListener("fullscreenchange", this._exitStoppedFullscreen);
     window.removeEventListener("pagehide", this._pagehide);
@@ -434,6 +461,10 @@ export class EufyViewerCard extends HTMLElement {
     this._recordTitleEl.textContent = `${title} · ${text.recordings}`;
     this._live.alt = title;
     this._battery(available ? state?.attributes.battery : undefined, text.battery);
+    this._settingsOpen.disabled = !this._settingsDevice();
+    this._settingsOpen.title = this._settingsOpen.disabled ? "" : text.settings;
+    const battery = this._batteryEl.hidden ? "" : ` · ${this._batteryEl.title}`;
+    this._settingsOpen.setAttribute("aria-label", `${title}${battery}${this._settingsOpen.disabled ? "" : " · " + text.settings}`);
     // Recordings get no note: their button is hidden instead.
     const notes: string[] = [];
     if (capabilities?.snapshot?.available === false) notes.push(`Snapshot: ${this._capabilityReason(capabilities.snapshot.reason)}`);
@@ -476,6 +507,78 @@ export class EufyViewerCard extends HTMLElement {
     if (reason === "camera_media_unverified") return nl ? "media onbewezen voor deze camera en HomeBase-firmware" : "media unverified for this camera and owner firmware";
     if (reason === "invalid_connection_credentials") return nl ? "bruikbare lokale verbindingsgegevens ontbreken" : "usable local connection credentials are missing";
     return nl ? "niet beschikbaar voor deze cameraverbinding" : "unavailable for this camera connection";
+  }
+  private _settingsDevice() {
+    const id = this._config?.entity;
+    if (!id || !this._hass?.states[id]) return;
+    const entry = this._hass.entities?.[id];
+    return entry?.platform === "eufy_viewer" ? entry.device_id : undefined;
+  }
+  /** Use HA's own controls so permissions, allowed options, ranges and updates follow the device page. */
+  private async _openSettings() {
+    const device = this._settingsDevice();
+    if (!device || this._settings || !this.isConnected) return;
+    this._stopTalk();
+    const dialog = document.createElement("dialog");
+    dialog.className = "settings-dialog";
+    dialog.setAttribute("aria-labelledby", "settings-title");
+    dialog.setAttribute("closedby", "any");
+    dialog.innerHTML = '<div class="bar"><span id="settings-title"></span><button type="button" class="close" autofocus></button></div><div class="settings-body" role="status"></div>';
+    const body = dialog.querySelector<HTMLElement>(".settings-body")!;
+    const view: SettingsView = { dialog, body, device, candidates: [] };
+    this._settings = view;
+    const text = this._text();
+    dialog.querySelector("#settings-title")!.textContent = `${this._nameEl.textContent} · ${text.settings}`;
+    const close = dialog.querySelector("button")!;
+    close.textContent = text.closeSettings;
+    close.onclick = () => this._closeSettings();
+    dialog.oncancel = event => { event.preventDefault(); this._closeSettings(); };
+    dialog.onclose = () => { if (this._settings === view) this._closeSettings(); };
+    body.textContent = text.loadingSettings;
+    this.shadowRoot!.append(dialog);
+    dialog.showModal();
+    try {
+      view.helpers = await window.loadCardHelpers?.();
+      if (this._settings !== view) return;
+      if (!view.helpers) { body.textContent = text.settingsFailed; return; }
+      this._updateSettings();
+    } catch { body.textContent = text.settingsFailed; }
+  }
+  private _updateSettings() {
+    const view = this._settings, hass = this._hass;
+    if (!view || !hass) return;
+    if (view.device !== this._settingsDevice()) { this._closeSettings(); return; }
+    if (!view.helpers) return;
+    if (view.registry !== hass.entities) {
+      view.registry = hass.entities;
+      view.candidates = Object.values(hass.entities ?? {})
+        .filter(e => e.device_id === view.device && e.platform === "eufy_viewer" && !e.hidden && /^(switch|light|number|select|time)\./.test(e.entity_id))
+        .map(e => e.entity_id);
+    }
+    const ids = view.candidates.filter(id => hass.states[id]);
+    const key = ids.join(",");
+    if (key !== view.key) {
+      view.key = key;
+      view.card = undefined;
+      view.body.setAttribute("role", "status");
+      view.body.textContent = this._text().noSettings;
+      if (ids.length) {
+        view.card = view.helpers.createCardElement({
+          type: "entities", show_header_toggle: false,
+          entities: ids.map(entity => ({ entity, name: { type: "entity" } })),
+        });
+        view.body.removeAttribute("role");
+        view.body.replaceChildren(view.card);
+      }
+    }
+    if (view.card) view.card.hass = hass;
+  }
+  private _closeSettings() {
+    const view = this._settings;
+    if (!view) return;
+    this._settings = undefined;
+    view.dialog.close();
+    view.dialog.remove();
   }
   /** #371: Recordings shows the Events card for this camera, with its previews, detection types, date and player. It loads today's recordings when the dialog opens. */
   _openRecordings() {
@@ -1014,7 +1117,7 @@ export class EufyViewerCard extends HTMLElement {
       void this._video.play().catch(() => {});
     }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { this._showNotice(text.talkInsecure); return; }
-    const generation = this._generation;
+    const generation = this._generation, request = ++this._talkRequest;
     // Created on the click itself, because some browsers start audio only within the user's gesture.
     let context: AudioContext;
     try { context = new AudioContext(); } catch { this._showNotice(text.talkFailed); return; }
@@ -1023,10 +1126,10 @@ export class EufyViewerCard extends HTMLElement {
       media = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch {
       void context.close().catch(() => {});
-      if (generation === this._generation && this._open) this._showNotice(text.talkDenied);
+      if (generation === this._generation && request === this._talkRequest && this._open) this._showNotice(text.talkDenied);
       return;
     }
-    if (generation !== this._generation || !this._open || this._talk || this._answerLayout() !== answer) { for (const track of media.getTracks()) track.stop(); void context.close().catch(() => {}); return; }
+    if (generation !== this._generation || !this._open || this._talk || request !== this._talkRequest || this._answerLayout() !== answer) { for (const track of media.getTracks()) track.stop(); void context.close().catch(() => {}); return; }
     const talk: Talk = { media, context, generation, inflight: 0 };
     this._talk = talk;
     this._controls();
@@ -1096,6 +1199,8 @@ export class EufyViewerCard extends HTMLElement {
   }
   /** Ends the Talk press: the subscription, the audio graph and the microphone. Live sound stays as it is. */
   _stopTalk(message = "") {
+    // Opening settings also cancels a pending microphone prompt, even if the dialog closes first.
+    this._talkRequest++;
     const talk = this._talk;
     if (!talk) return;
     this._talk = undefined;

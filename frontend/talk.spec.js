@@ -967,3 +967,39 @@ test('#431 the card editor offers the action after Hang up only in answer layout
   expect(result.after).toEqual(['live_mode', 'live_autostart', 'layout', 'lens']);
   expect(result.dutch).toEqual(['Actie na Ophangen', 'Bijvoorbeeld terug naar de weergave van de deur.']);
 });
+
+test('opening camera settings ends Talk while inline video keeps playing', async ({ page }) => {
+  await withTalk(page);
+  await page.evaluate(() => {
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline' });
+    card.hass = { ...card._hass, entities: { 'camera.front': { entity_id: 'camera.front', device_id: 'front', platform: 'eufy_viewer' } } };
+    window.loadCardHelpers = async () => ({});
+  });
+  await watchLive(page);
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => talkCalls.length)).toBe(1);
+  await page.locator('.head').click();
+  await expect(page.locator('.settings-dialog')).toBeVisible();
+  expect(await page.evaluate(() => [stoppedTracks, talkUnsubscribed, closeCount])).toEqual([1, 1, 0]);
+  await page.keyboard.press('Escape');
+  await frame(page);
+  await expect(page.getByRole('button', { name: 'Talk', exact: true })).toBeVisible();
+});
+
+test('a late microphone grant cannot start Talk after opening and closing settings', async ({ page }) => {
+  await withTalk(page);
+  await page.evaluate(() => {
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline' });
+    card.hass = { ...card._hass, entities: { 'camera.front': { entity_id: 'camera.front', device_id: 'front', platform: 'eufy_viewer' } } };
+    window.loadCardHelpers = async () => ({});
+    const grant = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { window.allow = () => resolve(grant()); });
+  });
+  await watchLive(page);
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await page.locator('.head').click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.evaluate(() => allow());
+  await expect.poll(() => page.evaluate(() => stoppedTracks)).toBe(1);
+  expect(await page.evaluate(() => [talkCalls.length, closeCount])).toEqual([0, 0]);
+});

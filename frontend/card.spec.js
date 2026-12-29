@@ -1537,6 +1537,130 @@ test('the popup dialog keeps its own bar above the video whatever the card width
   }
 });
 
+async function withCameraSettings(page) {
+  await page.evaluate(() => {
+    window.created = [];
+    window.loadCardHelpers = async () => ({
+      createCardElement(config) {
+        const el = document.createElement('hui-entities-card');
+        created.push({ config, el });
+        return el;
+      },
+    });
+    const entities = {}, states = {};
+    const add = (entity_id, attrs = {}, entry = {}) => {
+      entities[entity_id] = { entity_id, platform: 'eufy_viewer', device_id: 'front', ...entry };
+      states[entity_id] = { state: 'idle', attributes: attrs };
+    };
+    add('camera.front', { viewer_card: true, friendly_name: 'Voordeur', battery: 62 });
+    add('switch.renamed');
+    add('light.front');
+    add('number.sensitivity');
+    add('select.night_vision');
+    add('time.start');
+    add('sensor.battery');
+    add('button.pan_left');
+    add('switch.hidden', {}, { hidden: true });
+    add('switch.no_state');
+    delete states['switch.no_state'];
+    add('switch.other', {}, { platform: 'another_integration' });
+    add('switch.back', {}, { device_id: 'back' });
+    add('select.guard_mode', {}, { device_id: 'base' });
+    states['time.start'].state = 'unavailable';
+    card.style.width = '320px';
+    card.hass = { ...card._hass, language: 'nl', entities, states };
+  });
+}
+
+test('camera settings open from the name, space and battery without starting a stream or changing any setting', async ({ page }) => {
+  await withCameraSettings(page);
+  const trigger = page.getByRole('button', { name: 'Voordeur · Batterij 62% · Camera-instellingen' });
+  const dialog = page.getByRole('dialog', { name: 'Voordeur · Camera-instellingen' });
+  await expect(trigger).toBeEnabled();
+  expect((await trigger.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  for (const target of ['.name', '.battery svg', '.head']) {
+    await page.locator(target).click(target === '.head' ? { position: { x: 155, y: 8 } } : {});
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('hui-entities-card')).toHaveCount(1);
+    await dialog.getByRole('button', { name: 'Sluiten' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => [calls.length, acks.length, created.length])).toEqual([0, 0, 3]);
+  const config = await page.evaluate(() => created[0].config);
+  expect(config.type).toBe('entities');
+  expect(config.show_header_toggle).toBe(false);
+  expect(config.entities.map(e => e.entity)).toEqual(['switch.renamed', 'light.front', 'number.sensitivity', 'select.night_vision', 'time.start']);
+  await page.locator('.preview').click();
+  await expect(page.locator('dialog[open] .stop')).toBeVisible();
+  expect(await page.evaluate(() => [calls.length, created.length])).toEqual([1, 3]);
+});
+
+test('settings follow state and permission changes, stay usable without battery and close on reassignment', async ({ page }) => {
+  await withCameraSettings(page);
+  await page.evaluate(() => {
+    card.setConfig({ entity: 'camera.front', name: 'Side gate' });
+    card.hass = { ...card._hass, language: 'en', states: { ...card._hass.states, 'camera.front': { state: 'unavailable', attributes: {} } } };
+  });
+  const trigger = page.getByRole('button', { name: 'Side gate · Camera settings' });
+  await trigger.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Side gate · Camera settings' });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => {
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'switch.renamed': { state: 'on', attributes: {} } } };
+  });
+  expect(await page.evaluate(() => [created.length, created[0].el.hass.states['switch.renamed'].state])).toEqual([1, 'on']);
+  await page.evaluate(() => {
+    const states = { ...card._hass.states };
+    delete states['switch.renamed'];
+    card.hass = { ...card._hass, states };
+  });
+  expect(await page.evaluate(() => created.at(-1).config.entities.some(e => e.entity === 'switch.renamed'))).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.press('Space');
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => { card.setConfig({ entity: 'camera.back' }); });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.head')).toBeDisabled();
+});
+
+test('settings require a Viewer device and discard late helpers after disconnect', async ({ page }) => {
+  await expect(page.locator('.head')).toBeDisabled();
+  await withCameraSettings(page);
+  await page.evaluate(() => {
+    const load = window.loadCardHelpers;
+    window.loadCardHelpers = () => new Promise(resolve => { window.finish = () => resolve(load()); });
+  });
+  await page.locator('.head').click();
+  await expect(page.getByRole('dialog')).toContainText('Instellingen laden');
+  await page.evaluate(() => { connection.dispatchEvent(new Event('disconnected')); finish(); });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => created.length)).toBe(0);
+  await page.evaluate(() => {
+    card.hass = { ...card._hass, entities: { 'camera.front': { entity_id: 'camera.front', device_id: 'front', platform: 'other' } } };
+  });
+  await expect(page.locator('.head')).toBeDisabled();
+});
+
+test('empty settings and failed loading stay closable and the next tap retries', async ({ page }) => {
+  await withCameraSettings(page);
+  await page.evaluate(() => {
+    const load = window.loadCardHelpers;
+    window.loadCardHelpers = async () => { window.loadCardHelpers = load; throw Error('test'); };
+    card.hass = { ...card._hass, entities: { 'camera.front': card._hass.entities['camera.front'] } };
+  });
+  await page.locator('.head').click();
+  await expect(page.getByRole('dialog')).toContainText('Kan de camera-instellingen niet laden');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.settings-dialog')).toHaveCount(0);
+  await page.locator('.head').click();
+  await expect(page.getByRole('dialog')).toContainText('geen instellingen beschikbaar');
+  await page.evaluate(() => card.remove());
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => created.length)).toBe(0);
+});
+
 test('the battery level shows an icon whose fill and colour follow the level, updates with the state and hides without a value or while unavailable', async ({ page }) => {
   const show = level => page.evaluate(level => {
     card.hass = { ...card._hass, states: { 'camera.front': { state: 'idle', attributes: { viewer_card: true, ...(level === undefined ? {} : { battery: level }) } } } };
