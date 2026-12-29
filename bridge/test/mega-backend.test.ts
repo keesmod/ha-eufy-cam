@@ -1615,7 +1615,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.19-beta.1');
+      assert.equal(summary.software.library,'0.31.19-beta.2');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -5762,6 +5762,29 @@ function doorbellFixture() {
   });
   return f;
 }
+
+test('a later T8213 Package Guarding switch is independent of Delivery Guard and its schedule (#566)', async t => {
+  const f = doorbellFixture();
+  t.after(() => f.backend.close());
+  const parent = { ...motionSetting, key: 'delivery_guard' };
+  const time = { key: 'package_guarding_start', type: 'time', writable: true, value: '06:15' } as const;
+  const neighbours = [parent, time, { ...time, key: 'package_guarding_end', value: '19:30' }];
+  const camera = { ...f.rows.get('CAM')!, enabled: true, settings: neighbours };
+  f.rows.set('CAM', camera);
+  await f.backend.login(account);
+  const rows = () => f.backend.inventory()[0]!.settings;
+  const key = 'package_guarding';
+  assert.deepEqual(rows(), neighbours);
+  await assert.rejects(f.backend.setDeviceSetting('camera', 'CAM', key, false), { code: 'unsupported_setting' });
+  for (const value of [false, true]) {
+    const current = [...neighbours, { key, type: 'switch', value, writable: true }];
+    f.client.emit('device', { ...camera, settings: current });
+    assert.deepEqual(rows(), current);
+  }
+  f.client.emit('device', camera);
+  assert.deepEqual(rows(), neighbours);
+  assert.deepEqual(f.edits, []);
+});
 
 test('T8213 enable rejects unverified HomeBase routes even with a cached capability (#563)', async t => {
   const f = doorbellFixture();

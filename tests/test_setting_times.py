@@ -113,6 +113,48 @@ async def test_bad_wire_times_are_not_displayed_or_sent():
     api.request.assert_not_called()
 
 
+async def test_package_guarding_appears_from_its_own_report_and_reuses_its_id(
+    hass, bridge
+):
+    delivery = {**MOTION, "key": "delivery_guard", "value": True}
+    neighbours = [delivery, *ROWS]
+    guard = {**MOTION, "key": "package_guarding", "value": False}
+    with (
+        patch.object(EufyCoordinator, "start"),
+        patch.object(BridgeClient, "set_device_setting") as command,
+    ):
+        entry = await setup_bridge(hass, bridge, doorbell(neighbours))
+        registry = er.async_get(hass)
+
+        def lookup(key):
+            return registry.async_get_entity_id(
+                "switch", DOMAIN, f"CAM123_setting_{key}"
+            )
+
+        assert lookup("package_guarding") is None
+        assert hass.states.get(lookup("delivery_guard")).state == "on"
+        await update(hass, entry, doorbell([*neighbours, guard]))
+        entity_id = lookup("package_guarding")
+        assert hass.states.get(entity_id).state == "off"
+        assert (
+            registry.async_get(entity_id).device_id
+            == registry.async_get("camera.front_door").device_id
+        )
+        await update(hass, entry, doorbell(neighbours))
+        assert hass.states.get(entity_id).state == "unavailable"
+        await update(hass, entry, doorbell([*neighbours, {**guard, "value": True}]))
+        assert lookup("package_guarding") == entity_id
+        assert hass.states.get(entity_id).state == "on"
+        assert hass.states.get(lookup("delivery_guard")).state == "on"
+        for key in ("package_guarding_start", "package_guarding_end"):
+            clock = registry.async_get_entity_id(
+                "time", DOMAIN, f"CAM123_setting_{key}"
+            )
+            assert hass.states.get(clock).state == TIMES[key] + ":00"
+        command.assert_not_called()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_native_time_discovery_and_commands_are_local_and_push_only(hass, bridge):
     with (
         patch.object(EufyCoordinator, "start"),

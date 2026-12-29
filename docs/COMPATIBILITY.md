@@ -53,6 +53,13 @@ configure the device and the doorbell reports the setting.
 Physical changes are unverified. See [device settings](USAGE.md#device-settings)
 for privileges, conditional controls and features that stay in the app.
 
+On 2026-12-29 a T8213 (0.2.1.8) on a T8030 (3.8.9.4) supplied the
+[Package Guarding](https://github.com/keesmod/ha-eufy-cam/issues/566)
+schedule and an unrecognized switch reading. After the owner switched
+the feature off and back on in the Eufy app, Viewer 0.8.73-beta.1
+displayed both states and the matching times without a restart.
+This verifies readback. Commands from Home Assistant were simulated.
+
 ## Independent Mega backend in 0.6.0
 
 Tested on T8030 firmware 3.8.6.0, three T8160 cameras on 3.4.3.0 and a T8213
