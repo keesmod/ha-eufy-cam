@@ -136,6 +136,7 @@ async def test_package_guarding_appears_from_its_own_report_and_reuses_its_id(
         await update(hass, entry, doorbell([*neighbours, guard]))
         entity_id = lookup("package_guarding")
         assert hass.states.get(entity_id).state == "off"
+        assert "assumed_state" not in hass.states.get(entity_id).attributes
         assert (
             registry.async_get(entity_id).device_id
             == registry.async_get("camera.front_door").device_id
@@ -145,6 +146,7 @@ async def test_package_guarding_appears_from_its_own_report_and_reuses_its_id(
         await update(hass, entry, doorbell([*neighbours, {**guard, "value": True}]))
         assert lookup("package_guarding") == entity_id
         assert hass.states.get(entity_id).state == "on"
+        assert "assumed_state" not in hass.states.get(entity_id).attributes
         assert hass.states.get(lookup("delivery_guard")).state == "on"
         for key in ("package_guarding_start", "package_guarding_end"):
             clock = registry.async_get_entity_id(

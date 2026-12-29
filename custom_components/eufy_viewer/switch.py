@@ -94,7 +94,6 @@ class EufySettingSwitch(EufySettingEntity, SwitchEntity):
     """A boolean configuration control reported by the camera or HomeBase."""
 
     kind = "switch"
-    _attr_assumed_state = True
 
     @property
     def is_on(self) -> bool | None:
@@ -118,7 +117,6 @@ class EufyCameraSwitch(EufyEntity, SwitchEntity):
     """
 
     _attr_translation_key = "camera_enabled"
-    _attr_assumed_state = True
 
     def __init__(self, coordinator: EufyCoordinator, info: CameraInfo) -> None:
         super().__init__(coordinator, info)
@@ -149,6 +147,11 @@ class EufyCameraSwitch(EufyEntity, SwitchEntity):
         """The bridge's camera state, None while unknown."""
         info = self.info
         return None if info is None else info.enabled
+
+    @property
+    def assumed_state(self) -> bool:
+        """Offer explicit on and off buttons only when a toggle lacks a direction."""
+        return self.available and self.is_on is None
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Send one command to switch the camera on."""
