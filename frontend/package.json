@@ -7,7 +7,7 @@
     "build": "tsc && node build.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "typescript": "^5.9.3"
   }
 }
