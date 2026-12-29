@@ -1464,6 +1464,13 @@ for (const empty of [false, true])
           device_model: 'T8224',
           device_type: 96,
         },
+        // The C31 pair reported on #564, admitted since client 0.31.19.
+        {
+          ...rows[0]!,
+          device_sn: 'CAM_REPORTED_C31',
+          device_model: 'T8223',
+          device_type: 95,
+        },
       );
     // Exercise the installed library's public discovery API. Only the cloud
     // boundary is synthetic, with no network, authentication or device commands.
@@ -1492,7 +1499,7 @@ for (const empty of [false, true])
         ['unsupported_device', 'device_model=T9999 device_type=unavailable'],
         ['invalid_device_relationship'],
       ]);
-      assert.equal(f.backend.inventory().length, empty ? 0 : 2);
+      assert.equal(f.backend.inventory().length, empty ? 0 : 3);
       assert.equal(f.backend.stations.inventory().length, empty ? 0 : 1);
       assert.deepEqual(f.calls, []);
       assert.doesNotMatch(JSON.stringify(faults), /PRIVATE|192\.0\.2\.1/);
@@ -1615,7 +1622,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.19-beta.2');
+      assert.equal(summary.software.library,'0.31.19-beta.3');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);

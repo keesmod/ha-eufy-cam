@@ -2,6 +2,7 @@
 
 ## 0.8.64 - Unreleased
 
+- Added the [Video Doorbell C31 `T8223` with device type 95](https://github.com/keesmod/ha-eufy-cam/issues/564) on HomeBase 3, not yet confirmed on hardware.
 - The T8213 can show [Package Guarding after a fresh switch report](https://github.com/keesmod/ha-eufy-cam/issues/566), software-verified.
 - Added [camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563) for supported models, experimental, not yet confirmed on hardware.
 - Added [HomeBase settings, linked cameras and storage readings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
