@@ -396,23 +396,35 @@ async def test_the_light_created_at_setup_and_its_availability(hass, bridge):
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_the_state_is_the_value_the_bridge_reports_and_is_assumed(hass, bridge):
+@pytest.mark.parametrize(
+    ("model", "entity_id"),
+    [("T8425", LIGHT), ("T8600", "light.front_door_spotlight")],
+)
+async def test_light_offers_explicit_buttons_only_while_state_is_unknown(
+    hass, bridge, model, entity_id
+):
     with patch(START), patch(SET, AsyncMock(return_value=None)) as switch:
         # A bridge that restarted has no light state until the HomeBase reports.
-        entry = await setup_bridge(hass, bridge, light_state())
-        state = hass.states.get(LIGHT)
+        entry = await setup_bridge(hass, bridge, light_state(model=model))
+        state = hass.states.get(entity_id)
         assert state.state == "unknown"
         assert state.attributes["assumed_state"] is True
         assert state.attributes["supported_color_modes"] == [ColorMode.ONOFF]
         # The bridge's light state arrives on its push socket.
-        await update(hass, entry, light_state(light=True))
-        assert hass.states.get(LIGHT).state == "on"
-        assert hass.states.get(LIGHT).attributes["color_mode"] == ColorMode.ONOFF
-        await update(hass, entry, light_state(light=False))
-        assert hass.states.get(LIGHT).state == "off"
+        await update(hass, entry, light_state(model=model, light=True))
+        assert hass.states.get(entity_id).state == "on"
+        assert "assumed_state" not in hass.states.get(entity_id).attributes
+        assert hass.states.get(entity_id).attributes["color_mode"] == ColorMode.ONOFF
+        await update(hass, entry, light_state(model=model, light=False))
+        assert hass.states.get(entity_id).state == "off"
+        assert "assumed_state" not in hass.states.get(entity_id).attributes
         # An unconfirmed command makes it unknown again.
-        await update(hass, entry, light_state(light=None))
-        assert hass.states.get(LIGHT).state == "unknown"
+        await update(hass, entry, light_state(model=model, light=None))
+        assert hass.states.get(entity_id).state == "unknown"
+        assert hass.states.get(entity_id).attributes["assumed_state"] is True
+        await update(hass, entry, light_state(model=model, available=False))
+        assert hass.states.get(entity_id).state == "unavailable"
+        assert "assumed_state" not in hass.states.get(entity_id).attributes
         switch.assert_not_called()
         assert await hass.config_entries.async_unload(entry.entry_id)
 

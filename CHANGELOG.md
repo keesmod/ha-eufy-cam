@@ -2,7 +2,7 @@
 
 ## 0.8.73 - Unreleased
 
-- [Camera and doorbell switches](https://github.com/keesmod/ha-eufy-cam/issues/569) now show a single toggle when the state is known, software-verified.
+- [Camera and doorbell switches](https://github.com/keesmod/ha-eufy-cam/issues/569), including camera lights, now show a single toggle when the state is known, software-verified.
 - Added the [Video Doorbell C31 `T8223` with device type 95](https://github.com/keesmod/ha-eufy-cam/issues/564) on HomeBase 3, not yet confirmed on hardware.
 - The T8213 can show [Package Guarding after a fresh switch report](https://github.com/keesmod/ha-eufy-cam/issues/566), software-verified.
 - Added [camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563) for supported models, experimental, not yet confirmed on hardware.
