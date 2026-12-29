@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.64 - Unreleased
+
+- Added [camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563) for supported models, experimental, not yet confirmed on hardware.
+- Added [HomeBase settings, linked cameras and storage readings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
+- Added an optional [RTSP address sensor without credentials](https://github.com/keesmod/ha-eufy-cam/issues/563), software-verified.
+
+Upgrade both the bridge and integration for these controls. Roll back to bridge 0.8.63 and integration 0.8.72 to remove them. Rolling back leaves device settings as they are.
+
 ## 0.8.63 - 2026-12-28
 
 - Added [HomeBase 2 snapshots at 640×360 and live video with audio](https://github.com/keesmod/eufy-mega-client/issues/412), confirmed on one T8140-R.

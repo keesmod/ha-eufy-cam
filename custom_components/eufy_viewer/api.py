@@ -7,8 +7,9 @@ import json
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+from ipaddress import AddressValueError, IPv4Address, IPv4Network
 from typing import Any
 
 import aiohttp
@@ -20,6 +21,13 @@ from .recording_file import (
     RECORDING_BYTES,
     RecordingFile,
     RecordingStorageError,
+)
+from .settings import (
+    CAMERA_SETTINGS,
+    STATION_SETTINGS,
+    DeviceSetting,
+    SettingValue,
+    parse_settings,
 )
 
 try:
@@ -281,6 +289,32 @@ async def check_enable_error(response: aiohttp.ClientResponse) -> None:
     await _check_status_error(response, ENABLE_ERRORS, BridgeEnableError)
 
 
+class BridgeSettingError(BridgeError):
+    """A settings error whose code and HTTP status match the bridge contract."""
+
+    def __init__(self, code: str, status: int) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+SETTING_ERRORS = {
+    "invalid_request": 400,
+    "invalid_setting": 400,
+    "not_found": 404,
+    "unknown_device": 404,
+    "station_busy": 409,
+    "setting_rejected": 502,
+    "setting_failed": 502,
+    "unsupported_setting": 503,
+    "not_connected": 503,
+    "device_disconnected": 503,
+    "cancelled": 503,
+    "authentication_required": 503,
+    "device_request_timeout": 504,
+}
+
+
 class BridgeStationError(BridgeError):
     """An allowlisted guard mode failure safe to display to the user."""
 
@@ -400,7 +434,49 @@ _PRESET_PATH_RE = re.compile(r"/v1/cameras/[^/]+/preset")
 _PAN_TILT_PATH_RE = re.compile(r"/v1/cameras/[^/]+/pan_tilt")
 _LIGHT_PATH_RE = re.compile(r"/v1/cameras/[^/]+/light")
 _ENABLED_PATH_RE = re.compile(r"/v1/cameras/[^/]+/enabled")
+_SETTING_PATH_RE = re.compile(r"/v1/(?:cameras|stations)/[^/]+/settings")
 _STATION_MODE_PATH_RE = re.compile(r"/v1/stations/[^/]+/mode")
+_RTSP_NETWORKS = (
+    IPv4Network("10.0.0.0/8"),
+    IPv4Network("172.16.0.0/12"),
+    IPv4Network("192.168.0.0/16"),
+)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class RtspEndpoint:
+    """Local address components for one opt-in diagnostic sensor only."""
+
+    host: str
+    port: int
+    path: str
+
+    @classmethod
+    def parse(cls, raw: object) -> RtspEndpoint | None:
+        """Accept only a canonical RFC 1918 literal, port and Eufy live path.
+
+        The client checks ownership against the active HomeBase session. HA
+        never receives the original URL or contacts the reported address.
+        """
+        if not isinstance(raw, dict) or raw.keys() != {"host", "port", "path"}:
+            return None
+        host, port, path = raw["host"], raw["port"], raw["path"]
+        if (
+            not isinstance(host, str)
+            or len(host) > 15
+            or type(port) is not int
+            or not 1 <= port <= 65535
+            or not isinstance(path, str)
+            or not re.fullmatch(r"/live[0-9]{0,3}", path)
+        ):
+            return None
+        try:
+            address = IPv4Address(host)
+        except AddressValueError:
+            return None
+        if str(address) != host or not any(address in net for net in _RTSP_NETWORKS):
+            return None
+        return cls(host, port, path)
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,6 +504,9 @@ class CameraInfo:
     live_max_seconds: int | None = None
     # Private bridge binding, never included in camera attributes or diagnostics.
     recording_context: str | None = field(default=None, repr=False)
+    station_serial: str | None = None
+    settings: dict[str, DeviceSetting] = field(default_factory=dict)
+    rtsp_endpoint: RtspEndpoint | None = field(default=None, repr=False)
 
     def permits(self, feature: str) -> bool:
         """Preserve older bridges while honoring explicit software admission."""
@@ -485,6 +564,7 @@ class StationInfo:
     mode_names: dict[int, str] = field(default_factory=dict)
     # Older bridges display a reported keypad Off even without an admitted keypad.
     listed_modes_only: bool = False
+    settings: dict[str, DeviceSetting] = field(default_factory=dict)
 
     @property
     def settable_modes(self) -> list[int]:
@@ -699,6 +779,7 @@ class BridgeState:
     pan_tilt: bool = False
     talkback: bool = False
     recording_delete: bool = False
+    device_settings: bool = False
 
     def live_bound_seconds(self, serial: str) -> int:
         """Mirror the bridge's cap for one camera.
@@ -742,6 +823,10 @@ class BridgeState:
                 raise ValueError
             if auth not in _VALID_AUTH:
                 raise ValueError
+            device_settings = (
+                type(data.get("device_settings")) is int
+                and data["device_settings"] == 1
+            )
             cameras = {}
             if len(data["cameras"]) > 100:
                 raise ValueError
@@ -908,7 +993,39 @@ class BridgeState:
                     extra_modes=_extra_modes(item),
                     mode_names=_mode_names(item),
                     listed_modes_only=item.get("listed_modes_only", False) is not False,
+                    settings=parse_settings(item.get("settings"), station=True)
+                    if device_settings
+                    else {},
                 )
+            # Only link a camera to a different HomeBase in this same frame.
+            # A missing or malformed link cannot authorize camera commands.
+            for item in data["cameras"]:
+                serial, station = item["serial"], item.get("station_serial")
+                if (
+                    isinstance(station, str)
+                    and station != serial
+                    and station in stations
+                ):
+                    settings = (
+                        parse_settings(item.get("settings"), station=False)
+                        if device_settings
+                        else {}
+                    )
+                    rtsp = settings.get("rtsp_stream")
+                    cameras[serial] = replace(
+                        cameras[serial],
+                        station_serial=station,
+                        settings=settings,
+                        rtsp_endpoint=RtspEndpoint.parse(item.get("rtsp_endpoint"))
+                        if (
+                            auth == "connected"
+                            and stations[station].connected
+                            and rtsp is not None
+                            and rtsp.writable
+                            and rtsp.value is True
+                        )
+                        else None,
+                    )
             accessories, dropped = parse_accessories(data, cameras, stations)
             metrics = data.get("notification_metrics", {})
             if not isinstance(metrics, dict):
@@ -955,6 +1072,7 @@ class BridgeState:
                 talkback=type(data.get("talkback")) is int and data["talkback"] == 1,
                 recording_delete=type(data.get("recording_delete")) is int
                 and data["recording_delete"] == 1,
+                device_settings=device_settings,
             )
         except (KeyError, TypeError, ValueError) as err:
             raise BridgeError("Invalid bridge protocol") from err
@@ -1028,6 +1146,10 @@ class BridgeClient:
                             await check_light_error(response)
                         elif _ENABLED_PATH_RE.fullmatch(path):
                             await check_enable_error(response)
+                        elif _SETTING_PATH_RE.fullmatch(path):
+                            await _check_status_error(
+                                response, SETTING_ERRORS, BridgeSettingError
+                            )
                         elif _STATION_MODE_PATH_RE.fullmatch(path):
                             await check_station_error(response)
                         elif path == "/v1/login":
@@ -1155,6 +1277,36 @@ class BridgeClient:
         )
         if not isinstance(result, dict) or result.get("accepted") is not True:
             raise BridgeError("The camera switch command was not confirmed")
+
+    async def set_device_setting(
+        self,
+        serial: str,
+        setting: DeviceSetting,
+        value: SettingValue,
+        *,
+        station: bool,
+    ) -> None:
+        """Send a single validated command. Only push data updates HA state."""
+        allowed = STATION_SETTINGS if station else CAMERA_SETTINGS
+        if (
+            type(station) is not bool
+            or not isinstance(serial, str)
+            or not SERIAL.fullmatch(serial)
+            or not isinstance(setting, DeviceSetting)
+            or not isinstance(setting.key, str)
+            or setting.key not in allowed
+            or allowed[setting.key] != setting.type
+            or not setting.can_write(value)
+        ):
+            raise BridgeError("Invalid device setting")
+        route = "stations" if station else "cameras"
+        result = await self.request(
+            "POST",
+            f"/v1/{route}/{serial}/settings",
+            {"key": setting.key, "value": value},
+        )
+        if not isinstance(result, dict) or result.get("accepted") is not True:
+            raise BridgeError("The setting change was not confirmed")
 
     async def delete_recordings(self, recordings: list[dict[str, str]]) -> int:
         """Delete listed recordings from their HomeBase storage once (#499).

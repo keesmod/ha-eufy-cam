@@ -41,6 +41,18 @@ HomeBase 2 supports a limited set of local media features. See the
 
 Detailed evidence: [0.3.0 validation](VALIDATION_0.3.md). Model support in the underlying SDK alone does not count as a successful installation report.
 
+## Experimental device settings
+
+[Viewer #563](https://github.com/keesmod/ha-eufy-cam/issues/563) uses
+[the client's existing routes](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#device-settings-03119).
+Software tests cover the T8160 and T8213 on T8030 separately from T8140-R
+on T8010 firmware 3.4.2.6. Other admitted cameras on T8030 can offer a
+subset. An unlisted variant or standalone camera has no settings route.
+The T8213 also gains the existing **Camera** switch when the account can
+configure the device and the doorbell reports the setting.
+Physical changes are unverified. See [device settings](USAGE.md#device-settings)
+for privileges, conditional controls and features that stay in the app.
+
 ## Independent Mega backend in 0.6.0
 
 Tested on T8030 firmware 3.8.6.0, three T8160 cameras on 3.4.3.0 and a T8213

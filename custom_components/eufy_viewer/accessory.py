@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .api import AccessoryInfo, Reading
 from .const import DOMAIN
 from .coordinator import EufyConfigEntry, EufyCoordinator
-from .station import station_device_fields
+from .entity import device_fields
 
 # A device name for an accessory whose inventory row has no name (#275).
 FALLBACK_NAMES = {
@@ -49,7 +49,7 @@ def ensure_accessory_device(
     )
     if station is not None:
         via = registry.async_get_or_create(
-            config_entry_id=entry.entry_id, **station_device_fields(station)
+            config_entry_id=entry.entry_id, **device_fields(station)
         ).id
     registry.async_get_or_create(
         config_entry_id=entry.entry_id,

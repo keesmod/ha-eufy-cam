@@ -47,6 +47,10 @@ Talkback for other cameras, other pan and tilt control, other light control,
 recording live video, HLS and permanent RTSP streams are not provided.
 See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-limits).
 
+The [beta](docs/INSTALLATION.md#beta-testing) adds [device settings](docs/USAGE.md#device-settings)
+on Home Assistant device pages. The controls depend on the camera, its HomeBase,
+your account and the settings the devices actually report.
+
 ## Before you start
 
 - Home Assistant **2026.9.0 or newer** with

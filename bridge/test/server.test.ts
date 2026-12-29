@@ -73,6 +73,79 @@ test('state reports the configured per-station live limit and each camera\'s own
   } finally { server.emit('shutdown'); server.close(); await once(server, 'close'); }
 });
 
+test('large settings inventories stay below the HA frame limit on GET and each push (#563)', async () => {
+  const options = Array.from({ length: 64 }, (_, i) => String(i).padStart(64, '0'));
+  const large = [...Array.from({ length: 127 }, (_, i) => ({
+    key: 'option_' + i, type: 'select', options, value: options[0], writable: true,
+  })), { key: 'rtsp_stream', type: 'switch', value: true, writable: true }];
+  const small = [{ key: 'motion_detection', type: 'switch', value: true, writable: true }];
+  const stations = [{ serial: 'BASE', connected: true, settings: [{ key: 'storage_free', type: 'sensor', value: 128, writable: false }] }];
+  const cameras = [large, large, small].map((settings, i) => ({
+    serial: 'CAM' + i, station_serial: 'BASE', name: '🎥'.repeat(256), settings,
+    ...(i === 1 ? { rtsp_endpoint: { host: '10.23.42.7', port: 8554, path: '/live2' } } : {}),
+  }));
+  const fake = Object.assign(new EventEmitter(), {
+    auth: { state: 'connected' }, inventory: () => cameras, stations: { inventory: () => stations }, metrics: { padding: '' },
+    accessories: () => [], hub: new StreamHub({ start: async () => {}, stop: async () => {}, disposeMedia: () => {} }),
+  });
+  const server = createBridge(fake as unknown as Eufy, token, 'bridge-test');
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const headers = { Authorization: 'Bearer ' + token };
+  const host = '127.0.0.1:' + address.port;
+  try {
+    assert.ok(Buffer.byteLength(JSON.stringify(cameras)) > 1_048_576);
+    const raw = await (await fetch('http://' + host + '/v1/state', { headers })).text();
+    assert.ok(Buffer.byteLength(raw) < 1_048_576);
+    const frame = JSON.parse(raw);
+    assert.equal(frame.device_settings, 1);
+    assert.deepEqual(frame.stations, stations);
+    assert.deepEqual(frame.cameras, [cameras[0], {
+      serial: 'CAM1', station_serial: 'BASE', name: cameras[1]!.name,
+    }, cameras[2]]);
+    assert.equal(cameras[1]!.settings.length, 128, 'the source inventory is not modified');
+    const socket = new WebSocket('ws://' + host + '/v1/events', { headers, maxPayload: 1_048_575 });
+    const [initial] = await once(socket, 'message');
+    assert.equal(initial.toString(), raw);
+    const next = once(socket, 'message');
+    small[0]!.value = false;
+    fake.emit('change');
+    const [change] = await next;
+    assert.ok(change.length < 1_048_576);
+    assert.equal(JSON.parse(change.toString()).cameras[2].settings[0].value, false);
+    const restored = once(socket, 'message');
+    cameras[0]!.settings = small;
+    fake.emit('change');
+    const [updated] = await restored;
+    const legacy = JSON.parse(updated.toString());
+    assert.deepEqual(legacy.cameras, cameras);
+    socket.close();
+    fake.auth.state = 'error';
+    const disconnected = await (await fetch('http://' + host + '/v1/state', { headers })).json();
+    assert.equal('rtsp_endpoint' in disconnected.cameras[1], false);
+    fake.auth.state = 'connected';
+    // The final camera's settings fit, but its address would exceed the limit by one byte.
+    const tail = cameras.pop()!;
+    const state = () => fetch('http://' + host + '/v1/state', { headers }).then(response => response.text());
+    const complete = await state();
+    assert.deepEqual(JSON.parse(complete).cameras[1].rtsp_endpoint, cameras[1]!.rtsp_endpoint);
+    fake.metrics.padding = 'x'.repeat(1_048_576 - Buffer.byteLength(complete));
+    const trimmed = await state();
+    assert.ok(Buffer.byteLength(trimmed) < 1_048_576);
+    assert.deepEqual(JSON.parse(trimmed).cameras[1].settings, large);
+    assert.equal('rtsp_endpoint' in JSON.parse(trimmed).cameras[1], false);
+    cameras.push(tail);
+    // Simulate a pre-settings payload with only a few bytes of headroom.
+    delete legacy.device_settings;
+    for (const row of [...legacy.cameras, ...legacy.stations]) { delete row.settings; delete row.station_serial; delete row.rtsp_endpoint; }
+    fake.metrics.padding = 'x'.repeat(1_048_574 - Buffer.byteLength(JSON.stringify(legacy)));
+    legacy.stream_metrics.padding = fake.metrics.padding;
+    const full = await (await fetch('http://' + host + '/v1/state', { headers })).text();
+    assert.ok(Buffer.byteLength(full) < 1_048_576);
+    assert.deepEqual(JSON.parse(full), legacy);
+  } finally { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); }
+});
+
 // #275: the shared integration fixture is the frame. Accessories and extra_modes
 // pass through unchanged, also on the push socket, and Off reaches the backend.
 test('state carries accessories and extra_modes on GET and on the push socket, and Off passes the route (#275)', async () => {

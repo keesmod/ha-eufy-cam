@@ -21,6 +21,7 @@ from .api import BridgeAuthError, BridgeClient, BridgeError, BridgeState
 from .const import DOMAIN
 from .migration import prepare_migration
 from .notifications import EVENT_TYPES, notification_signal
+from .settings import DeviceSetting
 
 try:
     import orjson
@@ -69,6 +70,26 @@ class EufyCoordinator(DataUpdateCoordinator[BridgeState]):
         """Let a removed device and its entities return when listed again."""
         for forget in list(self._forget):
             forget(serial)
+
+    @callback
+    def device_setting(
+        self, serial: str, key: str, *, station: bool
+    ) -> DeviceSetting | None:
+        """Resolve the current setting and its connection owner on every use."""
+        if self._closed or not self.data.device_settings:
+            return None
+        if station:
+            homebase = self.data.stations.get(serial)
+            if homebase is None or not homebase.connected:
+                return None
+            return homebase.settings.get(key)
+        camera = self.data.cameras.get(serial)
+        if camera is None or camera.station_serial is None:
+            return None
+        homebase = self.data.stations.get(camera.station_serial)
+        if homebase is None or not homebase.connected:
+            return None
+        return camera.settings.get(key)
 
     def start(self) -> None:
         """Subscribe after entity platforms have been set up."""
