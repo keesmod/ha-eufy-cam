@@ -47,9 +47,9 @@ Talkback for other cameras, other pan and tilt control, other light control,
 recording live video, HLS and permanent RTSP streams are not provided.
 See [snapshot and streaming limits](docs/USAGE.md#honest-snapshot-and-streaming-limits).
 
-The [beta](docs/INSTALLATION.md#beta-testing) adds [device settings](docs/USAGE.md#device-settings)
-on Home Assistant device pages. The controls depend on the camera, its HomeBase,
-your account and the settings the devices actually report.
+Open a camera, doorbell or HomeBase in Home Assistant to see its
+[device settings](docs/USAGE.md#device-settings). The controls depend on
+the model, your account and the settings the device reports.
 
 ## Before you start
 
@@ -151,7 +151,7 @@ See [card options](docs/USAGE.md#card-options) for YAML and automatic live start
 <details>
 <summary>Cards missing or resources managed in YAML?</summary>
 
-The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.72`.
+The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.73`.
 See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 </details>
@@ -160,12 +160,11 @@ See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 <!-- Keep this section to the current release pair. Version history belongs in CHANGELOG.md and the GitHub release notes. -->
 
-The current release is integration **0.8.72** with bridge **0.8.63**, which
+The current release is integration **0.8.73** with bridge **0.8.64**, which
 bundles the [Eufy Mega client](https://github.com/keesmod/eufy-mega-client)
-library **0.31.18**. HomeBase 2 playback and deletion are separate opt-ins.
-After upgrading, check any automation that compares a custom guard mode state.
-Use the [label shown by the Guard Mode selector in Home Assistant](docs/USAGE.md#custom-guard-mode-names).
-Duplicate or reserved names keep their standard labels, such as `Custom 1`. The
+library **0.31.19**. Update both components for
+[device settings and storage readings](docs/USAGE.md#device-settings).
+Existing switches keep their entity IDs. The
 [release notes](https://github.com/keesmod/ha-eufy-cam/releases/latest) list
 the changes and any version-specific steps. Earlier versions are described in
 the [GitHub releases](https://github.com/keesmod/ha-eufy-cam/releases) and the
