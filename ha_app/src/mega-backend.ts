@@ -6,6 +6,7 @@ import {
   EufyError,
   type ClientOptions,
   type Device,
+  type SettingValue,
   type DiscoveryIssue,
   type DiscoveryResult,
   type StationState,
@@ -47,7 +48,8 @@ import { RecordingTranscoder } from './recording-media.js';
 import { LIVE_AUDIO_ELD_LEAD_MS, LIVE_AUDIO_LEAD_MS, LIVE_MAX_BEHIND_MS, LIVE_PLAYOUT_DELAY_MS, LivePacing } from './camera-clock.js';
 import { LiveAudioUnits, LiveEldAudio, type LiveEldOptions } from './live-eld-audio.js';
 import { MegaRecordings } from './mega-recordings.js';
-import { EnableError, LightError, PanTiltError, PresetError, RecordingError, StationError, TalkbackError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, panTiltDirection, presetIndex } from './errors.js';
+import { EnableError, LightError, PanTiltError, PresetError, RecordingError, SettingError, StationError, TalkbackError, enabledValue, extraGuardModes, guardMode, guardModes, lightValue, panTiltDirection, presetIndex } from './errors.js';
+import { checkSetting, rtspEnabled, rtspEndpoint, settingFields } from './settings.js';
 import type { LiveAdmission } from './streams.js';
 import type {
   AccessoryInfo,
@@ -303,6 +305,27 @@ export function accessoryInfo(accessory: Accessory, state: AccessoryState | unde
     ),
   };
 }
+/** Only discovery can change the kind, model or connection owner of a row. */
+function sameDevice(known: Device | undefined, row: Device): boolean {
+  return known !== undefined && known.kind === row.kind && known.stationId === row.stationId &&
+    known.model === row.model && known.variant === row.variant;
+}
+function settingsSession(state?: StationState): boolean {
+  return state?.connected === true && (state.commandEncryption === 'cipher' || state.commandEncryption === 'lan-derived');
+}
+/** An explicit camera shutdown blocks configuration, including its RTSP readout. */
+function cameraActive(device: Device): boolean {
+  return device.availability !== 'offline' && device.availability !== 'disabled' && device.enabled !== false;
+}
+/** The T8213 switch is granted by a local report on the current HomeBase 3 session. */
+function reportedSwitch(device: Device): boolean {
+  return device.kind === 'camera' && device.model === 'T8213';
+}
+/** Losing power evidence must not turn a previously disabled doorbell
+ * into an editable one. The client will publish a fresh row on confirmation. */
+function unverifiedDoorbell(device: Device): Device {
+  return { ...device, enabled: null, rtspEndpoint: undefined, settings: settingFields(device.settings, false).settings };
+}
 function disconnectedStation(id: string): StationState {
   return {
     id, connected: false, guardMode: null, currentMode: null, alarm: false,
@@ -339,6 +362,8 @@ class MegaStations implements BackendStations {
     private telemetryConnected: () => boolean,
     private devices: () => Device[],
     private states: Map<string, StationState>,
+    private storeState: (state: StationState) => void,
+    private settings: (device: Device) => Pick<StationInfo, 'settings'>,
     private changed: () => void,
   ) {}
   inventory(): StationInfo[] {
@@ -362,6 +387,7 @@ class MegaStations implements BackendStations {
           arm_delay: state?.armDelay ?? 0,
           ...stationModes(device, writable || legacyStation(device) ? state : undefined),
           mode_names: { ...device.guardModeNames },
+          ...this.settings(device),
         };
       });
   }
@@ -379,10 +405,10 @@ class MegaStations implements BackendStations {
       const result = await client.setGuardMode(serial, mode, AbortSignal.timeout(GUARD_MODE_TIMEOUT_MS));
       if (!result.confirmed) throw new StationError('station_unconfirmed');
       if (result.state?.id !== serial) {
-        this.states.set(serial, disconnectedStation(serial));
+        this.storeState(disconnectedStation(serial));
         throw new StationError('station_unconfirmed');
       }
-      this.states.set(serial, result.state);
+      this.storeState(result.state);
       this.metrics.accepted++;
     } catch (error) {
       this.metrics.failed++;
@@ -769,6 +795,8 @@ export class MegaBackend extends EventEmitter implements Backend {
   private devices = new Map<string, Device>();
   private capabilities = new Map<string, CameraCapabilities>();
   private stationStates = new Map<string, StationState>();
+  /** A camera and its siblings share one command owner. Never queue a second edit. */
+  private readonly settingOwners = new Set<string>();
   /** Latest observation during each read, including a close before its reply. */
   private readonly readingStations = new Map<string, StationState | undefined>();
   /** Admitted HomeBase accessories and recognized chimes of the latest discovery (#275). */
@@ -787,6 +815,8 @@ export class MegaBackend extends EventEmitter implements Backend {
   private ready = false;
   /** A replacement session has not yet verified the owners of the bounded cameras. */
   private pendingRecordingDiscovery = false;
+  /** A replacement session must also re-establish settings on its own device routes. */
+  private pendingSettingsDiscovery = false;
   /** Automatic refresh may still display the last accepted stations. Only
    * an accepted inventory can be used to send commands or access media. */
   private inventoryStatus: 'accepted' | 'refreshing' | 'unverified' = 'unverified';
@@ -877,6 +907,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       () => this.inventoryStatus !== 'unverified' && this.client?.connected === true,
       () => [...this.devices.values()],
       this.stationStates,
+      (state) => this.storeStation(state),
+      (device) => this.deviceSettings(device),
       () => this.emit('change'),
     );
     this.presets = new MegaPresets(
@@ -909,9 +941,85 @@ export class MegaBackend extends EventEmitter implements Backend {
   private lightAvailable(serial: string): boolean {
     return this.hasCamera(serial) && this.capabilities.get(serial)?.light?.available === true;
   }
-  /** True only for a known camera whose last enable capability is available (#396). */
+  /** One check for advertised capabilities, the switch value and direct commands. */
   private enableAvailable(serial: string): boolean {
-    return this.hasCamera(serial) && this.capabilities.get(serial)?.enable?.available === true;
+    const device = this.devices.get(serial);
+    if (device?.kind !== 'camera' || this.capabilities.get(serial)?.enable?.available !== true) return false;
+    if (!reportedSwitch(device)) return true;
+    const station = this.devices.get(device.stationId);
+    return station?.kind === 'station' && station.model === 'T8030' && station.stationId === station.id &&
+      device.variant !== true && typeof device.enabled === 'boolean' &&
+      !this.inventoryUnverified && !this.pendingSettingsDiscovery && this.settingsConnected(station.id);
+  }
+  private settingsConnected(owner: string): boolean {
+    return !this.closed && this.connected && this.auth.state === 'connected' &&
+      settingsSession(this.stationStates.get(owner)) && !this.readingStations.has(owner);
+  }
+  /** Standalone cameras and missing or non-station parents have no HomeBase link. */
+  private homeBase(device: Device): string | undefined {
+    if (device.kind === 'station') return device.id;
+    return device.stationId !== device.id && this.devices.get(device.stationId)?.kind === 'station'
+      ? device.stationId : undefined;
+  }
+  /** A reconnect cannot revive an earlier RTSP address or reported camera switch. */
+  private storeStation(state: StationState): void {
+    this.stationStates.set(state.id, state);
+    if (settingsSession(state)) return;
+    for (const [id, device] of this.devices) {
+      if (device.stationId !== state.id) continue;
+      if (reportedSwitch(device))
+        this.devices.set(id, unverifiedDoorbell(device));
+      else if (device.rtspEndpoint)
+        this.devices.set(id, { ...device, rtspEndpoint: undefined });
+    }
+  }
+  private storeDevice(device: Device): void {
+    const owner = this.homeBase(device);
+    const state = owner && (this.readingStations.get(owner) ?? this.stationStates.get(owner));
+    const current = device.kind === 'camera' && owner && this.client?.connected && !this.inventoryUnverified &&
+      (!state || settingsSession(state));
+    const endpoint = current && cameraActive(device) ? rtspEndpoint(device.rtspEndpoint) : undefined;
+    const row = !current && reportedSwitch(device) ? unverifiedDoorbell(device) : { ...device, rtspEndpoint: endpoint };
+    this.devices.set(device.id, row);
+  }
+  private deviceSettings(device: Device): Pick<CameraInfo, 'settings' | 'rtsp_endpoint'> {
+    const owner = this.homeBase(device);
+    if (!owner || this.inventoryUnverified || this.pendingSettingsDiscovery || device.variant === true) return {};
+    const writable = this.settingsConnected(owner) && typeof this.client?.setDeviceSetting === 'function' &&
+      (device.kind !== 'camera' || cameraActive(device));
+    const fields = settingFields(device.kind === 'camera' ? device.settings : this.stationStates.get(owner)?.settings, writable);
+    if (device.kind === 'camera' && device.rtspEndpoint && fields.settings && rtspEnabled(fields.settings))
+      return { ...fields, rtsp_endpoint: { ...device.rtspEndpoint } };
+    return fields;
+  }
+  /** Validate against the same target and row that HA sees. The client also enforces its transport locks. */
+  async setDeviceSetting(kind: Device['kind'], serial: string, key: string, value: SettingValue, offered?: () => boolean): Promise<void> {
+    const client = this.deviceClient;
+    if (!client || !this.connected || this.closed || this.loginBusy || this.pendingSettingsDiscovery || this.auth.state !== 'connected')
+      throw new SettingError('not_connected');
+    const device = this.devices.get(serial);
+    if (!device || device.kind !== kind) throw new SettingError('not_found');
+    const owner = this.homeBase(device);
+    if (!owner) throw new SettingError('unsupported_setting');
+    const state = this.stationStates.get(owner);
+    if (!settingsSession(state)) throw new SettingError('device_disconnected');
+    if (this.settingOwners.has(owner) || this.readingStations.has(owner)) throw new SettingError('station_busy');
+    checkSetting(this.deviceSettings(device).settings, key, value);
+    if (offered && !offered()) throw new SettingError('unsupported_setting');
+    this.settingOwners.add(owner);
+    try {
+      await client.setDeviceSetting(serial, key, value, AbortSignal.timeout(50_000));
+      // Events already carry the full row. If none arrived, sample the client's
+      // cache once. Acceptance alone never supplies a value and is never retried.
+      if (this.deviceClient !== client || this.closed || this.devices.get(serial) !== device) return;
+      if (kind === 'camera') await this.readDevice(client, serial);
+      else if (this.stationStates.get(serial) === state) await this.readStationSettings(client, serial);
+      this.emit('change');
+    } catch (error) {
+      throw SettingError.fromClient(error instanceof EufyError ? error.code : undefined);
+    } finally {
+      this.settingOwners.delete(owner);
+    }
   }
   supportReport(refresh?: 'busy' | ReadonlyMap<string, SwitchRefresh>) { return { ...this.discoveryDiagnostics.report(), live_audio: this.liveAudio.report(this.liveCeilingMs + 900_000), recording: this.recordings.diagnostics.report(), standalone_pushes: this.standalonePushes(), accessory_observations: this.accessoryObservations(), keypad_parameters: this.accessoryParameters('keypad'), entry_sensor_parameters: this.accessoryParameters('entry_sensor'), snapshot_refresh: this.snapshotRefresh(), light_reports: this.lightReports(), homebase2_switch_reports: this.switchReports(refresh), ...(refresh === 'busy' ? {homebase2_switch_refresh:'busy' as const} : {}), live_max_seconds_cameras: this.listedCameras() }; }
   /** The longest session any camera may get, in milliseconds: the client's ceiling and the evidence window (#381). */
@@ -1186,16 +1294,19 @@ export class MegaBackend extends EventEmitter implements Backend {
     return this.auth;
   }
   /** Invalidate before signing in. Even a rejected inventory must retire prepared media. */
-  private suspendRecordingPreviews(): boolean {
+  private suspendInventoryGrants(): boolean {
+    const settings = this.ready && !this.pendingSettingsDiscovery &&
+      (typeof this.client?.setDeviceSetting === 'function' || [...this.devices.values()].some(reportedSwitch));
+    if (settings) this.pendingSettingsDiscovery = true;
     if (this.pendingRecordingDiscovery ||
-        ![...this.capabilities.values()].some(c => c.recordingPreviews?.available)) return false;
+        ![...this.capabilities.values()].some(c => c.recordingPreviews?.available)) return settings;
     this.pendingRecordingDiscovery = true;
     this.recordings.revokePreviews();
     return true;
   }
   /** One connect of the client with its connection record. A refused login is an error state. */
   private async authenticate(client: EufyMegaClient, answer?: AuthAnswer): Promise<AuthState> {
-    if (this.suspendRecordingPreviews()) this.emit('change');
+    if (this.suspendInventoryGrants()) this.emit('change');
     try {
       const authenticated = authState(await client.connect(answer));
       this.discoveryDiagnostics.connection(
@@ -1229,7 +1340,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     // Discovery and a multi-station request must not race. The client can
     // replace its inventory before this await resumes. Keep admission closed
     // until the new rows pass, or restore the prior decision on a transport error.
-    if (this.recordings.busy) throw new EufyError('devices_busy');
+    if (this.recordings.busy || this.settingOwners.size) throw new EufyError('devices_busy');
     const previous = this.inventoryStatus;
     this.inventoryStatus = previous === 'accepted' && this.ready && this.refreshing
       ? 'refreshing' : 'unverified';
@@ -1273,12 +1384,17 @@ export class MegaBackend extends EventEmitter implements Backend {
       const next = new Map(
         devices.map((d) => {
           const previous = this.devices.get(d.id);
+          // A T8213 grant requires a report on this route, never the cloud value.
+          const enabled = reportedSwitch(d) ? null : previous?.enabled;
           return [
             d.id,
             {
               ...d,
+              // Only the transport row can grant settings on the new route.
+              settings: undefined,
+              rtspEndpoint: undefined,
               ...(previous?.light !== undefined ? { light: previous.light } : {}),
-              ...(previous?.enabled !== undefined ? { enabled: previous.enabled } : {}),
+              ...(enabled !== undefined ? { enabled } : {}),
             },
           ];
         }),
@@ -1328,11 +1444,9 @@ export class MegaBackend extends EventEmitter implements Backend {
         const capability = await client.getCameraCapabilities(device.id);
         capabilities.set(device.id, capability);
         reportedCapabilities.set(device.id, capability);
-        // A discovery row has no light state and only the cloud camera state.
-        // The client's device transport keeps both across a new discovery, so
-        // read its row (#388, #396).
-        if (capability.light?.available === true || capability.enable?.available === true)
-          await this.readDevice(client, device.id);
+        // Settings, light and the latest camera switch are on the transport
+        // row. A camera with neither switch can still have settings (#563).
+        await this.readDevice(client, device.id);
       }
       this.capabilities = capabilities;
       for (const station of devices.filter((d) => d.kind === 'station'))
@@ -1359,7 +1473,10 @@ export class MegaBackend extends EventEmitter implements Backend {
         if (connected && this.standaloneRecordingProbe === true && !this.ready && !this.closed)
           await this.probeRecordings(client, relationship.ownerId);
       }
-      if (client === this.client && client.connected && !this.closed) this.pendingRecordingDiscovery = false;
+      if (client === this.client && client.connected && !this.closed) {
+        this.pendingRecordingDiscovery = false;
+        this.pendingSettingsDiscovery = false;
+      }
       // HomeBase connection already requests existing cover images. This does not
       // start cameras or manufacture a new snapshot by briefly opening live video.
       this.emit('change');
@@ -1437,6 +1554,13 @@ export class MegaBackend extends EventEmitter implements Backend {
   }
   /** Initial discovery and idle reconnect require the same station-specific reply. */
   private async readStation(client: EufyMegaClient, id: string, reason: 'discovery' | 'reconnect'): Promise<StationState> {
+    const observed = await this.readStationTelemetry(client, id, reason);
+    // End the provisional guard-mode read before sampling the local settings
+    // cache. A concurrent station event can then supersede the entire row.
+    await this.readStationSettings(client, id);
+    return this.stationStates.get(id) ?? observed;
+  }
+  private async readStationTelemetry(client: EufyMegaClient, id: string, reason: 'discovery' | 'reconnect'): Promise<StationState> {
     const stages = connectionStages();
     let phase: 'connect' | 'refresh_state' = 'connect';
     const offline = disconnectedStation(id);
@@ -1454,7 +1578,7 @@ export class MegaBackend extends EventEmitter implements Backend {
       if (observed.id !== id) throw new EufyError('invalid_station_state');
       const last = this.readingStations.get(id);
       const state = last?.connected === false ? last : observed;
-      this.stationStates.set(id, state);
+      this.storeStation(state);
       // The refresh record carries the lookup of the connect attempt before it.
       this.discoveryDiagnostics.station(id, phase, state.connected ? 'connected' : 'disconnected', undefined, stages.detail);
       return state;
@@ -1465,7 +1589,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         const last = this.stationStates.get(id);
         if (legacy && reason === 'reconnect' && last?.id === id && last.availableModes)
           offline.availableModes = last.availableModes;
-        this.stationStates.set(id, offline);
+        this.storeStation(offline);
         const code = error instanceof EufyError ? error.code : 'connection_failed';
         this.discoveryDiagnostics.station(id, phase, 'error', code, stages.detail);
         this.emit('backend_fault', code);
@@ -1476,7 +1600,7 @@ export class MegaBackend extends EventEmitter implements Backend {
     }
   }
   private async refresh(): Promise<void> {
-    if (this.closed || this.loginBusy || this.refreshing || this.refused || !this.client) return;
+    if (this.closed || this.loginBusy || this.refreshing || this.refused || this.settingOwners.size || !this.client) return;
     let finished!: () => void;
     this.refreshing = new Promise<void>(resolve => { finished = resolve; });
     // Whether this refresh signed in and got a session.
@@ -1491,7 +1615,7 @@ export class MegaBackend extends EventEmitter implements Backend {
         if (this.auth.state !== 'connected') return;
         signedIn = this.client.connected;
         if (!this.streams.size && !this.recordings.busy) await this.discover();
-      } else if ((this.pendingRecordingDiscovery || this.inventoryUnverified) &&
+      } else if ((this.pendingRecordingDiscovery || this.pendingSettingsDiscovery || this.inventoryUnverified) &&
           !this.streams.size && !this.recordings.busy && !this.liveBusy()) {
         // A temporary inventory failure keeps previews revoked. Still let other
         // stations and push recover on this authenticated session.
@@ -1531,19 +1655,36 @@ export class MegaBackend extends EventEmitter implements Backend {
   }
   /** The client's current row of a known device. A failure keeps the row the bridge has. */
   private async readDevice(client: EufyMegaClient, id: string): Promise<void> {
+    const previous = this.devices.get(id);
     try {
       const device = await client.getDeviceState(id);
-      if (!this.closed && this.client === client && this.devices.has(id)) this.devices.set(id, device);
+      if (!this.closed && this.client === client && this.devices.get(id) === previous &&
+          device.id === id && sameDevice(previous, device)) this.storeDevice(device);
     } catch {
       // The next device event of the client brings the row.
     }
   }
+  /** A settings read cannot grant a connection or change the station's guard mode or alarm. */
+  private async readStationSettings(client: EufyMegaClient, id: string): Promise<void> {
+    const previous = this.stationStates.get(id);
+    if (this.closed || this.client !== client || !previous?.connected || typeof client.getStationState !== 'function') return;
+    try {
+      const state = await client.getStationState(id);
+      if (!this.closed && this.client === client && this.stationStates.get(id) === previous && state.id === id)
+        this.storeStation({ ...previous, connected: state.connected === true,
+          commandEncryption: settingsSession(state) ? previous.commandEncryption : null, settings: state.settings });
+    } catch {
+      // A settings read failure must not invalidate a successful guard mode read.
+    }
+  }
   private async refreshCapabilities(id: string): Promise<void> {
     const client = this.deviceClient;
-    if (!client) return;
+    const device = this.devices.get(id);
+    if (!client || !device) return;
     try {
       const capabilities = await client.getCameraCapabilities(id);
-      if (!this.closed && this.client === client && this.devices.has(id)) {
+      // A newer report or discovery can revoke the switch or replace its owner.
+      if (!this.closed && this.client === client && this.devices.get(id) === device) {
         const previous = this.capabilities.get(id);
         this.capabilities.set(id, capabilities);
         if (!capabilitiesEqual(previous, capabilities)) this.emit('change');
@@ -1554,19 +1695,20 @@ export class MegaBackend extends EventEmitter implements Backend {
   }
   private bind(client: EufyMegaClient): void {
     client.on('auth', (state) => {
-      if (state.state !== 'connected' && client === this.client) this.suspendRecordingPreviews();
+      if (state.state !== 'connected' && client === this.client) this.suspendInventoryGrants();
       this.discoveryDiagnostics.connection('authentication', state.state, client.eventStatus?.connected === true);
       if (state.state !== 'connected' || this.ready) this.auth = authState(state);
       this.emit('change');
     });
     client.on('device', (device) => {
-      if (this.devices.has(device.id)) {
-        this.devices.set(device.id, device);
+      if (!this.closed && this.client === client && sameDevice(this.devices.get(device.id), device)) {
+        this.storeDevice(device);
         if (device.kind === 'camera') void this.refreshCapabilities(device.id);
         this.emit('change');
       }
     });
     client.on('station', (state) => {
+      if (this.closed || this.client !== client) return;
       // An experimental standalone camera reports its own session here. It is no
       // HomeBase, so it gets no alarm state and no idle reconnect. Neither does
       // anything else that is not a HomeBase of the inventory (#275).
@@ -1574,11 +1716,11 @@ export class MegaBackend extends EventEmitter implements Backend {
       if (reading) this.readingStations.set(state.id, state);
       const device = this.devices.get(state.id);
       if (device?.kind === 'station') {
-        if (!reading || legacyStation(device)) this.stationStates.set(state.id, state);
+        if (!reading || legacyStation(device)) this.storeStation(state);
         // A live station still reports alarms and disconnects during a refresh.
         // A first connect is provisional until the station read completes.
         else if (!state.connected || this.stationStates.get(state.id)?.connected)
-          this.stationStates.set(state.id, { ...state, availableModes: [] });
+          this.storeStation({ ...state, availableModes: [] });
       }
       this.discoveryDiagnostics.station(state.id, 'observation', state.connected ? 'connected' : 'disconnected');
       this.emit('change');
@@ -1769,6 +1911,8 @@ export class MegaBackend extends EventEmitter implements Backend {
       .filter((d) => d.kind === 'camera')
       .map((d) => ({
         serial: d.id,
+        ...(this.homeBase(d) ? { station_serial: d.stationId } : {}),
+        ...this.deviceSettings(d),
         name: d.name,
         model: d.model,
         hardware: d.hardware ?? '',
@@ -1788,14 +1932,18 @@ export class MegaBackend extends EventEmitter implements Backend {
   }
   cameraCapabilities(serial: string): CameraCapabilities | undefined {
     const caps = this.devices.get(serial)?.kind === 'camera' ? this.capabilities.get(serial) : undefined;
-    if (!this.pendingRecordingDiscovery || !caps?.recordingPreviews?.available) return caps;
+    if (!caps) return;
+    const hideEnable = caps.enable?.available && !this.enableAvailable(serial);
+    const hidePreviews = this.pendingRecordingDiscovery && caps.recordingPreviews?.available;
+    if (!hideEnable && !hidePreviews) return caps;
     // The Events card queries all readable cameras before filtering. Keep
     // full-history siblings usable while the bounded owner is unverified.
     const unavailable = { available: false, status: 'unsupported', reason: 'device_initialization_failed' } as const;
     return {
       ...caps,
-      recordingPreviews: unavailable,
-      ...(caps.recordingPlayback?.available ? { recordingPlayback: unavailable } : {}),
+      ...(hideEnable ? { enable: unavailable } : {}),
+      ...(hidePreviews ? { recordingPreviews: unavailable } : {}),
+      ...(hidePreviews && caps.recordingPlayback?.available ? { recordingPlayback: unavailable } : {}),
     };
   }
   cameraModel(serial: string): string | undefined {

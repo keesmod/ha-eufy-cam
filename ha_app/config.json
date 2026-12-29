@@ -1,6 +1,6 @@
 {
   "name": "Eufy Security Viewer Bridge",
-  "version": "0.8.63",
+  "version": "0.8.64",
   "slug": "eufy_viewer_bridge",
   "description": "Local Eufy camera bridge with viewer tracking and confirmed stop on close",
   "url": "https://github.com/keesmod/ha-eufy-cam",

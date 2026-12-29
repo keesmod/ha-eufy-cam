@@ -4,7 +4,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import type { Credentials, Eufy } from "./eufy.js";
-import { EnableError, LightError, PanTiltError, PresetError, RecordingError, SnapshotError, StationError, TalkbackError } from "./errors.js";
+import type { CameraInfo, StationInfo } from "./backend.js";
+import { EnableError, LightError, PanTiltError, PresetError, RecordingError, SettingError, SnapshotError, StationError, TalkbackError } from "./errors.js";
+import { rtspEnabled, rtspEndpoint, settingRequest } from "./settings.js";
 import { TALKBACK_MAX_CHUNK, type TalkbackRelay } from "./talkback.js";
 import type { Notification } from "./notifications.js";
 import type { Peer } from "./streams.js";
@@ -17,6 +19,7 @@ const PRESET_RE = /^\/v1\/cameras\/([A-Za-z0-9_-]{1,64})\/preset$/;
 const PAN_TILT_RE = /^\/v1\/cameras\/([A-Za-z0-9_-]{1,64})\/pan_tilt$/;
 const LIGHT_RE = /^\/v1\/cameras\/([A-Za-z0-9_-]{1,64})\/light$/;
 const ENABLED_RE = /^\/v1\/cameras\/([A-Za-z0-9_-]{1,64})\/enabled$/;
+const SETTINGS_RE = /^\/v1\/(cameras|stations)\/([A-Za-z0-9_-]{1,64})\/settings$/;
 const RECORDING_RE = /^\/v1\/recordings\/([A-Za-z0-9_-]{1,64})(?:\/([a-f0-9]{32})\/(video|thumbnail))?$/;
 const REFRESH_RE = /^\/v1\/snapshot\/([A-Za-z0-9_-]{1,64})\/refresh$/;
 const SNAPSHOT_RE = /^\/v1\/snapshot\/([A-Za-z0-9_-]{1,64})$/;
@@ -29,15 +32,56 @@ function authorized(request: IncomingMessage, expected: Buffer): boolean {
   const supplied = Buffer.from(request.headers.authorization ?? "");
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
-async function body(request: IncomingMessage, limit = 8192): Promise<Record<string, unknown>> {
+async function bodyText(request: IncomingMessage, limit: number): Promise<string> {
   let length = 0; const parts: Buffer[] = [];
   for await (const part of request) { length += part.length; if (length > limit) throw new Error("Body too large"); parts.push(part); }
-  const result: unknown = JSON.parse(Buffer.concat(parts).toString("utf8"));
+  return Buffer.concat(parts).toString("utf8");
+}
+async function body(request: IncomingMessage, limit = 8192): Promise<Record<string, unknown>> {
+  const result: unknown = JSON.parse(await bodyText(request, limit));
   if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("Invalid body");
   return result as Record<string, unknown>;
 }
 function json(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); response.end(JSON.stringify(value));
+}
+/**
+ * HA accepts HTTP and WebSocket state below 1 MiB. Reserve the existing frame
+ * first, then include complete settings lists in inventory order. Measure one
+ * list at a time, never stringify a potentially huge combined inventory.
+ */
+function boundedSettings<T extends { auth: string; device_settings: number; cameras: CameraInfo[]; stations: StationInfo[] }>(frame: T) {
+  const cameras: CameraInfo[] = frame.cameras.map(({ settings, rtsp_endpoint, ...row }) => row);
+  const stations: StationInfo[] = frame.stations.map(({ settings, ...row }) => row);
+  let room = 1_048_575 - Buffer.byteLength(JSON.stringify({ ...frame, cameras, stations }));
+  if (room < 0) {
+    // Even the new links or flag would overflow a previously valid frame.
+    const { device_settings, ...legacy } = frame;
+    return { ...legacy, cameras: cameras.map(({ station_serial, ...row }) => row), stations };
+  }
+  function reserve(key: 'settings' | 'rtsp_endpoint', value: object): boolean {
+    const bytes = (',"' + key + '":').length + Buffer.byteLength(JSON.stringify(value));
+    if (bytes > room) return false;
+    room -= bytes;
+    return true;
+  }
+  const connected = new Set<string>();
+  for (const [i, { serial, connected: online, settings }] of frame.stations.entries()) {
+    if (online === true) connected.add(serial);
+    if (settings && reserve('settings', settings)) stations[i]!.settings = settings;
+  }
+  for (const [i, { settings, rtsp_endpoint }] of frame.cameras.entries()) {
+    if (!settings || !reserve('settings', settings)) continue;
+    const camera = cameras[i]!;
+    camera.settings = settings;
+    // Neither a trimmed switch nor a pending login may leave an address behind.
+    const owner = camera.station_serial;
+    if (!rtsp_endpoint || frame.auth !== 'connected' || !owner || owner === camera.serial ||
+        !connected.has(owner) || !rtspEnabled(settings)) continue;
+    const endpoint = rtspEndpoint(rtsp_endpoint);
+    if (endpoint && reserve('rtsp_endpoint', endpoint)) camera.rtsp_endpoint = endpoint;
+  }
+  return { ...frame, stations, cameras };
 }
 export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartbeatMs = 20_000) {
   const expectedAuth = Buffer.from(`Bearer ${token}`);
@@ -69,7 +113,7 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
       if (ws.readyState === WebSocket.OPEN) ws.close(4000, error instanceof TalkbackError ? error.code : "talkback_not_started");
     });
   };
-  const state = () => ({ protocol: 1, recording_playback: 1, recording_delete: 1, snapshot_refresh: 1, preset_move: 1, pan_tilt: 1, talkback: 1, light_switch: 1, camera_switch: 1, migration: { version: 1, error: eufy.migrationError }, backend: eufy.backendName, transports: ["jpeg", "webrtc"], live_max_streams_per_station: eufy.liveStreamsPerStation, live_max_seconds_mains: eufy.liveMaxSecondsMains, bridge_id: bridgeId, auth: eufy.auth.state, notification_metrics: eufy.notifications?.metrics, cameras: eufy.inventory(), stations: eufy.stations?.inventory() ?? [], accessories: eufy.accessories(), alarm_metrics: eufy.stations?.metrics, preset_metrics: eufy.presets?.metrics, pan_tilt_metrics: eufy.panTilts?.metrics, talkback_metrics: eufy.talkbacks?.metrics, light_metrics: eufy.lights?.metrics, enable_metrics: eufy.enables?.metrics, recording_metrics: eufy.recordings ? { ...eufy.recordings.metrics, active: eufy.recordings.busy } : undefined, stream_metrics: { ...eufy.metrics, ...eufy.hub.recoveryMetrics, active_cameras: eufy.hub.active, quarantined: eufy.hub.quarantined } });
+  const state = () => boundedSettings({ protocol: 1, device_settings: 1, recording_playback: 1, recording_delete: 1, snapshot_refresh: 1, preset_move: 1, pan_tilt: 1, talkback: 1, light_switch: 1, camera_switch: 1, migration: { version: 1, error: eufy.migrationError }, backend: eufy.backendName, transports: ["jpeg", "webrtc"], live_max_streams_per_station: eufy.liveStreamsPerStation, live_max_seconds_mains: eufy.liveMaxSecondsMains, bridge_id: bridgeId, auth: eufy.auth.state, notification_metrics: eufy.notifications?.metrics, cameras: eufy.inventory(), stations: eufy.stations?.inventory() ?? [], accessories: eufy.accessories(), alarm_metrics: eufy.stations?.metrics, preset_metrics: eufy.presets?.metrics, pan_tilt_metrics: eufy.panTilts?.metrics, talkback_metrics: eufy.talkbacks?.metrics, light_metrics: eufy.lights?.metrics, enable_metrics: eufy.enables?.metrics, recording_metrics: eufy.recordings ? { ...eufy.recordings.metrics, active: eufy.recordings.busy } : undefined, stream_metrics: { ...eufy.metrics, ...eufy.hub.recoveryMetrics, active_cameras: eufy.hub.active, quarantined: eufy.hub.quarantined } });
   const eventClients = new Set<WebSocket>();
   const notificationClients = new Set<WebSocket>();
   const sendEventFrame = (ws: WebSocket, payload: string) => {
@@ -140,6 +184,32 @@ export function createBridge(eufy: Eufy, token: string, bridgeId: string, heartb
         if (!eufy.hasCamera(enabled[1]!)) { json(response, 404, { error: "not_found" }); return; }
         // A sent command cannot be recalled, so a client that leaves does not cancel it, like /light (#396).
         await eufy.setEnabled(enabled[1]!, (await body(request)).enabled);
+        json(response, 200, { accepted: true }); return;
+      }
+      const settings = SETTINGS_RE.exec(url.pathname);
+      if (request.method === "POST" && settings) {
+        let command;
+        try {
+          command = settingRequest(await bodyText(request, 1024));
+        } catch {
+          json(response, 400, { error: "invalid_request" }); return;
+        }
+        try {
+          // A sent edit cannot be recalled. The backend owns its timeout.
+          const kind = settings[1] === "cameras" ? "camera" : "station";
+          const serial = settings[2]!;
+          const { key, value } = command;
+          // Check the same in-memory frame as GET and WebSocket immediately before dispatch.
+          // A list dropped to stay under 1 MiB cannot grant a write by direct POST.
+          await eufy.setDeviceSetting(kind, serial, key, value, () => {
+            const rows: (CameraInfo | StationInfo)[] = state()[kind === "camera" ? "cameras" : "stations"];
+            const setting = rows.find(row => row.serial === serial)?.settings?.find(item => item.key === key);
+            return setting?.writable === true && setting.value !== null;
+          });
+        } catch (error) {
+          const failure = error instanceof SettingError ? error : new SettingError("setting_failed");
+          json(response, failure.status, { error: failure.code }); return;
+        }
         json(response, 200, { accepted: true }); return;
       }
       if (request.method === "POST" && url.pathname === "/v1/login") {

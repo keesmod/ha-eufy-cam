@@ -1,15 +1,15 @@
 # Changelog
 
-## 0.8.73 - Unreleased
+## 0.8.73 - 2026-12-29
 
 - [Camera and doorbell switches](https://github.com/keesmod/ha-eufy-cam/issues/569), including camera lights, now show a single toggle when the state is known, software-verified.
 - Added the [Video Doorbell C31 `T8223` with device type 95](https://github.com/keesmod/ha-eufy-cam/issues/564) on HomeBase 3, not yet confirmed on hardware.
-- The T8213 can show [Package Guarding after a fresh switch report](https://github.com/keesmod/ha-eufy-cam/issues/566), software-verified.
-- Added [camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563) for supported models, experimental, not yet confirmed on hardware.
-- Added [HomeBase settings, linked cameras and storage readings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
+- The T8213 now shows [Package Guarding after a fresh switch report](https://github.com/keesmod/ha-eufy-cam/issues/566), readback confirmed on hardware.
+- Added [camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563) for supported models, experimental, writes tested in simulation.
+- Added [HomeBase settings, linked cameras and storage readings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, writes tested in simulation.
 - Added an optional [RTSP address sensor without credentials](https://github.com/keesmod/ha-eufy-cam/issues/563), software-verified.
 
-Upgrade both the bridge and integration for these controls. Roll back to bridge 0.8.63 and integration 0.8.72 to remove them. Rolling back leaves device settings as they are.
+Upgrade to integration 0.8.73 and bridge 0.8.64 for these controls. Roll back to bridge 0.8.63 and integration 0.8.72 to remove them. Rolling back leaves device settings as they are.
 
 ## 0.8.72 - 2026-12-28
 

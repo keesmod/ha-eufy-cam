@@ -2,8 +2,8 @@
 
 ## Device settings
 
-Install both [beta components](INSTALLATION.md#beta-testing) for the 0.8.73
-candidate. Go to **Settings → Devices & services → Eufy Security Viewer**,
+Use integration 0.8.73 and bridge 0.8.64 or newer.
+Go to **Settings → Devices & services → Eufy Security Viewer**,
 open **Devices**, then choose a camera, doorbell or HomeBase. Look under
 **Configuration** for settings and **Diagnostics** for readings. No dashboard
 edit is needed. You can rename a device in Home Assistant with the pencil on

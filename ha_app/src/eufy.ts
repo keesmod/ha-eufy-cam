@@ -6,7 +6,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { GopBuffer } from './gop-buffer.js';
 import { JpegFramer } from './jpeg.js';
 import { StartNotIssued, StreamHub, STATION_LIMIT_CLOSE_CODE, type Peer } from './streams.js';
-import { EnableError, LightError, PanTiltError, PresetError, SnapshotError, StationError, TalkbackError, enabledValue, guardMode, lightValue, panTiltDirection, presetIndex } from './errors.js';
+import { EnableError, LightError, PanTiltError, PresetError, SettingError, SnapshotError, StationError, TalkbackError, enabledValue, guardMode, lightValue, panTiltDirection, presetIndex } from './errors.js';
+import type { SettingValue } from '@keesmod/eufy-mega-client';
 import { TalkbackRelay, type TalkbackRelayOptions, type TalkbackTarget } from './talkback.js';
 import { StreamDiagnostics } from './diagnostics.js';
 import { MediaRelay } from './media.js';
@@ -140,8 +141,8 @@ export class Eufy extends EventEmitter {
   /**
    * HomeBase commands handed to the backend and not yet settled: preset moves
    * (#229), pan and tilt steps (#430), floodlight commands (#360), camera
-   * switch commands (#396) and guard mode changes. A HomeBase recovery waits
-   * for them.
+   * switch commands (#396), setting edits (#563) and guard mode changes.
+   * A HomeBase recovery waits for them.
    */
   private commandsInFlight = 0;
   readonly hub = new StreamHub({
@@ -315,6 +316,7 @@ export class Eufy extends EventEmitter {
   ): Promise<AuthState> {
     if (this.migrationBusy) throw new MigrationError('bridge_busy');
     if (this.loginBusy) throw new Error('Login already in progress');
+    if (this.commandsInFlight) throw new Error('Device command in progress');
     if (credentials && (this.hub.active || this.hub.quarantined || this.recordings.busy))
       throw new Error('Stop viewers before reauthenticating');
     this.loginBusy = true;
@@ -750,6 +752,15 @@ export class Eufy extends EventEmitter {
     if (!enables) throw new EnableError('not_connected');
     if (this.hub.recoveringStation || this.hub.recoveryDue) throw new EnableError('station_busy');
     await this.stationCommand(() => enables.set(serial, value));
+  }
+  /** Settings share the station command and recovery guard with the camera switches. */
+  async setDeviceSetting(kind: 'camera' | 'station', serial: string, key: string, value: SettingValue, offered?: () => boolean): Promise<void> {
+    const backend = this.backend;
+    if (this.loginBusy || this.restoreAbort.signal.aborted || this.auth.state !== 'connected' || !backend?.connected)
+      throw new SettingError('not_connected');
+    if (!backend.setDeviceSetting) throw new SettingError('unsupported_setting');
+    if (this.hub.recoveringStation || this.hub.recoveryDue) throw new SettingError('station_busy');
+    await this.stationCommand(() => backend.setDeviceSetting!(kind, serial, key, value, offered));
   }
   /**
    * A guard mode change. A due recovery refuses it before any client call.
