@@ -89,7 +89,6 @@ class EufyFloodlight(EufyEntity, LightEntity):
     """
 
     _attr_translation_key = "floodlight"
-    _attr_assumed_state = True
     _attr_color_mode = ColorMode.ONOFF
     _attr_supported_color_modes = {ColorMode.ONOFF}
 
@@ -112,6 +111,11 @@ class EufyFloodlight(EufyEntity, LightEntity):
         """The bridge's light state, None while unknown."""
         info = self.info
         return None if info is None else info.light
+
+    @property
+    def assumed_state(self) -> bool:
+        """Offer explicit on and off buttons only when a toggle lacks a direction."""
+        return self.available and self.is_on is None
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Send one command to switch the light on."""

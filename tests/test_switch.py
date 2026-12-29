@@ -103,6 +103,7 @@ async def test_t8213_switch_waits_for_a_connected_homebase(hass, bridge):
         assert hass.states.get(SWITCH) is None
         await update(hass, entry, doorbell_state())
         assert hass.states.get(SWITCH).state == "off"
+        assert "assumed_state" not in hass.states.get(SWITCH).attributes
         command.assert_not_called()
         assert await hass.config_entries.async_unload(entry.entry_id)
 
@@ -469,7 +470,7 @@ async def test_the_switch_created_at_setup_and_its_availability(hass, bridge):
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_the_state_is_the_value_the_bridge_reports_and_is_assumed(hass, bridge):
+async def test_camera_offers_explicit_buttons_only_while_power_is_unknown(hass, bridge):
     with patch(START), patch(SET, AsyncMock(return_value=None)) as switch:
         entry = await setup_bridge(hass, bridge, enable_state())
         state = hass.states.get(SWITCH)
@@ -478,11 +479,17 @@ async def test_the_state_is_the_value_the_bridge_reports_and_is_assumed(hass, br
         # The bridge's camera state arrives on its push socket.
         await update(hass, entry, enable_state(enabled=True))
         assert hass.states.get(SWITCH).state == "on"
+        assert "assumed_state" not in hass.states.get(SWITCH).attributes
         await update(hass, entry, enable_state(enabled=False))
         assert hass.states.get(SWITCH).state == "off"
+        assert "assumed_state" not in hass.states.get(SWITCH).attributes
         # An unconfirmed command makes it unknown again.
         await update(hass, entry, enable_state(enabled=None))
         assert hass.states.get(SWITCH).state == "unknown"
+        assert hass.states.get(SWITCH).attributes["assumed_state"] is True
+        await update(hass, entry, enable_state(available=False))
+        assert hass.states.get(SWITCH).state == "unavailable"
+        assert "assumed_state" not in hass.states.get(SWITCH).attributes
         switch.assert_not_called()
         assert await hass.config_entries.async_unload(entry.entry_id)
 

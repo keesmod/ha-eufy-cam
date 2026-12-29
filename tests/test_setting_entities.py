@@ -100,7 +100,7 @@ async def test_settings_attached_to_correct_devices_with_units_and_categories(
     assert (
         entities.async_get(NUMBER).unique_id == "CAM123_setting_recording_clip_length"
     )
-    assert hass.states.get(SWITCH).attributes["assumed_state"] is True
+    assert "assumed_state" not in hass.states.get(SWITCH).attributes
     assert hass.states.get(SELECT).attributes["options"] == MODE["options"]
     assert hass.states.get(CLOCK).attributes["options"] == ["12h", "24h"]
     assert "unit_of_measurement" not in hass.states.get(ALARM).attributes
@@ -153,6 +153,7 @@ async def test_one_command_per_service_and_only_reports_change_state(
     for entity_id, service, fields, path, key, value in (
         (SWITCH, "turn_off", {}, "cameras/CAM123", "motion_detection", False),
         (SWITCH, "turn_on", {}, "cameras/CAM123", "motion_detection", True),
+        (SWITCH, "toggle", {}, "cameras/CAM123", "motion_detection", False),
         (
             NUMBER,
             "set_value",
@@ -223,6 +224,7 @@ async def test_one_command_per_service_and_only_reports_change_state(
         ),
     )
     assert hass.states.get(SWITCH).state == "off"
+    assert "assumed_state" not in hass.states.get(SWITCH).attributes
     assert hass.states.get(SELECT).state == "optimal_surveillance"
     assert hass.states.get(SELECT).attributes["options"] == [
         "optimal_surveillance",
@@ -321,6 +323,7 @@ async def test_invalid_stale_and_inactive_controls_do_not_call_the_api(
             hass.states.get(entity).state == "unavailable"
             for entity in [SWITCH, NUMBER, SELECT, CLOCK]
         )
+        assert "assumed_state" not in hass.states.get(SWITCH).attributes
 
     with patch.object(coordinator.api, "set_device_setting") as command:
         for value in (
