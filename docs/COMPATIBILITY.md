@@ -730,6 +730,10 @@ Eufy Mega client [model matrix](https://github.com/keesmod/eufy-mega-client/blob
 - **Video Doorbell C30 `T8224`, type 96**, recognized from bridge 0.8.26 after
   a shared discovery report. The reporter has not yet confirmed the C30 on
   that bridge.
+- **Video Doorbell C31 `T8223`, type 95**, recognized behind a HomeBase 3 from
+  bridge 0.8.64 with client 0.31.19, after
+  [issue #564](https://github.com/keesmod/ha-eufy-cam/issues/564). Earlier
+  bridges accept the C31 only with type 96. Not yet confirmed on hardware.
 - **Video Doorbell 2K `T8210` and `T8210C`, type 7**, recognized behind a
   HomeBase 3 from bridge 0.8.39 with client 0.30.1, admitted on public evidence
   after [issue #198](https://github.com/keesmod/ha-eufy-cam/issues/198). The
