@@ -68,8 +68,8 @@ declare global { interface Window { customCards: CardDefinition[]; loadCardHelpe
 
 /** Eufy Viewer: snapshots at rest, a single explicit user gesture per live session. */
 const TEXT = {
-  en: { battery: "Battery", settings: "Camera settings", settingsHint: "Close other live views and recordings on this HomeBase before making changes.", closeSettings: "Close", loadingSettings: "Loading settings…", noSettings: "No settings are available for this camera.", settingsFailed: "Could not load camera settings. Close and try again.", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", hangUp: "Hang up", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", layoutLabel: "Layout", layoutDefault: "Standard (default)", layoutAnswer: "Answer doorbell (Talk and Hang up)", lensLabel: "Camera view", lensFull: "Full image (default)", lensTop: "Top lens only (dual-camera doorbell)", lensBottom: "Bottom lens only (SoloCam S340 double view)", hangupAction: "Action after Hang up", hangupActionHelper: "For example, go back to the door view.", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", home: "Home (preset 1)", presets: "Presets", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no audio arrived for 3 seconds.", talkStarting: "Starting to talk…", talkRefused: "The camera refused talking." },
-  nl: { battery: "Batterij", settings: "Camera-instellingen", settingsHint: "Sluit andere livebeelden en opnames op deze HomeBase voordat je iets wijzigt.", closeSettings: "Sluiten", loadingSettings: "Instellingen laden…", noSettings: "Er zijn geen instellingen beschikbaar voor deze camera.", settingsFailed: "Kan de camera-instellingen niet laden. Sluit dit venster en probeer het opnieuw.", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", hangUp: "Ophangen", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", layoutLabel: "Indeling", layoutDefault: "Standaard", layoutAnswer: "Deurbel beantwoorden (Praten en Ophangen)", lensLabel: "Camerabeeld", lensFull: "Volledig beeld (standaard)", lensTop: "Alleen bovenste lens (deurbel met twee camera's)", lensBottom: "Alleen onderste lens (SoloCam S340 dubbel beeld)", hangupAction: "Actie na Ophangen", hangupActionHelper: "Bijvoorbeeld terug naar de weergave van de deur.", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", home: "Thuis (voorinstelling 1)", presets: "Voorinstellingen", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staan browsers en de Home Assistant-app alleen toe via HTTPS.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat er 3 seconden geen geluid binnenkwam.", talkStarting: "Praten starten…", talkRefused: "De camera weigerde het praten." },
+  en: { battery: "Battery", settings: "Camera settings", settingsHint: "Close other live views and recordings on this HomeBase before making changes.", closeSettings: "Close", loadingSettings: "Loading settings…", stoppingLive: "Stopping live view…", noSettings: "No settings are available for this camera.", settingsFailed: "Could not load camera settings. Close and try again.", videoOnly: "Live video without sound", switching: "Switching to live video without sound…", live: "Watch live", close: "Close live view", hangUp: "Hang up", connecting: "Connecting…", ended: "Live view ended. Tap again to watch.", station_limit: "Another camera on this HomeBase is live. Close that live view first, then tap again.", unavailable: "Camera unavailable", noSnapshot: "No snapshot received yet", title: "Camera", error: "Live view failed. Tap again to retry.", sound: "Enable sound", mute: "Mute sound", recordings: "Recordings", closeRecordings: "Close recordings", liveMode: "Live view", liveModeDialog: "Popup dialog (default)", liveModeInline: "Inside the card, for several live cameras", layoutLabel: "Layout", layoutDefault: "Standard (default)", layoutAnswer: "Answer doorbell (Talk and Hang up)", lensLabel: "Camera view", lensFull: "Full image (default)", lensTop: "Top lens only (dual-camera doorbell)", lensBottom: "Bottom lens only (SoloCam S340 double view)", hangupAction: "Action after Hang up", hangupActionHelper: "For example, go back to the door view.", pause: "Pause", resume: "Resume", stopLive: "Stop", paused: "Paused. Tap Resume to watch.", stopped: "Stopped until you open this view again. Tap to watch.", liveAutostart: "Start live automatically", liveAutostartHelper: "Inline only. Starts the live view without a tap when the view opens, up to the HomeBase limit. Each card can be paused, resumed and stopped.", ptz: "Pan and tilt", pan_left: "Pan left", tilt_up: "Tilt up", tilt_down: "Tilt down", pan_right: "Pan right", home: "Home (preset 1)", presets: "Presets", ptzFailed: "The camera did not turn. Try again.", talk: "Talk", stopTalk: "Stop talking", talkInsecure: "Talking needs the microphone, which browsers and the Home Assistant app allow only over HTTPS.", talkDenied: "The microphone is not available or access was refused.", talkFailed: "Talking failed. Try again.", talkBusy: "The camera is busy. Try again shortly.", talkLimit: "Talking stopped after 60 seconds.", talkIdle: "Talking stopped because no audio arrived for 3 seconds.", talkStarting: "Starting to talk…", talkRefused: "The camera refused talking." },
+  nl: { battery: "Batterij", settings: "Camera-instellingen", settingsHint: "Sluit andere livebeelden en opnames op deze HomeBase voordat je iets wijzigt.", closeSettings: "Sluiten", loadingSettings: "Instellingen laden…", stoppingLive: "Livebeeld stoppen…", noSettings: "Er zijn geen instellingen beschikbaar voor deze camera.", settingsFailed: "Kan de camera-instellingen niet laden. Sluit dit venster en probeer het opnieuw.", videoOnly: "Livebeeld zonder geluid", switching: "Omschakelen naar livebeeld zonder geluid…", live: "Live bekijken", close: "Livebeeld sluiten", hangUp: "Ophangen", connecting: "Verbinden…", ended: "Livebeeld gestopt. Tik opnieuw om te kijken.", station_limit: "Een andere camera op deze HomeBase is live. Sluit eerst dat livebeeld en tik dan opnieuw.", unavailable: "Camera niet beschikbaar", noSnapshot: "Nog geen snapshot ontvangen", title: "Camera", error: "Livebeeld mislukt. Tik opnieuw om te proberen.", sound: "Geluid aan", mute: "Geluid uit", recordings: "Opnames", closeRecordings: "Opnames sluiten", liveMode: "Livebeeld", liveModeDialog: "Pop-updialoog (standaard)", liveModeInline: "In de kaart, voor meerdere livecamera's", layoutLabel: "Indeling", layoutDefault: "Standaard", layoutAnswer: "Deurbel beantwoorden (Praten en Ophangen)", lensLabel: "Camerabeeld", lensFull: "Volledig beeld (standaard)", lensTop: "Alleen bovenste lens (deurbel met twee camera's)", lensBottom: "Alleen onderste lens (SoloCam S340 dubbel beeld)", hangupAction: "Actie na Ophangen", hangupActionHelper: "Bijvoorbeeld terug naar de weergave van de deur.", pause: "Pauze", resume: "Hervatten", stopLive: "Stop", paused: "Gepauzeerd. Tik op Hervatten om te kijken.", stopped: "Gestopt tot je deze weergave opnieuw opent. Tik om te kijken.", liveAutostart: "Automatisch live starten", liveAutostartHelper: "Alleen in de kaart. Start het livebeeld zonder tik zodra de weergave opent, tot de HomeBase-limiet. Elke kaart kan pauzeren, hervatten en stoppen.", ptz: "Draaien en kantelen", pan_left: "Draai links", tilt_up: "Kantel omhoog", tilt_down: "Kantel omlaag", pan_right: "Draai rechts", home: "Thuis (voorinstelling 1)", presets: "Voorinstellingen", ptzFailed: "De camera draaide niet. Probeer het opnieuw.", talk: "Praten", stopTalk: "Stop met praten", talkInsecure: "Praten heeft de microfoon nodig, en die staan browsers en de Home Assistant-app alleen toe via HTTPS.", talkDenied: "De microfoon is niet beschikbaar of de toegang is geweigerd.", talkFailed: "Praten is mislukt. Probeer het opnieuw.", talkBusy: "De camera is bezig. Probeer het zo opnieuw.", talkLimit: "Praten is na 60 seconden gestopt.", talkIdle: "Praten is gestopt omdat er 3 seconden geen geluid binnenkwam.", talkStarting: "Praten starten…", talkRefused: "De camera weigerde het praten." },
 };
 
 export class EufyViewerCard extends HTMLElement {
@@ -78,7 +78,9 @@ export class EufyViewerCard extends HTMLElement {
   private _generation: number;
   private _visible: boolean;
   private _open: boolean;
-  private _unsubscribe: Unsubscribe | null;
+  private _liveSubscription?: Promise<Unsubscribe>;
+  // A watch can still be starting when stopped. Keep its release visible across rapid reopenings.
+  private _liveReleases = new Set<Promise<void>>();
   private _frameUrl: string | null;
   private _snapshotKey: string | null;
   private _unavailable = false;
@@ -185,7 +187,6 @@ export class EufyViewerCard extends HTMLElement {
     this._generation = 0;
     this._visible = true;
     this._open = false;
-    this._unsubscribe = null;
     this._frameUrl = null;
     this._snapshotKey = null;
     this._visibility = () => {
@@ -195,7 +196,7 @@ export class EufyViewerCard extends HTMLElement {
       this._applySnapshot(); this._autostartPending = true; this._autostart();
     };
     this._pagehide = () => { this._stop(); this._closeRecordings(); this._closeSettings(); };
-    this._disconnected = () => { this._stop("ended"); this._closeRecordings(); this._closeSettings(); };
+    this._disconnected = () => { this._stop("ended"); this._closeRecordings(); this._closeSettings(); this._liveReleases.clear(); };
     // Static markup only. Entity names and all remote strings use textContent.
     // At every card width the inline live controls sit in a compact toolbar below the video and the paused bar sits
     // below the snapshot, so no control covers the camera image or its own timestamp. The popup keeps its bar above.
@@ -343,7 +344,7 @@ export class EufyViewerCard extends HTMLElement {
   set hass(hass: HA) {
     const sameHass = this._hass === hass;
     if (this._hass?.connection !== hass.connection) {
-      this._stop(); this._closeSettings();
+      this._stop(); this._closeSettings(); this._liveReleases.clear();
       this._hass?.connection?.removeEventListener("disconnected", this._disconnected);
       if (this.isConnected) hass.connection?.addEventListener("disconnected", this._disconnected);
     }
@@ -497,7 +498,7 @@ export class EufyViewerCard extends HTMLElement {
     this._applySnapshot();
     if (!available) {
       if (this._events || this._recordDialog.open) this._closeRecordings();
-      if (this._open || this._unsubscribe || this._rtc) this._stop();
+      if (this._open || this._liveSubscription || this._rtc) this._stop();
       if (!this._unavailable || langChanged) this._status(text.unavailable);
     } else if (this._unavailable) this._status("");
     this._unavailable = !available;
@@ -527,7 +528,7 @@ export class EufyViewerCard extends HTMLElement {
     // The HomeBase rejects settings while streaming. Release our own lease without running a Hang up action.
     if (this._open) {
       if (this._config?.live_autostart && !this._answerLayout()) this._pause(false);
-      else this._stop();
+      else { this._stop(); this._status(""); }
     }
     const dialog = document.createElement("dialog");
     dialog.className = "settings-dialog";
@@ -546,10 +547,23 @@ export class EufyViewerCard extends HTMLElement {
     close.onclick = () => this._closeSettings();
     dialog.oncancel = event => { event.preventDefault(); this._closeSettings(); };
     dialog.onclose = () => { if (this._settings === view) this._closeSettings(); };
-    body.textContent = text.loadingSettings;
     this.shadowRoot!.append(dialog);
     dialog.showModal();
     try {
+      if (this._liveReleases.size) {
+        body.textContent = text.stoppingLive;
+        // Wait for HA to acknowledge our unsubscribe, including a late subscription.
+        // Another viewer can still keep the HomeBase busy. The bridge checks every write.
+        let timer: number | undefined;
+        try {
+          await Promise.race([
+            Promise.all(this._liveReleases),
+            new Promise<never>((_, reject) => { timer = window.setTimeout(reject, 10000); }),
+          ]);
+        } finally { clearTimeout(timer); }
+        if (this._settings !== view) return;
+      }
+      body.textContent = text.loadingSettings;
       view.helpers = await window.loadCardHelpers?.();
       if (this._settings !== view) return;
       if (!view.helpers) { body.textContent = text.settingsFailed; return; }
@@ -671,10 +685,11 @@ export class EufyViewerCard extends HTMLElement {
     this._status(this._text().connecting); this._loading(true);
     this._startup = setTimeout(() => { if (this._watching(generation)) this._stop("error"); }, 25_000);
     try {
-      const unsubscribe = await this._hass.connection.subscribeMessage(event => { void this._event(event, generation); }, { type: "eufy_viewer/watch", entity_id: this._config.entity, transport: webrtc ? "webrtc" : "jpeg", ...(webrtc && this._hass.states[this._config.entity]?.attributes.viewer_late_audio ? { late_audio: true } : {}) }, { resubscribe: false });
-      if (!this._watching(generation)) { await unsubscribe(); return; }
-      this._unsubscribe = unsubscribe;
-
+      const subscription = this._hass.connection.subscribeMessage(event => { void this._event(event, generation); }, { type: "eufy_viewer/watch", entity_id: this._config.entity, transport: webrtc ? "webrtc" : "jpeg", ...(webrtc && this._hass.states[this._config.entity]?.attributes.viewer_late_audio ? { late_audio: true } : {}) }, { resubscribe: false });
+      // Hand ownership to _stop before awaiting, so even a pending watch is released exactly once.
+      this._liveSubscription = subscription;
+      await subscription;
+      if (this._liveSubscription === subscription && !this._watching(generation)) this._stop();
     } catch { if (generation === this._generation) this._stop("error"); }
   }
   async _event(event: ViewerEvent, generation: number) {
@@ -1349,8 +1364,15 @@ export class EufyViewerCard extends HTMLElement {
     this._generation++; this._open = false;
     if (this._startup !== undefined) { clearTimeout(this._startup); this._startup = undefined; }
     this._closeRTC();
-    const unsubscribe = this._unsubscribe; this._unsubscribe = null;
-    if (unsubscribe) Promise.resolve().then(unsubscribe).catch(() => {});
+    const subscription = this._liveSubscription;
+    this._liveSubscription = undefined;
+    if (subscription) {
+      // A refused subscription owns no lease. An unsubscribe failure must reach an open settings dialog.
+      const release = subscription.then(unsubscribe => unsubscribe(), () => {});
+      this._liveReleases.add(release);
+      const settled = () => this._liveReleases.delete(release);
+      void release.then(settled, settled);
+    }
     if (this._dialog.open) this._dialog.close();
     this._controls();
     if (this._inline) {

@@ -1595,6 +1595,61 @@ test('camera settings open from the name, space and battery without starting a s
   expect(await page.evaluate(() => [calls.length, created.length])).toEqual([1, 3]);
 });
 
+for (const layout of ['default', 'answer']) {
+  test(`settings wait for a pending start and unsubscribe in ${layout} layout and clear stale live status`, async ({ page }) => {
+    await withCameraSettings(page);
+    await page.evaluate(layout => {
+      card.setConfig({ entity: 'camera.front', live_mode: 'inline', layout });
+      connection.subscribeMessage = () => new Promise(resolve => {
+        window.started = () => resolve(() => new Promise(done => {
+          closeCount++;
+          window.released = done;
+        }));
+      });
+    }, layout);
+    await page.locator('.preview').click();
+    await expect(page.locator('.status')).toHaveText('Verbinden…');
+    await page.locator('.head').click();
+    await expect(page.locator('.settings-body')).toHaveText('Livebeeld stoppen…');
+    await expect(page.locator('.status')).toHaveText('');
+    await page.evaluate(() => started());
+    await expect.poll(() => page.evaluate(() => closeCount)).toBe(1);
+    // Neither a new state nor closing and reopening can bypass a pending release.
+    await page.evaluate(() => { card.hass = { ...card._hass }; });
+    await page.keyboard.press('Escape');
+    await page.locator('.head').click();
+    await expect(page.locator('.settings-body')).toHaveText('Livebeeld stoppen…');
+    expect(await page.evaluate(() => created.length)).toBe(0);
+    await page.evaluate(() => released());
+    await expect(page.locator('.settings-body hui-entities-card')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.status')).toHaveText('');
+    expect(await page.evaluate(() => [created.length, closeCount])).toEqual([1, 1]);
+  });
+}
+
+test('settings wait for an established live view to unsubscribe and stay closed to edits if it fails', async ({ page }) => {
+  await withCameraSettings(page);
+  await page.evaluate(() => {
+    card.setConfig({ entity: 'camera.front', live_mode: 'inline' });
+    connection.subscribeMessage = async handler => {
+      window.receive = handler;
+      return () => new Promise((_, reject) => { window.failStop = reject; });
+    };
+  });
+  await page.locator('.preview').click();
+  await page.evaluate(() => receive({ type: 'fallback' }));
+  await expect(page.locator('.status')).toHaveText('Livebeeld zonder geluid');
+  await page.locator('.head').click();
+  await expect(page.locator('.settings-body')).toHaveText('Livebeeld stoppen…');
+  await page.evaluate(() => failStop(new Error('unsubscribe failed')));
+  await expect(page.locator('.settings-body')).toContainText('Kan de camera-instellingen niet laden');
+  await expect(page.locator('.status')).toHaveText('');
+  expect(await page.evaluate(() => created.length)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.head')).toBeFocused();
+});
+
 test('settings pause autostart and warn that other HomeBase streams can block changes', async ({ page }) => {
   await withCameraSettings(page);
   await page.evaluate(() => {
