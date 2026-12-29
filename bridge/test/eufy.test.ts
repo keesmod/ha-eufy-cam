@@ -635,7 +635,9 @@ test('a refresh without a frame reports the hub\'s timeouts apart from other ses
 
 test('a refresh that joins a starting session waits for its first frame, not the 10 s join deadline', async t => {
   const { bridge, calls } = await refreshBridge();
-  const base = performance.now();
+  // Keep the mock clock integral so the 20 s boundary below is exact even
+  // when the process clock crosses a floating-point precision boundary.
+  const base = Math.floor(performance.now());
   let now = base;
   t.mock.method(performance, 'now', () => now);
   try {

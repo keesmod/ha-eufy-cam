@@ -1,5 +1,94 @@
 # Playback, recovery and technical details
 
+## Device settings
+
+Install both [beta components](INSTALLATION.md#beta-testing) for the 0.8.73
+candidate. Go to **Settings → Devices & services → Eufy Security Viewer**,
+open **Devices**, then choose a camera, doorbell or HomeBase. Look under
+**Configuration** for settings and **Diagnostics** for readings. No dashboard
+edit is needed. You can rename a device in Home Assistant with the pencil on
+its device page. That name is local to Home Assistant.
+
+A setting appears when the bridge has a recognized value for that device.
+Two cameras on one HomeBase can have different options and limits. Missing
+reports, another operation, account permissions and firmware can restrict a
+control. Use an owner account, or an account with matching administrator
+rights on both the HomeBase 3 and the device. HomeBase 2 needs the owner.
+If a camera is offline or turned off, its settings are unavailable. Use the
+separate **Camera** switch to turn it on again where supported. After an
+edit, wait for the next update before changing a related field.
+Check the Eufy app if a request times out. A change may have reached the device.
+
+### Cameras
+
+On a paired eufyCam 3 (T8160), look for motion sensitivity, human detection,
+human recognition, vehicle, pet and other motion, anti-theft, power mode,
+spotlight brightness, status LED, watermark, night vision, video quality,
+microphone, recording audio, speaker and notification style. Keep at least
+one detection category on. Human recognition uses the camera's existing
+configuration. It does not enroll anyone or change consent.
+
+For custom clips, set **Power mode** to **Custom recording**. Wait until the
+camera reports that mode. Then adjust the clip length, interval between
+triggers and early stop switch. The limits come from that model. A T8160 can
+offer 5–120 second clips and 5–60 seconds between triggers. Other cameras can
+use different ranges. Some indoor cameras also report sound detection,
+tracking, rotation speed or recording mode.
+
+The T8425 floodlight can report motion activation, brightness, duration
+and Smart or Fast mode. Adjust one at a time and wait for a fresh reading.
+Scheduled brightness is available only when the device reports it separately
+from location and schedule data.
+
+### Doorbells
+
+On the battery Video Doorbell Dual (T8213), the existing **Camera** switch
+can turn the doorbell camera on or off. Look for the indoor chime,
+HomeBase chime and ringtone, ring and motion alerts, WDR, dual-camera view
+and the three LED modes. The radar can offer one sensitivity or eight
+sectors (A–H). Additional reports can make loitering, parcel protection,
+uncollected parcel alerts and automatic replies available. A shared control
+needs a complete local report, including any settings it must preserve.
+When the T8213 reports a complete rule, you can set start and end times
+for auto replies, loitering responses and package guarding, plus the time
+to check for an uncollected package. Use the doorbell's local time to the
+nearest minute. A voice name never appears in Home Assistant. The HomeBase
+chime tone does not change your phone's notification sound.
+
+### HomeBase and storage
+
+Open the HomeBase to see its linked cameras. The count includes paired
+cameras that are currently offline. **Diagnostics** can show total, used
+and free space for internal storage and a separate SATA disk. Missing or
+unready media do not report a capacity. The bridge requests storage on an
+idle connection, at most once in ten minutes per HomeBase session. Look
+under **Configuration** for voice prompt volume, alarm tone, alarm volume
+and the 12/24 hour clock.
+
+HomeBase 2 has its own controls. A T8140-R on a T8010 running 3.4.2.6
+can report a motion type selector and automatic night vision instead of the
+HomeBase 3 detection categories and color night vision options.
+
+### NAS and RTSP
+
+On models that report the NAS switch, **RTSP stream** controls Eufy's NAS
+feature. The Viewer continues to use its own media path. Manage credentials
+and authentication in the Eufy app. If an enabled camera reports a local
+address matching the connected HomeBase, an optional diagnostic sensor
+appears. Enable it on the device page to see the address, port and path
+without a username or password. It stays unavailable until a matching
+report arrives and clears on disconnect. Home Assistant can retain the
+address in Recorder history if you enable the sensor. Treat it as private.
+
+### Settings managed in the Eufy app
+
+Use Eufy for battery health, default night vision, phone alert tones,
+[cloud plans](https://www.eufy.com/cloud-storage), NAS credentials, face
+management and agreements, and assigning cameras to HomeBase AI. The
+integration does not format or clear storage, copy recordings to USB, or
+rename a camera in the Eufy account. These operations are separate from
+the existing single-record deletion option.
+
 ## HomeBase 2 diagnostics
 
 With a bridge containing the updated client, check the device rows for
@@ -820,10 +909,11 @@ From integration 0.8.65 with bridge 0.8.56 some cameras get a switch entity, **C
 - On a HomeBase 3: eufyCam 2 `T8114-Z`, eufyCam 3 `T8160`, Video Doorbell E340 `T8214` and Floodlight Cam E340 `T8425`.
 - Without a HomeBase, on the [experimental standalone route](#experimental-standalone-cameras): Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt `T8410`.
 - From bridge 0.8.60 with client 0.31.15, also on a HomeBase 3: Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt `T8410` with camera firmware 2.3.1.0 or later ([issue #488](https://github.com/keesmod/ha-eufy-cam/issues/488)). On a HomeBase 3 they use another command than the other models, and their state comes from another value that the HomeBase reports. Not yet confirmed on hardware. Below that firmware, or when the firmware is unknown, they get no switch, and a switch kept from the standalone route stays unavailable.
+- From bridge 0.8.64 with client 0.31.19, the battery Video Doorbell Dual `T8213` needs a switch reading from its HomeBase 3 on the current encrypted connection, configuration rights and a unique camera channel. Experimental, not yet confirmed on hardware.
 
 No other model or connection gets the entity. It appears only with bridge 0.8.56 or newer and only for cameras whose camera switch capability is available, see [camera capabilities](CAMERA_CAPABILITIES.md).
 
-- The state comes from the bridge. It is the value the Eufy cloud reports at startup, then the value the HomeBase reports, or the last command it accepted. A HomeBase 3 sends no message when a camera is switched in the Eufy app, so from bridge 0.8.56 with client 0.31.11 the bridge asks it for the camera states about every minute, except while live view, a recording or a command keeps it busy. A change made elsewhere, such as in the Eufy app, should therefore show within about a minute on a HomeBase 3. On 2026-12-06 the maintainer bench confirmed this for a `T8160` with integration 0.8.65-beta.2 and bridge 0.8.56-beta.2: a change made through a second HomeBase session showed in Home Assistant after 12 and 31 seconds. A change in the Eufy app itself was not tested on the bench, but the owner of the six models [reported](https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7462483718) that the switch follows the Eufy app, without naming models. After a command that was not confirmed the state is unknown until the next report. Entity rows therefore show separate on and off buttons instead of a toggle.
+- The bridge shows the latest HomeBase report or accepted command. At startup, the T8213 waits for a local report. Other models can show the Eufy cloud value until then. A HomeBase 3 sends no message when a camera is switched in the Eufy app, so from bridge 0.8.56 with client 0.31.11 the bridge asks it for the camera states about every minute, except while live view, a recording or a command keeps it busy. A change made elsewhere, such as in the Eufy app, should therefore show within about a minute on a HomeBase 3. On 2026-12-06 the maintainer bench confirmed this for a `T8160` with integration 0.8.65-beta.2 and bridge 0.8.56-beta.2: a change made through a second HomeBase session showed in Home Assistant after 12 and 31 seconds. A change in the Eufy app itself was not tested on the bench, but the owner of the six models [reported](https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7462483718) that the switch follows the Eufy app, without naming models. After a command that was not confirmed the state is unknown until the next report. Entity rows therefore show separate on and off buttons instead of a toggle.
 - The switch stays available while the camera is off, so you can switch it on again. While a camera is off, its live view, snapshots and recordings do not work.
 - On a HomeBase 3 the **Camera** switch of a `T8160` switched off in about 1 second and on in about 2 seconds on the maintainer bench on 2026-12-06, with integration 0.8.65-beta.1 and bridge 0.8.56-beta.1, see [the client's record](https://github.com/keesmod/eufy-mega-client/blob/main/docs/MODEL_MATRIX.md#t8160-camera-switch-through-home-assistant-2026-12-06). Confirmed on hardware for that camera only. The `T8114-Z`, `T8214` and `T8425` use the same command but have no hardware result yet. Whether a standalone `T8400` or `T8410` accepts it, and reports its state, is unknown. The command of a `T8400` or `T8410` on a HomeBase 3 has no hardware result either.
 - The rules of the [floodlight](#floodlight) apply. Home Assistant sends one camera switch command of this bridge at a time. The bridge refuses a command, and never queues it, while the HomeBase or the standalone camera is busy with live view, a recording or another command. A command it does not answer can take up to about 50 seconds. When it does not confirm a command, the camera may still have switched. The bridge never repeats a command by itself.

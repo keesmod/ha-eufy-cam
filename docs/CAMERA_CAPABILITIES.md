@@ -145,7 +145,11 @@ standalone route. This is experimental. From bridge 0.8.60 with client 0.31.15
 the client also reports it available for the `T8400` and `T8410` on a
 HomeBase 3 with camera firmware 2.3.1.0 or later
 ([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), not yet confirmed
-on hardware. Every other camera reports it unsupported, with reason
+on hardware. Bridge 0.8.64 with client 0.31.19 also supports the battery
+Video Doorbell Dual `T8213` on a HomeBase 3 with a switch reading from the
+current encrypted connection, configuration rights and a unique channel.
+This model has software tests only.
+Every other camera reports it unsupported, with reason
 `operation_outside_hardware_scope` or an earlier failure. An older client omits
 the field. A missing field means unavailable. Integration 0.8.65 shows the
 **Camera** switch only for an available capability

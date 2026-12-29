@@ -3,7 +3,7 @@ import type { DiagnosticEvent } from './diagnostics.js';
 import type { EventEmitter } from 'node:events';
 import type { Readable } from 'node:stream';
 import type { LiveAdmission } from './streams.js';
-import type { RecordingDeletionResult, LiveStartProgress } from '@keesmod/eufy-mega-client';
+import type { Device, DeviceSetting, RecordingDeletionResult, LiveStartProgress, SettingValue } from '@keesmod/eufy-mega-client';
 
 // A client exception without a report cannot establish a transmission count.
 export type SelectedDeletion = RecordingDeletionResult |
@@ -46,6 +46,11 @@ export type CameraCapabilities = Record<'snapshot' | 'live' | 'recordings', Medi
 };
 export interface CameraInfo {
   serial: string;
+  /** Present only for a camera assigned to a HomeBase in this inventory. */
+  station_serial?: string;
+  settings?: readonly DeviceSetting[];
+  /** Session-local NAS address, without credentials, while the RTSP switch is on. */
+  rtsp_endpoint?: Device['rtspEndpoint'];
   name: string;
   model: string;
   hardware: string;
@@ -77,6 +82,7 @@ export interface CameraInfo {
 }
 export interface StationInfo {
   serial: string;
+  settings?: readonly DeviceSetting[];
   name: string;
   model: string;
   hardware: string;
@@ -259,6 +265,8 @@ export interface Backend extends EventEmitter {
   readonly pictures: Map<string, Picture>;
   login(credentials?: Credentials, options?: LoginOptions): Promise<AuthState>;
   inventory(): CameraInfo[];
+  /** HTTP supplies a synchronous check against its bounded state, after the device and ownership checks. */
+  setDeviceSetting?(kind: 'camera' | 'station', serial: string, key: string, value: SettingValue, offered?: () => boolean): Promise<void>;
   /** O(1) capability lookup for a single camera, when the backend indexes cameras. */
   cameraCapabilities?(serial: string): CameraCapabilities | undefined;
   /** O(1) model lookup for a single camera, when the backend indexes cameras. */

@@ -50,11 +50,270 @@
     "sensor": {
       "battery": {
         "name": "Batterij"
+      },
+      "storage_total": {
+        "name": "Totale interne opslagruimte"
+      },
+      "storage_free": {
+        "name": "Vrije interne opslagruimte"
+      },
+      "storage_used": {
+        "name": "Gebruikte interne opslagruimte"
+      },
+      "disk_total": {
+        "name": "Totale ruimte op extra schijf"
+      },
+      "disk_free": {
+        "name": "Vrije ruimte op extra schijf"
+      },
+      "disk_used": {
+        "name": "Gebruikte ruimte op extra schijf"
+      },
+      "linked_cameras": {
+        "name": "Gekoppelde camera's"
+      },
+      "rtsp_address": {
+        "name": "RTSP-adres (zonder inloggegevens)",
+        "state_attributes": {
+          "host": {
+            "name": "IP-adres van de HomeBase"
+          },
+          "port": {
+            "name": "RTSP-poort"
+          },
+          "path": {
+            "name": "Pad van de stream"
+          }
+        }
       }
     },
     "select": {
       "guard_mode": {
         "name": "Guard Mode"
+      },
+      "status_led_mode": {
+        "name": "Stand statusled",
+        "state": {
+          "off": "Uit",
+          "all_day": "De hele dag",
+          "at_night": "Alleen 's nachts"
+        }
+      },
+      "motion_detection_type": {
+        "name": "Type bewegingsdetectie",
+        "state": {
+          "humans_only": "Alleen personen",
+          "all_motions": "Alle bewegingen"
+        }
+      },
+      "night_vision": {
+        "name": "Nachtzicht",
+        "state": {
+          "off": "Uit",
+          "on": "Aan",
+          "infrared": "Infrarood (zwart-wit)",
+          "spotlight": "Schijnwerper (kleur)",
+          "auto": "Automatisch",
+          "pure_color": "Alleen kleur"
+        }
+      },
+      "watermark": {
+        "name": "Watermerk",
+        "state": {
+          "off": "Uit",
+          "on": "Aan",
+          "timestamp": "Tijdstempel",
+          "timestamp_and_logo": "Tijdstempel en logo",
+          "logo": "Logo"
+        }
+      },
+      "speaker_volume": {
+        "name": "Luidsprekervolume",
+        "state": {
+          "low": "Laag",
+          "medium": "Gemiddeld",
+          "high": "Hoog"
+        }
+      },
+      "power_source": {
+        "name": "Voedingsbron",
+        "state": {
+          "battery": "Batterij",
+          "solar_panel": "Zonnepaneel"
+        }
+      },
+      "power_working_mode": {
+        "name": "Energiemodus",
+        "state": {
+          "optimal_battery_life": "Optimale batterijduur",
+          "optimal_surveillance": "Optimale bewaking",
+          "custom_recording": "Aangepaste opname",
+          "delivery_mode": "Bezorgmodus",
+          "balanced_surveillance": "Gebalanceerde bewaking"
+        }
+      },
+      "notification_type": {
+        "name": "Meldingsstijl",
+        "state": {
+          "text_only": "Alleen tekst",
+          "include_thumbnail": "Met voorbeeldafbeelding",
+          "text_then_thumbnail": "Eerst tekst, daarna voorbeeldafbeelding"
+        }
+      },
+      "video_streaming_quality": {
+        "name": "Kwaliteit livebeeld",
+        "state": {
+          "auto": "Automatisch",
+          "low": "Laag",
+          "medium": "Gemiddeld",
+          "high": "Hoog",
+          "hd_720p": "HD (720p)",
+          "full_hd_1080p": "Full HD (1080p)",
+          "hd_2k": "2K",
+          "hd_3k": "3K",
+          "ultra_4k": "4K Ultra HD",
+          "auto_low_encoding": "Automatisch (lage codering)",
+          "low_low_encoding": "Laag (lage codering)",
+          "medium_low_encoding": "Gemiddeld (lage codering)",
+          "high_low_encoding": "Hoog (lage codering)",
+          "auto_high_encoding": "Automatisch (hoge codering)",
+          "low_high_encoding": "Laag (hoge codering)",
+          "medium_high_encoding": "Gemiddeld (hoge codering)",
+          "high_high_encoding": "Hoog (hoge codering)"
+        }
+      },
+      "video_recording_quality": {
+        "name": "Opnamekwaliteit",
+        "state": {
+          "medium": "Gemiddeld",
+          "high": "Hoog",
+          "hd_720p": "HD (720p)",
+          "full_hd_1080p": "Full HD (1080p)",
+          "hd_2k": "2K",
+          "hd_3k": "3K",
+          "ultra_4k": "4K Ultra HD",
+          "storage_saver": "Opslagbesparing",
+          "full_hd": "Full HD"
+        }
+      },
+      "light_brightness": {
+        "name": "Lichtsterkte",
+        "state": {
+          "low": "Laag",
+          "medium": "Gemiddeld",
+          "high": "Hoog"
+        }
+      },
+      "chime_homebase_ringtone_type": {
+        "name": "Beltoon HomeBase-gong",
+        "state": {
+          "default": "Standaard",
+          "silent": "Stil",
+          "beacon": "Baken",
+          "chord": "Akkoord",
+          "christmas": "Kerst",
+          "circuit": "Circuit",
+          "clock": "Klok",
+          "ding": "Ding",
+          "hillside": "Helling",
+          "presto": "Presto"
+        }
+      },
+      "radar_mode": {
+        "name": "Radarmodus",
+        "state": {
+          "standard": "Standaard",
+          "advanced": "Geavanceerd"
+        }
+      },
+      "loitering_detection_range": {
+        "name": "Detectieafstand bij rondhangen",
+        "state": {
+          "2ft": "2 ft (ca. 0,6 m)",
+          "4ft": "4 ft (ca. 1,2 m)",
+          "6ft": "6 ft (ca. 1,8 m)",
+          "8ft": "8 ft (ca. 2,4 m)",
+          "10ft": "10 ft (ca. 3,0 m)"
+        }
+      },
+      "loitering_detection_length": {
+        "name": "Duur van rondhangen",
+        "state": {
+          "15s": "15 seconden",
+          "20s": "20 seconden",
+          "25s": "25 seconden",
+          "30s": "30 seconden",
+          "45s": "45 seconden",
+          "60s": "1 minuut"
+        }
+      },
+      "dual_cam_view": {
+        "name": "Weergave van beide camera's",
+        "state": {
+          "top_left": "Linksboven",
+          "top_right": "Rechtsboven",
+          "bottom_left": "Linksonder",
+          "bottom_right": "Rechtsonder",
+          "split_view": "Gesplitste weergave",
+          "single_view": "Enkele weergave",
+          "double_view": "Dubbele weergave"
+        }
+      },
+      "time_format": {
+        "name": "Tijdnotatie",
+        "state": {
+          "12h": "12-uursnotatie",
+          "24h": "24-uursnotatie"
+        }
+      },
+      "alarm_tone": {
+        "name": "Alarmtoon",
+        "state": {
+          "alarm_1": "Alarm 1",
+          "alarm_2": "Alarm 2"
+        }
+      },
+      "sound_detection_type": {
+        "name": "Type geluidsdetectie",
+        "state": {
+          "crying": "Huilen",
+          "all_sounds": "Alle geluiden"
+        }
+      },
+      "nas_recording_type": {
+        "name": "Opnamemodus NAS",
+        "state": {
+          "events": "Alleen gebeurtenissen",
+          "continuous": "Continu"
+        }
+      },
+      "light_motion_activation": {
+        "name": "Activering van verlichting bij beweging",
+        "state": {
+          "smart": "Slim",
+          "fast": "Snel"
+        }
+      },
+      "light_motion_timer": {
+        "name": "Brandduur na beweging",
+        "state": {
+          "30s": "30 seconden",
+          "60s": "1 minuut",
+          "180s": "3 minuten",
+          "300s": "5 minuten",
+          "900s": "15 minuten"
+        }
+      },
+      "notification_interval": {
+        "name": "Tijd tussen meldingen",
+        "state": {
+          "0s": "Geen vertraging",
+          "60s": "1 minuut",
+          "120s": "2 minuten",
+          "180s": "3 minuten",
+          "240s": "4 minuten",
+          "300s": "5 minuten"
+        }
       }
     },
     "event": {
@@ -122,6 +381,220 @@
     "switch": {
       "camera_enabled": {
         "name": "Camera"
+      },
+      "status_led": {
+        "name": "Statusled"
+      },
+      "motion_detection": {
+        "name": "Bewegingsdetectie"
+      },
+      "motion_human": {
+        "name": "Persoonsdetectie"
+      },
+      "motion_recognition": {
+        "name": "Persoonsherkenning"
+      },
+      "motion_vehicle": {
+        "name": "Voertuigdetectie"
+      },
+      "motion_pet": {
+        "name": "Bewegingsdetectie voor huisdieren"
+      },
+      "motion_other": {
+        "name": "Alle overige bewegingen"
+      },
+      "antitheft_detection": {
+        "name": "Diefstaldetectie"
+      },
+      "auto_night_vision": {
+        "name": "Automatisch nachtzicht"
+      },
+      "rtsp_stream": {
+        "name": "RTSP-stream"
+      },
+      "microphone": {
+        "name": "Microfoon"
+      },
+      "speaker": {
+        "name": "Luidspreker"
+      },
+      "audio_recording": {
+        "name": "Geluid opnemen"
+      },
+      "recording_end_clip_motion_stops": {
+        "name": "Opname beëindigen zodra beweging stopt"
+      },
+      "light_settings_enable": {
+        "name": "Cameraverlichting"
+      },
+      "video_wdr": {
+        "name": "Groot dynamisch bereik (WDR)"
+      },
+      "chime_indoor": {
+        "name": "Binnengong"
+      },
+      "chime_homebase": {
+        "name": "HomeBase-gong"
+      },
+      "notification_ring": {
+        "name": "Meldingen bij aanbellen"
+      },
+      "notification_motion": {
+        "name": "Bewegingsmeldingen"
+      },
+      "notification_radar_detector": {
+        "name": "Radarmeldingen"
+      },
+      "loitering_detection": {
+        "name": "Detectie van rondhangen"
+      },
+      "delivery_guard": {
+        "name": "Bezorgbeveiliging"
+      },
+      "package_guarding": {
+        "name": "Pakketbewaking"
+      },
+      "package_live_check": {
+        "name": "Live pakketcontrole"
+      },
+      "uncollected_package_alert": {
+        "name": "Melding bij niet-opgehaald pakket"
+      },
+      "loitering_voice_response": {
+        "name": "Gesproken reactie bij rondhangen"
+      },
+      "loitering_homebase_notification": {
+        "name": "HomeBase-melding bij rondhangen"
+      },
+      "loitering_phone_notification": {
+        "name": "Telefoonmelding bij rondhangen"
+      },
+      "ring_auto_response": {
+        "name": "Automatisch reageren bij aanbellen"
+      },
+      "ring_auto_response_voice_response": {
+        "name": "Gesproken reactie bij aanbellen"
+      },
+      "sound_detection": {
+        "name": "Geluidsdetectie"
+      },
+      "pet_detection": {
+        "name": "Huisdierdetectie"
+      },
+      "motion_tracking": {
+        "name": "Beweging volgen"
+      },
+      "notification_person": {
+        "name": "Meldingen bij persoonsdetectie"
+      },
+      "notification_pet": {
+        "name": "Meldingen bij huisdierdetectie"
+      },
+      "notification_other_motion": {
+        "name": "Meldingen bij overige bewegingen"
+      },
+      "notification_all_sound": {
+        "name": "Geluidsmeldingen"
+      },
+      "notification_crying": {
+        "name": "Meldingen bij huilen"
+      },
+      "continuous_recording": {
+        "name": "Continu opnemen"
+      },
+      "light_motion_triggered": {
+        "name": "Verlichting bij beweging"
+      }
+    },
+    "time": {
+      "ring_auto_response_start": {
+        "name": "Begintijd automatisch antwoord bij aanbellen"
+      },
+      "ring_auto_response_end": {
+        "name": "Eindtijd automatisch antwoord bij aanbellen"
+      },
+      "loitering_response_start": {
+        "name": "Begintijd reactie bij rondhangen"
+      },
+      "loitering_response_end": {
+        "name": "Eindtijd reactie bij rondhangen"
+      },
+      "package_guarding_start": {
+        "name": "Begintijd pakketbewaking"
+      },
+      "package_guarding_end": {
+        "name": "Eindtijd pakketbewaking"
+      },
+      "uncollected_package_check_time": {
+        "name": "Tijdstip controle op niet-opgehaalde pakketten"
+      }
+    },
+    "number": {
+      "motion_detection_sensitivity": {
+        "name": "Gevoeligheid bewegingsdetectie"
+      },
+      "ringtone_volume": {
+        "name": "Volume deurbel"
+      },
+      "chime_homebase_ringtone_volume": {
+        "name": "Volume HomeBase-gong"
+      },
+      "speaker_volume_level": {
+        "name": "Luidsprekervolume"
+      },
+      "light_brightness_level": {
+        "name": "Lichtsterkte"
+      },
+      "radar_sensitivity": {
+        "name": "Radargevoeligheid"
+      },
+      "prompt_volume": {
+        "name": "Volume gesproken meldingen"
+      },
+      "alarm_volume": {
+        "name": "Alarmvolume"
+      },
+      "rotation_speed": {
+        "name": "Draaisnelheid"
+      },
+      "light_brightness_motion": {
+        "name": "Lichtsterkte bij beweging"
+      },
+      "light_brightness_schedule": {
+        "name": "Lichtsterkte volgens schema"
+      },
+      "sound_detection_sensitivity": {
+        "name": "Gevoeligheid geluidsdetectie"
+      },
+      "recording_retrigger_interval": {
+        "name": "Tijd tussen detecties"
+      },
+      "recording_clip_length": {
+        "name": "Opnameduur per clip"
+      },
+      "radar_sensitivity_a": {
+        "name": "Radargevoeligheid A"
+      },
+      "radar_sensitivity_b": {
+        "name": "Radargevoeligheid B"
+      },
+      "radar_sensitivity_c": {
+        "name": "Radargevoeligheid C"
+      },
+      "radar_sensitivity_d": {
+        "name": "Radargevoeligheid D"
+      },
+      "radar_sensitivity_e": {
+        "name": "Radargevoeligheid E"
+      },
+      "radar_sensitivity_f": {
+        "name": "Radargevoeligheid F"
+      },
+      "radar_sensitivity_g": {
+        "name": "Radargevoeligheid G"
+      },
+      "radar_sensitivity_h": {
+        "name": "Radargevoeligheid H"
       }
     }
   },
@@ -284,6 +757,45 @@
     },
     "enable_failed": {
       "message": "De camera kon niet aan of uit worden gezet. Controleer de verbinding met de bridge."
+    },
+    "setting_invalid": {
+      "message": "Deze waarde is niet beschikbaar voor deze instelling. Controleer de huidige keuzes of het bereik."
+    },
+    "setting_invalid_time": {
+      "message": "Gebruik de lokale tijd van de deurbel in de vorm UU:MM, zonder seconden of tijdzone."
+    },
+    "setting_not_found": {
+      "message": "De bridge ziet dit apparaat niet meer. Controleer het Eufy-account en de verbinding met het apparaat."
+    },
+    "setting_station_busy": {
+      "message": "De HomeBase is bezig met livebeeld, een opname of een andere opdracht. Probeer het later opnieuw."
+    },
+    "setting_rejected": {
+      "message": "Het apparaat heeft de gewijzigde instelling geweigerd."
+    },
+    "setting_failed": {
+      "message": "De bridge kon de wijziging niet bevestigen. Controleer de huidige instelling op het apparaat."
+    },
+    "setting_unavailable": {
+      "message": "Deze instelling is nu niet beschikbaar. Controleer de apparaatmodus en de verbinding met de HomeBase."
+    },
+    "setting_not_connected": {
+      "message": "De bridge is niet verbonden met Eufy. Wacht tot de verbinding is hersteld."
+    },
+    "setting_device_disconnected": {
+      "message": "De camera of HomeBase is offline. Controleer de verbinding."
+    },
+    "setting_cancelled": {
+      "message": "De wijziging is geannuleerd. Controleer de huidige instelling op het apparaat."
+    },
+    "setting_authentication_required": {
+      "message": "Meld je opnieuw aan bij Eufy om instellingen te wijzigen."
+    },
+    "setting_timeout": {
+      "message": "Het apparaat heeft de wijziging niet op tijd bevestigd. Controleer de huidige instelling voordat je het opnieuw probeert."
+    },
+    "setting_bridge_unreachable": {
+      "message": "De bridge reageerde niet. Controleer de verbinding met de bridge en de huidige apparaatinstelling."
     }
   }
 }

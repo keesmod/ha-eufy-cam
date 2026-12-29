@@ -11,6 +11,7 @@ Control routes require `Authorization: Bearer <bridge token>`. The media-only ro
 | `POST /v1/cameras/{serial}/preset` | Moves the camera to a saved preset, body `{"preset": 0..3}`, returns `{"accepted": true}` once the HomeBase accepted it, see [preset moves](#preset-moves-0841) | Moves the camera. Never starts live view |
 | `POST /v1/cameras/{serial}/pan_tilt` | Turns the camera one step, body `{"direction": "left"}`, `"right"`, `"up"` or `"down"`, returns `{"accepted": true}` once the HomeBase or standalone camera accepted it, see [pan and tilt steps](#pan-and-tilt-steps-0858) | Turns the camera. Never starts live view |
 | `POST /v1/cameras/{serial}/light` | Switches the camera's floodlight, body `{"on": true}` or `{"on": false}`, returns `{"accepted": true}` once the HomeBase accepted it, see [floodlight](#floodlight-0854) | Switches the light. Never starts live view |
+| `POST /v1/cameras/{serial}/settings`, `POST /v1/stations/{serial}/settings` | Change [one advertised device setting](#device-settings-0873) | One user request to the connected HomeBase |
 | `POST /v1/cameras/{serial}/enabled` | Switches the camera itself on or off, body `{"enabled": true}` or `{"enabled": false}`, returns `{"accepted": true}` once the HomeBase or the standalone camera accepted it, see [camera switch](#camera-switch-0856) | Switches the camera. Never starts live view |
 | `POST /v1/snapshot/{serial}/refresh` | Stores a fresh live frame as the snapshot and returns `{snapshot_received_at}`, see [snapshot refresh](#snapshot-refresh-0839) | Wakes the camera as an internal live viewer with the same admission, limits and confirmed stop. Joins a running session without starting or stopping it |
 | `WS /v1/events` | Initial state followed by push updates | None |
@@ -415,6 +416,41 @@ refusal by the bridge itself is not counted. The support download has
 `light_reports`, see
 [floodlight reports](DISCOVERY_DIAGNOSTICS.md#floodlight-reports).
 
+## Device settings, 0.8.73
+
+Bridge 0.8.64 adds `device_settings: 1` to v1 state and event frames.
+Cameras can name a verified owner with `station_serial`. A camera or station
+can carry a `settings` array. The list replaces the previous one, including
+when absent. Near the frame limit, omit complete lists to preserve the rest
+of the inventory. Omitted settings cannot be written. Older integrations
+can ignore these fields. Older bridges provide no settings.
+
+Each entry has a stable `key`, a `type`, a boolean `writable` and a `value`.
+A switch carries a boolean, a number an integer with `min`, `max` and
+`step` (1), and a select one ID from its string `options`. A time is a
+device-local 24-hour `HH:MM` string at minute precision. Read-only storage
+sensors use whole MiB. A null value means unknown. A local `rtsp_endpoint`
+can contain only a private IPv4 `host`, integer `port` and `path` such as
+`/live2`, while the NAS switch is on and the session is verified. Never
+include credentials or forward a device URL.
+
+Send an authenticated `POST /v1/cameras/{serial}/settings` or
+`POST /v1/stations/{serial}/settings` with a single JSON object such as
+`{"key":"recording_clip_length","value":30}` (at most 1,024 bytes).
+Only the advertised setting on that exact device can be written. The
+bridge and client recheck the grant and limits. Cameras reported offline
+or switched off keep their readings with `writable: false`. After signing
+in again, settings and the T8213 camera switch wait for verified discovery
+and an encrypted HomeBase connection. A 200 response with
+`{"accepted":true}` confirms command acceptance. Read the next full state
+for the value. No automatic retries.
+
+Bad input returns 400, an unknown target 404, a busy owner 409, a refusal
+or other command failure 502, an unavailable control or session 503 and a
+device timeout 504. An ambiguous timeout can follow a partial write. Error
+objects contain a fixed `error` code. Never publish payloads or credentials
+in diagnostics. See [settings in Home Assistant](USAGE.md#device-settings).
+
 ## Camera switch, 0.8.56
 
 `/v1/state` advertises `camera_switch: 1`, and integration 0.8.65 offers its
@@ -429,7 +465,12 @@ Only a camera whose `enable` capability is available can switch, see
 `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and
 `T8410` on the experimental standalone route. This is experimental. Client
 0.31.15 adds the `T8400` and `T8410` on a HomeBase 3 with camera firmware
-2.3.1.0 or later, not yet confirmed on hardware. The client sends the command
+2.3.1.0 or later, not yet confirmed on hardware. Client 0.31.19 adds the
+`T8213` on a HomeBase 3 with a switch reading, configuration rights and
+a unique channel. At startup, after reconnecting and after a device is
+rebuilt, this model needs a switch reading on the current encrypted
+connection. A cloud value or chime report cannot restore power state.
+The client sends the command
 of the vendored `Station.enableDevice`, see its
 [camera switch](https://github.com/keesmod/eufy-mega-client/blob/main/docs/API.md#camera-switch-03111).
 A HomeBase 3 accepted it for a `T8160` on the maintainer bench on 2026-12-06,

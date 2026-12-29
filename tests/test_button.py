@@ -16,6 +16,7 @@ from custom_components.eufy_viewer.api import (
     LIGHT_ERRORS,
     PAN_TILT_ERRORS,
     PRESET_ERRORS,
+    SETTING_ERRORS,
     SNAPSHOT_ERRORS,
     STATION_ERRORS,
     BridgeAuthError,
@@ -28,6 +29,7 @@ from custom_components.eufy_viewer.button import pan_tilt_error_key, preset_erro
 from custom_components.eufy_viewer.const import DOMAIN
 from custom_components.eufy_viewer.diagnostics import video_report
 from custom_components.eufy_viewer.light import light_error_key
+from custom_components.eufy_viewer.setting_entity import SETTING_ERROR_KEYS
 from custom_components.eufy_viewer.switch import enable_error_key
 
 from .conftest import STATE
@@ -162,6 +164,7 @@ async def test_refresh_snapshot_reports_a_rejected_token(
 
 
 def test_every_error_code_has_a_message_in_each_language():
+    assert SETTING_ERROR_KEYS.keys() == SETTING_ERRORS.keys()
     expected = (
         {f"snapshot_refresh_{code}" for code in SNAPSHOT_ERRORS}
         | {"snapshot_refresh_failed"}
@@ -176,6 +179,8 @@ def test_every_error_code_has_a_message_in_each_language():
         | {"light_bridge_unreachable", "light_failed"}
         | {enable_error_key(code) for code in ENABLE_ERRORS}
         | {"enable_bridge_unreachable", "enable_failed"}
+        | set(SETTING_ERROR_KEYS.values())
+        | {"setting_bridge_unreachable", "setting_invalid_time"}
     )
     assert {preset_error_key(code) for code in PRESET_ERRORS} == {
         "preset_capability_unavailable",

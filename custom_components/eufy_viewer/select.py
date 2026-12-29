@@ -8,6 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import StationInfo
 from .coordinator import EufyConfigEntry, EufyCoordinator
+from .setting_entity import EufySettingEntity, discover_settings
 from .station import MODES, EufyStationEntity, mode_labels
 
 
@@ -49,6 +50,26 @@ async def async_setup_entry(
     entry.async_on_unload(entry.runtime_data.on_forget(known.discard))
     discover()
     entry.async_on_unload(entry.runtime_data.async_add_listener(discover))
+    discover_settings(entry, async_add_entities, EufySettingSelect)
+
+
+class EufySettingSelect(EufySettingEntity, SelectEntity):
+    """Offer exactly the stable, translated choices in the latest report."""
+
+    kind = "select"
+
+    @property
+    def options(self) -> list[str]:
+        setting = self.setting
+        return list(setting.options) if setting else []
+
+    @property
+    def current_option(self) -> str | None:
+        value = self.reported_value
+        return value if isinstance(value, str) else None
+
+    async def async_select_option(self, option: str) -> None:
+        await self._set_setting(option)
 
 
 class EufyGuardMode(EufyStationEntity, SelectEntity):

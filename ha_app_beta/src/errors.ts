@@ -150,6 +150,33 @@ export class EnableError extends Error {
     super(code);
   }
 }
+const settingStatus = {
+  invalid_request: 400,
+  invalid_setting: 400,
+  not_found: 404,
+  unknown_device: 404,
+  station_busy: 409,
+  setting_rejected: 502,
+  setting_failed: 502,
+  not_connected: 503,
+  device_disconnected: 503,
+  authentication_required: 503,
+  unsupported_setting: 503,
+  cancelled: 503,
+  device_request_timeout: 504,
+} as const;
+/** Only these codes cross the settings endpoint. Never forward a client error message. */
+export class SettingError extends Error {
+  readonly status: number;
+  constructor(readonly code: keyof typeof settingStatus) {
+    super(code);
+    this.status = settingStatus[code];
+  }
+  static fromClient(code: unknown): SettingError {
+    return new SettingError(typeof code === 'string' && Object.hasOwn(settingStatus, code)
+      ? code as keyof typeof settingStatus : 'setting_failed');
+  }
+}
 /**
  * The recognized guard modes, in the order the inventory offers
  * them. State reports them as `modes`, which never holds 6, because

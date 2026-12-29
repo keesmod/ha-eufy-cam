@@ -8,9 +8,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from aiohttp import ClientSession, web
+from homeassistant.components.switch.const import DATA_COMPONENT
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.eufy_viewer import async_remove_config_entry_device
 from custom_components.eufy_viewer.api import (
@@ -28,6 +30,7 @@ from custom_components.eufy_viewer.switch import enable_error_key, switchable
 
 from .conftest import STATE
 from .test_accessories import _legacy_parser
+from .test_alarm import STATION
 from .test_button import setup_bridge, update
 
 SET = "custom_components.eufy_viewer.api.BridgeClient.set_enabled"
@@ -54,6 +57,110 @@ def enable_state(available=True, flag=1, enabled=None, **data):
         camera["enabled"] = enabled
     state.update(data)
     return state
+
+
+def doorbell_state(*, owner="HB3", enabled=False, **data):
+    """A T8213 may report its switch even when other settings are absent."""
+    state = enable_state(enabled=enabled, **data)
+    state.setdefault("device_settings", 1)
+    state.setdefault("stations", [STATION])
+    state["cameras"][0].update(model="T8213", station_serial=owner)
+    return state
+
+
+def test_t8213_requires_a_current_switch_reading_and_its_own_connected_homebase():
+    for enabled in (False, True):
+        state = BridgeState.parse(doorbell_state(enabled=enabled))
+        assert switchable(state, state.cameras["CAM123"])
+    stale = state.cameras["CAM123"]
+    revoked = BridgeState.parse(doorbell_state(enabled=True, available=False))
+    assert not switchable(revoked, stale)
+    for data in (
+        doorbell_state(device_settings=True),
+        doorbell_state(device_settings=2),
+        doorbell_state(auth="connecting"),
+        doorbell_state(auth="error"),
+        doorbell_state(enabled=None),
+        doorbell_state(enabled=ABSENT),
+        doorbell_state(owner=None),
+        doorbell_state(owner="missing"),
+        doorbell_state(owner="CAM123", stations=[{**STATION, "serial": "CAM123"}]),
+        doorbell_state(stations=[{**STATION, "model": "T8010"}]),
+        doorbell_state(
+            stations=[
+                {**STATION, "connected": False},
+                {**STATION, "serial": "OTHER"},
+            ]
+        ),
+    ):
+        state = BridgeState.parse(data)
+        assert not switchable(state, state.cameras["CAM123"])
+
+
+async def test_t8213_switch_waits_for_a_connected_homebase(hass, bridge):
+    with patch(START), patch(SET, new_callable=AsyncMock) as command:
+        entry = await setup_bridge(hass, bridge, doorbell_state(stations=[]))
+        assert hass.states.get(SWITCH) is None
+        await update(hass, entry, doorbell_state())
+        assert hass.states.get(SWITCH).state == "off"
+        command.assert_not_called()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_t8213_cannot_inherit_admission_from_an_older_route(hass, bridge):
+    with patch(START), patch(SET, new_callable=AsyncMock) as command:
+        entry = await setup_bridge(hass, bridge, enable_state(enabled=True))
+        entity = hass.data[DATA_COMPONENT].get_entity(SWITCH)
+        await update(hass, entry, doorbell_state(stations=[]))
+        assert not entity.available
+        with pytest.raises(HomeAssistantError):
+            await entity.async_turn_off()
+        command.assert_not_called()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_t8213_switch_rechecks_the_session_at_dispatch(hass, bridge):
+    with patch(START), patch(SET, new_callable=AsyncMock) as command:
+        entry = await setup_bridge(hass, bridge, doorbell_state())
+        entity = hass.data[DATA_COMPONENT].get_entity(SWITCH)
+
+        async def blocked():
+            assert hass.states.get(SWITCH).state == "unavailable"
+            for action in (entity.async_turn_on, entity.async_turn_off):
+                with pytest.raises(HomeAssistantError) as error:
+                    await action()
+                assert error.value.translation_key == "enable_capability_unavailable"
+            command.assert_not_called()
+
+        # A dropped push socket leaves the last authenticated frame in the cache.
+        entry.runtime_data.async_set_update_error(UpdateFailed("Disconnected"))
+        await blocked()
+        for data in (
+            doorbell_state(auth="verify"),
+            doorbell_state(available=False),
+            doorbell_state(flag=None),
+            doorbell_state(device_settings=0),
+            doorbell_state(stations=[]),
+            doorbell_state(stations=[{**STATION, "connected": False}]),
+            enable_state(enabled=True),  # Same serial under a different model.
+            {**doorbell_state(), "cameras": []},
+        ):
+            await update(hass, entry, data)
+            await blocked()
+
+        await update(hass, entry, doorbell_state())
+        assert hass.states.get(SWITCH).state == "off"
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+        )
+        command.assert_awaited_once_with("CAM123", True)
+        assert hass.states.get(SWITCH).state == "off"
+        await update(hass, entry, doorbell_state(enabled=True))
+        assert hass.states.get(SWITCH).state == "on"
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        with pytest.raises(HomeAssistantError):
+            await entity.async_turn_off()
+        command.assert_awaited_once_with("CAM123", True)
 
 
 def test_state_advertises_camera_switch_only_for_exact_version():

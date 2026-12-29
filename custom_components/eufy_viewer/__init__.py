@@ -17,6 +17,7 @@ from .accessory import sync_accessory_devices
 from .api import AccessoryInfo, BridgeAuthError, BridgeClient, BridgeError
 from .const import CARD_URL, CONF_TOKEN, CONF_URL, DOMAIN
 from .coordinator import EufyConfigEntry, EufyCoordinator
+from .entity import sync_camera_links
 from .migration import prepare_migration
 from .playback import PlaybackDownloadView, PlaybackView, PreparePlaybackView
 from .recordings import EventsDeleteView, EventsView, RecordingsView
@@ -28,6 +29,8 @@ PLATFORMS = [
     Platform.EVENT,
     Platform.BINARY_SENSOR,
     Platform.SENSOR,
+    Platform.NUMBER,
+    Platform.TIME,
     Platform.ALARM_CONTROL_PANEL,
     Platform.SELECT,
     Platform.BUTTON,
@@ -86,6 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EufyConfigEntry) -> bool
     # Chimes have no entities, so their devices are registered here. Sensors and
     # keypads are registered the same way before their entities are added.
     devices: dict[str, AccessoryInfo] = {}
+    links: dict[str, str | None] = {}
 
     @callback
     def forget(serial: str) -> None:
@@ -94,14 +98,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: EufyConfigEntry) -> bool
         for key, info in list(devices.items()):
             if key == serial or info.station == serial:
                 del devices[key]
+        for key, station in list(links.items()):
+            if key == serial or station == serial:
+                del links[key]
+
+    @callback
+    def sync_devices() -> None:
+        sync_camera_links(hass, entry, links)
+        sync_accessory_devices(hass, entry, devices)
 
     entry.async_on_unload(coordinator.on_forget(forget))
-    sync_accessory_devices(hass, entry, devices)
-    entry.async_on_unload(
-        coordinator.async_add_listener(
-            lambda: sync_accessory_devices(hass, entry, devices)
-        )
-    )
+    sync_devices()
+    entry.async_on_unload(coordinator.async_add_listener(sync_devices))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async def shutdown(_: Event) -> None:

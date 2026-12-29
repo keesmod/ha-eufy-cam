@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
 process.env.EUFY_DATA_DIR = tmpdir();
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { PassThrough, Readable } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -12,6 +12,8 @@ import {
   EufyMegaClient,
   type ClientOptions,
   type Device,
+  type SettingValue,
+  type StationState,
   type CameraCapabilities,
   type DiscoveryResult,
   type RecordingObservation,
@@ -291,7 +293,8 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     connectStation: async (id = 'BASE') => ({ ...state, id }),
     refreshStationState: async (id = 'BASE') => ({ ...state, id }),
     getDeviceState: async (id: string): Promise<Device> => {
-      const row = rows.get(id) ?? (await client.discoverDevices()).devices.find((d) => d.id === id);
+      // Like the real transport, a state read is local. It never issues another discovery.
+      const row = rows.get(id) ?? devices.find((d) => d.id === id);
       if (!row) throw new EufyError('unknown_device');
       return row;
     },
@@ -397,7 +400,7 @@ function fixture(limit?: number, mainsSeconds?: number, standalone?: boolean, pr
     playback,
     deletion,
   );
-  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, steps, talks, switches, enables, rows };
+  return { backend, client, calls, reads, storage, options, bounds, probes, timings, moves, steps, talks, switches, enables, rows, state };
 }
 /** The client's observation of a standalone probe answered with an empty page (#178). */
 function probeAnswer(change: Partial<RecordingObservation> = {}): RecordingObservation {
@@ -1612,7 +1615,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.18');
+      assert.equal(summary.software.library,'0.31.19-beta.1');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);
@@ -5329,7 +5332,7 @@ test('the light state is per camera and survives a new discovery, whose rows hav
     discoveries++;
     return { devices: [...devices, floodlight], relationships: [], issues: [] };
   };
-  // Rows for both cameras, so a row read never runs a discovery of its own.
+  // Both cameras are present in the transport cache.
   f.rows.set('CAM', devices[1]!).set('LIGHT2', floodlight);
   try {
     await f.backend.login(presetLogin);
@@ -5397,16 +5400,16 @@ test('the light state is per camera and survives a new discovery, whose rows hav
   } finally {
     await known.backend.close();
   }
-  // Without an available light capability the bridge never reads the row.
+  // The settings read does not grant a light capability (#563).
   const plain = lightFixture();
   let reads = 0;
   plain.client.getDeviceState = async (id: string) => {
     reads++;
-    return devices.find((d) => d.id === id)!;
+    return { ...devices.find((d) => d.id === id)!, light: true };
   };
   try {
     await plain.backend.login(presetLogin);
-    assert.equal(reads, 0);
+    assert.equal(reads, 1);
     assert.equal('light' in plain.backend.inventory()[0]!, false);
   } finally {
     await plain.backend.close();
@@ -5538,12 +5541,14 @@ function enableFixture(enable?: Capability, cloud?: boolean | null) {
   const media = f.client.getCameraCapabilities;
   f.client.getCameraCapabilities = async (id: string) => ({ ...(await media(id)), ...(enable ? { enable } : {}) });
   // Discovery rows carry the cloud value of a camera with the camera switch profile.
-  if (cloud !== undefined)
+  if (cloud !== undefined) {
+    f.rows.set('CAM', { ...devices[1]!, enabled: cloud });
     f.client.discoverDevices = async () => ({
       devices: devices.map((d) => (d.kind === 'camera' ? { ...d, enabled: cloud } : d)),
       relationships: [],
       issues: [],
     });
+  }
   return f;
 }
 /** The client's camera state changed, as its device transport emits it (#396). */
@@ -5661,7 +5666,7 @@ test('every library failure of a camera switch command becomes a fixed code, is 
 });
 test('a new discovery keeps the known camera state over its cloud value until the client row is read (#396)', async () => {
   let cloud: boolean | null = true;
-  const f = enableFixture(enableAvailable);
+  const f = enableFixture(enableAvailable, cloud);
   f.client.discoverDevices = async () => ({
     devices: devices.map((d) => (d.kind === 'camera' ? { ...d, enabled: cloud } : d)),
     relationships: [],
@@ -5692,16 +5697,16 @@ test('a new discovery keeps the known camera state over its cloud value until th
   } finally {
     await f.backend.close();
   }
-  // Without an available capability the bridge never reads the row for it.
+  // The settings read does not grant a camera switch capability (#563).
   const plain = enableFixture(undefined, true);
   let reads = 0;
   plain.client.getDeviceState = async (id: string) => {
     reads++;
-    return devices.find((d) => d.id === id)!;
+    return { ...devices.find((d) => d.id === id)!, enabled: true };
   };
   try {
     await plain.backend.login(presetLogin);
-    assert.equal(reads, 0);
+    assert.equal(reads, 1);
     assert.equal('enabled' in plain.backend.inventory()[0]!, false);
   } finally {
     await plain.backend.close();
@@ -5725,6 +5730,647 @@ test('a camera switch command during a running HomeBase recovery is refused befo
   } finally {
     await f.backend.close();
   }
+});
+
+const motionSetting = { key: 'motion_detection', type: 'switch', writable: true, value: true } as const;
+const clipSetting = { key: 'recording_clip_length', type: 'number', writable: true, min: 5, max: 120, step: 1, value: 60 } as const;
+const timeSetting = { key: 'time_format', type: 'select', writable: true, options: ['12h', '24h'], value: '24h' } as const;
+const storageSetting = { key: 'storage_total', type: 'sensor', writable: false, value: 1024 } as const;
+const rtspSetting = { key: 'rtsp_stream', type: 'switch', writable: true, value: true } as const;
+const rtspAddress = { host: '10.23.42.7', port: 8554, path: '/live2' };
+
+function settingsFixture(f = fixture()) {
+  const edits: [string, string, SettingValue, AbortSignal | undefined][] = [];
+  f.rows.set('CAM', { ...devices[1]!, settings: [motionSetting, clipSetting] });
+  const client = Object.assign(f.client, {
+    getStationState: async (id: string): Promise<StationState> => ({
+      ...f.state, id, settings: [timeSetting, storageSetting],
+    }),
+    setDeviceSetting: async (id: string, key: string, value: SettingValue, signal?: AbortSignal) => {
+      edits.push([id, key, value, signal]);
+    },
+  });
+  return { ...f, client, edits };
+}
+function doorbellFixture() {
+  const f = settingsFixture(enableFixture(enableAvailable));
+  const camera = { ...devices[1]!, model: 'T8213', enabled: false };
+  f.rows.set(camera.id, camera);
+  f.client.discoverDevices = async () => ({
+    devices: [devices[0]!, camera], issues: [],
+    relationships: devices.map(({ id }) => ({ deviceId: id, kind: 'station', ownerId: 'BASE' })),
+  });
+  return f;
+}
+
+test('T8213 enable rejects unverified HomeBase routes even with a cached capability (#563)', async t => {
+  const f = doorbellFixture();
+  t.after(() => f.backend.close());
+  const owner = devices[0]!, camera = f.rows.get('CAM')!;
+  const cameras: Device[] = [
+    { ...camera, id: 'SELF', stationId: 'SELF' },
+    { ...camera, id: 'MISSING', stationId: 'ABSENT' },
+    { ...camera, id: 'CHILD', stationId: 'SELF' },
+    { ...camera, id: 'WRONG', stationId: 'BASE2' },
+    { ...camera, id: 'VARIANT', variant: true },
+    { ...camera, id: 'UNKNOWN', enabled: null },
+  ];
+  for (const row of cameras) f.rows.set(row.id, row);
+  f.client.discoverDevices = async () => ({
+    devices: [owner, { ...owner, model: 'T8010', id: 'BASE2', stationId: 'BASE2' }, ...cameras],
+    relationships: [], issues: [],
+  });
+  await f.backend.login(account);
+  for (const { id } of cameras) {
+    await assert.rejects(f.backend.enables.set(id, true), { code: 'capability_unavailable' }, id);
+    assert.equal(f.backend.cameraCapabilities(id)?.enable?.available, false, id);
+  }
+  assert.ok(f.backend.inventory().every(row => !('enabled' in row) && row.capabilities?.enable?.available === false));
+  assert.deepEqual(f.enables, []);
+});
+
+test('T8213 enable needs an encrypted, confirmed HomeBase and a current camera report (#563)', async t => {
+  const f = doorbellFixture();
+  const { getState, post, expectError } = await settingsHttp(t, f);
+  const enable = () => post('{"enabled":true}', 'cameras/CAM/enabled');
+  const unavailable = async () => {
+    await expectError(enable(), 503, 'capability_unavailable');
+    const camera = (await getState()).cameras[0];
+    assert.equal(camera.capabilities.enable.available, false);
+    assert.equal('enabled' in camera, false);
+    assert.equal(f.backend.cameraCapabilities('CAM')?.enable?.available, false);
+    assert.equal(camera.capabilities.live.available, true);
+  };
+  assert.equal((await getState()).cameras[0].enabled, false);
+  for (const changed of [{ connected: false }, { commandEncryption: null }, { commandEncryption: 'none' }]) {
+    f.client.emit('station', { ...f.state, ...changed });
+    await unavailable();
+    f.client.emit('station', { ...f.state, commandEncryption: 'cipher' });
+    await unavailable();
+    reportEnabled(f, 'CAM', false);
+    assert.equal((await getState()).cameras[0].enabled, false);
+  }
+  reportEnabled(f, 'CAM', null);
+  await unavailable();
+  reportEnabled(f, 'CAM', false);
+  assert.equal((await enable()).status, 200);
+  assert.deepEqual(f.enables.map(({ id, enabled }) => [id, enabled]), [['CAM', true]]);
+});
+
+test('T8213 power loss on reconnect cannot grant writes to the previous settings (#563)', async t => {
+  const f = doorbellFixture();
+  const camera = { ...f.rows.get('CAM')!, settings: [motionSetting] };
+  f.rows.set(camera.id, camera);
+  const { getState, post, motion, expectError } = await settingsHttp(t, f);
+  for (const late of [false, true]) {
+    f.client.emit('station', { ...f.state, connected: false });
+    if (late) f.client.emit('device', { ...camera, enabled: true });
+    f.client.emit('station', f.state);
+    await expectError(post(motion), 503, 'unsupported_setting');
+    const before = (await getState()).cameras[0];
+    assert.equal(before.settings[0].writable, false);
+    assert.equal(before.capabilities.enable.available, false);
+    // The pinned client withdraws power until a new 1035 report. An
+    // unrelated chime report still carries the withdrawn configuration.
+    f.client.emit('device', { ...camera, enabled: null, settings: [{ ...motionSetting, writable: false }] });
+    await expectError(post(motion), 503, 'unsupported_setting');
+    await expectError(post('{"enabled":true}', 'cameras/CAM/enabled'), 503, 'capability_unavailable');
+    reportEnabled(f, 'CAM', false);
+    assert.equal((await getState()).cameras[0].enabled, false);
+    await expectError(post(motion), 503, 'unsupported_setting');
+    reportEnabled(f, 'CAM', true);
+    assert.equal((await getState()).cameras[0].settings[0].writable, true);
+    reportEnabled(f, 'CAM', false);
+  }
+  assert.deepEqual(f.edits, []);
+  assert.deepEqual(f.enables, []);
+});
+
+test('T8213 enable stays revoked after reauthentication until rediscovery succeeds (#563)', async t => {
+  const f = doorbellFixture();
+  t.after(() => f.backend.close());
+  await f.backend.login(account);
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  const discover = f.client.discoverDevices;
+  f.client.connect = async () => { f.client.connected = true; return { state: 'connected' }; };
+  f.client.discoverDevices = async () => { throw new EufyError('http_error', 503); };
+  f.client.connected = false;
+  await refresh();
+  f.client.emit('station', f.state);
+  reportEnabled(f, 'CAM', false);
+  assert.equal(f.backend.cameraCapabilities('CAM')?.enable?.available, false);
+  assert.equal('enabled' in f.backend.inventory()[0]!, false);
+  await assert.rejects(f.backend.enables.set('CAM', true), { code: 'capability_unavailable' });
+  assert.deepEqual(f.enables, []);
+  f.client.discoverDevices = discover;
+  await refresh();
+  assert.equal(f.backend.cameraCapabilities('CAM')?.enable?.available, true);
+  await f.backend.enables.set('CAM', true);
+  assert.equal(f.enables.length, 1);
+});
+
+test('a late T8213 capability from the previous session cannot grant the new owner a switch (#563)', async t => {
+  const f = doorbellFixture();
+  t.after(() => f.backend.close());
+  await f.backend.login(account);
+  const previous = await f.client.getCameraCapabilities('CAM');
+  const reply = Promise.withResolvers<CameraCapabilities>();
+  f.client.getCameraCapabilities = () => reply.promise;
+  reportEnabled(f, 'CAM', true);
+  const station = { ...devices[0]!, id: 'NEXT', stationId: 'NEXT' };
+  const camera = { ...f.rows.get('CAM')!, stationId: station.id };
+  f.rows.set(camera.id, camera);
+  f.client.connect = async () => { f.client.connected = true; return { state: 'connected' }; };
+  f.client.discoverDevices = async () => ({
+    devices: [station, camera], issues: [],
+    relationships: [station, camera].map(({ id }) => ({ deviceId: id, kind: 'station', ownerId: station.id })),
+  });
+  f.client.getCameraCapabilities = async () => ({
+    ...previous, enable: { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
+  });
+  f.client.connected = false;
+  await (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  assert.equal(f.backend.inventory()[0]?.station_serial, station.id);
+  assert.equal(f.backend.cameraCapabilities('CAM')?.enable?.available, false);
+  reply.resolve(previous);
+  await settle();
+  assert.equal(f.backend.cameraCapabilities('CAM')?.enable?.available, false);
+  await assert.rejects(f.backend.enables.set('CAM', true), { code: 'capability_unavailable' });
+  assert.deepEqual(f.enables, []);
+});
+
+test('settings come from transport rows on login and change with device and station events (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  const order: string[] = [];
+  const caps = f.client.getCameraCapabilities, read = f.client.getDeviceState;
+  f.client.getCameraCapabilities = id => { order.push('capabilities'); return caps(id); };
+  f.client.getDeviceState = id => { order.push('device'); return read(id); };
+  const camera = () => f.backend.inventory()[0]!;
+  const station = () => f.backend.stations.inventory()[0]!;
+  await f.backend.login(account);
+  assert.deepEqual(order, ['capabilities', 'device']);
+  assert.equal(camera().station_serial, 'BASE');
+  assert.deepEqual(camera().settings, [motionSetting, clipSetting]);
+  assert.equal('enabled' in camera(), false);
+  assert.equal('light' in camera(), false);
+  assert.deepEqual(station().settings, [timeSetting, storageSetting]);
+  const frames: unknown[] = [];
+  f.backend.on('change', () => frames.push([camera().settings?.[0]?.value, station().settings?.[0]?.value]));
+  f.client.emit('device', { ...devices[1]!, settings: [{ ...motionSetting, value: false }] });
+  f.client.emit('station', { ...await f.client.getStationState('BASE'), settings: [{ ...timeSetting, value: '12h' }] });
+  assert.deepEqual(frames, [[false, '24h'], [false, '12h']]);
+  f.client.emit('device', devices[1]);
+  f.client.emit('station', await f.client.refreshStationState());
+  assert.equal('settings' in camera(), false);
+  assert.equal('settings' in station(), false);
+  await assert.rejects(f.backend.setDeviceSetting('camera', 'CAM', motionSetting.key, false), { code: 'unsupported_setting' });
+  assert.deepEqual(f.edits, []);
+});
+test('only an active, writable RTSP camera reports a session address, never in diagnostics (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  const active = { ...devices[1]!, settings: [rtspSetting], rtspEndpoint: rtspAddress };
+  f.rows.set('CAM', active);
+  const camera = () => f.backend.inventory()[0]!;
+  const hidden = () => assert.equal('rtsp_endpoint' in camera(), false);
+  await f.backend.login(account);
+  assert.deepEqual(camera().rtsp_endpoint, rtspAddress);
+  camera().rtsp_endpoint!.path = '/live9';
+  assert.deepEqual(camera().rtsp_endpoint, rtspAddress);
+  assert.equal(JSON.stringify(f.backend.supportReport()).includes(rtspAddress.host), false);
+  for (const change of [
+    { settings: undefined }, { settings: [motionSetting] }, { settings: [rtspSetting, rtspSetting] },
+    { settings: [{ ...rtspSetting, value: false }] }, { settings: [{ ...rtspSetting, value: null }] },
+    { settings: [{ ...rtspSetting, writable: false }] }, { availability: 'disabled' }, { availability: 'offline' },
+    { enabled: false }, { rtspEndpoint: undefined }, { rtspEndpoint: { ...rtspAddress, private: 'PRIVATE' } },
+    { rtspEndpoint: { ...rtspAddress, path: '/live?PRIVATE' } },
+  ]) {
+    f.client.emit('device', { ...active, ...change });
+    hidden();
+    f.client.emit('device', active);
+    assert.deepEqual(camera().rtsp_endpoint, rtspAddress);
+  }
+  f.client.emit('station', { ...f.state, connected: false });
+  hidden();
+  f.client.emit('device', active);
+  f.client.emit('station', f.state);
+  hidden();
+  f.client.emit('device', active);
+  assert.deepEqual(camera().rtsp_endpoint, rtspAddress);
+  f.client.emit('station', { ...f.state, connected: false });
+  f.client.emit('station', f.state);
+  hidden();
+  f.client.emit('device', active);
+  f.client.connected = false;
+  hidden();
+  f.client.emit('auth', { state: 'error' });
+  f.client.connected = true;
+  f.client.emit('auth', { state: 'connected' });
+  hidden();
+  assert.deepEqual(f.edits, []);
+});
+test('an unverified command session revokes settings and discards the RTSP address (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  const active = { ...devices[1]!, settings: [rtspSetting], rtspEndpoint: rtspAddress };
+  f.rows.set('CAM', active);
+  await f.backend.login(account);
+  for (const mode of ['none', null]) {
+    f.client.emit('station', { ...f.state, commandEncryption: mode, settings: [timeSetting] });
+    f.client.emit('device', active);
+    assert.equal(f.backend.inventory()[0]?.settings?.[0]?.writable, false);
+    assert.equal(f.backend.stations.inventory()[0]?.settings?.[0]?.writable, false);
+    assert.equal(f.backend.inventory()[0]?.rtsp_endpoint, undefined);
+    await assert.rejects(f.backend.setDeviceSetting('camera','CAM',rtspSetting.key,false),{ code:'device_disconnected' });
+    f.client.emit('station', { ...f.state, commandEncryption: 'cipher' });
+    assert.equal(f.backend.inventory()[0]?.rtsp_endpoint, undefined);
+    f.client.emit('device', active);
+    assert.deepEqual(f.backend.inventory()[0]?.rtsp_endpoint, rtspAddress);
+  }
+  assert.deepEqual(f.edits, []);
+});
+test('a later HomeBase event supersedes a pending settings read without revoking guard modes (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  f.client.discoverDevices = async () => ({
+    devices: [{ ...devices[0]!, model: 'T8010', guardModeControl: true }, { ...devices[1]!, model: 'T8140-R' }],
+    relationships: [], issues: [],
+  });
+  const observed = { ...f.state, availableModes: [0, 1, 63] };
+  f.client.refreshStationState = async () => observed;
+  f.client.getStationState = async () => {
+    f.client.emit('station', { ...observed, alarm: true, settings: [storageSetting] });
+    return { ...observed, settings: [timeSetting] };
+  };
+  await f.backend.login(account);
+  const station = f.backend.stations.inventory()[0]!;
+  assert.deepEqual(station.settings, [storageSetting]);
+  assert.equal(station.alarm, true);
+  assert.deepEqual(station.modes, [0, 1, 63]);
+});
+test('a replacement session cannot reuse old settings before its own discovery succeeds (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  await f.backend.login(account);
+  const refresh = () => (f.backend as unknown as { refresh(): Promise<void> }).refresh();
+  const discover = f.client.discoverDevices;
+  const started = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<DiscoveryResult>();
+  f.client.connect = async () => { f.client.connected = true; return { state: 'connected' }; };
+  f.client.discoverDevices = () => { started.resolve(); return reply.promise; };
+  f.client.connected = false;
+  const replacing = refresh();
+  await started.promise;
+  const suspended = async () => {
+    assert.equal('settings' in f.backend.inventory()[0]!, false);
+    assert.equal('settings' in f.backend.stations.inventory()[0]!, false);
+    await assert.rejects(f.backend.setDeviceSetting('camera', 'CAM', motionSetting.key, false), { code: 'not_connected' });
+    await assert.rejects(f.backend.setDeviceSetting('station', 'BASE', timeSetting.key, '12h'), { code: 'not_connected' });
+  };
+  await suspended();
+  reply.reject(new EufyError('http_error', 503));
+  await replacing;
+  await suspended();
+  assert.deepEqual(f.edits, []);
+  f.client.discoverDevices = discover;
+  f.rows.set('CAM', { ...devices[1]!, settings: [clipSetting] });
+  await refresh();
+  assert.deepEqual(f.backend.inventory()[0]?.settings, [clipSetting]);
+  await assert.rejects(f.backend.setDeviceSetting('camera', 'CAM', motionSetting.key, false), { code: 'unsupported_setting' });
+  await f.backend.setDeviceSetting('camera', 'CAM', clipSetting.key, 5);
+  assert.equal(f.edits.length, 1);
+});
+test('only known HomeBase links and the matching transport rows grant settings (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  const rows: Device[] = [
+    { ...devices[0]!, settings: [motionSetting] },
+    ...['SELF', 'MISSING', 'SELF', 'BASE', 'BASE', 'BASE'].map((stationId, i) => ({
+      ...devices[1]!, id: ['SELF', 'ORPHAN', 'CHILD', 'VARIANT', 'OTHER', 'FAILED'][i]!, stationId,
+      ...(i === 3 ? { variant: true as const } : {}), settings: [motionSetting, rtspSetting], rtspEndpoint: rtspAddress,
+    })),
+  ];
+  f.client.discoverDevices = async () => ({ devices: rows, relationships: [], issues: [] });
+  for (const row of rows) f.rows.set(row.id, row);
+  f.rows.set('OTHER', { ...devices[1]!, settings: [motionSetting] });
+  f.rows.delete('FAILED');
+  await f.backend.login(account);
+  f.client.emit('device', { ...devices[1]!, id: 'FAILED', stationId: 'OTHER', settings: [motionSetting] });
+  f.client.emit('station', { ...await f.client.getStationState('SELF'), settings: [timeSetting] });
+  assert.deepEqual(f.backend.stations.inventory().map(row => row.settings), [[timeSetting, storageSetting]]);
+  for (const row of f.backend.inventory()) {
+    assert.equal(row.station_serial, ['OTHER', 'FAILED', 'VARIANT'].includes(row.serial) ? 'BASE' : undefined);
+    assert.equal('settings' in row, false);
+    assert.equal('rtsp_endpoint' in row, false);
+    await assert.rejects(f.backend.setDeviceSetting('camera', row.serial, motionSetting.key, false), { code: 'unsupported_setting' });
+  }
+  assert.deepEqual(f.edits, []);
+});
+test('only the exact writable setting and its declared type, range and options can reach a connected owner (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  const set = f.backend.setDeviceSetting.bind(f.backend);
+  await assert.rejects(set('camera', 'CAM', motionSetting.key, true), { code: 'not_connected' });
+  await f.backend.login(account);
+  for (const [kind, serial] of [['station', 'CAM'], ['camera', 'BASE'], ['station', 'UNKNOWN']] as const)
+    await assert.rejects(set(kind, serial, motionSetting.key, false), { code: 'not_found' });
+  for (const value of ['false', 0, 1, null, [], {}])
+    await assert.rejects(set('camera', 'CAM', motionSetting.key, value as never), { code: 'invalid_setting' });
+  for (const value of [true, 4, 121, '60', 10.1, 2 ** 53, Infinity, NaN])
+    await assert.rejects(set('camera', 'CAM', clipSetting.key, value), { code: 'invalid_setting' });
+  for (const value of [false, 24, '24', '24H', 'none'])
+    await assert.rejects(set('station', 'BASE', timeSetting.key, value), { code: 'invalid_setting' });
+  await assert.rejects(set('station', 'BASE', storageSetting.key, 1024), { code: 'unsupported_setting' });
+  await assert.rejects(set('camera', 'CAM', timeSetting.key, '12h'), { code: 'unsupported_setting' });
+  f.client.emit('device', { ...devices[1]!, settings: [{ ...motionSetting, value: null }, { ...clipSetting, writable: false }] });
+  await assert.rejects(set('camera', 'CAM', motionSetting.key, false), { code: 'unsupported_setting' });
+  await assert.rejects(set('camera', 'CAM', clipSetting.key, 60), { code: 'unsupported_setting' });
+  f.client.emit('device', f.rows.get('CAM'));
+  f.client.emit('station', { ...await f.client.getStationState('BASE'), connected: false });
+  assert.equal(f.backend.inventory()[0]?.settings?.[0]?.writable, false);
+  assert.equal(f.backend.stations.inventory()[0]?.settings?.[0]?.writable, false);
+  await assert.rejects(set('camera', 'CAM', motionSetting.key, false), { code: 'device_disconnected' });
+  await assert.rejects(set('station', 'BASE', timeSetting.key, '12h'), { code: 'device_disconnected' });
+  f.client.connected = false;
+  await assert.rejects(set('camera', 'CAM', motionSetting.key, false), { code: 'not_connected' });
+  assert.deepEqual(f.edits, []);
+});
+test('one bounded edit reads back the authoritative row and never echoes a requested value (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  await f.backend.login(account);
+  const set = f.backend.setDeviceSetting.bind(f.backend);
+  const timeouts: number[] = [];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => { timeouts.push(ms); return timeout(ms); });
+  await set('camera', 'CAM', motionSetting.key, false);
+  assert.equal(f.backend.inventory()[0]?.settings?.[0]?.value, true);
+  f.rows.set('CAM', { ...devices[1]!, settings: [{ ...clipSetting, value: 30 }] });
+  await set('camera', 'CAM', clipSetting.key, 120);
+  assert.equal(f.backend.inventory()[0]?.settings?.[0]?.value, 30);
+  const state = await f.client.getStationState('BASE');
+  f.client.getStationState = async () => ({ ...state, settings: [{ ...timeSetting, value: '12h' }] });
+  await set('station', 'BASE', timeSetting.key, '12h');
+  assert.equal(f.backend.stations.inventory()[0]?.settings?.[0]?.value, '12h');
+  assert.deepEqual(f.edits.map(([id, key, value]) => [id, key, value]), [
+    ['CAM', motionSetting.key, false], ['CAM', clipSetting.key, 120], ['BASE', timeSetting.key, '12h'],
+  ]);
+  assert.ok(f.edits.every(([, , , signal]) => signal instanceof AbortSignal && !signal.aborted));
+  assert.deepEqual(timeouts, [50_000, 50_000, 50_000]);
+  // A newer event arriving during the cache read supersedes its answer.
+  f.client.getDeviceState = async () => {
+    f.client.emit('device', { ...devices[1]!, settings: [{ ...clipSetting, value: 15 }] });
+    return f.rows.get('CAM')!;
+  };
+  await set('camera', 'CAM', clipSetting.key, 5);
+  assert.equal(f.backend.inventory()[0]?.settings?.[0]?.value, 15);
+});
+test('settings failures yield only fixed codes and never retry or log client details (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  await f.backend.login(account);
+  const cases = [
+    ['unsupported_setting', 503], ['invalid_setting', 400], ['station_busy', 409], ['setting_rejected', 502],
+    ['device_request_timeout', 504], ['device_disconnected', 503], ['cancelled', 503],
+    ['authentication_required', 503], ['unknown_device', 404],
+  ] as const;
+  const faults: unknown[] = [];
+  f.backend.on('backend_fault', code => faults.push(code));
+  for (const [failure, code, status] of [
+    ...cases.map(([code, status]) => [new EufyError(code, 123), code, status] as const),
+    [new Error('PRIVATE'), 'setting_failed', 502],
+    [new EufyError('PRIVATE'), 'setting_failed', 502],
+    [new EufyError('constructor'), 'setting_failed', 502],
+  ] as const) {
+    let calls = 0;
+    f.client.setDeviceSetting = async () => { calls++; throw failure; };
+    await assert.rejects(f.backend.setDeviceSetting('camera', 'CAM', motionSetting.key, false), { code, status, message: code });
+    assert.equal(calls, 1);
+  }
+  assert.deepEqual(faults, []);
+  assert.equal(f.backend.inventory()[0]?.settings?.[0]?.value, true);
+  assert.doesNotMatch(JSON.stringify(f.backend.supportReport()), /PRIVATE|motion_detection/);
+});
+test('concurrent settings share a HomeBase lock and leave a different HomeBase free (#563)', async t => {
+  const f = settingsFixture();
+  t.after(() => f.backend.close());
+  const sibling = { ...devices[1]!, id: 'SIBLING' };
+  f.client.discoverDevices = async () => ({ devices: [...deleteDevices, sibling], relationships: [], issues: [] });
+  f.rows.set(sibling.id, { ...sibling, settings: [motionSetting] });
+  await f.backend.login(account);
+  const gate = Promise.withResolvers<void>();
+  const edit = f.client.setDeviceSetting;
+  f.client.setDeviceSetting = async (...args) => {
+    await edit(...args);
+    if (args[0] === 'CAM') await gate.promise;
+  };
+  const set = f.backend.setDeviceSetting.bind(f.backend);
+  const first = set('camera', 'CAM', motionSetting.key, false);
+  await assert.rejects(set('camera', 'SIBLING', motionSetting.key, false), { code: 'station_busy' });
+  await assert.rejects(set('station', 'BASE', timeSetting.key, '12h'), { code: 'station_busy' });
+  await set('station', 'BASE2', timeSetting.key, '12h');
+  gate.resolve();
+  await first;
+  await set('station', 'BASE', timeSetting.key, '12h');
+  assert.deepEqual(f.edits.map(([id]) => id), ['CAM', 'BASE2', 'BASE']);
+});
+test('a setting holds off hub recovery, while a running or due recovery refuses a new edit (#563)', async t => {
+  const gate = Promise.withResolvers<void>();
+  const recovering = Promise.withResolvers<{ confirmed: boolean; reason: 'device' }>();
+  let edits = 0;
+  const { bridge, ticks, recoveries } = await stoppingBridge(t, () => recovering.promise, f => {
+    settingsFixture(f).client.setDeviceSetting = async () => { edits++; await gate.promise; };
+  });
+  const write = () => bridge.setDeviceSetting('camera', 'CAM', motionSetting.key, false);
+  const first = write();
+  await assert.rejects(bridge.login(account), /Device command in progress/);
+  await ticks(6);
+  assert.deepEqual(recoveries, []);
+  assert.equal(bridge.hub.recoveryDue, true);
+  await assert.rejects(write(), { code: 'station_busy' });
+  gate.resolve();
+  await first;
+  await ticks(1);
+  assert.deepEqual(recoveries, ['CAM']);
+  assert.equal(bridge.hub.recoveringStation, true);
+  await assert.rejects(write(), { code: 'station_busy' });
+  assert.equal(edits, 1);
+  recovering.resolve(await confirmed());
+  await settle();
+});
+
+async function settingsHttp(t: TestContext, f: ReturnType<typeof settingsFixture>) {
+  const { createBridge } = await import('../src/server.js');
+  const { Eufy } = await import('../src/eufy.js');
+  const bridge = new Eufy(f.storage, 'mega', false, () => f.backend);
+  t.after(() => bridge.close());
+  await bridge.login(account);
+  const token = 'x'.repeat(32);
+  const server = createBridge(bridge, token, 'bridge-test');
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => { server.emit('shutdown'); server.closeAllConnections(); server.close(); await once(server, 'close'); });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const base = 'http://127.0.0.1:' + address.port + '/v1/';
+  const camera = 'cameras/CAM/settings', station = 'stations/BASE/settings';
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+  const post = (body: string, route = camera) => fetch(base + route, { method: 'POST', headers, body });
+  const motion = JSON.stringify({ key: motionSetting.key, value: false });
+  const expectError = async (result: Promise<Response>, status: number, error: string) => {
+    const response = await result;
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error });
+  };
+  const getState = async () => (await fetch(base + 'state', { headers })).json();
+  return { bridge, base, headers, camera, station, post, motion, expectError, getState };
+}
+
+for (const [model, owner] of [['T8160', 'T8030'], ['T8140-R', 'T8010']] as const) {
+  test(model + ' settings turn read-only while offline or disabled, preserving switch admission (#563)', async t => {
+    const hasSwitch = model === 'T8160';
+    const f = settingsFixture(hasSwitch ? enableFixture(enableAvailable) : fixture());
+    const camera = { ...devices[1]!, model, ...(hasSwitch ? { enabled: true } : {}),
+      settings: [motionSetting, rtspSetting], rtspEndpoint: rtspAddress };
+    f.rows.set('CAM', camera);
+    f.client.discoverDevices = async () => ({
+      devices: [{ ...devices[0]!, model: owner }, camera], relationships: [], issues: [],
+    });
+    const { getState, post, motion, expectError } = await settingsHttp(t, f);
+    for (const change of [{ availability: 'offline' }, { availability: 'disabled' }, { enabled: false }]) {
+      f.client.emit('device', { ...camera, ...change });
+      await expectError(post(motion), 503, 'unsupported_setting');
+      const state = await getState();
+      assert.deepEqual(state.cameras[0].settings, camera.settings.map(row => ({ ...row, writable: false })));
+      assert.equal('rtsp_endpoint' in state.cameras[0], false);
+      assert.equal(state.stations[0].settings[0].writable, true);
+      await assert.rejects(f.backend.setDeviceSetting('camera', 'CAM', motionSetting.key, false),
+        { code: 'unsupported_setting' });
+    }
+    assert.deepEqual(f.edits, []);
+    const enable = post('{"enabled":true}', 'cameras/CAM/enabled');
+    if (hasSwitch) assert.equal((await enable).status, 200);
+    else await expectError(enable, 503, 'capability_unavailable');
+    assert.deepEqual(f.enables.map(({ id, enabled }) => [id, enabled]), hasSwitch ? [['CAM', true]] : []);
+    f.client.emit('device', camera);
+    assert.equal((await post(motion)).status, 200);
+    assert.equal(f.edits.length, 1);
+  });
+}
+
+test('direct POST cannot reach a setting omitted from the bounded state frame (#563)', async t => {
+  const f = settingsFixture();
+  const { getState, post, motion, expectError, bridge, station } = await settingsHttp(t, f);
+  const clock = JSON.stringify({ key: timeSetting.key, value: '12h' });
+  const metrics = Object.assign(bridge.metrics, { padding: '' });
+  const complete = await getState();
+  const size = Buffer.byteLength(JSON.stringify(complete));
+  const sessions = t.mock.method(f.client, 'connectStation');
+  const discoveries = t.mock.method(f.client, 'discoverDevices');
+  metrics.padding = 'x'.repeat(1_048_576 - size);
+  const trimmed = await getState();
+  assert.equal('settings' in trimmed.cameras[0], false);
+  assert.deepEqual(trimmed.stations[0].settings, [timeSetting, storageSetting]);
+  await expectError(post(motion), 503, 'unsupported_setting');
+  await expectError(post(motion, 'cameras/MISSING/settings'), 404, 'not_found');
+  await expectError(post(motion, 'stations/CAM/settings'), 404, 'not_found');
+  const edit = f.client.setDeviceSetting;
+  const gate = Promise.withResolvers<void>();
+  f.client.setDeviceSetting = async (...args) => { await edit(...args); await gate.promise; };
+  const writing = f.backend.setDeviceSetting('station', 'BASE', timeSetting.key, '12h');
+  try {
+    await expectError(post(motion), 409, 'station_busy');
+  } finally {
+    gate.resolve();
+    await writing;
+    f.client.setDeviceSetting = edit;
+  }
+  assert.equal((await post(clock, station)).status, 200);
+  metrics.padding += 'x'.repeat(Buffer.byteLength(JSON.stringify(complete.cameras[0].settings)) + 12);
+  const noLists = await getState();
+  assert.equal('settings' in noLists.stations[0], false);
+  await expectError(post(clock, station), 503, 'unsupported_setting');
+  f.client.emit('station', { ...f.state, connected: false });
+  await expectError(post(motion), 503, 'device_disconnected');
+  f.client.emit('station', { ...f.state, settings: [timeSetting, storageSetting] });
+  metrics.padding = '';
+  assert.equal((await post(motion)).status, 200);
+  assert.deepEqual(f.edits.map(([id, key]) => [id, key]), [
+    ['BASE', timeSetting.key], ['BASE', timeSetting.key], ['CAM', motionSetting.key],
+  ]);
+  assert.equal(sessions.mock.callCount(), 0);
+  assert.equal(discoveries.mock.callCount(), 0);
+});
+
+test('authenticated camera and station settings POSTs enforce the advertised inventory end to end (#563)', async t => {
+  const f = settingsFixture();
+  const { bridge, base, headers, camera, station, post, motion, expectError, getState } = await settingsHttp(t, f);
+  for (const route of [camera, station]) {
+    await expectError(fetch(base + route, { method: 'POST', body: motion }), 401, 'unauthorized');
+    await expectError(fetch(base + route, { headers }), 404, 'not_found');
+    await expectError(fetch(base + route, { method: 'PUT', headers, body: motion }), 404, 'not_found');
+  }
+  for (const route of ['stations/CAM/settings', 'cameras/BASE/settings', 'stations/UNKNOWN/settings', 'cameras/UNKNOWN/settings',
+    'cameras/CAM/settings/name', 'cameras/CAM/setting', 'stations/BA SE/settings', 'cameras/' + 'a'.repeat(65) + '/settings'])
+    await expectError(post(motion, route), 404, 'not_found');
+  for (const input of [
+    '', 'PRIVATE', 'null', 'true', '[]', '{}', '{"key":"motion_detection"}', '{"value":true}',
+    '{"key":"motion_detection","value":true,"raw":"PRIVATE"}', '{"key":"motion_detection","value":1e999}',
+    '{"key":"raw","key":"motion_detection","value":false}', '{"key":"motion_detection","value":true,"value":false}',
+    ' '.repeat(1024) + motion,
+    ...[1, false, '1key', 'abc.def', 'a'.repeat(65), 'PRIVATE'].map(key => JSON.stringify({ key, value: true })),
+    ...[null, [false], {}, 'PRIVATE', 'https://private', 'a'.repeat(65), 1.5, 2 ** 53].map(value =>
+      JSON.stringify({ key: motionSetting.key, value })),
+  ]) await expectError(post(input), 400, 'invalid_request');
+  await expectError(post('{"key":"motion_detection","value":1}'), 400, 'invalid_setting');
+  await expectError(post('{"key":"recording_clip_length","value":121}'), 400, 'invalid_setting');
+  await expectError(post('{"key":"time_format","value":"1h"}', station), 400, 'invalid_setting');
+  await expectError(post('{"key":"storage_total","value":0}', station), 503, 'unsupported_setting');
+  await expectError(post('{"key":"raw_property","value":true}'), 503, 'unsupported_setting');
+  assert.equal(f.edits.length, 0);
+  for (const [route, body] of [[camera, motion], [camera, '{"key":"recording_clip_length","value":5}'],
+    [station, '{"key":"time_format","value":"12h"}']] as const) {
+    const response = await post(body, route);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { accepted: true });
+  }
+  assert.deepEqual(f.edits.map(([id, key, value]) => [id, key, value]), [
+    ['CAM', motionSetting.key, false], ['CAM', clipSetting.key, 5], ['BASE', timeSetting.key, '12h'],
+  ]);
+  const frame = await (await fetch(base + 'state', { headers })).json();
+  assert.equal(frame.device_settings, 1);
+  assert.equal(frame.cameras[0].station_serial, 'BASE');
+  assert.deepEqual(frame.cameras[0].settings, [motionSetting, clipSetting]);
+  assert.deepEqual(frame.stations[0].settings, [timeSetting, storageSetting]);
+  const clock = {key:'ring_auto_response_start',type:'time',value:'08:05',writable:true} as const;
+  f.rows.set('CAM', { ...devices[1]!, settings:[motionSetting, clock] });
+  f.client.emit('device', f.rows.get('CAM'));
+  const timed = await (await fetch(base + 'state',{headers})).json();
+  assert.deepEqual(timed.cameras[0].settings,[motionSetting,clock]);
+  const setTime = (value: unknown) => post(JSON.stringify({key:clock.key,value}));
+  for (const bad of ['24:00', '11:60', '9:30', '12:00:00', '11:00Z', '１２:０５', '23:01\n'])
+    await expectError(setTime(bad),400,'invalid_request');
+  for (const bad of ['later', 1300, true])
+    await expectError(setTime(bad),400,'invalid_setting');
+  await expectError(post(JSON.stringify({key:motionSetting.key,value:'08:05'})),400,'invalid_setting');
+  for (const value of ['00:00','23:59']) assert.equal((await setTime(value)).status,200);
+  assert.deepEqual(f.edits.slice(3).map(([id,key,value])=>[id,key,value]),[
+    ['CAM',clock.key,'00:00'], ['CAM',clock.key,'23:59'],
+  ]);
+  f.client.emit('device', { ...devices[1]!, settings:[motionSetting, {...clock,value:'08:05:00'}] });
+  assert.deepEqual(f.backend.inventory()[0]?.settings,[motionSetting]);
+  await expectError(setTime('07:05'),503,'unsupported_setting');
+  f.client.setDeviceSetting = async () => { throw new EufyError('setting_rejected', 123); };
+  await expectError(post(motion), 502, 'setting_rejected');
+  f.client.emit('device', { ...devices[1]!, settings: [rtspSetting], rtspEndpoint: rtspAddress });
+  assert.deepEqual((await getState()).cameras[0].rtsp_endpoint, rtspAddress);
+  assert.equal(JSON.stringify(bridge.supportReport()).includes(rtspAddress.host), false);
+  f.client.emit('station', { ...f.state, connected: false });
+  assert.equal('rtsp_endpoint' in (await getState()).cameras[0], false);
+  t.mock.method(f.backend, 'setDeviceSetting', async () => { throw new Error('PRIVATE'); });
+  await expectError(post(motion), 502, 'setting_failed');
 });
 
 const panTiltAvailable = { available: true, status: 'experimental' as const, reason: null };

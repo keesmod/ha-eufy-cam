@@ -50,11 +50,270 @@
     "sensor": {
       "battery": {
         "name": "Battery"
+      },
+      "storage_total": {
+        "name": "Built-in storage capacity"
+      },
+      "storage_free": {
+        "name": "Free built-in storage"
+      },
+      "storage_used": {
+        "name": "Used built-in storage"
+      },
+      "disk_total": {
+        "name": "Additional drive capacity"
+      },
+      "disk_free": {
+        "name": "Free space on additional drive"
+      },
+      "disk_used": {
+        "name": "Used space on additional drive"
+      },
+      "linked_cameras": {
+        "name": "Linked cameras"
+      },
+      "rtsp_address": {
+        "name": "RTSP address (without login details)",
+        "state_attributes": {
+          "host": {
+            "name": "HomeBase IP address"
+          },
+          "port": {
+            "name": "RTSP port"
+          },
+          "path": {
+            "name": "Stream path"
+          }
+        }
       }
     },
     "select": {
       "guard_mode": {
         "name": "Guard Mode"
+      },
+      "status_led_mode": {
+        "name": "Status LED mode",
+        "state": {
+          "off": "Off",
+          "all_day": "All day",
+          "at_night": "At night"
+        }
+      },
+      "motion_detection_type": {
+        "name": "Motion detection type",
+        "state": {
+          "humans_only": "People only",
+          "all_motions": "All motion"
+        }
+      },
+      "night_vision": {
+        "name": "Night vision",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "infrared": "Infrared (black and white)",
+          "spotlight": "Spotlight (colour)",
+          "auto": "Automatic",
+          "pure_color": "Colour only"
+        }
+      },
+      "watermark": {
+        "name": "Watermark",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "timestamp": "Timestamp",
+          "timestamp_and_logo": "Timestamp and logo",
+          "logo": "Logo"
+        }
+      },
+      "speaker_volume": {
+        "name": "Speaker volume",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
+      "power_source": {
+        "name": "Power source",
+        "state": {
+          "battery": "Battery",
+          "solar_panel": "Solar panel"
+        }
+      },
+      "power_working_mode": {
+        "name": "Power mode",
+        "state": {
+          "optimal_battery_life": "Optimal battery life",
+          "optimal_surveillance": "Optimal surveillance",
+          "custom_recording": "Custom recording",
+          "delivery_mode": "Delivery mode",
+          "balanced_surveillance": "Balanced surveillance"
+        }
+      },
+      "notification_type": {
+        "name": "Notification style",
+        "state": {
+          "text_only": "Text only",
+          "include_thumbnail": "Include thumbnail",
+          "text_then_thumbnail": "Text first, then thumbnail"
+        }
+      },
+      "video_streaming_quality": {
+        "name": "Live video quality",
+        "state": {
+          "auto": "Automatic",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
+          "hd_720p": "HD (720p)",
+          "full_hd_1080p": "Full HD (1080p)",
+          "hd_2k": "2K",
+          "hd_3k": "3K",
+          "ultra_4k": "4K Ultra HD",
+          "auto_low_encoding": "Automatic (low encoding)",
+          "low_low_encoding": "Low (low encoding)",
+          "medium_low_encoding": "Medium (low encoding)",
+          "high_low_encoding": "High (low encoding)",
+          "auto_high_encoding": "Automatic (high encoding)",
+          "low_high_encoding": "Low (high encoding)",
+          "medium_high_encoding": "Medium (high encoding)",
+          "high_high_encoding": "High (high encoding)"
+        }
+      },
+      "video_recording_quality": {
+        "name": "Recording quality",
+        "state": {
+          "medium": "Medium",
+          "high": "High",
+          "hd_720p": "HD (720p)",
+          "full_hd_1080p": "Full HD (1080p)",
+          "hd_2k": "2K",
+          "hd_3k": "3K",
+          "ultra_4k": "4K Ultra HD",
+          "storage_saver": "Storage saver",
+          "full_hd": "Full HD"
+        }
+      },
+      "light_brightness": {
+        "name": "Light brightness",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
+      "chime_homebase_ringtone_type": {
+        "name": "HomeBase chime tone",
+        "state": {
+          "default": "Default",
+          "silent": "Silent",
+          "beacon": "Beacon",
+          "chord": "Chord",
+          "christmas": "Christmas",
+          "circuit": "Circuit",
+          "clock": "Clock",
+          "ding": "Ding",
+          "hillside": "Hillside",
+          "presto": "Presto"
+        }
+      },
+      "radar_mode": {
+        "name": "Radar mode",
+        "state": {
+          "standard": "Standard",
+          "advanced": "Advanced"
+        }
+      },
+      "loitering_detection_range": {
+        "name": "Loitering detection range",
+        "state": {
+          "2ft": "2 ft",
+          "4ft": "4 ft",
+          "6ft": "6 ft",
+          "8ft": "8 ft",
+          "10ft": "10 ft"
+        }
+      },
+      "loitering_detection_length": {
+        "name": "Loitering duration",
+        "state": {
+          "15s": "15 seconds",
+          "20s": "20 seconds",
+          "25s": "25 seconds",
+          "30s": "30 seconds",
+          "45s": "45 seconds",
+          "60s": "1 minute"
+        }
+      },
+      "dual_cam_view": {
+        "name": "Dual camera view",
+        "state": {
+          "top_left": "Top left",
+          "top_right": "Top right",
+          "bottom_left": "Bottom left",
+          "bottom_right": "Bottom right",
+          "split_view": "Split view",
+          "single_view": "Single view",
+          "double_view": "Double view"
+        }
+      },
+      "time_format": {
+        "name": "Time format",
+        "state": {
+          "12h": "12-hour clock",
+          "24h": "24-hour clock"
+        }
+      },
+      "alarm_tone": {
+        "name": "Alarm tone",
+        "state": {
+          "alarm_1": "Alarm 1",
+          "alarm_2": "Alarm 2"
+        }
+      },
+      "sound_detection_type": {
+        "name": "Sound detection type",
+        "state": {
+          "crying": "Crying",
+          "all_sounds": "All sounds"
+        }
+      },
+      "nas_recording_type": {
+        "name": "NAS recording mode",
+        "state": {
+          "events": "Events only",
+          "continuous": "Continuous"
+        }
+      },
+      "light_motion_activation": {
+        "name": "Light activation on motion",
+        "state": {
+          "smart": "Smart",
+          "fast": "Fast"
+        }
+      },
+      "light_motion_timer": {
+        "name": "Light duration after motion",
+        "state": {
+          "30s": "30 seconds",
+          "60s": "1 minute",
+          "180s": "3 minutes",
+          "300s": "5 minutes",
+          "900s": "15 minutes"
+        }
+      },
+      "notification_interval": {
+        "name": "Interval between notifications",
+        "state": {
+          "0s": "No delay",
+          "60s": "1 minute",
+          "120s": "2 minutes",
+          "180s": "3 minutes",
+          "240s": "4 minutes",
+          "300s": "5 minutes"
+        }
       }
     },
     "event": {
@@ -122,6 +381,220 @@
     "switch": {
       "camera_enabled": {
         "name": "Camera"
+      },
+      "status_led": {
+        "name": "Status LED"
+      },
+      "motion_detection": {
+        "name": "Motion detection"
+      },
+      "motion_human": {
+        "name": "Human detection"
+      },
+      "motion_recognition": {
+        "name": "Human recognition"
+      },
+      "motion_vehicle": {
+        "name": "Vehicle detection"
+      },
+      "motion_pet": {
+        "name": "Pet motion detection"
+      },
+      "motion_other": {
+        "name": "All other motion"
+      },
+      "antitheft_detection": {
+        "name": "Anti-theft detection"
+      },
+      "auto_night_vision": {
+        "name": "Automatic night vision"
+      },
+      "rtsp_stream": {
+        "name": "RTSP stream"
+      },
+      "microphone": {
+        "name": "Microphone"
+      },
+      "speaker": {
+        "name": "Speaker"
+      },
+      "audio_recording": {
+        "name": "Audio recording"
+      },
+      "recording_end_clip_motion_stops": {
+        "name": "End clip when motion stops"
+      },
+      "light_settings_enable": {
+        "name": "Camera light"
+      },
+      "video_wdr": {
+        "name": "Wide dynamic range (WDR)"
+      },
+      "chime_indoor": {
+        "name": "Indoor chime"
+      },
+      "chime_homebase": {
+        "name": "HomeBase chime"
+      },
+      "notification_ring": {
+        "name": "Doorbell press notifications"
+      },
+      "notification_motion": {
+        "name": "Motion notifications"
+      },
+      "notification_radar_detector": {
+        "name": "Radar notifications"
+      },
+      "loitering_detection": {
+        "name": "Loitering detection"
+      },
+      "delivery_guard": {
+        "name": "Delivery Guard"
+      },
+      "package_guarding": {
+        "name": "Package protection"
+      },
+      "package_live_check": {
+        "name": "Live package check"
+      },
+      "uncollected_package_alert": {
+        "name": "Uncollected package alert"
+      },
+      "loitering_voice_response": {
+        "name": "Voice response to loitering"
+      },
+      "loitering_homebase_notification": {
+        "name": "HomeBase alert for loitering"
+      },
+      "loitering_phone_notification": {
+        "name": "Phone notification for loitering"
+      },
+      "ring_auto_response": {
+        "name": "Automatic doorbell response"
+      },
+      "ring_auto_response_voice_response": {
+        "name": "Voice response to a doorbell press"
+      },
+      "sound_detection": {
+        "name": "Sound detection"
+      },
+      "pet_detection": {
+        "name": "Pet detection"
+      },
+      "motion_tracking": {
+        "name": "Motion tracking"
+      },
+      "notification_person": {
+        "name": "Person notifications"
+      },
+      "notification_pet": {
+        "name": "Pet notifications"
+      },
+      "notification_other_motion": {
+        "name": "Other motion notifications"
+      },
+      "notification_all_sound": {
+        "name": "Sound notifications"
+      },
+      "notification_crying": {
+        "name": "Crying notifications"
+      },
+      "continuous_recording": {
+        "name": "Continuous recording"
+      },
+      "light_motion_triggered": {
+        "name": "Motion-activated light"
+      }
+    },
+    "time": {
+      "ring_auto_response_start": {
+        "name": "Doorbell auto-response start"
+      },
+      "ring_auto_response_end": {
+        "name": "Doorbell auto-response end"
+      },
+      "loitering_response_start": {
+        "name": "Loitering response start"
+      },
+      "loitering_response_end": {
+        "name": "Loitering response end"
+      },
+      "package_guarding_start": {
+        "name": "Package protection start"
+      },
+      "package_guarding_end": {
+        "name": "Package protection end"
+      },
+      "uncollected_package_check_time": {
+        "name": "Uncollected package check time"
+      }
+    },
+    "number": {
+      "motion_detection_sensitivity": {
+        "name": "Motion detection sensitivity"
+      },
+      "ringtone_volume": {
+        "name": "Doorbell volume"
+      },
+      "chime_homebase_ringtone_volume": {
+        "name": "HomeBase chime volume"
+      },
+      "speaker_volume_level": {
+        "name": "Speaker volume"
+      },
+      "light_brightness_level": {
+        "name": "Light brightness"
+      },
+      "radar_sensitivity": {
+        "name": "Radar sensitivity"
+      },
+      "prompt_volume": {
+        "name": "Voice prompt volume"
+      },
+      "alarm_volume": {
+        "name": "Alarm volume"
+      },
+      "rotation_speed": {
+        "name": "Rotation speed"
+      },
+      "light_brightness_motion": {
+        "name": "Brightness on motion"
+      },
+      "light_brightness_schedule": {
+        "name": "Scheduled brightness"
+      },
+      "sound_detection_sensitivity": {
+        "name": "Sound detection sensitivity"
+      },
+      "recording_retrigger_interval": {
+        "name": "Interval between triggers"
+      },
+      "recording_clip_length": {
+        "name": "Recording clip length"
+      },
+      "radar_sensitivity_a": {
+        "name": "Radar sensitivity A"
+      },
+      "radar_sensitivity_b": {
+        "name": "Radar sensitivity B"
+      },
+      "radar_sensitivity_c": {
+        "name": "Radar sensitivity C"
+      },
+      "radar_sensitivity_d": {
+        "name": "Radar sensitivity D"
+      },
+      "radar_sensitivity_e": {
+        "name": "Radar sensitivity E"
+      },
+      "radar_sensitivity_f": {
+        "name": "Radar sensitivity F"
+      },
+      "radar_sensitivity_g": {
+        "name": "Radar sensitivity G"
+      },
+      "radar_sensitivity_h": {
+        "name": "Radar sensitivity H"
       }
     }
   },
@@ -284,6 +757,45 @@
     },
     "enable_failed": {
       "message": "Could not switch the camera on or off. Check the bridge connection."
+    },
+    "setting_invalid": {
+      "message": "This value is not available for this setting. Check the current choices or range."
+    },
+    "setting_invalid_time": {
+      "message": "Use the doorbell's local time in HH:MM format, without seconds or a time zone."
+    },
+    "setting_not_found": {
+      "message": "The bridge no longer lists this device. Check the Eufy account and device connection."
+    },
+    "setting_station_busy": {
+      "message": "The HomeBase is busy with a live view, a recording or another command. Try again later."
+    },
+    "setting_rejected": {
+      "message": "The device refused the new setting."
+    },
+    "setting_failed": {
+      "message": "The bridge could not confirm the change. Check the current setting on the device."
+    },
+    "setting_unavailable": {
+      "message": "This setting is currently unavailable. Check the device mode and HomeBase connection."
+    },
+    "setting_not_connected": {
+      "message": "The bridge is not connected to Eufy. Wait for it to reconnect."
+    },
+    "setting_device_disconnected": {
+      "message": "The camera or HomeBase is disconnected. Check its connection."
+    },
+    "setting_cancelled": {
+      "message": "The change was cancelled. Check the current setting on the device."
+    },
+    "setting_authentication_required": {
+      "message": "Sign in to Eufy again before changing settings."
+    },
+    "setting_timeout": {
+      "message": "The device did not confirm the change in time. Check its current setting before trying again."
+    },
+    "setting_bridge_unreachable": {
+      "message": "The bridge did not respond. Check the bridge connection and the current device setting."
     }
   }
 }
