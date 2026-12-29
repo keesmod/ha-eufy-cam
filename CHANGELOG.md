@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.74 - Unreleased
+## 0.8.74 - 2026-12-29
 
 - Tap the name or battery on the Viewer card to adjust [camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/572), tested in Chromium and WebKit.
 
