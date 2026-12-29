@@ -93,7 +93,8 @@ with `inventory_available=false` does not prove that the account has no devices.
 Ignored non-security rows and data omitted by Eufy are outside this report.
 
 The client maps the C30 as `T8224` with device type `95`, following the pinned
-catalogue, and since client 0.18.1 also admits the reported type `96`.
+catalogue, and since client 0.18.1 also admits the reported type `96`. The C31
+is `T8223` with type `96`, and client 0.31.19 also admits the reported type `95`.
 Discovery requires one of those exact model/type pairs, or from bridge 0.8.63 an
 [unlisted variant](COMPATIBILITY.md#unlisted-model-variants), the values Eufy
 actually returns and the received owner relationship. The report helps
