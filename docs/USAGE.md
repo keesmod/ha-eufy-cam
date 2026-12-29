@@ -55,6 +55,15 @@ to check for an uncollected package. Use the doorbell's local time to the
 nearest minute. A voice name never appears in Home Assistant. The HomeBase
 chime tone does not change your phone's notification sound.
 
+**Package Guarding** in the Eufy app appears as **Package protection**
+in Home Assistant. Look under **Configuration** on the T8213. The switch
+needs its own on or off report. **Delivery Guard** and the two times
+can appear without it. If the switch is missing, check **Delivery Guard**
+→ **Package Guarding** in the Eufy app. If it is safe to interrupt that
+feature, switch it to the other state and back, allowing a minute for
+each update. Home Assistant adds the switch automatically when a valid
+reading arrives. The voice selection stays in the app.
+
 ### HomeBase and storage
 
 Open the HomeBase to see its linked cameras. The count includes paired
