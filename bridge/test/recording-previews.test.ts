@@ -195,6 +195,29 @@ test('partial paging keeps preview rights in mixed history and only reports boun
   await assert.rejects(api.timeline(['ONE','TWO'],day,signal),{code:'history_incomplete'});
 });
 
+test('the paging check names why station rows are not listed, without identifiers',async()=>{
+  const {client,api}=fixture();
+  const page={complete:false,truncated:true,returned:2,recordings:[],paging:{rows:[2],advances:0,end:'end_reached'}};
+  const report={pages:1,rows:[2],advances:0,end:'end_reached'};
+  let rowClasses:unknown={own:0,otherDevice:1,stationMismatch:1,invalidTime:2,otherDay:0,cipherId:0,private:'excluded'};
+  client.listRecordingPreviews=(async(_owner:string,_day:string,_ids:string[],options:{onObservation(o:unknown):void})=>{
+    options.onObservation({owner:'station',code:null,rowClasses});return page;
+  }) as never;
+  assert.deepEqual(await api.previewPaging('ONE',day,signal),
+    {...report,classes:{own:0,other_device:1,station_mismatch:1,invalid_time:2,other_day:0}});
+  for(rowClasses of [null,undefined,{own:1},{own:21,otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0},
+    {own:'private',otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0}])
+    assert.deepEqual(await api.previewPaging('ONE',day,signal),report);
+  // A refused reply is counted but not listed. A listed page with a bad row keeps its counts.
+  page.paging={rows:[20],advances:0,end:'rejected'};
+  rowClasses={own:0,otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0};
+  assert.deepEqual(await api.previewPaging('ONE',day,signal),{pages:1,...page.paging});
+  page.paging={rows:[20,8],advances:1,end:'rejected'};
+  rowClasses={own:7,otherDevice:0,stationMismatch:1,invalidTime:0,otherDay:0};
+  assert.deepEqual(await api.previewPaging('ONE',day,signal),
+    {pages:2,...page.paging,classes:{own:7,other_device:0,station_mismatch:1,invalid_time:0,other_day:0}});
+});
+
 test('owner replacement while loading a later station revokes a paged result',async()=>{
   const {client,api}=fixture();
   const original=client.listRecordings;

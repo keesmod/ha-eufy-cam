@@ -154,7 +154,7 @@ export type RecordingPage = { recordings: Recording[]; returned: number } & (
 );
 export interface BackendRecordings {
   previewPaging?(serial: string, date: string, signal: AbortSignal): Promise<{
-    pages: number; rows: number[]; advances: number; end: string;
+    pages: number; rows: number[]; advances: number; end: string; classes?: Record<string, number>;
   }>;
   readonly busy: boolean;
   readonly metrics: {

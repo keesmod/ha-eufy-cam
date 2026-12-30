@@ -37,6 +37,19 @@ interface RecordingCall {
   observation?: RecordingObservation;
 }
 const elapsed = (from: number) => Math.min(3600000, Math.max(0, Math.round(performance.now() - from)));
+/** The row counts of the client's last page, bounded to one HomeBase 2 page and without identifiers. */
+const previewClasses = (observation: RecordingObservation): Record<string, number> | undefined => {
+  try {
+    const { own, otherDevice, stationMismatch, invalidTime, otherDay } = observation.rowClasses!;
+    const counts = {
+      own, other_device: otherDevice, station_mismatch: stationMismatch,
+      invalid_time: invalidTime, other_day: otherDay,
+    };
+    return Object.values(counts).every((n) => Number.isInteger(n) && n >= 0 && n <= 20) ? counts : undefined;
+  } catch {
+    return undefined;
+  }
+};
 /** #499: the most recordings one delete request takes, the client's own bound. */
 export const DELETE_LIMIT = 100;
 const RECORDING_ID = /^[a-f0-9]{32}$/;
@@ -307,7 +320,15 @@ export class MegaRecordings implements BackendRecordings {
       if (await this.checkCapability(serial) === 'full')
         throw new RecordingError('capability_unavailable', 503);
       this.metrics.queries++;
-      const page = await client.listRecordingPreviews(owner, date, [serial], options(owner));
+      // The client counts why rows of its last page are no recording. Without a
+      // readable count the report keeps its other fields.
+      let classes: Record<string, number> | undefined;
+      const settings = options(owner), observe = settings.onObservation;
+      settings.onObservation = (observation) => {
+        observe?.(observation);
+        classes = previewClasses(observation);
+      };
+      const page = await client.listRecordingPreviews(owner, date, [serial], settings);
       this.checkPreviewSession(generation);
       if (!('paging' in page) || !page.paging || typeof page.paging !== 'object')
         throw new RecordingError('history_incomplete', 503);
@@ -317,7 +338,10 @@ export class MegaRecordings implements BackendRecordings {
           typeof advances !== 'number' || !Number.isInteger(advances) || advances < 0 || advances >= rows.length ||
           typeof end !== 'string' || !['end_reached','changed','limit','timeout','rejected'].includes(end))
         throw new RecordingError('history_incomplete', 503);
-      return { pages: rows.length, rows, advances, end };
+      // The first three counts divide a page. The client also counts a refused
+      // reply, which `rows` does not list, so another total is not the last page.
+      const counted = classes && classes.own! + classes.other_device! + classes.station_mismatch!;
+      return { pages: rows.length, rows, advances, end, ...(counted === rows.at(-1) ? { classes } : {}) };
     });
   }
   async timeline(
