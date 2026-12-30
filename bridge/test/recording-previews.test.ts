@@ -208,6 +208,9 @@ test('the paging check names why station rows are not listed, without identifier
   for(rowClasses of [null,undefined,{own:1},{own:21,otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0},
     {own:'private',otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0}])
     assert.deepEqual(await api.previewPaging('ONE',day,signal),report);
+  rowClasses={own:0,otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0};
+  page.paging.end='rejected';
+  assert.deepEqual(await api.previewPaging('ONE',day,signal),{...report,end:'rejected'});
 });
 
 test('owner replacement while loading a later station revokes a paged result',async()=>{
