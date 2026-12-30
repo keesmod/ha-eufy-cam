@@ -150,11 +150,13 @@ export interface Recording {
 }
 export type RecordingPage = { recordings: Recording[]; returned: number } & (
   | { complete: true }
-  | { complete: false; preview_cameras: string[]; truncated: boolean }
+  | { complete: false; preview_cameras: string[]; truncated: boolean;
+      /** Every HomeBase 2 query ended normally. This never proves a complete day. */
+      previews_ended: boolean }
 );
 export interface BackendRecordings {
   previewPaging?(serial: string, date: string, signal: AbortSignal): Promise<{
-    pages: number; rows: number[]; advances: number; end: string;
+    pages: number; rows: number[]; advances: number; end: string; classes?: Record<string, number>;
   }>;
   readonly busy: boolean;
   readonly metrics: {

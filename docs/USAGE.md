@@ -392,7 +392,8 @@ you want at hand.
 The values are `person`, `stranger`, `pet`, `dog`, `dog_lick`, `dog_poop`,
 `vehicle`, `ring`, `package_delivered`, `package_taken`, `package_stranded`,
 `loitering`, `crying`, `sound`, `radar_motion`, `motion` and `unclassified`.
-The legacy value `none` selects `unclassified`.
+From integration 0.8.75 the legacy value `none` selects only `unclassified`.
+Use `[motion, unclassified]` to see motion recordings too, as before.
 
 From integration 0.8.63 a recording of a person whom Eufy recognized shows the
 name after the type, such as **Person: Peter**, on its tile and in the player
