@@ -151,7 +151,7 @@ See [card options](docs/USAGE.md#card-options) for YAML and automatic live start
 <details>
 <summary>Cards missing or resources managed in YAML?</summary>
 
-The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.74`.
+The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.75`.
 See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 </details>
@@ -160,11 +160,12 @@ See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 <!-- Keep this section to the current release pair. Version history belongs in CHANGELOG.md and the GitHub release notes. -->
 
-The current release is integration **0.8.74** with bridge **0.8.64**, which
+The current release is integration **0.8.75** with bridge **0.8.65**, which
 bundles the [Eufy Mega client](https://github.com/keesmod/eufy-mega-client)
-library **0.31.19**. If you already use this bridge, update the integration
-and refresh your dashboard. Tap the name, battery or gear on a Viewer card
-to open [camera and doorbell settings](docs/USAGE.md#device-settings). The
+library **0.31.19**. Update the integration and the bridge, then refresh your
+dashboard. The Events list now shows
+[guard mode changes](docs/USAGE.md#guard-mode-changes-in-the-list) by default,
+and the **Motion** filter no longer includes unclassified recordings. The
 [release notes](https://github.com/keesmod/ha-eufy-cam/releases/latest) list
 the changes and any version-specific steps. Earlier versions are described in
 the [GitHub releases](https://github.com/keesmod/ha-eufy-cam/releases) and the

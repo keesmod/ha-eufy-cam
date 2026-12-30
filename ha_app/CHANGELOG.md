@@ -1,7 +1,14 @@
 # Changelog
 
-## 0.8.64
-2026-12-29
+## 0.8.65
+2026-12-30
+
+- Day lists report whether [every HomeBase 2 query ended normally](https://github.com/keesmod/ha-eufy-cam/pull/577), confirmed on one T8010.
+- The HomeBase 2 paging check now [counts why rows are not listed](https://github.com/keesmod/ha-eufy-cam/pull/576), confirmed on one T8010.
+
+Upgrade to bridge 0.8.65 with integration 0.8.75. Roll back to bridge 0.8.64.
+
+## 0.8.64 - 2026-12-29
 
 - Added the [Video Doorbell C31 `T8223` with device type 95](https://github.com/keesmod/ha-eufy-cam/issues/564) on HomeBase 3, not yet confirmed on hardware.
 - The T8213 now shows [Package Guarding after a fresh switch report](https://github.com/keesmod/ha-eufy-cam/issues/566), readback confirmed on hardware.
