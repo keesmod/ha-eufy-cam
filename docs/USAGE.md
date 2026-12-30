@@ -244,7 +244,7 @@ auto_load: true
 | `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion`, or a list of them | Optional. Opens the card with these types chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
 | `detection_styles` | per detection type, or `known_person`, an `icon`, a `color` or both | Optional. Changes the icon and color that each tile shows before a detection type, see [icons and colors of detection types](#icons-and-colors-of-detection-types). |
 | `layout` | `grid` or `list` | Optional. `list` shows one recording per row, see [list layout](#list-layout). The default is `grid`, the tiles. |
-| `mode_changes` | `true` or `false` | Optional, only with `layout: list`. `true` shows the HomeBase guard mode changes, such as Away or Home, between the rows, see [guard mode changes in the list](#guard-mode-changes-in-the-list). The default is `false`. |
+| `mode_changes` | `true` or `false` | Optional, only for `layout: list`. The list shows the HomeBase guard mode changes, such as Away or Home, between the rows, see [guard mode changes in the list](#guard-mode-changes-in-the-list). Set to `false` to hide them. The default is `true` from integration 0.8.75, and `false` before. |
 
 From integration 0.8.72 you can use these three options independently.
 For example, to leave more room for recordings on a tablet, add these lines
@@ -563,15 +563,16 @@ without specifying the version.
 
 #### Guard mode changes in the list
 
-From integration 0.8.71, set `mode_changes: true` with `layout: list` to see
-when a HomeBase switched to Away, Home, Off or another guard mode
+With `layout: list` the card shows when a HomeBase switched to Away, Home, Off
+or another guard mode
 ([issue #509](https://github.com/keesmod/ha-eufy-cam/issues/509)).
-The option is off by default.
+From integration 0.8.75 this is on by default. Integration 0.8.71 to 0.8.74
+needs `mode_changes: true`. To hide the changes, set the option to `false`:
 
 ```yaml
 type: custom:eufy-events-card
 layout: list
-mode_changes: true
+mode_changes: false
 ```
 
 Look for a shield between the recordings. Each row shows the HomeBase, its new
@@ -583,9 +584,11 @@ mode and the time Home Assistant recorded the change. For example, **HomeBase 3
   unavailable, the recordings still appear. A restart that brings back the
   same mode adds no row, unless its
   [name from the Eufy app](#custom-guard-mode-names) changed.
-- A day or filter with no recordings shows no changes. Mode rows cannot be
-  played, selected or deleted. Each page still holds up to 12 recordings.
-  A change appears on the page of the next recording in the list. Any changes
+- From integration 0.8.75 a day without recordings shows its changes too, for
+  example on a HomeBase 2 day with a hollow dot. A filter with no matching
+  recordings shows none.
+- Mode rows cannot be played, selected or deleted. Each page still holds up to
+  12 recordings. A change appears on the page of the next recording in the list. Any changes
   below the last recording appear on the last page.
 - If Home Assistant has no link between a camera and its HomeBase, the list
   includes changes from all Eufy Viewer HomeBases you can see.

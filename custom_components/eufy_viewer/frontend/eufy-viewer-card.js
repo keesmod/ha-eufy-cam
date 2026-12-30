@@ -2383,6 +2383,7 @@ export class EufyEventsCard extends HTMLElement {
     pendingLoad;
     loadedDate = '';
     ended = new WeakMap();
+    dayLists = new WeakSet();
     unlisted = new Map();
     autoPending = false;
     inView = false;
@@ -2744,7 +2745,7 @@ export class EufyEventsCard extends HTMLElement {
             this.deleteKey = deleteKey;
             this.renderSelection(true);
         }
-        if (newSession || (this.config.mode_changes === true && this.modes && (value.entities !== registry || value.devices !== devices)))
+        if (newSession || (this.showsModes() && this.modes && (value.entities !== registry || value.devices !== devices)))
             this.placeModes();
         this.followLink();
         this.autoLoad(current);
@@ -3118,6 +3119,7 @@ export class EufyEventsCard extends HTMLElement {
         if (!this.coverage(data, allowed) || !Array.isArray(data.recordings) || data.recordings.length > 10000 || data.recordings.some((r) => !r || !allowed.has(r.entity_id) || this.bounded(r.entity_id) !== (r.preview === true) || !/^[a-f0-9]{32}$/.test(r.id) || typeof r.start !== 'string' || typeof r.end !== 'string'))
             throw new Error('history_incomplete');
         const records = data.recordings.map((r) => { const listed = Array.isArray(r.detections) ? r.detections.filter(type => DETECTIONS.includes(type)) : [], detections = listed.length ? listed : ['unclassified'], person = detections.includes('person'), persons = person && Array.isArray(r.persons) ? r.persons.filter(name => typeof name === 'string' && PERSON_NAME.test(name)) : []; return { ...r, detections, persons, known: person && (r.known === true || persons.length > 0) }; });
+        this.dayLists.add(records);
         if (data.previews_ended === true)
             this.ended.set(records, list);
         return records;
@@ -3612,9 +3614,10 @@ export class EufyEventsCard extends HTMLElement {
         }
         return [...found].sort();
     }
+    showsModes() { return this.config.layout === 'list' && this.config.mode_changes !== false; }
     requestModes(date) {
         const ha = this.ha, day = wall(`${date}T00:00:00`);
-        if (this.config.mode_changes !== true || !ha || !Number.isFinite(day))
+        if (!this.showsModes() || !ha || !Number.isFinite(day))
             return;
         const entities = this.modeEntities(this.cameras()), key = entities.join();
         if (this.modes?.date === date && this.modes.key === key)
@@ -3631,14 +3634,15 @@ export class EufyEventsCard extends HTMLElement {
         const root = this.q('.tiles');
         for (const row of root.querySelectorAll(':scope > .mode-change'))
             row.remove();
-        if (this.config.mode_changes !== true || !this.loadedDate || !records.length)
+        const empty = !this.records.length && !this.waiting && this.dayLists.has(this.records);
+        if (!this.showsModes() || !this.loadedDate || !records.length && !empty)
             return;
         if (this.modes?.date !== this.loadedDate || this.modes.key !== this.modeEntities(this.cameras()).join()) {
             this.requestModes(this.loadedDate);
             return;
         }
         const available = this.cameras(), ticked = this.cameraList.chosen.filter(id => available.includes(id)), shown = new Set(this.modeEntities(ticked.length ? ticked : available));
-        const start = (record) => record.start.slice(0, 19), newest = start(records[0]) >= start(records[records.length - 1]);
+        const start = (record) => record.start.slice(0, 19), newest = empty || start(records[0]) >= start(records[records.length - 1]);
         const changes = this.modes.changes.filter(change => shown.has(change.entity));
         const first = this.page * 12, end = Math.min(records.length, first + 12);
         const tiles = Array.from(root.querySelectorAll(':scope > .event, :scope > .single-event'));
