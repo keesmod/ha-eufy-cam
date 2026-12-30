@@ -3000,7 +3000,7 @@ test('the delete notice follows an empty HomeBase 2 filter after removing the la
   await expect(page.locator('.status')).not.toContainText('No recordings for this camera and day.');
 });
 
-for(const [name,layout,width] of [['list','list',900],['narrow list','list',340],['grid','grid',900]])
+for(const [name,layout,width] of [['list','list',900],['list at its smallest width with Delete beside it','list',656],['medium list','list',500],['narrow list','list',340],['grid','grid',900]])
 test('a recording with its own Delete keeps its full size in the '+name,async({page})=>{
  await page.setViewportSize({width,height:900});
  await autoCard(page,{layout});
@@ -3008,11 +3008,11 @@ test('a recording with its own Delete keeps its full size in the '+name,async({p
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{complete:false,preview_entities:['camera.front'],
    recordings:[2,1,0].map(n=>({...rows[n],entity_id:'camera.front',preview:true,...(n<2?{deletion_id:'c'.repeat(31)+n}:{})}))}}));
  await page.evaluate(()=>{
-   card.hass={...card.ha,user:{is_admin:true},states:{'camera.front':{state:'idle',attributes:{
-     viewer_card:true,friendly_name:'Veranda',capabilities:{recordings:{available:false},recordingPreviews:{available:true}},
+   card.hass={...card.ha,language:'nl',user:{is_admin:true},states:{'camera.front':{state:'idle',attributes:{
+     viewer_card:true,friendly_name:'Veranda',capabilities:{recordings:{available:false},recordingPreviews:{available:true},recordingPlayback:{available:true}},
    }}}};
  });
- await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+ await page.getByRole('button',{name:'Opnames tonen',exact:true}).click();
  await expect(page.locator('.single-event')).toHaveCount(2);
  const boxes=await page.locator('.tiles').evaluate(root=>[...root.children].map(item=>{
    const box=e=>e&&(({left,right,top,bottom,width,height})=>({left,right,top,bottom,width,height}))(e.getBoundingClientRect());
@@ -3027,7 +3027,7 @@ test('a recording with its own Delete keeps its full size in the '+name,async({p
    // The camera name stays on one line.
    expect(row.name.height).toBeCloseTo(plain.name.height,0);
    expect(row.remove.right).toBeLessThanOrEqual(row.item.right+.5);
-   if(name==='list'){
+   if(layout==='list'&&width>600){
      expect(row.remove.left).toBeGreaterThan(row.event.right);
      expect(Math.abs((row.remove.top+row.remove.bottom)-(row.event.top+row.event.bottom))/2).toBeLessThan(2);
    }else{
