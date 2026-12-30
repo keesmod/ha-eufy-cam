@@ -338,8 +338,10 @@ export class MegaRecordings implements BackendRecordings {
           typeof advances !== 'number' || !Number.isInteger(advances) || advances < 0 || advances >= rows.length ||
           typeof end !== 'string' || !['end_reached','changed','limit','timeout','rejected'].includes(end))
         throw new RecordingError('history_incomplete', 503);
-      // A rejected reply is counted as an empty page that `rows` does not list.
-      return { pages: rows.length, rows, advances, end, ...(classes && end !== 'rejected' ? { classes } : {}) };
+      // The first three counts divide a page. The client also counts a refused
+      // reply, which `rows` does not list, so another total is not the last page.
+      const counted = classes && classes.own! + classes.other_device! + classes.station_mismatch!;
+      return { pages: rows.length, rows, advances, end, ...(counted === rows.at(-1) ? { classes } : {}) };
     });
   }
   async timeline(

@@ -169,7 +169,8 @@ request or card does not select. `other_device` rows name no known
 camera of this HomeBase and `station_mismatch` rows name another station or
 have no usable file, such as a picture without a recording. `invalid_time` and `other_day` count rows
 without a valid time or with a start on another day, across those three.
-`classes` is absent after a rejected page.
+`classes` is absent when the counts do not belong to the last page in `rows`,
+for example after a refused reply.
 A full first page and at least one advance demonstrate paging beyond 20.
 A short page ends the read without proving completeness. The check uses
 at most 64 reads with a 20-second continuation budget. After a cursor

@@ -208,9 +208,14 @@ test('the paging check names why station rows are not listed, without identifier
   for(rowClasses of [null,undefined,{own:1},{own:21,otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0},
     {own:'private',otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0}])
     assert.deepEqual(await api.previewPaging('ONE',day,signal),report);
+  // A refused reply is counted but not listed. A listed page with a bad row keeps its counts.
+  page.paging={rows:[20],advances:0,end:'rejected'};
   rowClasses={own:0,otherDevice:0,stationMismatch:0,invalidTime:0,otherDay:0};
-  page.paging.end='rejected';
-  assert.deepEqual(await api.previewPaging('ONE',day,signal),{...report,end:'rejected'});
+  assert.deepEqual(await api.previewPaging('ONE',day,signal),{pages:1,...page.paging});
+  page.paging={rows:[20,8],advances:1,end:'rejected'};
+  rowClasses={own:7,otherDevice:0,stationMismatch:1,invalidTime:0,otherDay:0};
+  assert.deepEqual(await api.previewPaging('ONE',day,signal),
+    {pages:2,...page.paging,classes:{own:7,other_device:0,station_mismatch:1,invalid_time:0,other_day:0}});
 });
 
 test('owner replacement while loading a later station revokes a paged result',async()=>{
