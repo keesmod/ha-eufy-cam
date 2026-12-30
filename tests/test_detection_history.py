@@ -235,3 +235,55 @@ async def test_history_does_not_invent_an_offset_for_a_repeated_hour(
         assert not camera["recordings_complete"]
         assert camera["last_recording"] is None
         assert camera["last_unclassified"] is None
+
+
+@pytest.mark.parametrize("same_handle", [True, False])
+async def test_duplicate_classified_clip_has_no_unclassified_time(
+    recorder_mock, hass, hass_client, viewer_setup, same_handle
+):
+    """The bridge may issue a distinct opaque handle for every returned row."""
+    await hass.config.async_set_time_zone("UTC")
+    event = er.async_get(hass).async_get_entity_id("event", DOMAIN, "CAM123_event")
+    record(hass, event, "2026-12-03T08:00:03+00:00", "person")
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    window = ("2026-12-03T08:00:00", "2026-12-03T08:00:20")
+    data = bridge_rows(window, window)
+    if same_handle:
+        data["recordings"][1]["id"] = data["recordings"][0]["id"]
+    client = await hass_client()
+    with patch.object(viewer_setup.runtime_data.api, "request", return_value=data):
+        camera = (await get_history(hass))["cameras"][CAMERA]
+        assert camera["last_unclassified"] is None
+        assert camera["last_person"] == "2026-12-03T08:00:03+00:00"
+        url = f"/api/eufy_viewer/events?entities={CAMERA}&date={DAY}"
+        rows = (await (await client.get(url)).json())["recordings"]
+        assert [row["id"] for row in rows] == [row["id"] for row in data["recordings"]]
+        assert all(row["detections"] == ["person"] for row in rows)
+        summary = await (await client.get(url + "&summary=types")).json()
+        assert summary["types"] == {CAMERA: ["person"]}
+
+
+async def test_late_notice_belongs_only_to_its_occurrence_day(
+    recorder_mock, hass, viewer_setup
+):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    event = er.async_get(hass).async_get_entity_id("event", DOMAIN, "CAM123_event")
+    record(
+        hass,
+        event,
+        "2026-12-03T23:01:31+00:00",
+        "person",
+        occurred_at="2026-12-03T22:59:55Z",
+    )
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    data = bridge_rows(("2026-12-03T23:59:50", "2026-12-04T00:00:20"))
+    coordinator = viewer_setup.runtime_data
+    with patch.object(coordinator.api, "request", side_effect=[data, bridge_rows()]):
+        yesterday = (await get_history(hass))["cameras"][CAMERA]
+        assert yesterday["last_person"] == "2026-12-03T22:59:55+00:00"
+        assert yesterday["last_unclassified"] is None
+        coordinator.next_history_query -= 60
+        today = (await get_history(hass, day="2026-12-04"))["cameras"][CAMERA]
+        assert today["recorder_read"] and today["last_person"] is None

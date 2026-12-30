@@ -698,3 +698,16 @@ async def test_event_permission_revoked_after_recorder_read_removes_names_and_ty
             "complete": True,
             "types": {"camera.front_door": ["unclassified"]},
         }
+
+
+def test_duplicate_matching_keeps_doorbell_marks_and_repeated_hours_distinct():
+    window = clip("2026-12-03T08:00:00", "2026-12-03T08:00:20")
+    repeated = clip("2026-10-25T02:05:00", "2026-10-25T02:05:20")
+    recordings = [{**window, "ring": True}, window, repeated, repeated.copy()]
+    assign(
+        recordings,
+        {"camera.front_door": [(utc("2026-10-25T00:05:02"), "person", "Sample", True)]},
+        ZONE,
+    )
+    assert [r["detections"] for r in recordings] == [["ring"], [], [], ["person"]]
+    assert [r["persons"] for r in recordings] == [[], [], [], ["Sample"]]

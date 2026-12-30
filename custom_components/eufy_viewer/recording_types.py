@@ -55,6 +55,9 @@ GENERIC_SET = frozenset(GENERIC)
 # maintainer's HomeBase 3 each notification came 3 to 10 s after its clip began.
 EARLY = timedelta(seconds=2)
 LATE = timedelta(seconds=30)
+# Recorder indexes arrival, Eufy reports occurrence. Allow delayed notifications
+# across local midnight without widening the match interval of a recording.
+RECORDER_PADDING = timedelta(minutes=15)
 QUERY_TIMEOUT = 10
 
 
@@ -160,17 +163,30 @@ def assign(
     `zone`, Home Assistant's time zone, which must match the HomeBase's.
     """
     clips: dict[str, list[tuple[datetime, datetime, dict[str, Any]]]] = {}
+    # Handles are random per row. Match duplicate windows once while keeping
+    # each media handle and respecting the station's own doorbell marks.
+    windows: dict[tuple[str, datetime, datetime, bool], dict[str, Any]] = {}
+    copies: list[tuple[dict[str, Any], dict[str, Any]]] = []
     rung: set[int] = set()
     for recording in recordings:
         recording["detections"] = []
         recording["persons"] = []
         recording["known"] = False
-        if recording.pop("ring", False) is True:
-            rung.add(id(recording))
         start = _local(recording.get("start"), zone)
         end = _local(recording.get("end"), zone)
+        ring = recording.pop("ring", False) is True
+        original = recording
         if start is not None and end is not None:
-            clips.setdefault(recording["entity_id"], []).append((start, end, recording))
+            entity = recording["entity_id"]
+            # Equal wall times can represent different clips at a clock change.
+            if start.utcoffset() == start.replace(fold=1).utcoffset():
+                original = windows.setdefault((entity, start, end, ring), recording)
+            if recording is original:
+                clips.setdefault(entity, []).append((start, end, recording))
+            else:
+                copies.append((recording, original))
+        if ring:
+            rung.add(id(original))
     found: dict[int, set[str]] = {}
     for entity_id, camera_clips in clips.items():
         camera_clips.sort(key=lambda clip: clip[0])
@@ -205,6 +221,10 @@ def assign(
         if merged - GENERIC_SET:
             merged -= GENERIC_SET
         recording["detections"] = [kind for kind in TYPES if kind in merged]
+    for duplicate, original in copies:
+        duplicate["detections"] = original["detections"].copy()
+        duplicate["persons"] = original["persons"].copy()
+        duplicate["known"] = original["known"]
 
 
 def notification_sources(
@@ -233,8 +253,8 @@ async def notifications_for(
     zone = dt_util.get_default_time_zone()
     try:
         first = datetime.fromisoformat(day).replace(tzinfo=zone)
-        start = first - timedelta(minutes=1)
-        end = first + timedelta(days=1) + LATE + timedelta(minutes=1)
+        start = first - RECORDER_PADDING
+        end = first + timedelta(days=1) + RECORDER_PADDING
     except ValueError, OverflowError:
         # The date pattern admits 2026-02-30, 0001-01-01 and 9999-12-31.
         return {}

@@ -235,15 +235,20 @@ keyed by entity ID. Times are UTC. A missing observation returns `null`.
 
 The action needs camera read access. Detection times also need read access to
 the camera's event entity. They use `occurred_at` when available, otherwise the
-event entity's timestamp. A silent recording alone cannot establish what the
-camera detected. Repeated reads of the same observations give the same times.
+event entity's timestamp. The query reads 15 minutes either side of local
+midnight to allow for delayed delivery. Longer delays across midnight can
+still miss the selected day. A silent recording alone cannot establish what
+the camera detected. Duplicate rows with the same camera, time window
+and doorbell mark count once.
+
 The action never updates an event entity, fires `eufy_viewer_event` or triggers
 an alarm. Keep live alerts on the [event trigger](#automate-a-recognized-person).
 
 ### Optional dashboard sensor
 
 This example in `configuration.yaml` checks every 15 minutes. It keeps the
-newest recording time across days and checks yesterday once more at midnight.
+newest recording time across days. An extra check at 00:17 picks up clips
+that finished after midnight and delayed events from yesterday.
 Replace `camera.front_door` in both places. For a person timestamp, use
 `last_person` in place of `last_recording`. Add further sensors to the same
 block so they share the query.
@@ -253,11 +258,15 @@ template:
   - triggers:
       - trigger: time_pattern
         minutes: "/15"
+      - trigger: time
+        at: "00:17:00"
+        id: yesterday
     actions:
       - action: eufy_viewer.get_detection_history
         data:
           entity_id: camera.front_door
-          date: "{{ (now() - timedelta(minutes=1)).date().isoformat() }}"
+          date: >-
+            {{ (trigger.now.date() - timedelta(days=1 if trigger.id == 'yesterday' else 0)).isoformat() }}
         response_variable: history
     sensor:
       - name: Front door last recording
