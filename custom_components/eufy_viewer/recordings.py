@@ -360,6 +360,7 @@ class EventsView(HomeAssistantView):
         async def fetch() -> dict[str, Any]:
             days: set[str] = set()
             preview_entities: list[str] = []
+            previews_ended = True
             recordings: list[dict[str, Any]] = []
             # #353: the HomeBase rows carry no detection type. Recorded Eufy
             # notifications of the same cameras supply it. The recorder is read
@@ -427,6 +428,9 @@ class EventsView(HomeAssistantView):
                         if bounded:
                             check_preview_page(data, bounded)
                             preview_entities.extend(serial_map[s] for s in bounded)
+                            # Bridges before this field cannot confirm the end.
+                            if data.get("previews_ended") is not True:
+                                previews_ended = False
                         elif (
                             data.get("complete") is not True
                             or "preview_cameras" in data
@@ -507,6 +511,8 @@ class EventsView(HomeAssistantView):
             coverage: dict[str, Any] = {"complete": not preview_entities}
             if preview_entities:
                 coverage["preview_entities"] = sorted(preview_entities)
+                if previews_ended and not summary:
+                    coverage["previews_ended"] = True
             if summary:
                 # #532: only return the types of actual recordings. Use the same
                 # permission checks, matching and Motion fallback as the tiles.

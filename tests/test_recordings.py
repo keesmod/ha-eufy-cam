@@ -661,6 +661,20 @@ async def test_bounded_camera_history_and_no_delete(
             "preview_entities": ["camera.front_door"],
             "recordings": [],
         }
+        for ended in (False, "true", 1):
+            query.return_value = {**page, "recordings": [], "previews_ended": ended}
+            assert await (await client.get(url)).json() == empty
+        query.return_value = {**page, "recordings": [], "previews_ended": True}
+        assert await (await client.get(url)).json() == {
+            **empty,
+            "previews_ended": True,
+        }
+        assert (
+            "previews_ended"
+            not in await (await client.get(url + "&summary=types")).json()
+        )
+        single = await (await client.get(BASE + "?date=2026-09-11")).json()
+        assert "previews_ended" not in single
         query.return_value = {
             **page,
             "truncated": True,

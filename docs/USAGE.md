@@ -146,7 +146,10 @@ reply on the current session. Cached, busy, disconnected, rate-limited
 Close live view first. On the camera card open **Recordings** or use
 **Eufy Events**. Select a camera and date, press **Show recordings** if
 shown and choose a clip with a play button. The calendar indicates
-activity anywhere on the station. The client checks overlapping pages of
+activity anywhere on the station. When a card shows only HomeBase 2 cameras,
+and all of them, a marked day whose list loads without errors or recordings
+gets a hollow grey dot. The activity mark stays because the list can miss
+recordings. The client checks overlapping pages of
 20 station records using query `10017` before filtering by camera and local
 date. HomeBase 2 always warns that recordings may be missing, even on a
 marked day with no rows. The list retains rows up to the first failed

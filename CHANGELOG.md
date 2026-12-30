@@ -2,9 +2,10 @@
 
 ## 0.8.75 - Unreleased
 
-- The HomeBase 2 paging check now [counts why rows are not listed](https://github.com/keesmod/ha-eufy-cam/pull/576), software-verified.
+- The calendar shows a [hollow dot for a HomeBase 2 day](https://github.com/keesmod/ha-eufy-cam/pull/577) whose list loads without recordings, tested in Chromium.
+- The HomeBase 2 paging check now [counts why rows are not listed](https://github.com/keesmod/ha-eufy-cam/pull/576), confirmed on one T8010.
 
-Upgrade to bridge 0.8.65 for these counts. Roll back to integration 0.8.74 and bridge 0.8.64.
+Upgrade the integration and bridge 0.8.65, then refresh the dashboard. Roll back to integration 0.8.74 and bridge 0.8.64.
 
 ## 0.8.74 - 2026-12-29
 

@@ -63,7 +63,7 @@ test('mixed station scopes keep bounded pages separate and complete history mand
   await assert.rejects(api.timeline(ids,day,signal),{code:'history_incomplete'});
   state.previews=[];
   const empty=await api.list('ONE',day,signal);
-  assert.deepEqual(empty,{recordings:[],complete:false,preview_cameras:['ONE'],returned:0,truncated:true});
+  assert.deepEqual(empty,{recordings:[],complete:false,preview_cameras:['ONE'],returned:0,truncated:true,previews_ended:false});
   state.returned=21;
   await assert.rejects(api.list('ONE',day,signal),{code:'history_incomplete'});
 });
@@ -216,6 +216,20 @@ test('the paging check names why station rows are not listed, without identifier
   rowClasses={own:7,otherDevice:0,stationMismatch:1,invalidTime:0,otherDay:0};
   assert.deepEqual(await api.previewPaging('ONE',day,signal),
     {pages:2,...page.paging,classes:{own:7,other_device:0,station_mismatch:1,invalid_time:0,other_day:0}});
+});
+
+test('a day page says whether every HomeBase 2 read ended normally',async()=>{
+  const {client,api}=fixture();
+  const page={complete:false,truncated:true,returned:0,recordings:[] as unknown[]};
+  const ended=async(ids=['ONE'])=>(await api.timeline(ids,day,signal) as {previews_ended?:boolean}).previews_ended;
+  for(const end of ['end_reached','timeout','rejected','changed','limit']){
+    client.listRecordingPreviews=async()=>({...page,paging:{rows:[20],advances:0,end}}) as never;
+    assert.equal(await ended(),end==='end_reached',end);
+  }
+  // A client before paging does not say how the read ended.
+  client.listRecordingPreviews=async()=>page as never;
+  assert.equal(await ended(),false);
+  assert.equal(await ended(['TWO']),undefined);
 });
 
 test('owner replacement while loading a later station revokes a paged result',async()=>{

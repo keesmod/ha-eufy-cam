@@ -2770,6 +2770,137 @@ test('an empty day follows the selected HomeBase while the calendar stays open',
   await expect(status).toHaveText('No recordings for this camera and day.');
 });
 
+// The calendar marks 1 and 5 September. Days load per date from `days`, by default empty and ended without an error.
+const homeBase2=async(page,{cameras=['camera.front','camera.garden'],days={},config={},today=20}={})=>{
+  await fakeNow(page,2026,8,today,12,0);
+  await autoCard(page,config);
+  await page.route('**/api/eufy_viewer/events?**',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    if(params.has('month'))return route.fallback();
+    const day=days[params.get('date')]??{};
+    if(day.status)return route.fulfill(day);
+    const listed=params.get('entities').split(',').filter(id=>cameras.includes(id));
+    return route.fulfill({json:{complete:false,preview_entities:listed,previews_ended:true,recordings:[],...day}});
+  });
+  await page.evaluate(cameras=>{
+    const states=structuredClone(card.ha.states);
+    for(const id of cameras)states[id].attributes.capabilities={recordings:{available:false},recordingPreviews:{available:true}};
+    card.hass={...card.ha,states};
+  },cameras);
+};
+const openDay=async(page,day)=>{
+  const answer=page.waitForResponse(response=>response.url().includes('date='+day));
+  await page.locator(`.day[data-day="${day}"]`).click();
+  await answer;
+  await expect(page.locator('.status')).not.toHaveText('Loading recordings…');
+};
+const openCalendar=async page=>{
+  await page.locator('summary').click();
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+};
+
+test('an empty HomeBase 2 day keeps its activity mark as a hollow dot',async({page})=>{
+  await homeBase2(page);
+  await openCalendar(page);
+  const legend=page.locator('.legend'),day=page.locator('.day[data-day="2026-09-05"]');
+  await expect(legend).toHaveText('• Activity on this HomeBase');
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.status')).toContainText('may be missing');
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+  await expect(page.locator('.unlisted')).toHaveText(['5']);
+  await expect(day).toHaveAttribute('aria-label','2026-09-05 · Activity, but no recordings in the list');
+  expect(await day.evaluate(e=>getComputedStyle(e,':after').content)).toBe('"◦"');
+  await expect(legend).toHaveText('• Activity on this HomeBase ◦ Activity, but no recordings in the list');
+  await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
+  await expect(legend).toHaveText('• Activiteit op deze HomeBase ◦ Activiteit, maar geen opnames in de lijst');
+  // Another day keeps the result, and opening the calendar again keeps that of the shown day.
+  await openDay(page,'2026-09-01');
+  await expect(page.locator('.unlisted')).toHaveText(['1','5']);
+  await page.locator('summary').click();
+  await page.locator('summary').click();
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+  await expect(page.locator('.unlisted')).toHaveText(['1']);
+});
+
+test('reopening the calendar fills the dot of an empty today, which can have new activity',async({page})=>{
+  await homeBase2(page,{today:5});
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.unlisted')).toHaveText(['5']);
+  await page.locator('summary').click();
+  await openCalendar(page);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+});
+
+test('a camera or type filter does not hollow a HomeBase 2 day with recordings',async({page})=>{
+  await homeBase2(page,{days:{'2026-09-05':{recordings:[{...rows[0],preview:true}]}}});
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.event')).toHaveCount(1);
+  await chooseCameras(page,'camera.garden');
+  await expect(page.locator('.event')).toHaveCount(0);
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+  await chooseCameras(page);
+  await chooseTypes(page,'vehicle');
+  await expect(page.locator('.event')).toHaveCount(0);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+  await chooseTypes(page);
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+});
+
+for(const [name,day] of [
+  ['a failed load',{status:503,json:{error:'history_incomplete'}}],
+  ['a read that did not end normally, or an older bridge',{previews_ended:undefined}],
+])test(name+' leaves the HomeBase 2 dot filled',async({page})=>{
+  await homeBase2(page,{days:{'2026-09-05':day}});
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.status')).toContainText(day.status?'could not be confirmed':'may be missing');
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+});
+
+test('a cancelled load leaves the HomeBase 2 dot filled',async({page})=>{
+  await homeBase2(page);
+  await openCalendar(page);
+  await page.evaluate(()=>{
+    const fetch=card.ha.fetchWithAuth;
+    card.ha.fetchWithAuth=(path,init)=>path.includes('date=')?new Promise((_,reject)=>{window.asked=true;init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));}):fetch(path,init);
+  });
+  await page.locator('.day[data-day="2026-09-05"]').click();
+  await expect.poll(()=>page.evaluate(()=>window.asked)).toBe(true);
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+});
+
+for(const [name,options] of [
+  ['a mixed card',{cameras:['camera.front']}],
+  ['a card limited to one HomeBase 2 camera',{config:{entities:['camera.front']}}],
+])test(name+' keeps a filled dot, because another camera can have marked the day',async({page})=>{
+  await homeBase2(page,options);
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.status')).toContainText('may be missing');
+  await expect(page.locator('.legend')).toHaveText('• Activity on this HomeBase');
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+});
+
+test('an empty HomeBase 3 day keeps its dot and legend',async({page})=>{
+  await homeBase2(page,{cameras:[],days:{'2026-09-05':{complete:true,preview_entities:undefined}}});
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.status')).toHaveText('No recordings for this camera and day.');
+  await expect(page.locator('.marked')).toHaveText(['1','5']);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+  await expect(page.locator('.day[data-day="2026-09-05"]')).toHaveAttribute('aria-label','2026-09-05 · recordings');
+  await expect(page.locator('.legend')).toHaveText('• Recordings on this HomeBase (all cameras)');
+});
+
 test('the delete notice follows an empty HomeBase 2 filter after removing the last full-history entry', async ({page})=>{
   await deleter(page);
   await page.evaluate(()=>{

@@ -2,9 +2,10 @@
 
 ## 0.8.65 - Unreleased
 
-- The HomeBase 2 paging check now [counts why rows are not listed](https://github.com/keesmod/ha-eufy-cam/pull/576), software-verified.
+- Day lists report whether [every HomeBase 2 query ended normally](https://github.com/keesmod/ha-eufy-cam/pull/577), software-verified.
+- The HomeBase 2 paging check now [counts why rows are not listed](https://github.com/keesmod/ha-eufy-cam/pull/576), confirmed on one T8010.
 
-Upgrade to bridge 0.8.65 for these counts. Roll back to bridge 0.8.64.
+Upgrade to bridge 0.8.65 with integration 0.8.75. Roll back to bridge 0.8.64.
 
 ## 0.8.64 - 2026-12-29
 

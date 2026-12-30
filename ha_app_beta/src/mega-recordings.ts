@@ -366,7 +366,7 @@ export class MegaRecordings implements BackendRecordings {
         list.push(serial);
       }
       const rows: ListedRecording[] = [], previews: string[] = [];
-      let returned = 0, truncated = false;
+      let returned = 0, truncated = false, previewsEnded = true;
       // Preserve the full-history budget before optional preview continuation.
       const boundedOwner = (ids: string[]) => Number(scopes.get(ids[0]!) !== 'full');
       const ordered = [...byStation].sort((a,b) => boundedOwner(a[1]) - boundedOwner(b[1]));
@@ -406,6 +406,10 @@ export class MegaRecordings implements BackendRecordings {
             throw new RecordingError('history_incomplete', 503);
           previews.push(...stationSerials);
           truncated ||= result.truncated;
+          // A timeout or changed page also returns the rows it has. Older
+          // clients do not say how the read ended.
+          const { paging } = result as { paging?: { end?: unknown } };
+          previewsEnded &&= paging?.end === 'end_reached';
         } else if (!('complete' in result) || result.complete !== true)
           throw new RecordingError('history_incomplete', 503);
         for (const record of result.recordings) {
@@ -454,7 +458,7 @@ export class MegaRecordings implements BackendRecordings {
         ),
         returned,
         ...(previews.length
-          ? { complete: false as const, preview_cameras: previews, truncated }
+          ? { complete: false as const, preview_cameras: previews, truncated, previews_ended: previewsEnded }
           : { complete: true as const }),
       };
     });
