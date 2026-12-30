@@ -2354,7 +2354,7 @@ const modeHass=(page,{answer=modeAnswer,via=true}={})=>page.evaluate(({answer,vi
   devices:{'dev-front':{name:'Front',name_by_user:null,via_device_id:via?'dev-hb':null},'dev-hb':{name:'HomeBase 3',name_by_user:'Thuisbasis',via_device_id:null},'dev-garden':{name:'Garden',name_by_user:null,via_device_id:'dev-hb2'},'dev-hb2':{name:'HomeBase 2',name_by_user:null,via_device_id:null},'dev-other':{name:'Other',name_by_user:null,via_device_id:null}},
   callWS:async message=>{window.recorder.push(message);if(message.type!=='history/history_during_period')throw new Error('unexpected');return answer;}};},{answer,via});
 // Loads 5 September with these recordings.
-const showModeDay=async(page,recordings=modeRows)=>{await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings,complete:true}}));await page.evaluate(()=>{card.shadowRoot.querySelector('.date').value='2026-09-05';});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText(`${recordings.length} recordings`);};
+const showModeDay=async(page,recordings=modeRows)=>{await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings,complete:true}}));await page.evaluate(()=>{card.shadowRoot.querySelector('.date').value='2026-09-05';});await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.status')).toContainText(recordings.length?`${recordings.length} recordings`:'No recordings');};
 // The list from top to bottom: a guard mode row as its HomeBase, mode and time, a recording as its start time.
 const listOrder=page=>page.locator('.tiles > *').evaluateAll(list=>list.map(row=>row.classList.contains('mode-change')?`${row.querySelector('.mode-name').textContent} ${row.querySelector('.mode-time').textContent}`:row.querySelector('.event-time').textContent.slice(2,10)));
 const allModes=['HomeBase 2 · Away 12:20:00','12:10:00','Thuisbasis · Away 12:09:00','12:08:00','12:06:00','12:04:00','Thuisbasis · Off 12:03:00','12:02:00','Thuisbasis · Home 11:00:00'];
@@ -2476,6 +2476,30 @@ test('a loaded '+name+' day without recordings shows its guard mode changes, a f
  day={json:{...coverage,recordings:modeRows.filter(row=>row.entity_id==='camera.front').map(row=>bounded?{...row,preview:true}:row)}};
  await show.click();await expect(page.locator('.event')).toHaveCount(3);await expect(modes).toHaveCount(4);
  await chooseCameras(page,'camera.garden');await expect(page.locator('.event')).toHaveCount(0);await expect(modes).toHaveCount(0);
+});
+test('the guard mode rows of a day without recordings follow the filter beside an open calendar, a camera that leaves, other cameras and a delete of all recordings (#509)',async({page})=>{
+ await autoCard(page,{layout:'list'});await deleter(page);await modeHass(page);await showModeDay(page,[]);
+ const garden=['HomeBase 2 · Away 12:20:00'],front=['Thuisbasis · Away 12:09:00','Thuisbasis · Off 12:03:00','Thuisbasis · Home 11:00:00'],all=[...garden,...front];
+ await expect.poll(()=>listOrder(page)).toEqual(all);
+ // An open calendar keeps the empty list, and the rows still follow the ticked camera.
+ await page.locator('summary').click();await expect(page.locator('.day').first()).toBeVisible();
+ await chooseCameras(page,'camera.garden');await expect.poll(()=>listOrder(page)).toEqual(garden);
+ await page.locator('summary').click();
+ // The ticked camera leaves, so the filter returns to all cameras and the rows to the HomeBase that stays. It returns with its rows.
+ await page.evaluate(()=>{window.fullHass=card.ha;card.hass={...card.ha,states:{...card.ha.states,'camera.garden':{state:'unavailable',attributes:{friendly_name:'Garden'}}}};});
+ await expect.poll(()=>listOrder(page)).toEqual(front);
+ await page.evaluate(()=>{card.hass=fullHass;});await expect.poll(()=>listOrder(page)).toEqual(all);
+ // A camera whose day never loaded shows no rows until it loads.
+ await page.evaluate(()=>card.setConfig({layout:'list',entities:['camera.front']}));await expect.poll(()=>listOrder(page)).toEqual(front);
+ await showModeDay(page,[]);await expect.poll(()=>listOrder(page)).toEqual(front);
+ await page.evaluate(()=>card.setConfig({layout:'list',entities:['camera.garden']}));await expect(page.locator('.mode-change')).toHaveCount(0);
+ await page.waitForTimeout(300);await expect(page.locator('.mode-change')).toHaveCount(0);
+ await showModeDay(page,[]);await expect.poll(()=>listOrder(page)).toEqual(garden);
+ // Deleting every recording leaves the rows of the day.
+ await page.evaluate(()=>card.setConfig({layout:'list'}));await showModeDay(page);await expect.poll(()=>listOrder(page)).toEqual(allModes);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await page.getByRole('button',{name:'Select all',exact:true}).click();
+ await page.locator('.delete-selected').click();await page.locator('.confirm-delete').click();
+ await expect(page.locator('.status')).toHaveText(/^5 deleted/);await expect(page.locator('.event')).toHaveCount(0);await expect.poll(()=>listOrder(page)).toEqual(all);
 });
 test('Select, Delete and the player leave the guard mode rows out, the rows keep their place after a delete, and a recording link plays its recording (#509)',async({page})=>{
  await autoCard(page,{layout:'list',mode_changes:true});const deletes=await deleter(page);await modeHass(page);await showModeDay(page);

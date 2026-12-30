@@ -2383,7 +2383,7 @@ export class EufyEventsCard extends HTMLElement {
     pendingLoad;
     loadedDate = '';
     ended = new WeakMap();
-    dayLists = new WeakSet();
+    dayLists = new WeakMap();
     unlisted = new Map();
     autoPending = false;
     inView = false;
@@ -2740,6 +2740,8 @@ export class EufyEventsCard extends HTMLElement {
                     this.q('.status').textContent = this.stoppedText();
             }
         }
+        if (previous.join() !== current.join() && !this.records.length)
+            this.placeModes();
         const deleteKey = `${value.user?.is_admin === true}|${current.filter(id => value.states[id]?.attributes.viewer_recording_delete === true).join()}`;
         if (deleteKey !== this.deleteKey) {
             this.deleteKey = deleteKey;
@@ -2872,6 +2874,7 @@ export class EufyEventsCard extends HTMLElement {
             const previous = this.listStatus([], this.text, this.notice, !this.hasPreviews());
             if (status.textContent === previous)
                 status.textContent = this.listStatus([]);
+            this.placeModes();
         }
         if (this.active && this.monthLoad && !this.monthLoad.signal.aborted && this.monthLoad === this.controller) {
             if (this.records.length) {
@@ -3112,14 +3115,14 @@ export class EufyEventsCard extends HTMLElement {
         this.pendingLoad = this.controller;
     }
     async dayList(date, signal) {
-        const list = { cameras: this.allPreviews(), on: this.today() };
+        const list = { cameras: this.allPreviews(), on: this.today() }, asked = this.cameras();
         const data = await (await this.fetch(`${this.query()}&date=${date}`, signal)).json();
         signal.throwIfAborted();
         const allowed = new Set(this.cameras());
         if (!this.coverage(data, allowed) || !Array.isArray(data.recordings) || data.recordings.length > 10000 || data.recordings.some((r) => !r || !allowed.has(r.entity_id) || this.bounded(r.entity_id) !== (r.preview === true) || !/^[a-f0-9]{32}$/.test(r.id) || typeof r.start !== 'string' || typeof r.end !== 'string'))
             throw new Error('history_incomplete');
         const records = data.recordings.map((r) => { const listed = Array.isArray(r.detections) ? r.detections.filter(type => DETECTIONS.includes(type)) : [], detections = listed.length ? listed : ['unclassified'], person = detections.includes('person'), persons = person && Array.isArray(r.persons) ? r.persons.filter(name => typeof name === 'string' && PERSON_NAME.test(name)) : []; return { ...r, detections, persons, known: person && (r.known === true || persons.length > 0) }; });
-        this.dayLists.add(records);
+        this.dayLists.set(records, asked);
         if (data.previews_ended === true)
             this.ended.set(records, list);
         return records;
@@ -3634,14 +3637,15 @@ export class EufyEventsCard extends HTMLElement {
         const root = this.q('.tiles');
         for (const row of root.querySelectorAll(':scope > .mode-change'))
             row.remove();
-        const empty = !this.records.length && !this.waiting && this.dayLists.has(this.records);
-        if (!this.showsModes() || !this.loadedDate || !records.length && !empty)
+        const available = this.cameras(), ticked = this.cameraList.chosen.filter(id => available.includes(id)), empty = !this.records.length, asked = this.waiting ? undefined : this.dayLists.get(this.records);
+        const cameras = (ticked.length ? ticked : available).filter(id => !empty || asked?.includes(id));
+        if (!this.showsModes() || !this.loadedDate || !records.length && !empty || !cameras.length)
             return;
         if (this.modes?.date !== this.loadedDate || this.modes.key !== this.modeEntities(this.cameras()).join()) {
             this.requestModes(this.loadedDate);
             return;
         }
-        const available = this.cameras(), ticked = this.cameraList.chosen.filter(id => available.includes(id)), shown = new Set(this.modeEntities(ticked.length ? ticked : available));
+        const shown = new Set(this.modeEntities(cameras));
         const start = (record) => record.start.slice(0, 19), newest = empty || start(records[0]) >= start(records[records.length - 1]);
         const changes = this.modes.changes.filter(change => shown.has(change.entity));
         const first = this.page * 12, end = Math.min(records.length, first + 12);
@@ -3840,7 +3844,10 @@ export class EufyEventsCard extends HTMLElement {
                     return;
                 }
                 if (removed.size) {
+                    const asked = this.dayLists.get(this.records);
                     this.records = this.records.filter(record => !removed.has(record.id));
+                    if (asked)
+                        this.dayLists.set(this.records, asked);
                     this.recordsVersion++;
                     this.types();
                     for (const id of removed) {
