@@ -3000,6 +3000,43 @@ test('the delete notice follows an empty HomeBase 2 filter after removing the la
   await expect(page.locator('.status')).not.toContainText('No recordings for this camera and day.');
 });
 
+for(const [name,layout,width] of [['list','list',900],['narrow list','list',340],['grid','grid',900]])
+test('a recording with its own Delete keeps its full size in the '+name,async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await autoCard(page,{layout});
+ // The first recording has no Delete of its own and shows the normal size.
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{complete:false,preview_entities:['camera.front'],
+   recordings:[2,1,0].map(n=>({...rows[n],entity_id:'camera.front',preview:true,...(n<2?{deletion_id:'c'.repeat(31)+n}:{})}))}}));
+ await page.evaluate(()=>{
+   card.hass={...card.ha,user:{is_admin:true},states:{'camera.front':{state:'idle',attributes:{
+     viewer_card:true,friendly_name:'Veranda',capabilities:{recordings:{available:false},recordingPreviews:{available:true}},
+   }}}};
+ });
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+ await expect(page.locator('.single-event')).toHaveCount(2);
+ const boxes=await page.locator('.tiles').evaluate(root=>[...root.children].map(item=>{
+   const box=e=>e&&(({left,right,top,bottom,width,height})=>({left,right,top,bottom,width,height}))(e.getBoundingClientRect());
+   return {item:box(item),event:box(item.matches('.event')?item:item.querySelector('.event')),preview:box(item.querySelector('.preview')),
+     name:box(item.querySelector('.camera-name')),remove:box(item.querySelector('.single-delete'))};
+ }));
+ if(layout==='list')expect(await page.locator('.tiles > *').evaluateAll(items=>items.map(item=>getComputedStyle(item).borderBottomWidth))).toEqual(['1px','1px','0px']);
+ const plain=boxes[0];
+ for(const row of boxes.slice(1)){
+   expect(row.item.width).toBeCloseTo(plain.item.width,0);
+   expect(row.preview.width).toBeCloseTo(plain.preview.width,0);
+   // The camera name stays on one line.
+   expect(row.name.height).toBeCloseTo(plain.name.height,0);
+   expect(row.remove.right).toBeLessThanOrEqual(row.item.right+.5);
+   if(name==='list'){
+     expect(row.remove.left).toBeGreaterThan(row.event.right);
+     expect(Math.abs((row.remove.top+row.remove.bottom)-(row.event.top+row.event.bottom))/2).toBeLessThan(2);
+   }else{
+     expect(row.event.width).toBeCloseTo(plain.event.width,0);
+     expect(row.remove.top).toBeGreaterThanOrEqual(row.event.bottom);
+   }
+ }
+});
+
 for(const [outcome,message,reason] of [['confirmed','1 deleted'],['rejected','Deletion rejected'],['unknown','Outcome unknown'],
  ['rejected','HomeBase is busy','busy'],['rejected','Selection expired','expired'],['rejected','Recording changed','changed'],
  ['rejected','did not delete','station'],['rejected','Nothing sent','disconnected']])
