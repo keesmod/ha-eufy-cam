@@ -160,9 +160,14 @@ can check one camera and day over the authenticated local connection.
 Close live view, then send one
 `GET /v1/recordings?cameras=<camera>&date=YYYY-MM-DD&summary=paging`
 with the existing bridge authorization header. Keep the URL and header
-private. Only share the four fields of a successful response. `pages`
+private. Only share the fields of a successful response. `pages`
 counts answered pages, `rows` lists their sizes, `advances` counts extensions
 and `end` is `end_reached`, `changed`, `limit`, `timeout` or `rejected`.
+From bridge 0.8.65 `classes` counts the rows of the last page. `own` rows
+name a known camera with a stored file, `other_device` rows name no known
+camera of this HomeBase and `station_mismatch` rows name another station or
+have no usable file, such as a picture without a recording. `invalid_time` and `other_day` count rows
+without a valid time or with a start on another day, across those three.
 A full first page and at least one advance demonstrate paging beyond 20.
 A short page ends the read without proving completeness. The check uses
 at most 64 reads with a 20-second continuation budget. After a cursor
