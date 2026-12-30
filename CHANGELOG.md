@@ -7,6 +7,7 @@
 - [Reload an empty list for today](https://github.com/keesmod/ha-eufy-cam/issues/578) without switching cameras, tested in Chromium.
 - The calendar shows a [hollow dot for a HomeBase 2 day](https://github.com/keesmod/ha-eufy-cam/pull/577) whose list loads without recordings, tested in Chromium.
 - HomeBase 2 recordings with their own Delete button show at [full width again](https://github.com/keesmod/ha-eufy-cam/pull/580), tested in Chromium.
+- The Events list shows [guard mode changes by default](https://github.com/keesmod/ha-eufy-cam/pull/581), also on a day without recordings, tested in Chromium. Hide them with `mode_changes: false`.
 - The HomeBase 2 paging check now [counts why rows are not listed](https://github.com/keesmod/ha-eufy-cam/pull/576), confirmed on one T8010.
 
 Upgrade the integration and bridge 0.8.65, then refresh the dashboard. Use `detection: [motion, unclassified]` for the previous Motion filter. Roll back to integration 0.8.74 and bridge 0.8.64.

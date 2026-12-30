@@ -11,7 +11,7 @@ interface RecordingLink { entity: string; wall: number; until: number; before?: 
 interface EndedList { cameras: string; on: string }
 /** #502: how a tile shows a detection type. `icon` is a Home Assistant icon such as mdi:walk, or none. `color` is a Home Assistant theme colour such as red, or a CSS colour. */
 interface DetectionStyle { icon: string; color: string }
-/** #509: layout grid shows the recordings as tiles, list as rows like the Eufy app. mode_changes adds the HomeBase guard mode changes to the list. */
+/** #509: layout grid shows the recordings as tiles, list as rows like the Eufy app. The list also shows the HomeBase guard mode changes, unless mode_changes is false. */
 interface EventsConfig { entities?: string[]; title?: string; show_title?: boolean; show_calendar?: boolean; inline_select?: boolean; auto_load?: boolean; detection?: string | string[]; detection_styles?: Record<string, Partial<DetectionStyle>>; layout?: 'grid' | 'list'; mode_changes?: boolean }
 interface StoredEvent { entity_id: string; id: string; preview?: boolean; playback_id?: string; deletion_id?: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[]; known?: boolean }
 /** #353: detection types from the Eufy notifications Home Assistant recorded for a recording, most specific first. */
@@ -275,6 +275,8 @@ export class EufyEventsCard extends HTMLElement {
   private loadedDate = '';
   /** Day lists whose HomeBase 2 queries all ended without an error, with their cameras and the day of the request. */
   private ended = new WeakMap<StoredEvent[], EndedList>();
+  /** Every day list that loaded, with the cameras it was loaded for, so an empty day differs from a failed or unfinished load. */
+  private dayLists = new WeakMap<StoredEvent[], string[]>();
   /** Marked days of the shown month whose lists ended without an error and without recordings. */
   private unlisted = new Map<string, EndedList>();
   /** auto_load: an attach (the view opens) or page visibility trigger that has not loaded yet. It fires once the card is in view. */
@@ -586,11 +588,13 @@ export class EufyEventsCard extends HTMLElement {
       if (playing) this.closed();
       if (removed || playing || !this.previewing) { this.renderList(); if (interrupted) this.q('.status').textContent=this.stoppedText(); }
     }
+    // #509: a day without recordings renders no list, and its guard mode rows still follow the cameras.
+    if (previous.join() !== current.join() && !this.records.length) this.placeModes();
     // #499: the Select bar follows the user's role and the cameras' delete support.
     const deleteKey = `${value.user?.is_admin === true}|${current.filter(id => value.states[id]?.attributes.viewer_recording_delete === true).join()}`;
     if (deleteKey !== this.deleteKey) { this.deleteKey = deleteKey; this.renderSelection(true); }
     // #509: registries that arrive or change after a day loaded, such as after an early auto_load, give the guard mode rows their HomeBases and names. Placing the rows asks the recorder only for other Guard Mode entities.
-    if (newSession || (this.config.mode_changes === true && this.modes && (value.entities !== registry || value.devices !== devices))) this.placeModes();
+    if (newSession || (this.showsModes() && this.modes && (value.entities !== registry || value.devices !== devices))) this.placeModes();
     // A link waits for its camera, for example while the bridge restarts as the app opens.
     this.followLink();
     this.autoLoad(current);
@@ -673,6 +677,7 @@ export class EufyEventsCard extends HTMLElement {
       const status = this.q('.status');
       const previous = this.listStatus([], this.text, this.notice, !this.hasPreviews());
       if (status.textContent === previous) status.textContent = this.listStatus([]);
+      this.placeModes();
     }
     // Keep the month request. Its answer uses the latest filters.
     if (this.active && this.monthLoad && !this.monthLoad.signal.aborted && this.monthLoad === this.controller) {
@@ -813,14 +818,14 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** Incomplete history is allowed only for explicitly identified preview cameras. */
   private async dayList(date: string, signal: AbortSignal): Promise<StoredEvent[]> {
-    const list={cameras:this.allPreviews(),on:this.today()};
+    const list={cameras:this.allPreviews(),on:this.today()},asked=this.cameras();
     const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
     const allowed=new Set(this.cameras());
     if(!this.coverage(data,allowed) || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!r||!allowed.has(r.entity_id)||this.bounded(r.entity_id)!==(r.preview===true)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
     // #578: keep the type line (#412) without implying a motion event.
     // #502: a recording with a person whose name Eufy gave, or that the integration marks known, shows a recognized person.
     const records:StoredEvent[]=data.recordings.map((r:StoredEvent)=>{const listed=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=listed.length?listed:['unclassified'],person=detections.includes('person'),persons=person&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[];return {...r,detections,persons,known:person&&(r.known===true||persons.length>0)};});
-    if(data.previews_ended===true)this.ended.set(records,list);
+    this.dayLists.set(records,asked);if(data.previews_ended===true)this.ended.set(records,list);
     return records;
   }
   /** #432: an address of the view with `eufy_play`, a camera's serial or entity, and `eufy_at`, a moment with Z or an offset, opens the recording of that moment, for example from a phone alert.
@@ -1169,10 +1174,12 @@ export class EufyEventsCard extends HTMLElement {
     }
     return [...found].sort();
   }
-  /** #509: with mode_changes, asks Home Assistant's recorder once for the guard mode history of a day, for the HomeBases of the card's cameras. A failure, such as without the recorder, leaves the day without guard mode rows. */
+  /** #509: the list layout shows the guard mode changes unless mode_changes is false. The grid has no rows for them. */
+  private showsModes() { return this.config.layout === 'list' && this.config.mode_changes !== false; }
+  /** #509: asks Home Assistant's recorder once for the guard mode history of a day, for the HomeBases of the card's cameras. A failure, such as without the recorder, leaves the day without guard mode rows. */
   private requestModes(date: string) {
     const ha = this.ha, day = wall(`${date}T00:00:00`);
-    if (this.config.mode_changes !== true || !ha || !Number.isFinite(day)) return;
+    if (!this.showsModes() || !ha || !Number.isFinite(day)) return;
     const entities = this.modeEntities(this.cameras()), key = entities.join();
     if (this.modes?.date === date && this.modes.key === key) return;
     const modes = this.modes = { date, key, connection: ha.connection, userId: ha.user?.id, admin: ha.user?.is_admin, changes: [] as ModeChange[] };
@@ -1180,14 +1187,16 @@ export class EufyEventsCard extends HTMLElement {
     Promise.resolve().then(() => ha.callWS({ type: 'history/history_during_period', start_time: new Date(day - DAY_BEFORE).toISOString(), end_time: new Date(day + DAY_AFTER).toISOString(), entity_ids: entities, minimal_response: true, no_attributes: true, significant_changes_only: false, include_start_time_state: true }))
       .then(result => { if (this.modes !== modes) return; modes.changes = modeHistory(result, entities, date, ha.config?.time_zone); if (modes.changes.length) this.placeModes(); }, () => {});
   }
-  /** #509: with mode_changes, the guard mode changes of the shown day as rows between the recordings of the page, in the order of the list. A row goes with the recording after it, and the changes after the last recording in the list follow it on the last page, so each page keeps its 12 recordings. The rows show the HomeBases of the ticked cameras, and only next to recordings. */
+  /** #509: the guard mode changes of the shown day as rows between the recordings of the page, in the order of the list. A row goes with the recording after it, and the changes after the last recording in the list follow it on the last page, so each page keeps its 12 recordings. The rows show the HomeBases of the ticked cameras. A loaded day without recordings shows its changes alone, for the cameras it was loaded for. A filter without matches shows none. */
   private placeModes(records = this.filtered()) {
     const root = this.q('.tiles');
     for (const row of root.querySelectorAll(':scope > .mode-change')) row.remove();
-    if (this.config.mode_changes !== true || !this.loadedDate || !records.length) return;
+    const available = this.cameras(), ticked = this.cameraList.chosen.filter(id => available.includes(id)), empty = !this.records.length, asked = this.waiting ? undefined : this.dayLists.get(this.records);
+    const cameras = (ticked.length ? ticked : available).filter(id => !empty || asked?.includes(id));
+    if (!this.showsModes() || !this.loadedDate || !records.length && !empty || !cameras.length) return;
     if (this.modes?.date !== this.loadedDate || this.modes.key !== this.modeEntities(this.cameras()).join()) { this.requestModes(this.loadedDate); return; }
-    const available = this.cameras(), ticked = this.cameraList.chosen.filter(id => available.includes(id)), shown = new Set(this.modeEntities(ticked.length ? ticked : available));
-    const start = (record: StoredEvent) => record.start.slice(0, 19), newest = start(records[0]) >= start(records[records.length - 1]);
+    const shown = new Set(this.modeEntities(cameras));
+    const start = (record: StoredEvent) => record.start.slice(0, 19), newest = empty || start(records[0]) >= start(records[records.length - 1]);
     const changes = this.modes.changes.filter(change => shown.has(change.entity));
     const first = this.page * 12, end = Math.min(records.length, first + 12);
     // Rows join only the rendered page of these recordings. A list that is not rendered yet, such as while a recording link waits, gets them at its render.
@@ -1327,7 +1336,7 @@ export class EufyEventsCard extends HTMLElement {
         // A newer load replaced the list and shows the day as it is now, with the outcome. A newer load that stopped, for example for the calendar, names the outcome with Stopped.
         const yielded = () => { this.notice = notice; done(); this.renderSelection(); const status = this.q('.status'); if (status.textContent === this.text.stopped && !(this.pendingLoad && !this.pendingLoad.signal.aborted)) status.textContent = this.stoppedText(); };
         if (this.recordsVersion !== version) { yielded(); return; }
-        if (removed.size) { this.records = this.records.filter(record => !removed.has(record.id)); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
+        if (removed.size) { const asked = this.dayLists.get(this.records); this.records = this.records.filter(record => !removed.has(record.id)); if (asked) this.dayLists.set(this.records, asked); this.recordsVersion++; this.types(); for (const id of removed) { const url = this.urls.get(id); if (url) { URL.revokeObjectURL(url); this.urls.delete(id); } } }
         follow(false);
         let stale = false;
         if (single || failure !== undefined) {
