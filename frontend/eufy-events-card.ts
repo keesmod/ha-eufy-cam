@@ -1,4 +1,4 @@
-interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean }>; viewer_card?: boolean; viewer_recording_delete?: boolean; friendly_name?: string; serial?: string } }
+interface EventCamera { state: string; attributes: { capabilities?: Record<string, { available: boolean; reason?: string | null }>; viewer_card?: boolean; viewer_recording_delete?: boolean; friendly_name?: string; serial?: string } }
 interface EventsHA { user?: { id?: string; is_admin?: boolean }; config?: { time_zone?: string }; callWS(message: Record<string, unknown>): Promise<unknown>; language: string; states: Record<string, EventCamera>; connection: EventTarget; fetchWithAuth(path: string, init?: RequestInit): Promise<Response>; entities?: Record<string, RegistryEntity | undefined>; devices?: Record<string, RegistryDevice | undefined> }
 /** #509: an entity and a device of Home Assistant's registries, as the frontend has them. */
 interface RegistryEntity { entity_id?: string; device_id?: string | null; platform?: string; translation_key?: string | null }
@@ -349,12 +349,12 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** HomeBase 2 marks a day with activity, which need not have a recording in its list. */
   private activityMarks() {return this.cameras().some(id=>this.bounded(id));}
-  /** The cameras of the card when they can explain every mark, otherwise empty. A HomeBase 3 can have marked a day of a mixed card. So can a camera that is not on the card or is unavailable now, unless it has full recordings. */
+  /** The cameras of the card when they can explain every mark, otherwise empty. A HomeBase 3 can have marked a day of a mixed card. So can a camera that is not on the card or is unavailable now, unless it has full recordings or no HomeBase. */
   private allPreviews() {
     const {states={},entities={}}=this.ha??{},cameras=this.cameras();
     const known=[...Object.keys(states).filter(id=>states[id].attributes.viewer_card),...Object.keys(entities).filter(id=>entities[id]?.platform==='eufy_viewer')];
-    return cameras.every(id=>this.bounded(id)) && known.every(id=>!id.startsWith('camera.')||cameras.includes(id)||
-      states[id]?.attributes.capabilities?.recordings?.available===true) ? cameras.join() : '';
+    const elsewhere=(id:string)=>{const access=states[id]?.attributes.capabilities?.recordings;return access?.available===true||!!access?.reason?.startsWith('standalone_');};
+    return cameras.every(id=>this.bounded(id)) && known.every(id=>!id.startsWith('camera.')||cameras.includes(id)||elsewhere(id)) ? cameras.join() : '';
   }
   /** The loaded day when it ended without an error and without recordings, of any camera or type. */
   private emptyDay() {return this.records.length ? undefined : this.ended.get(this.records);}

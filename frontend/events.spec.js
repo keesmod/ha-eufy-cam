@@ -2867,6 +2867,18 @@ test('a HomeBase 2 dot is hollow only while the list covers every camera',async(
   await expect(page.locator('.unlisted')).toHaveText(['5']);
 });
 
+for(const [reason,hollow] of [['standalone_recordings_unverified',['5']],['camera_media_unverified',[]]])
+test('a camera without recordings, '+reason+', '+(hollow.length?'cannot have marked':'can have marked')+' a HomeBase 2 day',async({page})=>{
+  await homeBase2(page);
+  await page.evaluate(reason=>{
+    card.hass={...card.ha,states:{...card.ha.states,'camera.other':{state:'idle',attributes:{viewer_card:true,capabilities:{recordings:{available:false,status:'unsupported',reason}}}}}};
+  },reason);
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.status')).toContainText('may be missing');
+  await expect(page.locator('.unlisted')).toHaveText(hollow);
+});
+
 test('an empty reload that did not end normally keeps a hollow HomeBase 2 dot',async({page})=>{
   const days={};
   await homeBase2(page,{days});

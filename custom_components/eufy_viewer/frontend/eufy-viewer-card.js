@@ -2445,8 +2445,8 @@ export class EufyEventsCard extends HTMLElement {
     allPreviews() {
         const { states = {}, entities = {} } = this.ha ?? {}, cameras = this.cameras();
         const known = [...Object.keys(states).filter(id => states[id].attributes.viewer_card), ...Object.keys(entities).filter(id => entities[id]?.platform === 'eufy_viewer')];
-        return cameras.every(id => this.bounded(id)) && known.every(id => !id.startsWith('camera.') || cameras.includes(id) ||
-            states[id]?.attributes.capabilities?.recordings?.available === true) ? cameras.join() : '';
+        const elsewhere = (id) => { const access = states[id]?.attributes.capabilities?.recordings; return access?.available === true || !!access?.reason?.startsWith('standalone_'); };
+        return cameras.every(id => this.bounded(id)) && known.every(id => !id.startsWith('camera.') || cameras.includes(id) || elsewhere(id)) ? cameras.join() : '';
     }
     emptyDay() { return this.records.length ? undefined : this.ended.get(this.records); }
     playbackId(row) {
