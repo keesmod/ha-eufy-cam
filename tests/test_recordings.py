@@ -640,7 +640,7 @@ async def test_bounded_camera_history_and_no_delete(
         thumbnail.assert_awaited_once_with("CAM123", CLIP)
         summary = await (await client.get(url + "&summary=types")).json()
         assert summary == {
-            "types": {"camera.front_door": ["motion"]},
+            "types": {"camera.front_door": ["unclassified"]},
             "complete": False,
             "preview_entities": ["camera.front_door"],
         }

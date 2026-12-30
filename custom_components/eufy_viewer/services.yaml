@@ -1,0 +1,13 @@
+get_detection_history:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: eufy_viewer
+              domain: camera
+    date:
+      selector:
+        date:

@@ -181,6 +181,7 @@ def test_every_error_code_has_a_message_in_each_language():
         | {"enable_bridge_unreachable", "enable_failed"}
         | set(SETTING_ERROR_KEYS.values())
         | {"setting_bridge_unreachable", "setting_invalid_time"}
+        | {"history_rate_limit", "history_unavailable"}
     )
     assert {preset_error_key(code) for code in PRESET_ERRORS} == {
         "preset_capability_unavailable",

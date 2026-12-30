@@ -18,10 +18,9 @@ from datetime import datetime, timedelta, tzinfo
 from functools import partial
 from typing import Any
 
-from aiohttp import web
+from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_READ
-from homeassistant.components.http.const import KEY_HASS, KEY_HASS_USER
-from homeassistant.core import State
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -56,6 +55,9 @@ GENERIC_SET = frozenset(GENERIC)
 # maintainer's HomeBase 3 each notification came 3 to 10 s after its clip began.
 EARLY = timedelta(seconds=2)
 LATE = timedelta(seconds=30)
+# Recorder indexes arrival, Eufy reports occurrence. Allow delayed notifications
+# across local midnight without widening the match interval of a recording.
+RECORDER_PADDING = timedelta(minutes=15)
 QUERY_TIMEOUT = 10
 
 
@@ -161,22 +163,43 @@ def assign(
     `zone`, Home Assistant's time zone, which must match the HomeBase's.
     """
     clips: dict[str, list[tuple[datetime, datetime, dict[str, Any]]]] = {}
+    # Handles are random per row. Match duplicate windows once while keeping
+    # each media handle and respecting the station's own doorbell marks.
+    windows: dict[tuple[str, datetime, datetime, bool], dict[str, Any]] = {}
+    copies: list[tuple[dict[str, Any], dict[str, Any]]] = []
     rung: set[int] = set()
     for recording in recordings:
         recording["detections"] = []
         recording["persons"] = []
         recording["known"] = False
-        if recording.pop("ring", False) is True:
-            rung.add(id(recording))
         start = _local(recording.get("start"), zone)
         end = _local(recording.get("end"), zone)
+        ring = recording.pop("ring", False) is True
+        original = recording
         if start is not None and end is not None:
-            clips.setdefault(recording["entity_id"], []).append((start, end, recording))
+            entity = recording["entity_id"]
+            # Equal wall times can represent different clips at a clock change.
+            if start.utcoffset() == start.replace(fold=1).utcoffset():
+                original = windows.setdefault((entity, start, end, ring), recording)
+            if recording is original:
+                clips.setdefault(entity, []).append((start, end, recording))
+            else:
+                copies.append((recording, original))
+        if ring:
+            rung.add(id(original))
     found: dict[int, set[str]] = {}
     for entity_id, camera_clips in clips.items():
-        camera_clips.sort(key=lambda clip: clip[0])
+        # bisect_right picks the last row of the newest start. At that start,
+        # prefer the longest window and then an unmarked clip. Bridge order
+        # breaks ties by random media handle and can change on each read.
+        camera_clips.sort(key=lambda c: (c[0], c[1], id(c[2]) not in rung))
         starts = [clip[0] for clip in camera_clips]
-        rings = [clip[0] for clip in camera_clips if id(clip[2]) in rung]
+        ring_ends = {
+            start: max(start, end)
+            for start, end, clip in camera_clips
+            if id(clip) in rung
+        }
+        rings = list(ring_ends)
         for moment, kind, name, known in notifications.get(entity_id, []):
             if kind == "ring" and rings:
                 ring_idx = bisect.bisect_right(rings, moment + EARLY)
@@ -186,6 +209,13 @@ def assign(
             if index < 0:
                 continue
             start, end, recording = camera_clips[index]
+            # A matching marked clip at the same start already has this ring.
+            if (
+                kind == "ring"
+                and start in ring_ends
+                and moment <= ring_ends[start] + LATE
+            ):
+                continue
             if moment <= max(start, end) + LATE:
                 found.setdefault(id(recording), set()).add(kind)
                 if kind == "stranger":
@@ -206,37 +236,40 @@ def assign(
         if merged - GENERIC_SET:
             merged -= GENERIC_SET
         recording["detections"] = [kind for kind in TYPES if kind in merged]
+    for duplicate, original in copies:
+        duplicate["detections"] = original["detections"].copy()
+        duplicate["persons"] = original["persons"].copy()
+        duplicate["known"] = original["known"]
 
 
 def notification_sources(
-    request: web.Request, cameras: Mapping[str, str]
+    hass: HomeAssistant, user: User | None, cameras: Mapping[str, str]
 ) -> dict[str, str]:
     """Resolve currently readable event entities to their camera entities."""
-    hass = request.app[KEY_HASS]
     if "recorder" not in hass.config.components:
         return {}
     registry = er.async_get(hass)
-    permissions = request[KEY_HASS_USER].permissions
     events: dict[str, str] = {}
     for serial, camera in cameras.items():
         event = registry.async_get_entity_id("event", DOMAIN, f"{serial}_event")
-        if event and permissions.check_entity(event, POLICY_READ):
+        if event and (
+            user is None or user.permissions.check_entity(event, POLICY_READ)
+        ):
             events[event] = camera
     return events
 
 
 async def notifications_for(
-    request: web.Request, events: Mapping[str, str], day: str
+    hass: HomeAssistant, events: Mapping[str, str], day: str
 ) -> dict[str, list[Notice]]:
     """Read labels for authorized event entities. Missing labels never block video."""
     if not events:
         return {}
-    hass = request.app[KEY_HASS]
     zone = dt_util.get_default_time_zone()
     try:
         first = datetime.fromisoformat(day).replace(tzinfo=zone)
-        start = first - timedelta(minutes=1)
-        end = first + timedelta(days=1) + LATE + timedelta(minutes=1)
+        start = first - RECORDER_PADDING
+        end = first + timedelta(days=1) + RECORDER_PADDING
     except ValueError, OverflowError:
         # The date pattern admits 2026-02-30, 0001-01-01 and 9999-12-31.
         return {}
@@ -266,3 +299,57 @@ async def notifications_for(
         )
         for event, camera in events.items()
     }
+
+
+def detection_history(
+    day: str,
+    entities: list[str],
+    recordings: list[dict[str, Any]],
+    notifications: Mapping[str, list[Notice]],
+    partial: set[str],
+) -> dict[str, Any]:
+    """Summarize observations without manufacturing events from recording times."""
+    zone = dt_util.get_default_time_zone()
+    latest: dict[str, dict[str, datetime]] = {entity: {} for entity in entities}
+
+    def remember(entity: str, kind: str, moment: datetime) -> None:
+        # The recorder window includes padding to match clips around midnight.
+        if moment.astimezone(zone).date().isoformat() != day:
+            return
+        utc = dt_util.as_utc(moment)
+        previous = latest[entity].get(kind)
+        if previous is None or utc > previous:
+            latest[entity][kind] = utc
+
+    for entity, notices in notifications.items():
+        for moment, kind, _, _ in notices:
+            if kind in ("motion", "person", "stranger", "vehicle"):
+                remember(entity, "person" if kind == "stranger" else kind, moment)
+
+    for row in recordings:
+        start = _local(row["start"], zone)
+        # A local timestamp has no offset. Never guess which occurrence of a
+        # repeated clock hour was recorded, or map a missing hour to another one.
+        if (
+            start is None
+            or start.date().isoformat() != day
+            or start.utcoffset() != start.replace(fold=1).utcoffset()
+        ):
+            partial.add(row["entity_id"])
+            continue
+        remember(row["entity_id"], "recording", start)
+        if not row["detections"]:
+            remember(row["entity_id"], "unclassified", start)
+
+    fields = ("motion", "person", "vehicle", "recording", "unclassified")
+    cameras = {}
+    for entity, times in latest.items():
+        cameras[entity] = {
+            "recordings_complete": entity not in partial,
+            "recorder_read": entity in notifications,
+            **{
+                f"last_{kind}": times[kind].isoformat() if kind in times else None
+                for kind in fields
+            },
+        }
+    return {"source": "history", "date": day, "cameras": cameras}

@@ -129,7 +129,13 @@ test('a failed or empty day says so in English and Dutch, and Show recordings tr
   await page.route('**/api/eufy_viewer/events?**', route => route.fulfill({json:{recordings:[],complete:true}}));
   await events(page).getByRole('button',{name:'Show recordings',exact:true}).click();
   await expect(listStatus(page)).toHaveText('No recordings for this camera and day.');
+  await expect(events(page).locator('.show')).toBeVisible();
+  expect(await lists(page)).toHaveLength(2);
+  await page.route('**/api/eufy_viewer/events?**', route => route.fulfill({json:{recordings:rows,complete:true}}));
+  await events(page).getByRole('button',{name:'Show recordings',exact:true}).click();
+  await expect(events(page).locator('.event-type')).toHaveText('Person: Peter');
   await expect(events(page).locator('.show')).toBeHidden();
+  expect(await lists(page)).toHaveLength(3);
   await page.route('**/api/eufy_viewer/events?**', route => route.fulfill({status:503,json:{error:'secret token'}}));
   await page.evaluate(()=>{ card.hass={...card._hass,language:'nl'}; });
   await expect(page.getByRole('button',{name:'Opnames sluiten',exact:true})).toBeVisible();
