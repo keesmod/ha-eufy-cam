@@ -189,9 +189,17 @@ def assign(
             rung.add(id(original))
     found: dict[int, set[str]] = {}
     for entity_id, camera_clips in clips.items():
-        camera_clips.sort(key=lambda clip: clip[0])
+        # bisect_right picks the last row of the newest start. At that start,
+        # prefer the longest window and then an unmarked clip. Bridge order
+        # breaks ties by random media handle and can change on each read.
+        camera_clips.sort(key=lambda c: (c[0], c[1], id(c[2]) not in rung))
         starts = [clip[0] for clip in camera_clips]
-        rings = [clip[0] for clip in camera_clips if id(clip[2]) in rung]
+        ring_ends = {
+            start: max(start, end)
+            for start, end, clip in camera_clips
+            if id(clip) in rung
+        }
+        rings = list(ring_ends)
         for moment, kind, name, known in notifications.get(entity_id, []):
             if kind == "ring" and rings:
                 ring_idx = bisect.bisect_right(rings, moment + EARLY)
@@ -201,6 +209,13 @@ def assign(
             if index < 0:
                 continue
             start, end, recording = camera_clips[index]
+            # A matching marked clip at the same start already has this ring.
+            if (
+                kind == "ring"
+                and start in ring_ends
+                and moment <= ring_ends[start] + LATE
+            ):
+                continue
             if moment <= max(start, end) + LATE:
                 found.setdefault(id(recording), set()).add(kind)
                 if kind == "stranger":

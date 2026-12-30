@@ -287,3 +287,33 @@ async def test_late_notice_belongs_only_to_its_occurrence_day(
         coordinator.next_history_query -= 60
         today = (await get_history(hass, day="2026-12-04"))["cameras"][CAMERA]
         assert today["recorder_read"] and today["last_person"] is None
+
+
+@pytest.mark.parametrize("ring_position", [0, 1, 2])
+@pytest.mark.parametrize("ring_end", ["08:00:05", "08:00:59"])
+async def test_same_start_windows_ignore_handle_order(
+    recorder_mock, hass, hass_client, viewer_setup, ring_position, ring_end
+):
+    """Identical input times in any order must yield the same labels and history."""
+    await hass.config.async_set_time_zone("UTC")
+    event = er.async_get(hass).async_get_entity_id("event", DOMAIN, "CAM123_event")
+    record(hass, event, DAY + "T08:00:01+00:00", "ring")
+    record(hass, event, DAY + "T08:00:40+00:00", "person")
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    window = (DAY + "T08:00:00", DAY + "T08:00:59")
+    data = bridge_rows(window, window, (window[0], DAY + "T" + ring_end))
+    rows = data["recordings"]
+    rows.insert(ring_position, {**rows.pop(), "ring": True})
+    client = await hass_client()
+    with patch.object(viewer_setup.runtime_data.api, "request", return_value=data):
+        camera = (await get_history(hass))["cameras"][CAMERA]
+        assert camera["last_unclassified"] is None
+        url = f"/api/eufy_viewer/events?entities={CAMERA}&date={DAY}"
+        listed = (await (await client.get(url)).json())["recordings"]
+        for index, row in enumerate(listed):
+            assert row["detections"] == (
+                ["ring"] if index == ring_position else ["person"]
+            )
+        summary = await (await client.get(url + "&summary=types")).json()
+        assert summary["types"] == {CAMERA: ["person", "ring"]}

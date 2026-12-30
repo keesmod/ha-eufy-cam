@@ -452,7 +452,10 @@ with these limits:
   zone, so the HomeBase and Home Assistant need the same time zone.
 - A notification labels the newest recording of its camera that began at most
   2 seconds after it, when it came no later than 30 seconds after that
-  recording ended. A more specific type replaces **Motion** and **Radar
+  recording ended. For simultaneous starts, the longest clip takes the label.
+  If the durations also match, the clip without a doorbell mark takes it.
+  A matching doorbell mark takes priority for a ring.
+  A more specific type replaces **Motion** and **Radar
   motion**. On the tested HomeBase 3 each notification came 3 to 10 seconds
   after its recording began.
 
