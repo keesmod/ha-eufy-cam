@@ -2382,8 +2382,8 @@ export class EufyEventsCard extends HTMLElement {
     typeList;
     pendingLoad;
     loadedDate = '';
-    ended = new WeakSet();
-    unlisted = new Set();
+    ended = new WeakMap();
+    unlisted = new Map();
     autoPending = false;
     inView = false;
     autoDate = '';
@@ -2442,12 +2442,13 @@ export class EufyEventsCard extends HTMLElement {
             listed.every(id => typeof id === 'string' && expected.delete(id));
     }
     activityMarks() { return this.cameras().some(id => this.bounded(id)); }
-    listsAllPreviews() {
-        const states = this.ha?.states ?? {}, cameras = new Set(this.cameras());
-        return cameras.size > 0 && [...cameras].every(id => this.bounded(id)) &&
-            Object.keys(states).every(id => !id.startsWith('camera.') || !states[id].attributes.viewer_card || !this.bounded(id) || cameras.has(id));
+    allPreviews() {
+        const { states = {}, entities = {} } = this.ha ?? {}, cameras = this.cameras();
+        const known = [...Object.keys(states).filter(id => states[id].attributes.viewer_card), ...Object.keys(entities).filter(id => entities[id]?.platform === 'eufy_viewer')];
+        return cameras.every(id => this.bounded(id)) && known.every(id => !id.startsWith('camera.') || cameras.includes(id) ||
+            states[id]?.attributes.capabilities?.recordings?.available === true) ? cameras.join() : '';
     }
-    emptyDay() { return !this.records.length && this.ended.has(this.records); }
+    emptyDay() { return this.records.length ? undefined : this.ended.get(this.records); }
     playbackId(row) {
         if (!row.preview)
             return this.bounded(row.entity_id) ? undefined : row.id;
@@ -3107,6 +3108,7 @@ export class EufyEventsCard extends HTMLElement {
         this.pendingLoad = this.controller;
     }
     async dayList(date, signal) {
+        const list = { cameras: this.allPreviews(), on: this.today() };
         const data = await (await this.fetch(`${this.query()}&date=${date}`, signal)).json();
         signal.throwIfAborted();
         const allowed = new Set(this.cameras());
@@ -3114,7 +3116,7 @@ export class EufyEventsCard extends HTMLElement {
             throw new Error('history_incomplete');
         const records = data.recordings.map((r) => { const listed = Array.isArray(r.detections) ? r.detections.filter(type => DETECTIONS.includes(type)) : [], detections = listed.length ? listed : ['motion'], person = detections.includes('person'), persons = person && Array.isArray(r.persons) ? r.persons.filter(name => typeof name === 'string' && PERSON_NAME.test(name)) : []; return { ...r, detections, persons, known: person && (r.known === true || persons.length > 0) }; });
         if (data.previews_ended === true)
-            this.ended.add(records);
+            this.ended.set(records, list);
         return records;
     }
     followLink = () => {
@@ -3306,8 +3308,11 @@ export class EufyEventsCard extends HTMLElement {
             this.marked = month;
             if (this.calendarReady && this.freshDayVersion === this.recordsVersion)
                 this.rememberDay();
-            else if (this.emptyDay() && this.loadedDate !== this.today())
-                this.unlisted.add(this.loadedDate);
+            else {
+                const empty = this.emptyDay();
+                if (empty && this.loadedDate < empty.on)
+                    this.unlisted.set(this.loadedDate, empty);
+            }
             this.updateMarks();
             if (this.refreshAfterMonth) {
                 this.refreshAfterMonth = false;
@@ -3349,13 +3354,14 @@ export class EufyEventsCard extends HTMLElement {
     }
     updateMarks() {
         const chosen = this.typeList.chosen, cameras = this.cameraList.chosen;
-        const activity = !chosen.length && this.activityMarks(), whole = activity && this.listsAllPreviews();
+        const activity = !chosen.length && this.activityMarks(), covered = activity ? this.allPreviews() : '', today = this.today();
         let hollow = false;
         for (const button of this.q('.days').querySelectorAll('.day')) {
             const day = button.dataset.day;
             const marked = this.days.has(day) && (!chosen.length || [...(this.dayTypes.get(day) ?? [])].some(([camera, types]) => (!cameras.length || cameras.includes(camera)) && chosen.some(type => types.has(type))));
             button.classList.toggle('marked', marked);
-            const unlisted = marked && whole && this.unlisted.has(day);
+            const empty = this.unlisted.get(day);
+            const unlisted = marked && !!covered && empty?.cameras === covered && (day < empty.on || day === today);
             hollow ||= unlisted;
             button.classList.toggle('unlisted', unlisted);
             const label = unlisted ? this.text.calendarUnlisted.slice(2) : activity ? this.text.calendarActivity.slice(2) : this.text.results;
@@ -3380,9 +3386,10 @@ export class EufyEventsCard extends HTMLElement {
             this.days.add(this.loadedDate);
         if (!this.days.has(this.loadedDate))
             return;
-        if (this.emptyDay())
-            this.unlisted.add(this.loadedDate);
-        else
+        const empty = this.emptyDay();
+        if (empty)
+            this.unlisted.set(this.loadedDate, empty);
+        else if (this.records.length)
             this.unlisted.delete(this.loadedDate);
         const types = new Map();
         for (const record of this.records) {

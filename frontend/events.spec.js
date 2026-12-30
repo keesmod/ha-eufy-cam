@@ -2833,6 +2833,55 @@ test('reopening the calendar fills the dot of an empty today, which can have new
   await expect(page.locator('.unlisted')).toHaveCount(0);
 });
 
+test('a list of today no longer hollows its dot after midnight',async({page})=>{
+  await homeBase2(page,{today:5});
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.unlisted')).toHaveText(['5']);
+  await fakeNow(page,2026,8,6,8,0);
+  await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+  await page.locator('summary').click();
+  await openCalendar(page);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.unlisted')).toHaveText(['5']);
+});
+
+test('a HomeBase 2 dot is hollow only while the list covers every camera',async({page})=>{
+  await homeBase2(page);
+  const garden=available=>page.evaluate(available=>{
+    window.garden??=card.ha.states['camera.garden'];
+    card.hass={...card.ha,entities:{'camera.garden':{entity_id:'camera.garden',platform:'eufy_viewer'}},
+      states:{...card.ha.states,'camera.garden':available?window.garden:{state:'unavailable',attributes:{}}}};
+  },available);
+  await garden(false);
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+  // The camera returns, which closes the calendar. The shown list never requested its recordings.
+  await garden(true);
+  await openCalendar(page);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.unlisted')).toHaveText(['5']);
+});
+
+test('an empty reload that did not end normally keeps a hollow HomeBase 2 dot',async({page})=>{
+  const days={};
+  await homeBase2(page,{days});
+  await openCalendar(page);
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.unlisted')).toHaveText(['5']);
+  days['2026-09-05']={previews_ended:undefined};
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.unlisted')).toHaveText(['5']);
+  days['2026-09-05']={recordings:[{...rows[0],preview:true}]};
+  await openDay(page,'2026-09-05');
+  await expect(page.locator('.event')).toHaveCount(1);
+  await expect(page.locator('.unlisted')).toHaveCount(0);
+});
+
 test('a camera or type filter does not hollow a HomeBase 2 day with recordings',async({page})=>{
   await homeBase2(page,{days:{'2026-09-05':{recordings:[{...rows[0],preview:true}]}}});
   await openCalendar(page);

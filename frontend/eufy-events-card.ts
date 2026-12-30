@@ -7,6 +7,8 @@ interface RegistryDevice { name?: string | null; name_by_user?: string | null; v
 interface ModeChange { entity: string; wall: string; state: string }
 /** #432: the recording a link asks for. `wall` is its moment on the HomeBase clock, as milliseconds of that local time read as UTC. `before` is the day before, for a moment just after midnight. */
 interface RecordingLink { entity: string; wall: number; until: number; before?: string }
+/** What an ended HomeBase 2 list covers: its cameras, as `allPreviews` gives them, and the day it was requested on. */
+interface EndedList { cameras: string; on: string }
 /** #502: how a tile shows a detection type. `icon` is a Home Assistant icon such as mdi:walk, or none. `color` is a Home Assistant theme colour such as red, or a CSS colour. */
 interface DetectionStyle { icon: string; color: string }
 /** #509: layout grid shows the recordings as tiles, list as rows like the Eufy app. mode_changes adds the HomeBase guard mode changes to the list. */
@@ -271,10 +273,10 @@ export class EufyEventsCard extends HTMLElement {
   /** The day load that has not set its recordings yet. A filter change meanwhile applies when they arrive. */
   private pendingLoad?: AbortController;
   private loadedDate = '';
-  /** Day lists whose HomeBase 2 queries all ended without an error. */
-  private ended = new WeakSet<StoredEvent[]>();
+  /** Day lists whose HomeBase 2 queries all ended without an error, with their cameras and the day of the request. */
+  private ended = new WeakMap<StoredEvent[], EndedList>();
   /** Marked days of the shown month whose lists ended without an error and without recordings. */
-  private unlisted = new Set<string>();
+  private unlisted = new Map<string, EndedList>();
   /** auto_load: an attach (the view opens) or page visibility trigger that has not loaded yet. It fires once the card is in view. */
   private autoPending = false;
   private inView = false;
@@ -347,14 +349,15 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** HomeBase 2 marks a day with activity, which need not have a recording in its list. */
   private activityMarks() {return this.cameras().some(id=>this.bounded(id));}
-  /** Whether an empty list covers every HomeBase 2 camera of the marks. A HomeBase 3 can have marked a day of a mixed card, and an unconfigured camera a day of a limited one. */
-  private listsAllPreviews() {
-    const states=this.ha?.states??{},cameras=new Set(this.cameras());
-    return cameras.size>0 && [...cameras].every(id=>this.bounded(id)) &&
-      Object.keys(states).every(id=>!id.startsWith('camera.')||!states[id].attributes.viewer_card||!this.bounded(id)||cameras.has(id));
+  /** The cameras of the card when they can explain every mark, otherwise empty. A HomeBase 3 can have marked a day of a mixed card. So can a camera that is not on the card or is unavailable now, unless it has full recordings. */
+  private allPreviews() {
+    const {states={},entities={}}=this.ha??{},cameras=this.cameras();
+    const known=[...Object.keys(states).filter(id=>states[id].attributes.viewer_card),...Object.keys(entities).filter(id=>entities[id]?.platform==='eufy_viewer')];
+    return cameras.every(id=>this.bounded(id)) && known.every(id=>!id.startsWith('camera.')||cameras.includes(id)||
+      states[id]?.attributes.capabilities?.recordings?.available===true) ? cameras.join() : '';
   }
-  /** The loaded day ended without an error and without recordings, of any camera or type. */
-  private emptyDay() {return !this.records.length && this.ended.has(this.records);}
+  /** The loaded day when it ended without an error and without recordings, of any camera or type. */
+  private emptyDay() {return this.records.length ? undefined : this.ended.get(this.records);}
   private playbackId(row:StoredEvent) {
     if (!row.preview) return this.bounded(row.entity_id) ? undefined : row.id;
     const access=this.ha?.states[row.entity_id]?.attributes.capabilities?.recordingPlayback;
@@ -804,13 +807,14 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** Incomplete history is allowed only for explicitly identified preview cameras. */
   private async dayList(date: string, signal: AbortSignal): Promise<StoredEvent[]> {
+    const list={cameras:this.allPreviews(),on:this.today()};
     const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
     const allowed=new Set(this.cameras());
     if(!this.coverage(data,allowed) || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!r||!allowed.has(r.entity_id)||this.bounded(r.entity_id)!==(r.preview===true)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
     // #412: a recording without a known notification type shows and filters as Motion, the generic type, so every tile has a type line.
     // #502: a recording with a person whose name Eufy gave, or that the integration marks known, shows a recognized person.
     const records:StoredEvent[]=data.recordings.map((r:StoredEvent)=>{const listed=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=listed.length?listed:['motion'],person=detections.includes('person'),persons=person&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[];return {...r,detections,persons,known:person&&(r.known===true||persons.length>0)};});
-    if(data.previews_ended===true)this.ended.add(records);
+    if(data.previews_ended===true)this.ended.set(records,list);
     return records;
   }
   /** #432: an address of the view with `eufy_play`, a camera's serial or entity, and `eufy_at`, a moment with Z or an offset, opens the recording of that moment, for example from a phone alert.
@@ -981,9 +985,12 @@ export class EufyEventsCard extends HTMLElement {
       this.marked = month;
       // Only a day confirmed during this lookup can supplement its result.
       if (this.calendarReady && this.freshDayVersion === this.recordsVersion) this.rememberDay();
-      // The shown empty day keeps its hollow dot, except today, which can have
-      // new activity since its list loaded.
-      else if (this.emptyDay() && this.loadedDate !== this.today()) this.unlisted.add(this.loadedDate);
+      else {
+        // The shown empty day keeps its hollow dot, unless its list loaded on
+        // that day itself, which can have new activity since.
+        const empty = this.emptyDay();
+        if (empty && this.loadedDate < empty.on) this.unlisted.set(this.loadedDate, empty);
+      }
       this.updateMarks();
       if (this.refreshAfterMonth) {
         this.refreshAfterMonth = false;
@@ -1020,14 +1027,15 @@ export class EufyEventsCard extends HTMLElement {
   /** Change only the dots and their accessible labels, keeping keyboard focus on the day. */
   private updateMarks() {
     const chosen = this.typeList.chosen, cameras = this.cameraList.chosen;
-    const activity = !chosen.length && this.activityMarks(), whole = activity && this.listsAllPreviews();
+    const activity = !chosen.length && this.activityMarks(), covered = activity ? this.allPreviews() : '', today = this.today();
     let hollow = false;
     for (const button of this.q('.days').querySelectorAll<HTMLButtonElement>('.day')) {
       const day = button.dataset.day!;
       const marked = this.days.has(day) && (!chosen.length || [...(this.dayTypes.get(day) ?? [])].some(
         ([camera, types]) => (!cameras.length || cameras.includes(camera)) && chosen.some(type => types.has(type))));
       button.classList.toggle('marked', marked);
-      const unlisted = marked && whole && this.unlisted.has(day);
+      const empty = this.unlisted.get(day);
+      const unlisted = marked && !!covered && empty?.cameras === covered && (day < empty.on || day === today);
       hollow ||= unlisted;
       button.classList.toggle('unlisted', unlisted);
       const label = unlisted ? this.text.calendarUnlisted.slice(2) : activity ? this.text.calendarActivity.slice(2) : this.text.results;
@@ -1050,7 +1058,9 @@ export class EufyEventsCard extends HTMLElement {
     // camera selection cannot disprove a HomeBase-wide mark for All types.
     if (this.records.length) this.days.add(this.loadedDate);
     if (!this.days.has(this.loadedDate)) return;
-    if (this.emptyDay()) this.unlisted.add(this.loadedDate); else this.unlisted.delete(this.loadedDate);
+    // An empty list that did not end normally says nothing new.
+    const empty = this.emptyDay();
+    if (empty) this.unlisted.set(this.loadedDate, empty); else if (this.records.length) this.unlisted.delete(this.loadedDate);
     const types = new Map<string, Set<string>>();
     for (const record of this.records) {
       const values = types.get(record.entity_id) ?? new Set<string>();
