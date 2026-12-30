@@ -598,7 +598,29 @@
       }
     }
   },
+  "services": {
+    "get_detection_history": {
+      "name": "Get detection history",
+      "description": "Read the latest detection and recording times per camera. Select all cameras together, at most once per minute per bridge.",
+      "fields": {
+        "entity_id": {
+          "name": "Cameras",
+          "description": "Cameras that support recording history."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Day in the Home Assistant time zone. Defaults to today."
+        }
+      }
+    }
+  },
   "exceptions": {
+    "history_rate_limit": {
+      "message": "Allow one minute between requests per bridge. Select the cameras together."
+    },
+    "history_unavailable": {
+      "message": "History unavailable. Check the cameras and bridge and try again later."
+    },
     "snapshot_refresh_capability_unavailable": {
       "message": "This camera cannot refresh its snapshot on its current connection."
     },

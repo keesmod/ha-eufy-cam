@@ -598,7 +598,29 @@
       }
     }
   },
+  "services": {
+    "get_detection_history": {
+      "name": "Detectiegeschiedenis ophalen",
+      "description": "Haalt de laatste detectie- en opnametijden per camera op. Kies alle camera’s samen, maximaal één keer per minuut per bridge.",
+      "fields": {
+        "entity_id": {
+          "name": "Camera’s",
+          "description": "Camera’s met toegang tot opnames."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Dag in de tijdzone van Home Assistant. Standaard vandaag."
+        }
+      }
+    }
+  },
   "exceptions": {
+    "history_rate_limit": {
+      "message": "Wacht een minuut tussen aanvragen per bridge. Kies de camera’s samen."
+    },
+    "history_unavailable": {
+      "message": "Geschiedenis niet beschikbaar. Controleer de camera’s en de bridge en probeer het later opnieuw."
+    },
     "snapshot_refresh_capability_unavailable": {
       "message": "Deze camera kan de snapshot via de huidige verbinding niet vernieuwen."
     },

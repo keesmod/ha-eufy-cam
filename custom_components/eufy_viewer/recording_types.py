@@ -18,10 +18,9 @@ from datetime import datetime, timedelta, tzinfo
 from functools import partial
 from typing import Any
 
-from aiohttp import web
+from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_READ
-from homeassistant.components.http.const import KEY_HASS, KEY_HASS_USER
-from homeassistant.core import State
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -209,29 +208,28 @@ def assign(
 
 
 def notification_sources(
-    request: web.Request, cameras: Mapping[str, str]
+    hass: HomeAssistant, user: User | None, cameras: Mapping[str, str]
 ) -> dict[str, str]:
     """Resolve currently readable event entities to their camera entities."""
-    hass = request.app[KEY_HASS]
     if "recorder" not in hass.config.components:
         return {}
     registry = er.async_get(hass)
-    permissions = request[KEY_HASS_USER].permissions
     events: dict[str, str] = {}
     for serial, camera in cameras.items():
         event = registry.async_get_entity_id("event", DOMAIN, f"{serial}_event")
-        if event and permissions.check_entity(event, POLICY_READ):
+        if event and (
+            user is None or user.permissions.check_entity(event, POLICY_READ)
+        ):
             events[event] = camera
     return events
 
 
 async def notifications_for(
-    request: web.Request, events: Mapping[str, str], day: str
+    hass: HomeAssistant, events: Mapping[str, str], day: str
 ) -> dict[str, list[Notice]]:
     """Read labels for authorized event entities. Missing labels never block video."""
     if not events:
         return {}
-    hass = request.app[KEY_HASS]
     zone = dt_util.get_default_time_zone()
     try:
         first = datetime.fromisoformat(day).replace(tzinfo=zone)
@@ -266,3 +264,57 @@ async def notifications_for(
         )
         for event, camera in events.items()
     }
+
+
+def detection_history(
+    day: str,
+    entities: list[str],
+    recordings: list[dict[str, Any]],
+    notifications: Mapping[str, list[Notice]],
+    partial: set[str],
+) -> dict[str, Any]:
+    """Summarize observations without manufacturing events from recording times."""
+    zone = dt_util.get_default_time_zone()
+    latest: dict[str, dict[str, datetime]] = {entity: {} for entity in entities}
+
+    def remember(entity: str, kind: str, moment: datetime) -> None:
+        # The recorder window includes padding to match clips around midnight.
+        if moment.astimezone(zone).date().isoformat() != day:
+            return
+        utc = dt_util.as_utc(moment)
+        previous = latest[entity].get(kind)
+        if previous is None or utc > previous:
+            latest[entity][kind] = utc
+
+    for entity, notices in notifications.items():
+        for moment, kind, _, _ in notices:
+            if kind in ("motion", "person", "stranger", "vehicle"):
+                remember(entity, "person" if kind == "stranger" else kind, moment)
+
+    for row in recordings:
+        start = _local(row["start"], zone)
+        # A local timestamp has no offset. Never guess which occurrence of a
+        # repeated clock hour was recorded, or map a missing hour to another one.
+        if (
+            start is None
+            or start.date().isoformat() != day
+            or start.utcoffset() != start.replace(fold=1).utcoffset()
+        ):
+            partial.add(row["entity_id"])
+            continue
+        remember(row["entity_id"], "recording", start)
+        if not row["detections"]:
+            remember(row["entity_id"], "unclassified", start)
+
+    fields = ("motion", "person", "vehicle", "recording", "unclassified")
+    cameras = {}
+    for entity, times in latest.items():
+        cameras[entity] = {
+            "recordings_complete": entity not in partial,
+            "recorder_read": entity in notifications,
+            **{
+                f"last_{kind}": times[kind].isoformat() if kind in times else None
+                for kind in fields
+            },
+        }
+    return {"source": "history", "date": day, "cameras": cameras}

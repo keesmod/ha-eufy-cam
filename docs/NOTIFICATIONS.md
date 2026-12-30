@@ -206,11 +206,83 @@ that shows the camera takes the link. The Recordings dialog of the camera card
 ignores it. A link whose time is missing or not valid opens nothing, and the
 card shows "This recording link has no valid time." until it loads a day.
 
+## Detection history
+
+From integration 0.8.75, open **Developer tools** → **Actions** and run
+**Eufy Security Viewer → Get detection history**. Choose one or more cameras
+and an optional date. The default is today in Home Assistant's time zone.
+The HomeBase should use the same time zone.
+
+```yaml
+action: eufy_viewer.get_detection_history
+data:
+  entity_id:
+    - camera.front_door
+    - camera.driveway
+  date: "2026-12-03"
+```
+
+The response has `source: history`, the selected `date` and a `cameras` map
+keyed by entity ID. Times are UTC. A missing observation returns `null`.
+
+| Field per camera | Meaning |
+| --- | --- |
+| `last_recording` | Latest start of a listed recording, even with alerts off. |
+| `last_unclassified` | Latest start without a visible matching type or doorbell press marker. |
+| `last_motion`, `last_person`, `last_vehicle` | Latest event of that type in HA Recorder, even without a clip. A stranger counts as a person. Motion means an explicit motion event. |
+| `recorder_read` | The event entity was readable and the history query succeeded. Recorder exclusions and retention still apply. |
+| `recordings_complete` | False for a HomeBase 2 first page or when a start cannot be dated reliably, including an ambiguous clock change. Those ambiguous times are skipped. |
+
+The action needs camera read access. Detection times also need read access to
+the camera's event entity. They use `occurred_at` when available, otherwise the
+event entity's timestamp. A silent recording alone cannot establish what the
+camera detected. Repeated reads of the same observations give the same times.
+The action never updates an event entity, fires `eufy_viewer_event` or triggers
+an alarm. Keep live alerts on the [event trigger](#automate-a-recognized-person).
+
+### Optional dashboard sensor
+
+This example in `configuration.yaml` checks every 15 minutes. It keeps the
+newest recording time across days and checks yesterday once more at midnight.
+Replace `camera.front_door` in both places. For a person timestamp, use
+`last_person` in place of `last_recording`. Add further sensors to the same
+block so they share the query.
+
+```yaml
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/15"
+    actions:
+      - action: eufy_viewer.get_detection_history
+        data:
+          entity_id: camera.front_door
+          date: "{{ (now() - timedelta(minutes=1)).date().isoformat() }}"
+        response_variable: history
+    sensor:
+      - name: Front door last recording
+        device_class: timestamp
+        state: >-
+          {% set new = history.cameras['camera.front_door'].last_recording %}
+          {% set old = this.state if this is defined else none %}
+          {{ new if as_timestamp(new, 0) > as_timestamp(old, 0)
+             else as_datetime(old, none) }}
+```
+
+No periodic requests run unless you configure them. Group up to 100 cameras
+in one call. Each bridge accepts one history action per minute, including
+failed attempts. A busy bridge can refuse the query during live view or
+playback. Let the next interval try again. A template sensor has its own
+access permissions, so share it only with people allowed to see the activity.
+
 ## All alerts in HA, selected notifications on the phone
 
 Keep Eufy push enabled for the desired cameras in every relevant security mode.
 A camera set to record only, without notification, in the HomeBase's current
-mode sends no push, so no event reaches HA, see
+mode sends no push. The bridge can also forward device callbacks, but
+`source: device` does not prove a separate local feed. On the T8410C with
+HomeBase 3 there is no verified independent live feed for motion, person
+or vehicle detections with Eufy alerts off. See
 [camera events that never arrive](DISCOVERY_DIAGNOSTICS.md#camera-events-that-never-arrive).
 The dedicated HA account needs shared access. Camera notification settings and
 snooze can affect HA's source messages too. Independent Eufy filters per account

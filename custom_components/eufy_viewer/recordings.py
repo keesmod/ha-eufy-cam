@@ -4,20 +4,29 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Coroutine
+from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
 import aiohttp
 from aiohttp import web
+from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.http.const import KEY_HASS, KEY_HASS_USER
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .api import BridgeError, BridgeRecordingError, CameraInfo
 from .const import DOMAIN
 from .coordinator import EufyCoordinator
-from .recording_types import assign, notification_sources, notifications_for
+from .recording_types import (
+    assign,
+    detection_history,
+    notification_sources,
+    notifications_for,
+)
 
 RECORDING_ID_RE = re.compile(r"[a-f0-9]{32}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -25,17 +34,31 @@ MONTH_RE = re.compile(r"\d{4}-\d{2}")
 ENTITY_ID_RE = re.compile(r"camera\.[a-z0-9_]+")
 # #499: the most recordings one delete request takes, the bridge's own bound.
 DELETE_LIMIT = 100
+type CameraOperation = Literal["access", "read", "playback", "delete"]
 
 
 def camera_access(
     request: web.Request,
     entity_id: str,
     *,
-    operation: Literal["access", "read", "playback", "delete"] = "playback",
+    operation: CameraOperation = "playback",
 ) -> tuple[EufyCoordinator, str]:
     """Resolve the current owner only after checking the caller permission."""
-    hass = request.app[KEY_HASS]
-    if not request[KEY_HASS_USER].permissions.check_entity(entity_id, POLICY_READ):
+    return resolve_camera(
+        request.app[KEY_HASS], request[KEY_HASS_USER], entity_id, operation
+    )
+
+
+def resolve_camera(
+    hass: HomeAssistant,
+    user: User | None,
+    entity_id: str,
+    operation: CameraOperation,
+) -> tuple[EufyCoordinator, str]:
+    """Only HA-internal service calls can run without a user."""
+    if user is not None and (
+        not user.is_active or not user.permissions.check_entity(entity_id, POLICY_READ)
+    ):
         raise web.HTTPForbidden
     entity = er.async_get(hass).async_get(entity_id)
     entry = (
@@ -311,9 +334,36 @@ class EventsView(HomeAssistantView):
         summary = request.query.get("summary") == "types"
         if summary and not date:
             raise web.HTTPBadRequest
+        reader = RecordingReader(request.app[KEY_HASS], request[KEY_HASS_USER])
+        return await serve(
+            request,
+            reader.prepare(
+                entities, date=date, month=month, summary="types" if summary else None
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class RecordingReader:
+    """Share camera and event authorization across the card and the HA action."""
+
+    hass: HomeAssistant
+    user: User | None
+
+    def prepare(
+        self,
+        entities: list[str],
+        *,
+        date: str | None,
+        month: str | None = None,
+        summary: Literal["types", "history"] | None = None,
+    ) -> Coroutine[Any, Any, dict[str, Any]]:
+        """Authorize a day or month query and recheck access after all I/O."""
         groups: dict[EufyCoordinator, dict[str, str]] = {}
         for entity_id in entities:
-            coordinator, serial = camera_access(request, entity_id, operation="read")
+            coordinator, serial = resolve_camera(
+                self.hass, self.user, entity_id, "read"
+            )
             groups.setdefault(coordinator, {})[serial] = entity_id
         # A camera may move during a slow station or recorder query.
         scope = {
@@ -329,8 +379,8 @@ class EventsView(HomeAssistantView):
         def check_access() -> None:
             for source, serial_map in groups.items():
                 for serial, entity_id in serial_map.items():
-                    current, current_serial = camera_access(
-                        request, entity_id, operation="read"
+                    current, current_serial = resolve_camera(
+                        self.hass, self.user, entity_id, "read"
                     )
                     if current is not source or current_serial != serial:
                         raise web.HTTPServiceUnavailable
@@ -341,21 +391,29 @@ class EventsView(HomeAssistantView):
                     # Calendar markers reveal activity of unselected siblings too.
                     if calendar_inventory[source] != set(source.data.cameras):
                         raise web.HTTPServiceUnavailable
-                    registry = er.async_get(request.app[KEY_HASS])
+                    registry = er.async_get(self.hass)
                     for serial in source.data.cameras:
                         sibling = registry.async_get_entity_id(
                             "camera", DOMAIN, f"{serial}_camera"
                         )
                         if sibling is None:
                             raise web.HTTPForbidden
-                        owner, owner_serial = camera_access(
-                            request, sibling, operation="access"
+                        owner, owner_serial = resolve_camera(
+                            self.hass, self.user, sibling, "access"
                         )
                         if owner is not source or owner_serial != serial:
                             raise web.HTTPForbidden
 
         if month:
             check_access()
+        if summary == "history":
+            # Reserve all involved bridges before the first await. Repeated calls,
+            # including failed ones, must not keep a HomeBase busy.
+            now = self.hass.loop.time()
+            if any(now < source.next_history_query for source in groups):
+                raise web.HTTPTooManyRequests
+            for source in groups:
+                source.next_history_query = now + 60
 
         async def fetch() -> dict[str, Any]:
             days: set[str] = set()
@@ -370,9 +428,11 @@ class EventsView(HomeAssistantView):
                 for serial_map in groups.values()
                 for serial, entity_id in serial_map.items()
             }
-            sources = notification_sources(request, cameras) if date else {}
+            sources = (
+                notification_sources(self.hass, self.user, cameras) if date else {}
+            )
             labels = (
-                asyncio.create_task(notifications_for(request, sources, date))
+                asyncio.create_task(notifications_for(self.hass, sources, date))
                 if date
                 else None
             )
@@ -465,7 +525,8 @@ class EventsView(HomeAssistantView):
                                 deletion = row.get("deletion_id")
                                 if (
                                     not summary
-                                    and request[KEY_HASS_USER].is_admin
+                                    and self.user is not None
+                                    and self.user.is_admin
                                     and _source.data.recording_delete
                                     and isinstance(deletion, str)
                                     and RECORDING_ID_RE.fullmatch(deletion)
@@ -501,13 +562,18 @@ class EventsView(HomeAssistantView):
             if labels:
                 # The recorder or station may have taken longer than the event
                 # permission. Keep the camera rows, drop any revoked names and types.
-                current_sources = notification_sources(request, cameras)
+                current_sources = notification_sources(self.hass, self.user, cameras)
                 visible = {
                     camera: notices[camera]
                     for event, camera in sources.items()
                     if current_sources.get(event) == camera and camera in notices
                 }
                 assign(recordings, visible, dt_util.get_default_time_zone())
+                if summary == "history":
+                    assert date
+                    return detection_history(
+                        date, entities, recordings, visible, set(preview_entities)
+                    )
             coverage: dict[str, Any] = {"complete": not preview_entities}
             if preview_entities:
                 coverage["preview_entities"] = sorted(preview_entities)
@@ -515,11 +581,11 @@ class EventsView(HomeAssistantView):
                     coverage["previews_ended"] = True
             if summary:
                 # #532: only return the types of actual recordings. Use the same
-                # permission checks, matching and Motion fallback as the tiles.
+                # permission checks, matching and unclassified label as the tiles.
                 by_camera: dict[str, set[str]] = {}
                 for recording in recordings:
                     by_camera.setdefault(recording["entity_id"], set()).update(
-                        recording["detections"] or ["motion"]
+                        recording["detections"] or ["unclassified"]
                     )
                 return {
                     "types": {key: sorted(types) for key, types in by_camera.items()},
@@ -536,7 +602,7 @@ class EventsView(HomeAssistantView):
                 }
             )
 
-        return await serve(request, fetch())
+        return fetch()
 
 
 class EventsDeleteView(HomeAssistantView):

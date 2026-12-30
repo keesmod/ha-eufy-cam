@@ -50,6 +50,7 @@ class EufyCoordinator(DataUpdateCoordinator[BridgeState]):
         from .recording_diagnostics import PlaybackDiagnostics
 
         self.recording_diagnostics = PlaybackDiagnostics()
+        self.next_history_query = 0.0
         self.live_diagnostics: list[dict[str, Any]] = []
         self.viewers: set[Viewer] = set()
         # Talkback sessions (#434), closed with the viewers.

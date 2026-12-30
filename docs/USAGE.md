@@ -318,7 +318,8 @@ while it loads and after a load that worked
 ([issue #359](https://github.com/keesmod/ha-eufy-cam/issues/359)). The button
 returns when the card asks you to load again: after a day that failed to load,
 after "Stopped", after a recording link expired, or after the cameras were
-unavailable. Recording links expire 15 minutes after a load. A date change, a
+unavailable. From 0.8.75 the button also returns when today's list is empty.
+Tap it to check again without changing cameras. Recording links expire 15 minutes after a load. A date change, a
 day button or a day in the calendar loads without the button.
 
 The bridge runs one recordings request at a time and no recordings request
@@ -390,8 +391,8 @@ you want at hand.
 
 The values are `person`, `stranger`, `pet`, `dog`, `dog_lick`, `dog_poop`,
 `vehicle`, `ring`, `package_delivered`, `package_taken`, `package_stranded`,
-`loitering`, `crying`, `sound`, `radar_motion` and `motion`. The value `none`
-of integration 0.8.65 and earlier still works and chooses `motion`.
+`loitering`, `crying`, `sound`, `radar_motion`, `motion` and `unclassified`.
+The legacy value `none` selects `unclassified`.
 
 From integration 0.8.63 a recording of a person whom Eufy recognized shows the
 name after the type, such as **Person: Peter**, on its tile and in the player
@@ -421,13 +422,13 @@ ring notification that came 2 to 30 seconds before such a marked recording of
 its camera belongs to it and labels no earlier recording. Without the mark, for
 example with an older bridge, the notifications label rings as described below.
 
-From integration 0.8.66 a recording without a detection type shows **Motion**,
-the type of a plain motion event, so every tile has the same layout. The
-**Motion** filter includes these recordings, and the **No type** choice is gone
-([issue #412](https://github.com/keesmod/ha-eufy-cam/issues/412)). The reporter
-[reported](https://github.com/keesmod/ha-eufy-cam/issues/412#issuecomment-7463771935)
-it working with all previews lined up on 2026-12-06. Their cameras have no long
-names or types, so the wrapping of a long name is not yet confirmed.
+From integration 0.8.75, **Unclassified** means there is no visible evidence
+of the type. **Motion** requires a recorded motion event. The tiles, player,
+type filter and calendar make the same distinction
+([issue #578](https://github.com/keesmod/ha-eufy-cam/issues/578)).
+To keep the combined results of the 0.8.66–0.8.74 Motion filter, set
+`detection: [motion, unclassified]`. For dashboard timestamps, see
+[detection history](NOTIFICATIONS.md#detection-history).
 
 Apart from a doorbell press, the HomeBase list of recordings that the bridge
 reads carries no detection type. On a HomeBase 3 with firmware 3.8.9.4 a person
@@ -437,15 +438,15 @@ from the history of the camera's event entity in the Home Assistant recorder,
 with these limits:
 
 - A recording without a notification, or with only an **Other device
-  notification**, shows **Motion**, even when Eufy detected something more
+  notification**, shows **Unclassified**, even when Eufy detected something more
   specific. A HomeBase records more events than it notifies, for example in a mode
   without notifications. On the tested HomeBase 3, 18 of the 57 recordings of
   one day had a notification.
 - A recording from before the recorder's history, 10 days by default, or from a
-  time when Home Assistant or the bridge did not run, shows **Motion** or a
+  time when Home Assistant or the bridge did not run, shows **Unclassified** or a
   HomeBase **Doorbell pressed**. So does every recording of a camera whose event
   entity the recorder excludes.
-- A user who may see a camera but not its event entity sees only **Motion** and
+- A user who may see a camera but not its event entity sees only **Unclassified** and
   a HomeBase **Doorbell pressed**.
 - Recording times are HomeBase time. Home Assistant reads them in its own time
   zone, so the HomeBase and Home Assistant need the same time zone.
@@ -488,6 +489,7 @@ confirmed.
 | `sound` | `mdi:volume-high` | `indigo` |
 | `radar_motion` | `mdi:radar` | `teal` |
 | `motion` | `mdi:motion-sensor` | `blue-grey` |
+| `unclassified` | `mdi:help-circle-outline` | `blue-grey` |
 
 To change them, give a type an `icon`, a `color` or both under
 `detection_styles` in the card's code editor:

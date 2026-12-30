@@ -15,18 +15,18 @@ interface DetectionStyle { icon: string; color: string }
 interface EventsConfig { entities?: string[]; title?: string; show_title?: boolean; show_calendar?: boolean; inline_select?: boolean; auto_load?: boolean; detection?: string | string[]; detection_styles?: Record<string, Partial<DetectionStyle>>; layout?: 'grid' | 'list'; mode_changes?: boolean }
 interface StoredEvent { entity_id: string; id: string; preview?: boolean; playback_id?: string; deletion_id?: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[]; known?: boolean }
 /** #353: detection types from the Eufy notifications Home Assistant recorded for a recording, most specific first. */
-const DETECTIONS: readonly string[] = ['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion'];
-/** A value of the detection option. none, the recordings without a type before integration 0.8.66, chooses Motion, which they show now (#412). */
+const DETECTIONS: readonly string[] = ['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion','unclassified'];
+/** A value of the detection option. The legacy none selects recordings without a known type. */
 const detectionValue = (type: unknown) => typeof type === 'string' && (type === 'none' || DETECTIONS.includes(type));
 /** #463: the chosen types of a detection option, one type or a list, in the order of the type filter. An empty list chooses all types. */
-const chosenTypes = (detection?: string | string[]) => { const chosen = new Set((Array.isArray(detection) ? detection : detection === undefined ? [] : [detection]).map(type => type === 'none' ? 'motion' : type)); return DETECTIONS.filter(type => chosen.has(type)); };
+const chosenTypes = (detection?: string | string[]) => { const chosen = new Set((Array.isArray(detection) ? detection : detection === undefined ? [] : [detection]).map(type => type === 'none' ? 'unclassified' : type)); return DETECTIONS.filter(type => chosen.has(type)); };
 /** #502: the detection types that detection_styles can style, and known_person, the Person type of a recording in which Eufy recognized someone, with or without a name. */
 const STYLE_TYPES: readonly string[] = [...DETECTIONS, 'known_person'];
 /** #502: the icon and colour of each detection type on a tile, unless detection_styles changes them. */
 const DETECTION_STYLES: Readonly<Record<string, DetectionStyle>> = {
   person:{icon:'mdi:walk',color:'red'}, known_person:{icon:'mdi:account-check',color:'green'}, stranger:{icon:'mdi:account-question',color:'deep-orange'}, pet:{icon:'mdi:paw',color:'orange'}, dog:{icon:'mdi:dog',color:'orange'}, dog_lick:{icon:'mdi:dog-side',color:'orange'}, dog_poop:{icon:'mdi:emoticon-poop',color:'brown'},
   vehicle:{icon:'mdi:car',color:'blue'}, ring:{icon:'mdi:bell-ring',color:'cyan'}, package_delivered:{icon:'mdi:package-down',color:'green'}, package_taken:{icon:'mdi:package-up',color:'amber'}, package_stranded:{icon:'mdi:package-variant-closed',color:'brown'},
-  loitering:{icon:'mdi:account-clock',color:'purple'}, crying:{icon:'mdi:emoticon-cry-outline',color:'pink'}, sound:{icon:'mdi:volume-high',color:'indigo'}, radar_motion:{icon:'mdi:radar',color:'teal'}, motion:{icon:'mdi:motion-sensor',color:'blue-grey'}
+  loitering:{icon:'mdi:account-clock',color:'purple'}, crying:{icon:'mdi:emoticon-cry-outline',color:'pink'}, sound:{icon:'mdi:volume-high',color:'indigo'}, radar_motion:{icon:'mdi:radar',color:'teal'}, motion:{icon:'mdi:motion-sensor',color:'blue-grey'}, unclassified:{icon:'mdi:help-circle-outline',color:'blue-grey'}
 };
 /** #502: the theme colours that Home Assistant's own cards take by name, each with its value in the default theme for a theme without it. */
 const THEME_COLORS = new Map(Object.entries({ primary:'#008c96', accent:'#ff9800', red:'#f44336', pink:'#e91e63', purple:'#926bc7', 'deep-purple':'#6e41ab', indigo:'#3f51b5', blue:'#2196f3', 'light-blue':'#03a9f4', cyan:'#00bcd4', teal:'#009688', green:'#4caf50', 'light-green':'#8bc34a', lime:'#cddc39', yellow:'#ffeb3b', amber:'#ffc107', orange:'#ff9800', 'deep-orange':'#ff6f22', brown:'#795548', 'light-grey':'#bdbdbd', grey:'#9e9e9e', 'dark-grey':'#606060', 'blue-grey':'#607d8b', black:'#000000', white:'#ffffff', 'primary-text':'#152028', 'secondary-text':'#56656b', disabled:'#bdbdbd' }));
@@ -84,8 +84,8 @@ function ringBadge() {
 /** #372: the name of a person Eufy recognized, as the integration admits it: 1 to 128 characters without control characters. */
 const PERSON_NAME = /^[^\x00-\x1f\x7f]{1,128}$/u;
 const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
-  nl: { person:'Persoon', known_person:'Bekende persoon', stranger:'Onbekende persoon', pet:'Huisdier', dog:'Hond', dog_lick:'Likkende hond', dog_poop:'Poepende hond', vehicle:'Voertuig', ring:'Aangebeld', package_delivered:'Pakket bezorgd', package_taken:'Pakket meegenomen', package_stranded:'Pakket achtergebleven', loitering:'Rondhangen', crying:'Huilen', sound:'Geluid', radar_motion:'Radarbeweging', motion:'Beweging' },
-  en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion' }
+  nl: { person:'Persoon', known_person:'Bekende persoon', stranger:'Onbekende persoon', pet:'Huisdier', dog:'Hond', dog_lick:'Likkende hond', dog_poop:'Poepende hond', vehicle:'Voertuig', ring:'Aangebeld', package_delivered:'Pakket bezorgd', package_taken:'Pakket meegenomen', package_stranded:'Pakket achtergebleven', loitering:'Rondhangen', crying:'Huilen', sound:'Geluid', radar_motion:'Radarbeweging', motion:'Beweging', unclassified:'Type onbekend' },
+  en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion', unclassified:'Unclassified' }
 };
 const EVENTS_TEXT = {
   nl: { singleBusy:'HomeBase is bezig. Niets verwijderd.',singleExpired:'Selectie verlopen. Kies de opname opnieuw.',singleChanged:'Opname gewijzigd. Controleer de lijst.',singleStation:'De HomeBase heeft de opname niet verwijderd.',singleDisconnected:'Geen verbinding met de HomeBase. Niets verzonden.',singleRejected:'Verwijdering geweigerd.', singleUnknown:'Resultaat onbekend. Controleer de opname in de Eufy-app. Verwijder niet opnieuw.', bounded:'Opnames van deze dag kunnen ontbreken op HomeBase 2.', noMatch:'Geen passende opnames in deze lijst.', previewOnly:'Alleen voorbeeldbeeld', storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', year:'Jaar', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarActivity:'• Activiteit op deze HomeBase', calendarUnlisted:'◦ Activiteit, maar geen opnames in de lijst', calendarMatch:'• Opnames die aan de filters voldoen', calendarChecking:'Opnamedagen controleren…', calendarPartial:'Niet alle dagen zijn gecontroleerd. Open de kalender opnieuw om het nog eens te proberen.', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.', select:'Selecteren', selectAll:'Alles selecteren', selectNone:'Niets selecteren', selected:'{n} geselecteerd', delete:'Verwijderen', deleteTitle:'Deze opname van de HomeBase verwijderen', cancel:'Annuleren', deleteOne:'Deze opname verwijderen?', deleteMany:'{n} opnames verwijderen?', deleteWarning:'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting:'Opnames verwijderen…', deleted:'{n} verwijderd', deleteFailed:'Niet alle opnames konden worden verwijderd.', deleteChanged:'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone:'Er is niets verwijderd. Probeer het opnieuw.', guardMode:'Beveiligingsmodus' },
@@ -686,7 +686,7 @@ export class EufyEventsCard extends HTMLElement {
     }
     this.run(signal=>this.renderEvents(signal));
   }
-  /** The type filter offers the types of the loaded day and the ticked types. Motion includes the recordings without a notification (#412). */
+  /** The type filter offers the types of the loaded day and the ticked types. */
   private types() {
     const lang = this.ha?.language?.startsWith('nl') ? 'nl' : 'en';
     // An open calendar must offer types missing on the chosen day, even before a day loads.
@@ -783,7 +783,12 @@ export class EufyEventsCard extends HTMLElement {
         this.requestModes(date);
         for(;;){
           this.records=await this.dayList(date,signal);this.recordsVersion++;this.types();
-          if(!link){this.rememberDay();break;}
+          if(!link){
+            this.rememberDay();
+            // The first clip of today can arrive after this list. Allow a manual reload.
+            if (!this.records.length && date === this.today()) this.offer(true);
+            break;
+          }
           // #432: the recording plays at once. The day's previews load when the player closes, also after no recording was found.
           // After the wait, or once the camera has a later recording, no recording of the moment can still appear. Without one, the nearest recording plays.
           const settled=Date.now()>=link.until||this.linkLater(link);let index=this.linkIndex(link,settled);
@@ -811,9 +816,9 @@ export class EufyEventsCard extends HTMLElement {
     const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
     const allowed=new Set(this.cameras());
     if(!this.coverage(data,allowed) || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!r||!allowed.has(r.entity_id)||this.bounded(r.entity_id)!==(r.preview===true)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
-    // #412: a recording without a known notification type shows and filters as Motion, the generic type, so every tile has a type line.
+    // #578: keep the type line (#412) without implying a motion event.
     // #502: a recording with a person whose name Eufy gave, or that the integration marks known, shows a recognized person.
-    const records:StoredEvent[]=data.recordings.map((r:StoredEvent)=>{const listed=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=listed.length?listed:['motion'],person=detections.includes('person'),persons=person&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[];return {...r,detections,persons,known:person&&(r.known===true||persons.length>0)};});
+    const records:StoredEvent[]=data.recordings.map((r:StoredEvent)=>{const listed=Array.isArray(r.detections)?r.detections.filter(type=>DETECTIONS.includes(type)):[],detections=listed.length?listed:['unclassified'],person=detections.includes('person'),persons=person&&Array.isArray(r.persons)?r.persons.filter(name=>typeof name==='string'&&PERSON_NAME.test(name)):[];return {...r,detections,persons,known:person&&(r.known===true||persons.length>0)};});
     if(data.previews_ended===true)this.ended.set(records,list);
     return records;
   }
@@ -928,7 +933,7 @@ export class EufyEventsCard extends HTMLElement {
   }
   /** Show recordings that hides itself, or a day arrow that disables itself, under keyboard focus hands the focus to the status, which has no key actions and announces the result. */
   private keepFocus() {this.q('.status').focus({preventScroll:true});}
-  /** #359: with auto_load, Show recordings is hidden while a load runs and after it succeeded, and shows when the card asks for a new load. */
+  /** #359: with auto_load, Show recordings is hidden during a load and returns when the user may want to retry. */
   private offer(retry: boolean) {
     this.retry=retry;const show=this.q<HTMLButtonElement>('.show'), hide=this.config.auto_load===true&&!retry;
     if(hide&&this.shadowRoot!.activeElement===show)this.keepFocus();

@@ -451,7 +451,7 @@ async def test_events_view_labels_recordings_from_recorded_notifications(
 
             assert await (await client.get(URL + "&summary=types")).json() == {
                 "complete": True,
-                "types": {"camera.front_door": ["motion"]},
+                "types": {"camera.front_door": ["unclassified"]},
             }
 
         # A failing recorder query leaves the list intact, without types.
@@ -508,7 +508,7 @@ async def test_events_view_labels_a_homebase_ring_without_the_recorder(
         data = await response.json()
         assert await (await client.get(URL + "&summary=types")).json() == {
             "complete": True,
-            "types": {"camera.front_door": ["motion", "ring"]},
+            "types": {"camera.front_door": ["ring", "unclassified"]},
         }
     assert {r["start"]: r["detections"] for r in data["recordings"]} == {
         "2026-12-03T08:11:14": ["ring"],
@@ -694,4 +694,7 @@ async def test_event_permission_revoked_after_recorder_read_removes_names_and_ty
         completed.clear()
         revoked.clear()
         summary = await (await client.get(URL + "&summary=types")).json()
-        assert summary == {"complete": True, "types": {"camera.front_door": ["motion"]}}
+        assert summary == {
+            "complete": True,
+            "types": {"camera.front_door": ["unclassified"]},
+        }
