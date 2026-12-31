@@ -162,6 +162,10 @@ is expected for these remuxes, which preserve the original picture and avoid
 unnecessary conversion.
 The browser still owns decoding and displaying the resulting recording.
 
+From bridge 0.8.66, a recording that switches from HEVC to H.264 uses the
+configured encoder in every mode. The bridge fits both parts into one
+1920×1080 video and preserves their shared audio track.
+
 With integration/card 0.8.12 and bridge 0.8.11, both recording players offer
 Auto / Native / H.264. Auto converts HEVC when NVIDIA recording acceleration is
 configured, even if the browser supports HEVC. The per-recording status shows

@@ -2,7 +2,7 @@ import { RecordingError } from './errors.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import { stat } from 'node:fs/promises';
-import { closeSync, openSync, readSync } from 'node:fs';
+import { closeSync, createReadStream, openSync, readSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { adtsHeader } from './audio-header-diagnostics.js';
 import { eldDecoder, type AudioFrameLog, type EldDecoder, type EldOutcome } from './eld-audio.js';
@@ -240,6 +240,9 @@ export function logRecordingDiagnostic(event: RecordingDiagnostic, verbose: bool
 
 const INSPECT_BYTES = 65536;
 const h264Profiles = new Set([44, 66, 77, 83, 86, 88, 100, 110, 118, 122, 128, 134, 135, 138, 139, 244]);
+function h264Sps(a: number, b: number): boolean {
+  return (a & 0x9f) === 7 && (a & 0x60) !== 0 && h264Profiles.has(b);
+}
 /** The codec named by the parameter sets of an Annex B stream. */
 export function annexBCodec(data: Uint8Array): 'h264' | 'hevc' | 'none' | 'ambiguous' {
   let h264 = false, hevc = false;
@@ -252,9 +255,40 @@ export function annexBCodec(data: Uint8Array): 'h264' | 'hevc' | 'none' | 'ambig
     // HEVC VPS, SPS or PPS of layer 0 with a temporal ID plus one of at least 1.
     if (type >= 32 && type <= 34 && (a & 1) === 0 && b >> 3 === 0 && (b & 7) !== 0) hevc = true;
     // H.264 SPS with a reference priority and a known profile_idc.
-    else if ((a & 0x1f) === 7 && (a & 0x60) !== 0 && h264Profiles.has(b)) h264 = true;
+    else if (h264Sps(a, b)) h264 = true;
   }
   return h264 && hevc ? 'ambiguous' : hevc ? 'hevc' : h264 ? 'h264' : 'none';
+}
+
+// Some T8160 recordings start with HEVC pre-roll, then switch to an H.264
+// keyframe (#593). One demuxer can silently discard the entire second part.
+// Only split after a layer-zero HEVC picture and a complete AVC SPS/PPS/IDR
+// sequence. Repeated HEVC headers and an ambiguous first packet aren't enough.
+const startCode = Buffer.from([0, 0, 1]);
+async function h264Tail(path: string, signal: AbortSignal): Promise<number | undefined> {
+  let carry = Buffer.alloc(0), offset = 0;
+  let hevcPicture = false, sps: number | undefined, pps = false;
+  for await (const chunk of createReadStream(path, { signal })) {
+    const data = Buffer.concat([carry, chunk]);
+    for (let i = data.indexOf(startCode); i >= 0 && i + 4 < data.length; i = data.indexOf(startCode, i + 3)) {
+      const a = data[i + 3]!, b = data[i + 4]!;
+      if (!hevcPicture) {
+        if (h264Sps(a, b)) return undefined;
+        if (a <= 62 && !(a & 1) && b > 0 && b < 8) hevcPicture = true;
+      } else if (h264Sps(a, b)) {
+        sps = offset + i;
+        pps = false;
+      } else if (sps !== undefined) {
+        if ((a & 0x9f) === 8 && (a & 0x60)) pps = true;
+        else if (pps && (a & 0x9f) === 5 && (a & 0x60)) return sps;
+        else if (a !== 6) sps = undefined; // AVC SEI can precede the IDR.
+      }
+    }
+    // A three-byte start code and its two header bytes can straddle reads.
+    carry = Buffer.from(data.subarray(-4));
+    offset += data.length - carry.length;
+  }
+  return undefined;
 }
 /**
  * ADTS framing: two consecutive headers, or one frame that ends the data.
@@ -296,7 +330,7 @@ export function inspectRecordingInput(metadata: RecordingMetadata, files: Record
   return input;
 }
 
-export function recordingArgs(metadata: RecordingMetadata, hasAudio: boolean, format: 'h264' | 'native', mode: RecordingAcceleration, files: RecordingFiles, bytes = RECORDING_BYTES): string[] {
+export function recordingArgs(metadata: RecordingMetadata, hasAudio: boolean, format: 'h264' | 'native', mode: RecordingAcceleration, files: RecordingFiles, bytes = RECORDING_BYTES, split?: number): string[] {
   const codec = metadata.videoCodec;
   if (codec !== 'h264' && codec !== 'hevc') throw new Error('Unsupported recording codec');
   const transcode = codec === 'hevc' && format === 'h264';
@@ -312,19 +346,30 @@ export function recordingArgs(metadata: RecordingMetadata, hasAudio: boolean, fo
   const offsetMs = hasAudio ? (timing?.audioOffsetMs ?? 0) : 0;
   const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '2'];
   if (hardware) args.push('-progress', 'pipe:4', '-stats_period', '0.5', '-nostats', '-hwaccel', 'cuda');
-  args.push('-r', String(fps), '-f', codec, '-i', files.video);
+  if (split === undefined) args.push('-r', String(fps), '-f', codec, '-i', files.video);
+  else {
+    // Two byte ranges of the same private file, one process, one audio input.
+    const video = 'subfile:' + files.video;
+    args.push('-xerror', '-end', String(split), '-r', String(fps), '-f', 'hevc', '-i', video,
+      '-threads', '2', '-start', String(split), '-r', String(fps), '-f', 'h264', '-i', video);
+  }
   if (hasAudio && offsetMs > 0) args.push('-itsoffset', (offsetMs / 1000).toFixed(3));
   else if (hasAudio && offsetMs < 0) args.push('-ss', (-offsetMs / 1000).toFixed(3));
   if (hasAudio && files.pcm) args.push('-f', 's16le', '-ar', String(files.pcm.rate), '-ac', String(files.pcm.channels), '-i', files.pcm.path);
   else if (hasAudio) args.push('-f', 'aac', '-i', files.audio!);
-  args.push('-map', '0:v:0', '-c:v', transcode ? hardware ? 'h264_nvenc' : 'libx264' : 'copy');
+  if (split !== undefined) {
+    const fit = 'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p';
+    args.push('-filter_complex_threads', '2', '-filter_complex',
+      `[0:v]${fit}[a];[1:v]${fit}[b];[a][b]concat=n=2:v=1:a=0,setpts=N/(${fps}*TB)[v]`, '-map', '[v]', '-r', String(fps));
+  } else args.push('-map', '0:v:0');
+  args.push('-c:v', transcode ? hardware ? 'h264_nvenc' : 'libx264' : 'copy');
   if (codec === 'hevc' && !transcode) args.push('-tag:v', 'hvc1');
   if (transcode) {
     if (hardware) args.push('-preset', 'p4', '-tune', 'hq', '-rc', 'vbr', '-cq', '23', '-b:v', '0', '-bf', '0');
     else args.push('-preset', 'veryfast');
     args.push('-pix_fmt', 'yuv420p', '-threads', '2');
   }
-  if (hasAudio) args.push('-map', '1:a:0', ...(files.pcm ? ['-c:a', 'aac', '-b:a', '64k'] : ['-c:a', 'copy', '-bsf:a', 'aac_adtstoasc']));
+  if (hasAudio) args.push('-map', split === undefined ? '1:a:0' : '2:a:0', ...(files.pcm ? ['-c:a', 'aac', '-b:a', '64k'] : ['-c:a', 'copy', '-bsf:a', 'aac_adtstoasc']));
   // Seekable output avoids buffering a whole MP4 fragment inside FFmpeg.
   // faststart keeps duration, audio discovery and native Apple seeking intact.
   args.push('-y', '-fs', String(bytes), '-movflags', '+faststart', '-f', 'mp4', files.output);
@@ -346,8 +391,14 @@ export class RecordingTranscoder {
   async muxResult(reported: RecordingMetadata, reportedFiles: RecordingFiles, signal: AbortSignal, requested: RecordingFormat = 'h264', hevcSupported = false, observation?: RecordingObservationSink): Promise<RecordingResult> {
     signal.throwIfAborted();
     const input = inspectRecordingInput(reported, reportedFiles);
-    const format = requested === 'auto' ? (this.acceleration === 'nvidia' || !hevcSupported ? 'h264' : 'native') : requested;
-    const source = input.detected_video === 'h264' || input.detected_video === 'hevc' ? input.detected_video : reported.videoCodec;
+    const split = input.detected_video === 'hevc' || input.detected_video === 'ambiguous'
+      ? await h264Tail(reportedFiles.video, signal) : undefined;
+    signal.throwIfAborted();
+    const convert = split !== undefined || requested === 'h264'
+      || (requested === 'auto' && (this.acceleration === 'nvidia' || !hevcSupported));
+    const format = convert ? 'h264' : 'native';
+    const detected = split !== undefined ? 'hevc' : input.detected_video;
+    const source = detected === 'h264' || detected === 'hevc' ? detected : reported.videoCodec;
     if (source !== 'h264' && source !== 'hevc') throw new Error('Unsupported recording codec');
     const metadata: RecordingMetadata = { ...reported, videoCodec: source };
     let files: RecordingFiles = input.audio === 'not_adts' ? { ...reportedFiles, audio: undefined } : reportedFiles;
@@ -389,11 +440,11 @@ export class RecordingTranscoder {
     const result = (size: number, processing: RecordingMedia['processing']): RecordingResult => ({ path: files.output, size, media: { source, output: transcode ? 'h264' : source, processing, fallback } });
     // The conversion budget starts after any audio decoding.
     const deadline = performance.now() + (transcode ? this.limits.conversionMs : this.limits.remuxMs);
-    if (source !== reported.videoCodec || input.audio === 'not_adts') mark('recording_input_adjusted');
+    if (split !== undefined || source !== reported.videoCodec || input.audio === 'not_adts') mark('recording_input_adjusted');
     const run = (mode: RecordingAcceleration) => {
       const remaining = deadline - performance.now();
       if (remaining <= 0) throw new ConversionError(false, { reason: 'timeout', ffmpeg: [] });
-      return this.convert(recordingArgs(metadata, !!(files.audio || files.pcm), format, mode, files, this.limits.bytes), files.output, signal,
+      return this.convert(recordingArgs(metadata, !!(files.audio || files.pcm), format, mode, files, this.limits.bytes, split), files.output, signal,
         remaining, mode === 'nvidia' && transcode ? this.limits.hardwareMs : undefined, observation?.progress);
     };
     if (transcode && this.acceleration === 'nvidia') {
