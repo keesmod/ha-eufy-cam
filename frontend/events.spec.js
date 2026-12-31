@@ -3231,6 +3231,19 @@ async function loadTrack(page, recordings=trackPair) {
  await page.locator('.track-toggle').click();
  await expect(page.locator('.play-track')).toHaveCount(1);
 }
+test('Home Assistant preview mode keeps ordinary recordings and camera tracks visible',async({page})=>{
+ // The dashboard assigns preview to the custom card, even outside the editor.
+ await page.evaluate(()=>{card.preview=false;});
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();
+ await expect(page.locator('.status')).toContainText('105 recordings');
+ await expect(page.locator('.event .preview img')).toHaveCount(12);
+ await page.evaluate(()=>{card.preview=true;});
+ await loadTrack(page);
+ await expect(page.locator('.track-cover img')).toHaveCount(2);
+ await page.locator('.play-track').click();
+ await expect(page.locator('.player-title')).toContainText('Front');
+});
+
 test('a camera track spans page boundaries once, selection still addresses each clip',async({page})=>{
  await page.evaluate(()=>{
   for(const s of Object.values(card.ha.states))s.attributes.viewer_recording_delete=true;
