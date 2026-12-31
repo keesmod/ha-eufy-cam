@@ -34,7 +34,7 @@ ENUMS = {
     ),
 }
 FAILURES = set(
-    "spawn process output_io timeout cancelled output_limit "
+    "spawn process input_io output_io timeout cancelled output_limit "
     "cleanup_unconfirmed empty_output".split()
 )
 CATEGORIES = set(

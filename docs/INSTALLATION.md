@@ -330,6 +330,10 @@ position and paused state.
 - **H.264** converts HEVC using the configured acceleration and existing bounded
   software fallback. An H.264 source still only remuxes.
 
+Some T8160 recordings start in HEVC and switch to H.264. From bridge 0.8.66,
+all three modes convert these recordings to a single 1080p H.264 video so
+you can seek and switch camera angles throughout the clip.
+
 The media indicator reports how the selected recording was prepared: Native
 remux, Software transcode or NVIDIA transcode. It also identifies software used
 after a NVIDIA failure. This describes completed preparation, not ongoing GPU

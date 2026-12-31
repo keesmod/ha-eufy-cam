@@ -157,6 +157,75 @@ test('real software and missing-GPU HEVC conversion preserve decodable H264/AAC 
   }
 });
 
+test('a HEVC prefix and H.264 tail play as one seekable video with all frames and audio (#593)', async () => {
+  const generate = (args: string[]) => {
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', ...args, 'pipe:1'], { timeout: 10000 });
+    assert.equal(r.status, 0, r.stderr?.toString());
+    return r.stdout;
+  };
+  const first = generate(['-i', 'color=black:size=640x360:rate=15', '-frames:v', '4',
+    '-c:v', 'libx265', '-x265-params', 'pools=none:frame-threads=1:bframes=0', '-f', 'hevc']);
+  const second = generate(['-i', 'color=white:size=320x180:rate=15', '-frames:v', '11',
+    '-c:v', 'libx264', '-threads', '1', '-bf', '0', '-f', 'h264']);
+  const audio = generate(['-i', 'sine=frequency=440:sample_rate=48000', '-t', '1', '-c:a', 'aac', '-f', 'adts']);
+  const { body, media } = await buffered(new RecordingTranscoder()).muxResult(
+    metadata, Buffer.concat([first, second]), audio, AbortSignal.timeout(15000), 'auto', true);
+  assert.deepEqual(media, { source: 'hevc', output: 'h264', processing: 'software', fallback: false });
+  assert.ok(body.indexOf('moov') > 0 && body.indexOf('moov') < body.indexOf('mdat'));
+  const probe = spawnSync('ffprobe', ['-v', 'error', '-count_frames', '-show_entries',
+    'stream=codec_name,nb_read_frames,duration', '-of', 'json', 'pipe:0'], { input: body, timeout: 10000 });
+  assert.equal(probe.status, 0);
+  assert.equal(probe.stderr.length, 0);
+  const [v, a] = JSON.parse(probe.stdout.toString()).streams;
+  assert.equal(v.codec_name, 'h264');
+  assert.equal(Number(v.nb_read_frames), 15);
+  assert.equal(Number(v.duration), 1);
+  assert.equal(a.codec_name, 'aac');
+  assert.ok(Number(a.duration) >= 1);
+  // Decode the transition itself. Padding the short prefix with its last frame would also yield 15 frames.
+  const frames = spawnSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-vf', 'scale=1:1', '-pix_fmt', 'gray',
+    '-f', 'rawvideo', 'pipe:1'], { input: body, timeout: 10000 });
+  assert.equal(frames.status, 0);
+  assert.deepEqual([...frames.stdout].map(y => y > 128), Array.from({ length: 15 }, (_, i) => i >= 4));
+});
+
+test('split detection crosses read boundaries and requires a complete H.264 keyframe sequence (#593)', async () => {
+  for (const format of ['native', 'h264'] as const) {
+    const prefix = Buffer.concat([hevcStream, Buffer.alloc(65534 - hevcStream.length, 0x55)]);
+    const f = fixture({}, 'software');
+    const mixed = await observed(f, metadata, Buffer.concat([prefix, baseline]), Buffer.alloc(0), format, true);
+    assert.equal(f.events.find(e => e.event === 'recording_input_adjusted').input.video_switch, 'hevc_to_h264');
+    assert.equal(mixed.args[mixed.args.indexOf('-end') + 1], String(prefix.length));
+    assert.equal(mixed.args[mixed.args.indexOf('-start') + 1], String(prefix.length));
+    assert.ok(mixed.args.includes('libx264'));
+    assert.equal(mixed.args.filter(v => v === '-i').length, 2);
+    assert.equal((await mixed.finish()).output, 'h264');
+  }
+  const f = fixture({}, 'software');
+  const same = await observed(f, metadata, Buffer.concat([hevcStream, nal([0x27, 0x64], [0x28, 0xee]), hevcStream]), Buffer.alloc(0), 'native', true);
+  assert.equal(same.args.filter(v => v === '-i').length, 1);
+  assert.equal((await same.finish()).output, 'hevc');
+});
+
+test('a failed codec scan reports only a fixed input error and never launches FFmpeg (#593)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eufy-test-recording-'));
+  const f = fixture();
+  try {
+    const video = join(dir, 'video');
+    writeFileSync(video, hevcStream);
+    let reads = 0;
+    const files = {
+      get video() { return ++reads === 1 ? video : join(dir, 'gone'); },
+      output: join(dir, 'output'),
+    };
+    await assert.rejects(f.core.muxResult(metadata, files, f.abort.signal), { code: 'recording_storage_unavailable' });
+    assert.equal(f.children.length, 0);
+    assert.deepEqual(failed(f).failure, { reason: 'input_io', ffmpeg: [] });
+    assert.equal(failed(f).input.detected_video, 'hevc');
+    assert.ok(!JSON.stringify(f.events).includes(dir));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('bridge fallback converts one completed transfer while retaining recording ownership', async () => {
   const { MegaRecordings } = await import('../src/mega-recordings.js');
   const units: number[][] = [];
