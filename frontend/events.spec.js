@@ -3984,8 +3984,9 @@ test('camera track respects a native seek before the browser dispatches seeking'
  await expect(page.locator('.track-transport')).toBeEnabled();
 });
 
-test('camera track preserves the HomeBase instant during a native seek after storage recovery',async({page},info)=>{
- await page.evaluate(()=>{
+for(const measured of [false,true])
+test('camera track preserves '+(measured?'trailing audio':'the HomeBase instant')+' during a native seek after storage recovery',async({page},info)=>{
+ await page.evaluate(measured=>{
   const original=card.ha.fetchWithAuth;
   window.front=window.garden=0;
   card.ha.fetchWithAuth=async(path,init)=>{
@@ -3993,23 +3994,26 @@ test('camera track preserves the HomeBase instant during a native seek after sto
     const front=path.includes('camera.front');
     const count=front?++window.front:++window.garden;
     if(!front && count===1)return new Response('{"error":"recording_storage_unavailable"}',{status:503});
-    if(count===2)return new Promise((resolve,reject)=>{
+    if(count===2 && (!front || !measured))return new Promise((resolve,reject)=>{
      init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));
     });
    }
    return original(path,init);
   };
- });
- const v=await stampTrack(page,info,{frozen:true,tail:1.5,secondStart:13});
+ },measured);
+ const v=await stampTrack(page,info,{frozen:!measured,tail:1.5,secondStart:13});
  await page.waitForFunction(()=>window.garden===1);
  await v.evaluate(v=>{v.currentTime=v.duration-.2;});
  await page.waitForFunction(()=>window.garden===2);
- // Five media seconds of the 7.5-second file represent four of six HomeBase seconds.
- await v.evaluate(v=>{v.currentTime=5;});
+ // Without a stamp, five of 7.5 media seconds represent four of six HomeBase
+ // seconds. With one, audio second seven follows the last picture at second six.
+ await v.evaluate((v,measured)=>{v.pause();v.currentTime=measured?7:5;},measured);
  await page.waitForFunction(()=>window.front===2);
- await expect(page.locator('.track-clock')).toHaveText('11:11:14');
+ const time=measured?'11:11:16':'11:11:14';
+ if(measured)await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(7,2);
+ await expect(page.locator('.track-clock')).toHaveText(time);
  await page.locator('.next').click();
- await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(1,1);
+ await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(measured?6:1,1);
  await expect(page.locator('.player-title')).toContainText('Garden');
- await expect(page.locator('.track-clock')).toHaveText('11:11:14');
+ await expect(page.locator('.track-clock')).toHaveText(time);
 });

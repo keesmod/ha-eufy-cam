@@ -267,6 +267,8 @@ function coveringOrNext(parts: TrackPart[], position: number) {
   return upcoming;
 }
 interface TrackPosition extends RecordingPosition {
+  // Only for reloading the same clip. Audio can continue after the final picture.
+  mediaTime?: number;
   instant?: number;
   angle?: boolean;
 }
@@ -749,7 +751,11 @@ export class EufyEventsCard extends HTMLElement {
   private resumePosition(video: HTMLVideoElement): TrackPosition {
     if (this.loadingPosition) return this.loadingPosition;
     const part = this.currentPart(), position = this.trackPosition(video);
-    if (part && position !== undefined) return trackOffset(part,position,video.paused);
+    if (part && position !== undefined) {
+      const target = trackOffset(part,position,video.paused);
+      if (part.measured) target.mediaTime = video.currentTime;
+      return target;
+    }
     return { time: video.currentTime, paused: !video.hidden && video.paused };
   }
 
@@ -2121,6 +2127,7 @@ export class EufyEventsCard extends HTMLElement {
         },restore,record.start,ahead,this.track ? async (url,owner)=>{
           await this.measurePicture(record,url,owner);
           owner.throwIfAborted();
+          if (restore?.mediaTime!==undefined) return {time:restore.mediaTime,paused:restore.paused};
           const part = this.currentPart();
           if (!part || restore?.instant===undefined) return restore;
           // Recompute the seek after inspection, including when a handoff beat
