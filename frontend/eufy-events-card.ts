@@ -543,6 +543,22 @@ export class EufyEventsCard extends HTMLElement {
     this.nativeReplay = false;
   }
 
+  /** A native seek updates currentTime before the queued seeking event.
+   * Check it when resuming asynchronous work as well as in the event handler. */
+  private acceptNativeSeek(video: HTMLVideoElement) {
+    if ((!this.handoff && !this.nativeReplay) || !this.track || this.loadingPosition ||
+        video.ended || !(video.currentTime<video.duration)) return false;
+    // Native Play automatically rewinds the ended element before emitting play.
+    if (!video.paused && video.currentTime<.5) return false;
+    this.leaveEnd();
+    if (!this.playback.current) this.play(this.selected,this.resumePosition(video));
+    else {
+      this.updatePosition(video);
+      this.transport(video);
+    }
+    return true;
+  }
+
   /** Keep the last frame until we know the next angle actually adds footage.
    * A late measurement can move a whole clip behind the current end. */
   private async finishTrack(video: HTMLVideoElement, signal: AbortSignal) {
@@ -551,6 +567,7 @@ export class EufyEventsCard extends HTMLElement {
     let retrying: StoredEvent | undefined;
     while (!signal.aborted && this.handoff===handoff && !video.hidden && this.track &&
            this.q<HTMLDialogElement>('dialog').open && document.visibilityState==='visible') {
+      if (this.acceptNativeSeek(video)) return;
       if (this.retiring) {
         await this.retiring;
         continue;
@@ -563,7 +580,7 @@ export class EufyEventsCard extends HTMLElement {
       const candidate = ahead && this.track.find(clip=>clip.id===ahead.id);
       if (ahead && candidate && clipSeconds(candidate)>=5 && !this.pictureTimes.has(candidate)) {
         const ready = await ahead.inspected();
-        if (signal.aborted || this.ahead!==ahead || this.handoff!==handoff) return;
+        if (signal.aborted || this.ahead!==ahead || this.handoff!==handoff || this.acceptNativeSeek(video)) return;
         if (ready) {
           // A completed inspection can fall back to HomeBase times. A failed
           // transfer has no picture to judge and must not poison the retry.
@@ -979,16 +996,7 @@ export class EufyEventsCard extends HTMLElement {
     video.addEventListener('timeupdate', () => {this.updatePosition(video); this.prepareNext(video);});
     for (const event of ['play','pause','loadeddata','ended','volumechange','emptied','seeked'])
       video.addEventListener(event,()=>this.transport(video));
-    video.addEventListener('seeking',()=>{
-      if (!this.track || this.loadingPosition || video.currentTime>=video.duration) return;
-      // Native Play rewinds the ended element before emitting play. A paused
-      // seek, on the other hand, explicitly leaves the end of the clip.
-      if (!video.paused && video.currentTime<.5) return;
-      if (!this.handoff && !this.nativeReplay) return;
-      this.leaveEnd();
-      if (!this.playback.current)
-        this.play(this.selected,{time:video.currentTime,paused:video.paused});
-    });
+    video.addEventListener('seeking',()=>this.acceptNativeSeek(video));
     video.addEventListener('play',()=>{
       if (this.handoff && !video.paused && video.currentTime<.5) {
         video.pause();

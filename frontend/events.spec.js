@@ -3659,7 +3659,7 @@ function stampedFile(filename,seconds,tail=0,frozen=false) {
  return readFile(filename);
 }
 
-async function stampTrack(page,info,{frozen=false,nested=false,tail=.5,third=false}={}) {
+async function stampTrack(page,info,{frozen=false,nested=false,tail=.5,third=false,secondStart=17}={}) {
  const files=[await stampedFile(info.outputPath('first.mp4'),nested?9:6,tail,frozen),await stampedFile(info.outputPath('second.mp4'),nested?6:9,0,frozen)];
  await page.route('**/api/eufy_viewer/playback/*?authSig=*',route=>{
   const url=route.request().url();
@@ -3669,7 +3669,7 @@ async function stampTrack(page,info,{frozen=false,nested=false,tail=.5,third=fal
   return route.fulfill({status:range?206:200,contentType:'video/mp4',headers:{'Accept-Ranges':'bytes',...(range?{'Content-Range':`bytes ${start}-${end-1}/${file.length}`}:{})},body:file.subarray(start,end)});
  });
  // Stored times claim a gap of one second. Both pictures start together.
- const intervals=[['front',10,nested?19:16],['garden',17,nested?23:26]];
+ const intervals=[['front',10,nested?19:16],['garden',secondStart,secondStart+(nested?6:9)]];
  if(third)intervals.push(['front',20,26]);
  await loadTrack(page,timedTrack(intervals).map(r=>({...r,
   start:r.start.replace('12:00:','11:11:'),end:r.end.replace('12:00:','11:11:')})));
@@ -3953,4 +3953,63 @@ test('camera track handles native '+action+' while the next file is loading',asy
   await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=3&&v.currentTime<5)).toBe(true);
   await expect(page.locator('.player-title')).toContainText('Front');
  }
+});
+
+test('camera track respects a native seek before the browser dispatches seeking',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>new Promise(resolve=>{
+  v.addEventListener('ended',()=>resolve(),{once:true});
+  v.currentTime=v.duration-.2;
+ }));
+ // Start a real seek in the same task as the last read of the second video.
+ await v.evaluate(v=>{
+  const original=Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer=async function(){
+   const data=await original.call(this);
+   if(this.url.includes('/playback/')&&this.status===206&&v.ended){
+    Response.prototype.arrayBuffer=original;
+    v.pause();
+    v.currentTime=3;
+   }
+   return data;
+  };
+  window.finishSecond();
+ });
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.currentTime)).toBeCloseTo(3,2);
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect(page.locator('.track-clock')).toHaveText('11:11:13');
+ await expect(page.locator('.track-transport')).toBeEnabled();
+});
+
+test('camera track preserves the HomeBase instant during a native seek after storage recovery',async({page},info)=>{
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  window.front=window.garden=0;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='POST'){
+    const front=path.includes('camera.front');
+    const count=front?++window.front:++window.garden;
+    if(!front && count===1)return new Response('{"error":"recording_storage_unavailable"}',{status:503});
+    if(count===2)return new Promise((resolve,reject)=>{
+     init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));
+    });
+   }
+   return original(path,init);
+  };
+ });
+ const v=await stampTrack(page,info,{frozen:true,tail:1.5,secondStart:13});
+ await page.waitForFunction(()=>window.garden===1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await page.waitForFunction(()=>window.garden===2);
+ // Five media seconds of the 7.5-second file represent four of six HomeBase seconds.
+ await v.evaluate(v=>{v.currentTime=5;});
+ await page.waitForFunction(()=>window.front===2);
+ await expect(page.locator('.track-clock')).toHaveText('11:11:14');
+ await page.locator('.next').click();
+ await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(1,1);
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect(page.locator('.track-clock')).toHaveText('11:11:14');
 });

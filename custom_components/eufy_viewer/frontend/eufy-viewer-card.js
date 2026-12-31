@@ -2879,6 +2879,21 @@ export class EufyEventsCard extends HTMLElement {
         this.handoff = undefined;
         this.nativeReplay = false;
     }
+    acceptNativeSeek(video) {
+        if ((!this.handoff && !this.nativeReplay) || !this.track || this.loadingPosition ||
+            video.ended || !(video.currentTime < video.duration))
+            return false;
+        if (!video.paused && video.currentTime < .5)
+            return false;
+        this.leaveEnd();
+        if (!this.playback.current)
+            this.play(this.selected, this.resumePosition(video));
+        else {
+            this.updatePosition(video);
+            this.transport(video);
+        }
+        return true;
+    }
     async finishTrack(video, signal) {
         if (this.handoff || this.nativeReplay || !video.ended || signal.aborted)
             return;
@@ -2886,6 +2901,8 @@ export class EufyEventsCard extends HTMLElement {
         let retrying;
         while (!signal.aborted && this.handoff === handoff && !video.hidden && this.track &&
             this.q('dialog').open && document.visibilityState === 'visible') {
+            if (this.acceptNativeSeek(video))
+                return;
             if (this.retiring) {
                 await this.retiring;
                 continue;
@@ -2897,7 +2914,7 @@ export class EufyEventsCard extends HTMLElement {
             const candidate = ahead && this.track.find(clip => clip.id === ahead.id);
             if (ahead && candidate && clipSeconds(candidate) >= 5 && !this.pictureTimes.has(candidate)) {
                 const ready = await ahead.inspected();
-                if (signal.aborted || this.ahead !== ahead || this.handoff !== handoff)
+                if (signal.aborted || this.ahead !== ahead || this.handoff !== handoff || this.acceptNativeSeek(video))
                     return;
                 if (ready) {
                     if (!this.pictureTimes.has(candidate))
@@ -3345,17 +3362,7 @@ export class EufyEventsCard extends HTMLElement {
         video.addEventListener('timeupdate', () => { this.updatePosition(video); this.prepareNext(video); });
         for (const event of ['play', 'pause', 'loadeddata', 'ended', 'volumechange', 'emptied', 'seeked'])
             video.addEventListener(event, () => this.transport(video));
-        video.addEventListener('seeking', () => {
-            if (!this.track || this.loadingPosition || video.currentTime >= video.duration)
-                return;
-            if (!video.paused && video.currentTime < .5)
-                return;
-            if (!this.handoff && !this.nativeReplay)
-                return;
-            this.leaveEnd();
-            if (!this.playback.current)
-                this.play(this.selected, { time: video.currentTime, paused: video.paused });
-        });
+        video.addEventListener('seeking', () => this.acceptNativeSeek(video));
         video.addEventListener('play', () => {
             if (this.handoff && !video.paused && video.currentTime < .5) {
                 video.pause();
