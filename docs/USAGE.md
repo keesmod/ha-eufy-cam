@@ -302,16 +302,34 @@ Tap the preview to play from the first clip. Expand the clip count to play
 an individual recording. **Select** also reveals the individual clips.
 
 Each camera has a row on the same timeline. Drag the slider to seek, or use
-the centre button to pause, resume or replay. The bars initially use the
-HomeBase times. As clips load, the browser checks the clock in the upper
-right of up to six frames per clip. If the readings agree, the bar moves to
-the estimated picture time and seeks use elapsed video seconds. Other clips
-keep their HomeBase times. The clock check runs locally and saves no images.
+the centre button to pause, resume or replay. The bars use HomeBase times
+by default. You can play tracks and switch angles without reading video clocks.
 
-This is experimental for 1920 × 1080 recordings from a T8160 and 1600 × 2300
-dual recordings from a T8213. The displayed clock has one-second precision.
-Different camera clocks or sound delays in the recordings can still be
-noticeable. The player keeps each clip's original sound and picture together.
+#### Sync using the video clock
+
+If switching cameras repeats part of a movement, turn on **Camera tracks**
+and tick **Sync using the video clock** above the filters before opening a
+track. Close the player to change this setting. Home Assistant saves it for
+your user account. Other devices pick it up the next time you enable
+**Camera tracks**. Other users choose separately. If Home Assistant does not
+confirm the save, your choice still applies while tracks are open. A delayed
+save may still succeed. Check the setting next time you open camera tracks.
+
+With sync on, the browser checks the clock in the upper right of up to six
+frames per clip. It reads the digits locally and saves no images. The bars
+can shift as clips load. If the clock is missing, inconsistent or takes more
+than three seconds to read, that clip keeps its HomeBase times.
+
+The check can delay playback and use more data. The player may prepare
+another angle even when the current camera covers the whole interval.
+Clear the checkbox to skip both the check and these extra transfers.
+
+Clock reading is experimental for 1920 × 1080 recordings from a T8160 and
+1600 × 2300 dual recordings from a T8213. The displayed clock has one-second
+precision. Differences between camera clocks and audio delays within the
+original clips can remain.
+
+#### Playback and switching angles
 
 The player stays on your chosen camera until its clip ends. Tap a different
 camera's segment during an overlap to see the same moment from that angle,
@@ -319,9 +337,9 @@ even while paused. Outside the overlap, tapping a segment starts it from
 the beginning. When a clip ends, playback continues from that moment on
 an available camera. Gaps stay visible and playback skips to the next clip.
 
-During playback the card prepares at most one other clip at a time,
-including nearby angles that overlap the current recording. A switch
-can still take a moment if the clip is not ready. Closing the player
+In either mode the card can prepare the next clip during playback, one
+clip ahead at most. A switch can still take a moment if the clip is not
+ready. Closing the player
 releases both files. **Download** saves the current clip only. The gear
 opens the playback format settings and the native video controls.
 

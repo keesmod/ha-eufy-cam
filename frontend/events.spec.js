@@ -3633,7 +3633,7 @@ test('a paused track keeps its time while loading and the user '+action,async({p
 
 // #596. Encode only synthetic clock digits on an otherwise empty frame. The
 // audio deliberately lasts longer than the picture on the first angle.
-function stampedFile(filename,seconds,tail=0,frozen=false) {
+function stampedFile(filename,seconds,tail=0,frozen=false,sampleRate=16000) {
  const font=[
   [14,17,17,17,17,17,17,14], [4,12,4,4,4,4,4,31],
   [14,17,1,3,6,12,24,31], [14,17,1,6,3,1,17,14],
@@ -3654,13 +3654,26 @@ function stampedFile(filename,seconds,tail=0,frozen=false) {
   }
  }
  execFileSync('ffmpeg',['-v','error','-f','rawvideo','-pix_fmt','gray','-s','192x32','-r','1','-i','pipe:0',
-  '-f','lavfi','-t',String(seconds+tail),'-i','anullsrc=r=16000:cl=mono','-vf','pad=1920:1080:1680:27,fps=5',
+  '-f','lavfi','-t',String(seconds+tail),'-i',`anullsrc=r=${sampleRate}:cl=mono`,'-vf','pad=1920:1080:1680:27,fps=5',
   '-c:v','libx264','-preset','ultrafast','-threads','1','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',filename],{input});
  return readFile(filename);
 }
 
-async function stampTrack(page,info,{frozen=false,nested=false,tail=.5,third=false,secondStart=17}={}) {
- const files=[await stampedFile(info.outputPath('first.mp4'),nested?9:6,tail,frozen),await stampedFile(info.outputPath('second.mp4'),nested?6:9,0,frozen)];
+async function clockAccount(page,initial=null) {
+ await page.evaluate(initial=>{
+  window.clockUserData=initial;
+  window.clockCalls=[];
+  card.hass={...card.ha,user:{id:'viewer'},callWS:async message=>{
+   clockCalls.push(message);
+   if(message.type==='frontend/get_user_data')return {value:window.clockUserData};
+   if(message.type==='frontend/set_user_data'){window.clockUserData=message.value;return;}
+   throw Error('Unexpected request');
+  }};
+ },initial);
+}
+async function stampTrack(page,info,{frozen=false,nested=false,tail=.5,third=false,secondStart=17,sync=true,sampleRate}={}) {
+ await clockAccount(page,sync);
+ const files=[await stampedFile(info.outputPath('first.mp4'),nested?9:6,tail,frozen,sampleRate),await stampedFile(info.outputPath('second.mp4'),nested?6:9,0,frozen)];
  await page.route('**/api/eufy_viewer/playback/*?authSig=*',route=>{
   const url=route.request().url();
   const file=url.includes(rows[2].id)?mp4:files[url.includes(rows[0].id)?0:1];
@@ -3677,8 +3690,114 @@ async function stampTrack(page,info,{frozen=false,nested=false,tail=.5,third=fal
  return page.locator('video');
 }
 
+test('video clock is opt-in per account and follows Camera tracks on a narrow Dutch card',async({page})=>{
+ await page.setViewportSize({width:320,height:820});
+ await clockAccount(page);
+ const toggle=page.locator('.track-toggle'), option=page.getByRole('checkbox',{name:'Sync using the video clock'});
+ await expect(page.locator('.clock-setting')).toBeHidden();
+ await page.locator('.show').click();
+ await expect(page.locator('.event')).toHaveCount(12);
+ expect(await page.evaluate(()=>clockCalls)).toEqual([]);
+ await loadTrack(page);
+ await expect(option).toBeVisible();
+ await expect(option).not.toBeChecked();
+ await option.check();
+ const key='eufy_viewer.picture_clock';
+ expect(await page.evaluate(()=>clockCalls)).toEqual([{type:'frontend/get_user_data',key},{type:'frontend/set_user_data',key,value:true}]);
+ await toggle.click();
+ await expect(page.locator('.clock-setting')).toBeHidden();
+ await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
+ await toggle.click();
+ const dutch=page.getByRole('checkbox',{name:'Synchroniseer met de beeldklok'});
+ await expect(dutch).toBeChecked();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
+ await dutch.uncheck();
+ expect(await page.evaluate(()=>clockCalls.at(-1))).toEqual({type:'frontend/set_user_data',key,value:false});
+ await toggle.click();
+ await toggle.click();
+ await expect(dutch).not.toBeChecked();
+});
+
+test('video clock ignores a late preference from a previous user and reports a failed save',async({page})=>{
+ await page.evaluate(()=>{
+  card.hass={...card.ha,user:{id:'first'},callWS:()=>new Promise(resolve=>{window.lateClock=()=>resolve({value:true});})};
+ });
+ await loadTrack(page);
+ await expect(page.locator('.play-track')).toBeDisabled();
+ await page.evaluate(()=>{
+  card.hass={...card.ha,user:{id:'second'},callWS:async()=>{throw Error('offline');}};
+ });
+ await expect(page.locator('.clock-setting')).toBeHidden();
+ await page.locator('.track-toggle').click();
+ await expect(page.locator('.clock-read-error')).toBeVisible();
+ await page.evaluate(()=>window.lateClock());
+ const option=page.locator('.clock-sync');
+ await expect(option).not.toBeChecked();
+ await expect(page.locator('.play-track')).toBeEnabled();
+ await option.check();
+ await expect(page.locator('.clock-write-error')).toBeVisible();
+ await expect(option).toBeChecked();
+ await expect(page.locator('.play-track')).toBeEnabled();
+ await page.locator('.track-toggle').click();
+ await page.locator('.track-toggle').click();
+ await expect(option).not.toBeChecked();
+});
+
+test('video clock warns about an unconfirmed save and rereads a late success',async({page})=>{
+ await clockAccount(page);
+ await loadTrack(page);
+ await page.evaluate(()=>{
+  const call=card.ha.callWS;
+  card.ha.callWS=m=>m.type==='frontend/set_user_data'
+   ? new Promise(resolve=>{window.finishSave=()=>resolve(call(m));}) : call(m);
+ });
+ const option=page.locator('.clock-sync');
+ await option.check();
+ await expect(page.locator('.clock-write-error')).toBeVisible({timeout:5000});
+ await expect(page.locator('.clock-write-error')).toContainText('Save not confirmed');
+ await expect(page.locator('.play-track')).toBeEnabled();
+ expect(await page.evaluate(()=>clockUserData)).toBeNull();
+ await page.evaluate(()=>window.finishSave());
+ expect(await page.evaluate(()=>clockUserData)).toBe(true);
+ await page.locator('.track-toggle').click();
+ await page.locator('.track-toggle').click();
+ await expect(option).toBeChecked();
+ await expect(page.locator('.clock-write-error')).toBeHidden();
+});
+
+test('video clock off uses HomeBase times without sampling or fetching a covered clip, even after sync',async({page},info)=>{
+ await page.evaluate(()=>{
+  window.clockReads=0;
+  const read=CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData=function(...args){window.clockReads++;return read.apply(this,args);};
+ });
+ const v=await stampTrack(page,info,{nested:true,secondStart:12,sync:null});
+ const option=page.locator('.clock-sync'), bar=page.locator('.lane button[aria-label^="2/"]');
+ const reads=()=>page.evaluate(()=>window.clockReads);
+ const original=async count=>{
+  await expect.poll(()=>v.evaluate(v=>v.currentTime)).toBeGreaterThan(.8);
+  await expect(bar).toHaveAttribute('aria-label',/11:11:12/);
+  expect(await playbacks(page)).toHaveLength(count);
+  await page.locator('.player-bar .close').click();
+ };
+ await original(1);
+ expect(await reads()).toBe(0);
+ await option.check();
+ await page.locator('.play-track').click();
+ await expect(bar).toHaveAttribute('aria-label',/11:11:10/);
+ const n=await reads();
+ expect(n).toBeGreaterThan(0);
+ await page.locator('.player-bar .close').click();
+ await option.uncheck();
+ await page.locator('.play-track').click();
+ await original(4);
+ expect(await reads()).toBe(n);
+});
+
 test('camera track aligns stamped pictures and skips repeated footage on automatic handoff',async({page},info)=>{
- const v=await stampTrack(page,info);
+ // WebKit reports 6.432 s for the 6.5 s fixture with 16 kHz AAC. Use shorter
+ // audio packets here so both players can check the same half-second tail.
+ const v=await stampTrack(page,info,{sampleRate:48000});
  await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
  await expect(page.locator('.player-title')).toContainText('Front');
  await expect.poll(()=>v.evaluate(v=>v.duration)).toBeCloseTo(6.5,1);
