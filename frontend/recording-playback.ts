@@ -76,6 +76,9 @@ function recordingDownload(path: string, value: unknown, seconds: unknown, recei
   return { url: value, expires: received + (seconds - 5) * 1000 };
 }
 
+// Allow HA to observe a disconnected request before starting another HomeBase transfer.
+const RECORDING_SETTLE_MS = 750;
+
 interface PreparedRecording {
   url: string;
   expires: number;
@@ -174,12 +177,21 @@ class EufyRecordingPlayback {
     externalSignal.addEventListener('abort', abandon, { once: true });
     try { await this.clear(); }
     finally { externalSignal.removeEventListener('abort', abandon); }
-    const mode = recordingMode();
-    if (next && (next.id !== id || next.entity !== entity || next.mode !== mode || externalSignal.aborted)) {
-      next.discard();
-      next = undefined;
-    }
     externalSignal.throwIfAborted();
+    if (next && (next.id !== id || next.entity !== entity || next.mode !== recordingMode())) {
+      // Another card can change the format while the previous DELETE is in flight.
+      const pending = next.pending;
+      abandon();
+      if (pending) {
+        await new Promise<void>(resolve => {
+          const done = () => {clearTimeout(timer); externalSignal.removeEventListener('abort', done); resolve();};
+          const timer = setTimeout(done, RECORDING_SETTLE_MS);
+          externalSignal.addEventListener('abort', done, {once:true});
+        });
+        externalSignal.throwIfAborted();
+      }
+    }
+    const mode = recordingMode();
     const controller = new AbortController(), signal = controller.signal;
     const hevcSupported = Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"'));
     let native = mode === 'auto' && hevcSupported;

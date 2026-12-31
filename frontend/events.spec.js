@@ -3419,3 +3419,46 @@ test('a track drag keeps its target through the end of a clip',async({page})=>{
  await expect(page.locator('.player-title')).toContainText('3/3');
  await expect.poll(()=>page.locator('video').evaluate(v=>!v.paused && v.currentTime>=1)).toBe(true);
 });
+
+test('external Play restarts the full track with the browser controls hidden',async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page);
+ await page.locator('.play-track').click();
+ await page.locator('.next').click();
+ await expect(page.locator('.track-replay')).toBeVisible({timeout:8000});
+ const video=page.locator('video');
+ expect(await video.evaluate(v=>v.controls)).toBe(false);
+ await video.evaluate(v=>{void v.play().catch(()=>{});});
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect.poll(()=>video.evaluate(v=>!v.paused && v.currentTime>.1)).toBe(true);
+});
+
+test('a format change during handoff waits for a pending transfer to stop',async({page})=>{
+ await loadTrack(page);
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    if(window.pendingNext){
+     window.replacementDelay=performance.now()-window.stopTime;
+     return original(path,init);
+    }
+    window.pendingNext=true;
+    return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>{
+     window.stopTime=performance.now();
+     reject(new DOMException('Aborted','AbortError'));
+    }));
+   }
+   if(init?.method==='DELETE')return new Promise(resolve=>{window.allowDelete=()=>resolve(original(path,init));});
+   return original(path,init);
+  };
+ });
+ await page.locator('.play-track').click();
+ await page.waitForFunction(()=>window.pendingNext);
+ await page.locator('.next').click();
+ await page.waitForFunction(()=>window.allowDelete!==undefined);
+ await page.evaluate(()=>{localStorage.setItem('eufy-viewer.recording-mode','h264');window.allowDelete();});
+ await expect.poll(()=>page.evaluate(()=>window.replacementDelay)).toBeGreaterThanOrEqual(700);
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ expect((await playbacks(page)).at(-1)).toContain('camera.garden');
+});

@@ -436,7 +436,7 @@ export class EufyEventsCard extends HTMLElement {
   }
   private discardNext() {
     // A cancelled HomeBase transfer needs the same settle time as a foreground one.
-    if (this.ahead?.pending) this.settleUntil = Math.max(this.settleUntil, performance.now()+750);
+    if (this.ahead?.pending) this.settleUntil = Math.max(this.settleUntil, performance.now()+RECORDING_SETTLE_MS);
     this.ahead?.discard();
     this.ahead = undefined;
   }
@@ -753,7 +753,7 @@ export class EufyEventsCard extends HTMLElement {
     for (const event of ['play','pause','loadeddata','ended','volumechange','emptied'])
       video.addEventListener(event,()=>this.transport(video));
     video.addEventListener('play',()=>{
-      const restart = this.nativeReplay && video.controls && video.currentTime < .5;
+      const restart = this.nativeReplay && video.currentTime < .5;
       this.nativeReplay = false;
       if (restart && this.track) this.play(this.filtered().indexOf(this.track[0]));
     });
@@ -1092,7 +1092,7 @@ export class EufyEventsCard extends HTMLElement {
     this.job=this.job.catch(()=>{}).then(async()=>{
       try{
         // Let HA observe our cancelled socket before starting another P2P operation. Every later job honours the settle, so a stop during this wait does not shorten it. A day arrow also waits for another click.
-        if(settling)this.settleUntil=Math.max(this.settleUntil,performance.now()+750);
+        if(settling)this.settleUntil=Math.max(this.settleUntil,performance.now()+RECORDING_SETTLE_MS);
         const delay=Math.max(wait,this.settleUntil-performance.now());
         // Any abort ends this job's wait at once. A newer action waits itself.
         if(delay>0&&!controller.signal.aborted)await new Promise(resolve=>{const timer=setTimeout(resolve,delay);controller.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve(undefined);},{once:true});});
@@ -1735,7 +1735,7 @@ export class EufyEventsCard extends HTMLElement {
     this.job = this.job.catch(() => {}).then(async () => {
       const removed = new Set<string>(); let failure: string | undefined, mine = controller;
       try {
-        if (settling) this.settleUntil = Math.max(this.settleUntil, performance.now() + 750);
+        if (settling) this.settleUntil = Math.max(this.settleUntil, performance.now() + RECORDING_SETTLE_MS);
         const delay = this.settleUntil - performance.now();
         if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
         if (single) {
