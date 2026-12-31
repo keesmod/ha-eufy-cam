@@ -3630,3 +3630,390 @@ test('a paused track keeps its time while loading and the user '+action,async({p
  await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(fraction,1);
  await expect(page.locator('.track-clock')).toHaveText(action==='seeks'?'12:00:14':'12:00:12');
 });
+
+// #596. Encode only synthetic clock digits on an otherwise empty frame. The
+// audio deliberately lasts longer than the picture on the first angle.
+function stampedFile(filename,seconds,tail=0,frozen=false) {
+ const font=[
+  [14,17,17,17,17,17,17,14], [4,12,4,4,4,4,4,31],
+  [14,17,1,3,6,12,24,31], [14,17,1,6,3,1,17,14],
+  [3,7,13,9,17,31,1,1], [31,16,16,30,3,1,17,14],
+  [7,12,16,30,17,17,17,14], [31,1,2,2,4,4,8,8],
+  [14,17,17,14,17,17,17,14], [14,17,17,17,15,1,3,14],
+ ];
+ const input=Buffer.alloc(192*32*seconds);
+ for(let i=0;i<seconds;i++) {
+  for(const [col,digit] of [...('11:11:1'+(frozen?1:i))].entries()) {
+   if(digit===':')continue;
+   for(const [y,bits] of font[Number(digit)].entries())
+    for(let x=0;x<5;x++)if(bits&(16>>x))
+     for(let row=0;row<4;row++) {
+      const first=(i*32+y*4+row)*192+col*24+x*4+(digit==='1'?4:2);
+      input.fill(255,first,first+4);
+     }
+  }
+ }
+ execFileSync('ffmpeg',['-v','error','-f','rawvideo','-pix_fmt','gray','-s','192x32','-r','1','-i','pipe:0',
+  '-f','lavfi','-t',String(seconds+tail),'-i','anullsrc=r=16000:cl=mono','-vf','pad=1920:1080:1680:27,fps=5',
+  '-c:v','libx264','-preset','ultrafast','-threads','1','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',filename],{input});
+ return readFile(filename);
+}
+
+async function stampTrack(page,info,{frozen=false,nested=false,tail=.5,third=false,secondStart=17}={}) {
+ const files=[await stampedFile(info.outputPath('first.mp4'),nested?9:6,tail,frozen),await stampedFile(info.outputPath('second.mp4'),nested?6:9,0,frozen)];
+ await page.route('**/api/eufy_viewer/playback/*?authSig=*',route=>{
+  const url=route.request().url();
+  const file=url.includes(rows[2].id)?mp4:files[url.includes(rows[0].id)?0:1];
+  const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range??'');
+  const start=range?Number(range[1]):0, end=range?.[2]?Math.min(Number(range[2])+1,file.length):file.length;
+  return route.fulfill({status:range?206:200,contentType:'video/mp4',headers:{'Accept-Ranges':'bytes',...(range?{'Content-Range':`bytes ${start}-${end-1}/${file.length}`}:{})},body:file.subarray(start,end)});
+ });
+ // Stored times claim a gap of one second. Both pictures start together.
+ const intervals=[['front',10,nested?19:16],['garden',secondStart,secondStart+(nested?6:9)]];
+ if(third)intervals.push(['front',20,26]);
+ await loadTrack(page,timedTrack(intervals).map(r=>({...r,
+  start:r.start.replace('12:00:','11:11:'),end:r.end.replace('12:00:','11:11:')})));
+ await page.locator('.play-track').click();
+ return page.locator('video');
+}
+
+test('camera track aligns stamped pictures and skips repeated footage on automatic handoff',async({page},info)=>{
+ const v=await stampTrack(page,info);
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect.poll(()=>v.evaluate(v=>v.duration)).toBeCloseTo(6.5,1);
+ await v.evaluate(v=>v.pause());
+ await moveTrack(page,3);
+ await expect.poll(()=>v.evaluate(v=>v.currentTime)).toBeCloseTo(3,2);
+ for(const angle of [2,1]){
+  await page.locator(`.lane button[aria-label^="${angle}/"]`).click();
+  await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(3,2);
+  await expect(page.locator('.track-clock')).toHaveText('11:11:13');
+ }
+ await moveTrack(page,5.7);
+ await page.locator('.track-transport').click();
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+});
+
+test('camera track keeps HomeBase times for a frozen stamp',async({page},info)=>{
+ const v=await stampTrack(page,info,{frozen:true});
+ await expect.poll(()=>v.evaluate(v=>v.currentTime>0)).toBe(true);
+ await v.evaluate(v=>v.pause());
+ await moveTrack(page,7);
+ await expect.poll(()=>v.evaluate(v=>v.readyState>=2&&v.paused&&v.currentTime<.2)).toBe(true);
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','16');
+ await expect(page.locator('.track-clock')).toHaveText('11:11:17');
+});
+
+// Let the second recording arrive only after a seek, a change of angle or the end.
+async function delaySecondAngle(page) {
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    await new Promise((resolve,reject)=>{
+     window.finishSecond=resolve;
+     init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));
+    });
+   }
+   return original(path,init);
+  };
+ });
+}
+
+test('camera track stays at the end when a late angle is fully covered',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info,{nested:true});
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await page.waitForFunction(()=>{const v=card.shadowRoot.querySelector('video');return v.ended||v.hidden;});
+ await page.evaluate(()=>window.finishSecond());
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect(page.locator('.track-replay')).toBeVisible();
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect(page.locator('.track-clock')).toHaveText('11:11:19');
+ expect(await playbacks(page)).toHaveLength(2);
+});
+
+test('camera track skips the overlap even if the late measurement arrives during a drag',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ const range=page.locator('.track-seek');
+ await range.evaluate(r=>{r.value='12';r.dispatchEvent(new Event('input'));});
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await page.waitForFunction(()=>{const v=card.shadowRoot.querySelector('video');return v.ended||v.hidden;});
+ await page.evaluate(()=>window.finishSecond());
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>v.evaluate(v=>!v.hidden&&!v.paused&&v.readyState>=2)).toBe(true);
+ await expect(range).toHaveValue('12');
+ await range.dispatchEvent('pointercancel');
+ await expect(range).toHaveAttribute('max','9');
+ expect(await v.evaluate(v=>v.currentTime)).toBeGreaterThanOrEqual(5.95);
+});
+
+test('camera track keeps a paused instant on a quick return from an unmeasured angle',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info);
+ await expect.poll(()=>v.evaluate(v=>v.currentTime>0)).toBe(true);
+ await v.evaluate(v=>v.pause());
+ await moveTrack(page,3);
+ await page.locator('.next').click();
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await expect(page.locator('.track-clock')).toHaveText('11:11:13');
+ await page.locator('.lane button[aria-label^="1/"]').click();
+ await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(3,2);
+ await expect(page.locator('.track-clock')).toHaveText('11:11:13');
+});
+
+test('camera track uses the picture duration with a long audio tail',async({page},info)=>{
+ const v=await stampTrack(page,info,{tail:1.5});
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect.poll(()=>v.evaluate(v=>v.duration)).toBeCloseTo(7.5,1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+});
+
+for(const nested of [false,true])
+test('camera track measures a successful retry after a failed preload'+(nested?' with a covered angle':''),async({page},info)=>{
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  window.attempts=0;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden') && ++window.attempts===1)
+    return Promise.resolve(new Response('{}',{status:503}));
+   return original(path,init);
+  };
+ });
+ const v=await stampTrack(page,info,{nested});
+ await page.waitForFunction(()=>window.attempts===1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ if(nested){
+  await expect(page.locator('.track-replay')).toBeVisible();
+  await expect(page.locator('.player-title')).toContainText('Front');
+ }else{
+  await expect(page.locator('.player-title')).toContainText('Garden');
+  await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+ }
+ expect(await page.evaluate(()=>window.attempts)).toBe(2);
+});
+
+test('camera track guards the play control while waiting for an angle',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect.poll(()=>v.evaluate(v=>v.ended)).toBe(true);
+ await expect(page.locator('.track-transport')).toBeDisabled();
+ await v.click();
+ expect(await v.evaluate(v=>v.ended)).toBe(true);
+ await page.evaluate(()=>window.finishSecond());
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect(page.locator('.track-transport')).toBeEnabled();
+});
+
+test('camera track resumes a drag back into the previous camera during handoff',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ const range=page.locator('.track-seek');
+ await range.evaluate(r=>{r.value='3';r.dispatchEvent(new Event('input'));});
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect.poll(()=>v.evaluate(v=>v.ended)).toBe(true);
+ await range.dispatchEvent('change');
+ await page.evaluate(()=>window.finishSecond());
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>3&&v.currentTime<5)).toBe(true);
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect(page.locator('.track-transport')).toBeEnabled();
+});
+
+test('camera track waits for a covered file to be released before preparing a third clip',async({page},info)=>{
+ await delaySecondAngle(page);
+ await page.evaluate(ids=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='DELETE' && path.includes(ids[1])){
+    await new Promise(resolve=>{window.allowDelete=resolve;});
+    const response=await original(path,init);
+    window.deleted=true;
+    return response;
+   }
+   if(init?.method==='POST' && path.includes(ids[2]))window.preparedAfterDelete=!!window.deleted;
+   return original(path,init);
+  };
+ },rows.slice(0,3).map(r=>r.id));
+ const v=await stampTrack(page,info,{nested:true,third:true});
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect.poll(()=>v.evaluate(v=>v.ended)).toBe(true);
+ await page.evaluate(()=>window.finishSecond());
+ await page.waitForFunction(()=>window.allowDelete!==undefined);
+ await page.evaluate(()=>window.allowDelete());
+ await expect(page.locator('.player-title')).toContainText('3/3');
+ expect(await page.evaluate(()=>window.preparedAfterDelete)).toBe(true);
+});
+
+test('camera track reports a failed retry without more transfers',async({page},info)=>{
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  window.attempts=0;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    ++window.attempts;
+    return Promise.resolve(new Response('{"error":"recording_busy"}',{status:409}));
+   }
+   return original(path,init);
+  };
+ });
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.attempts===1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.player-status')).toContainText('Another recording is being prepared');
+ expect(await page.evaluate(()=>window.attempts)).toBe(2);
+});
+
+test('camera track frees the previous file before retrying a storage failure',async({page},info)=>{
+ await page.evaluate(id=>{
+  const original=card.ha.fetchWithAuth;
+  window.attempts=0;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='DELETE' && path.includes(id)){
+    const result=await original(path,init);
+    window.freed=true;
+    return result;
+   }
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    ++window.attempts;
+    if(!window.freed)return new Response('{"error":"recording_storage_unavailable"}',{status:503});
+   }
+   return original(path,init);
+  };
+ },rows[0].id);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.attempts===1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+ expect(await page.evaluate(()=>window.attempts)).toBe(2);
+});
+
+test('camera track drops a stale error when seeking back during on-demand preparation',async({page},info)=>{
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  window.attempts=0;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden') && ++window.attempts===1)
+    return new Promise(resolve=>{window.fail=()=>resolve(new Response('{}',{status:503}));});
+   return original(path,init);
+  };
+ });
+ const v=await stampTrack(page,info);
+ // Keep the slider down to suppress speculative preparation.
+ await page.locator('.track-seek').evaluate(r=>{r.value='3';r.dispatchEvent(new Event('input'));});
+ await expect.poll(()=>v.evaluate(v=>v.currentTime>0)).toBe(true);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await page.waitForFunction(()=>window.fail&&card.shadowRoot.querySelector('video').ended);
+ await page.locator('.track-seek').dispatchEvent('change');
+ await expect.poll(()=>v.evaluate(v=>v.currentTime>=3&&!v.paused)).toBe(true);
+ await page.evaluate(()=>window.fail());
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ expect(await page.evaluate(()=>window.attempts)).toBe(2);
+});
+
+for (const action of ['play','seek'])
+test('camera track handles native '+action+' while the next file is loading',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info,{frozen:action==='seek'});
+ await page.locator('.track-options').click();
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect.poll(()=>v.evaluate(v=>v.ended)).toBe(true);
+ await expect(page.locator('.track-transport')).toBeDisabled();
+ await v.evaluate((v,action)=>{
+  if(action==='play')void v.play().catch(()=>{});
+  else v.currentTime=3;
+ },action);
+ if(action==='play'){
+  await expect.poll(()=>v.evaluate(v=>v.paused&&v.currentTime>5.9)).toBe(true);
+  await page.evaluate(()=>window.finishSecond());
+  await expect(page.locator('.player-title')).toContainText('Garden');
+  await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+ }else{
+  await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.currentTime)).toBeCloseTo(3,2);
+  await page.evaluate(()=>window.finishSecond());
+  await expect(page.locator('.track-transport')).toBeEnabled();
+  await page.locator('.track-transport').click();
+  await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=3&&v.currentTime<5)).toBe(true);
+  await expect(page.locator('.player-title')).toContainText('Front');
+ }
+});
+
+test('camera track respects a native seek before the browser dispatches seeking',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>new Promise(resolve=>{
+  v.addEventListener('ended',()=>resolve(),{once:true});
+  v.currentTime=v.duration-.2;
+ }));
+ // Start a real seek in the same task as the last read of the second video.
+ await v.evaluate(v=>{
+  const original=Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer=async function(){
+   const data=await original.call(this);
+   if(this.url.includes('/playback/')&&this.status===206&&v.ended){
+    Response.prototype.arrayBuffer=original;
+    v.pause();
+    v.currentTime=3;
+   }
+   return data;
+  };
+  window.finishSecond();
+ });
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.currentTime)).toBeCloseTo(3,2);
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect(page.locator('.track-clock')).toHaveText('11:11:13');
+ await expect(page.locator('.track-transport')).toBeEnabled();
+});
+
+for(const measured of [false,true])
+test('camera track preserves '+(measured?'trailing audio':'the HomeBase instant')+' during a native seek after storage recovery',async({page},info)=>{
+ await page.evaluate(measured=>{
+  const original=card.ha.fetchWithAuth;
+  window.front=window.garden=0;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='POST'){
+    const front=path.includes('camera.front');
+    const count=front?++window.front:++window.garden;
+    if(!front && count===1)return new Response('{"error":"recording_storage_unavailable"}',{status:503});
+    if(count===2 && (!front || !measured))return new Promise((resolve,reject)=>{
+     init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));
+    });
+   }
+   return original(path,init);
+  };
+ },measured);
+ const v=await stampTrack(page,info,{frozen:!measured,tail:1.5,secondStart:13});
+ await page.waitForFunction(()=>window.garden===1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await page.waitForFunction(()=>window.garden===2);
+ // Without a stamp, five of 7.5 media seconds represent four of six HomeBase
+ // seconds. With one, audio second seven follows the last picture at second six.
+ await v.evaluate((v,measured)=>{v.pause();v.currentTime=measured?7:5;},measured);
+ await page.waitForFunction(()=>window.front===2);
+ const time=measured?'11:11:16':'11:11:14';
+ if(measured)await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(7,2);
+ await expect(page.locator('.track-clock')).toHaveText(time);
+ await page.locator('.next').click();
+ await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(measured?6:1,1);
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect(page.locator('.track-clock')).toHaveText(time);
+});

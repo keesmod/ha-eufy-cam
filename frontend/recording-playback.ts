@@ -91,22 +91,33 @@ interface PreparedRecording {
 class NextRecording {
   private controller = new AbortController();
   private result: Promise<PreparedRecording | undefined>;
+  private error?: unknown;
   pending = true;
   constructor(readonly id: string, readonly entity: string, readonly mode: RecordingMode,
-              ha: RecordingHA, hevc: boolean, start: string, cancelled: () => void) {
+              ha: RecordingHA, hevc: boolean, start: string, cancelled: () => void,
+              inspect?: (url:string, signal:AbortSignal)=>Promise<void>, public onDemand = false) {
     this.controller.signal.addEventListener('abort', () => { if (this.pending) cancelled(); }, { once: true });
     this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start)
-      .catch(() => undefined).finally(() => { this.pending = false; });
+      .then(async file=>{
+        this.pending=false; // HomeBase is free while the browser inspects the local file.
+        try { await inspect?.(file.url,this.controller.signal); } catch { /* Optional timing. */ }
+        return file;
+      }).catch(error => { this.error=error; return undefined; }).finally(() => { this.pending = false; });
   }
+  get storageFull() { return this.error instanceof Error && this.error.message==='recording_storage_unavailable'; }
+  async inspected() { return !!(await this.result); }
   discard() {
     this.controller.abort();
-    void this.result.then(file => file?.release());
+    return this.result.then(file => file?.release());
   }
   async take(signal: AbortSignal) {
     const cancel = () => this.controller.abort();
     signal.addEventListener('abort', cancel, { once: true });
     const file = await this.result;
     signal.removeEventListener('abort', cancel);
+    // A speculative failure may be retried once on demand. Surface a failed
+    // foreground request instead of issuing yet another transfer.
+    if (!file && this.onDemand) throw this.error;
     if (!file) return;
     if (!signal.aborted && Date.now() < file.expires) return file;
     await file.release();
@@ -170,7 +181,8 @@ class EufyRecordingPlayback {
 
   async play(ha: RecordingHA, entity: string, id: string, video: HTMLVideoElement, externalSignal: AbortSignal,
     changed: (state: 'preparing' | 'playing' | 'failed', error?: unknown) => void = () => {},
-    restore?: RecordingPosition, start = '', next?: NextRecording): Promise<void> {
+    restore?: RecordingPosition, start = '', next?: NextRecording,
+    position?: (url:string, signal:AbortSignal)=>Promise<RecordingPosition | undefined>): Promise<void> {
     // The previous file can still be releasing. Keep the pending request cancellable
     // from the instant the card hands it to this player until take() assumes ownership.
     const abandon = () => { next?.discard(); next = undefined; };
@@ -227,12 +239,16 @@ class EufyRecordingPlayback {
     };
     try {
       const url = await this.prepare(ha, entity, id, signal, mode, hevcSupported, start, next);
+      if (position) {
+        restore=await position(url,signal);
+        signal.throwIfAborted();
+      }
       if (this.media?.output === 'h264') native = false;
       try { await this.load(video, url, signal, !restore?.paused); } catch (error) { await recover(error); }
       // Fragmented MP4 duration can still describe only its first fragment here.
       // The saved position belongs to this same clip, so do not clamp to it.
       if (restore) {
-        // A track seek uses the same scale on either side of a camera change.
+        // Only a track without a verified picture clock uses proportional seeks.
         const time = restore.fraction !== undefined && Number.isFinite(video.duration) && video.duration > 0
           ? restore.fraction * video.duration : restore.time;
         if (Number.isFinite(time) && time > 0) video.currentTime = time;

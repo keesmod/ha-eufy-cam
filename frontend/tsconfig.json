@@ -15,6 +15,7 @@
     "noEmitOnError": true
   },
   "include": [
+    "recording-clock.ts",
     "recording-playback.ts",
     "eufy-viewer-card.ts",
     "eufy-events-card.ts"
