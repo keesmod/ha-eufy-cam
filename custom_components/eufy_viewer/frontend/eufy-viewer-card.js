@@ -277,13 +277,16 @@ class NextRecording {
     id;
     entity;
     mode;
+    onDemand;
     controller = new AbortController();
     result;
+    error;
     pending = true;
-    constructor(id, entity, mode, ha, hevc, start, cancelled, inspect) {
+    constructor(id, entity, mode, ha, hevc, start, cancelled, inspect, onDemand = false) {
         this.id = id;
         this.entity = entity;
         this.mode = mode;
+        this.onDemand = onDemand;
         this.controller.signal.addEventListener('abort', () => { if (this.pending)
             cancelled(); }, { once: true });
         this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start)
@@ -294,18 +297,20 @@ class NextRecording {
             }
             catch { }
             return file;
-        }).catch(() => undefined).finally(() => { this.pending = false; });
+        }).catch(error => { this.error = error; return undefined; }).finally(() => { this.pending = false; });
     }
-    async inspected() { await this.result; }
+    async inspected() { return !!(await this.result); }
     discard() {
         this.controller.abort();
-        void this.result.then(file => file?.release());
+        return this.result.then(file => file?.release());
     }
     async take(signal) {
         const cancel = () => this.controller.abort();
         signal.addEventListener('abort', cancel, { once: true });
         const file = await this.result;
         signal.removeEventListener('abort', cancel);
+        if (!file && this.onDemand)
+            throw this.error;
         if (!file)
             return;
         if (!signal.aborted && Date.now() < file.expires)
@@ -2650,6 +2655,7 @@ export class EufyEventsCard extends HTMLElement {
     tracking = false;
     track;
     ahead;
+    retiring;
     clock;
     loadingPosition;
     pictureTimes = new WeakMap();
@@ -2803,8 +2809,14 @@ export class EufyEventsCard extends HTMLElement {
         return groups;
     }
     discardNext() {
-        this.ahead?.discard();
+        const ahead = this.ahead;
+        if (!ahead)
+            return;
         this.ahead = undefined;
+        const pending = ahead.pending;
+        const release = ahead.discard();
+        if (!pending)
+            this.retiring = release.finally(() => { this.retiring = undefined; });
     }
     currentPart() {
         return this.clock?.parts.find(p => p.clip === this.showing);
@@ -2838,7 +2850,7 @@ export class EufyEventsCard extends HTMLElement {
             document.visibilityState !== 'visible')
             return;
         const current = this.currentPart(), position = this.trackPosition(video);
-        if (!current || position === undefined || this.dragClock)
+        if (!current || position === undefined || this.dragClock || this.retiring)
             return;
         const next = this.continuation()?.clip ?? (current.measured && this.clock?.parts.find(p => p.clip !== current.clip && p.end > position && p.start <= position + 12 &&
             p.seconds >= 5 && !this.pictureTimes.has(p.clip))?.clip);
@@ -2847,32 +2859,43 @@ export class EufyEventsCard extends HTMLElement {
             if (!prepared || prepared.end > position || this.ahead.pending)
                 return;
             this.discardNext();
+            return;
         }
         if (next)
             this.prepareAngle(next, video);
     }
-    prepareAngle(next, video) {
+    prepareAngle(next, video, onDemand = false) {
         if (!this.ha || !this.playbackId(next) || !this.filtered().includes(next))
             return;
         this.ahead = new NextRecording(next.id, next.entity_id, recordingMode(), this.ha, Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"')), next.start, () => {
             this.settleUntil = Math.max(this.settleUntil, performance.now() + RECORDING_SETTLE_MS);
-        }, (url, signal) => this.measurePicture(next, url, signal));
+        }, (url, signal) => this.measurePicture(next, url, signal), onDemand);
     }
     async finishTrack(video, signal) {
         while (!signal.aborted && video.ended && !video.hidden && this.track &&
             this.q('dialog').open && document.visibilityState === 'visible') {
+            if (this.retiring) {
+                await this.retiring;
+                continue;
+            }
             const next = this.continuation();
             if (!this.ahead && next && clipSeconds(next.clip) >= 5 && !this.pictureTimes.has(next.clip))
-                this.prepareAngle(next.clip, video);
+                this.prepareAngle(next.clip, video, true);
             const ahead = this.ahead;
             const candidate = ahead && this.track.find(clip => clip.id === ahead.id);
             if (ahead && candidate && clipSeconds(candidate) >= 5 && !this.pictureTimes.has(candidate)) {
-                await ahead.inspected();
-                if (signal.aborted || this.ahead !== ahead)
+                const ready = await ahead.inspected();
+                if (signal.aborted || this.ahead !== ahead || !video.ended)
                     return;
-                if (!this.pictureTimes.has(candidate))
-                    this.pictureTimes.set(candidate, null);
-                continue;
+                if (ready) {
+                    if (!this.pictureTimes.has(candidate))
+                        this.pictureTimes.set(candidate, null);
+                    continue;
+                }
+                if (!ahead.onDemand) {
+                    this.discardNext();
+                    continue;
+                }
             }
             if (ahead && next && ahead.id !== next.clip.id) {
                 this.discardNext();
@@ -2968,12 +2991,13 @@ export class EufyEventsCard extends HTMLElement {
     transport(video) {
         if (!this.track)
             return;
-        const finished = video.ended && !this.continuation();
+        const finished = video.ended && this.nativeReplay;
+        const waiting = video.ended && !finished;
         const toggle = this.q('.track-transport');
-        toggle.disabled = !!this.loadingPosition || video.hidden;
+        toggle.disabled = !!this.loadingPosition || video.hidden || waiting;
         toggle.classList.toggle('track-replay', finished);
         toggle.dataset.icon = finished ? 'replay' : video.paused ? 'play' : 'pause';
-        toggle.title = finished ? this.text.replay : video.paused ? this.text.playTrack : this.text.pauseTrack;
+        toggle.title = waiting ? this.text.preparing : finished ? this.text.replay : video.paused ? this.text.playTrack : this.text.pauseTrack;
         toggle.setAttribute('aria-label', toggle.title);
         const sound = this.q('.track-mute');
         sound.dataset.icon = video.muted ? 'muted' : 'volume';
@@ -2987,9 +3011,12 @@ export class EufyEventsCard extends HTMLElement {
     toggleTrack(video) {
         if (!this.track || this.loadingPosition || video.hidden)
             return;
-        if (video.ended && !this.continuation())
-            this.play(this.filtered().indexOf(this.track[0]));
-        else if (!video.paused)
+        if (video.ended) {
+            if (this.nativeReplay)
+                this.play(this.filtered().indexOf(this.track[0]));
+            return;
+        }
+        if (!video.paused)
             video.pause();
         else
             void video.play().catch(() => { });
@@ -3089,6 +3116,8 @@ export class EufyEventsCard extends HTMLElement {
             video.currentTime = offset.fraction === undefined ? offset.time : offset.fraction * video.duration;
             if (paused)
                 this.pausedSeek = { media: video.currentTime, offset: offset.time };
+            else if (video.paused)
+                void video.play().catch(() => { });
             this.paintPosition(position);
         }
         else
@@ -4872,6 +4901,9 @@ export class EufyEventsCard extends HTMLElement {
                 const video = this.q('video');
                 if (this.track)
                     video.addEventListener('ended', () => void this.finishTrack(video, signal), { signal });
+                if (this.retiring)
+                    await this.retiring;
+                signal.throwIfAborted();
                 const ahead = this.ahead;
                 this.ahead = undefined;
                 await this.playback.play(this.ha, record.entity_id, handle, video, signal, (state, error) => {

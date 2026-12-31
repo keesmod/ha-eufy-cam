@@ -3659,16 +3659,19 @@ function stampedFile(filename,seconds,tail=0,frozen=false) {
  return readFile(filename);
 }
 
-async function stampTrack(page,info,{frozen=false,nested=false,tail=.5}={}) {
+async function stampTrack(page,info,{frozen=false,nested=false,tail=.5,third=false}={}) {
  const files=[await stampedFile(info.outputPath('first.mp4'),nested?9:6,tail,frozen),await stampedFile(info.outputPath('second.mp4'),nested?6:9,0,frozen)];
  await page.route('**/api/eufy_viewer/playback/*?authSig=*',route=>{
-  const file=files[route.request().url().includes(rows[0].id)?0:1];
+  const url=route.request().url();
+  const file=url.includes(rows[2].id)?mp4:files[url.includes(rows[0].id)?0:1];
   const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range??'');
   const start=range?Number(range[1]):0, end=range?.[2]?Math.min(Number(range[2])+1,file.length):file.length;
   return route.fulfill({status:range?206:200,contentType:'video/mp4',headers:{'Accept-Ranges':'bytes',...(range?{'Content-Range':`bytes ${start}-${end-1}/${file.length}`}:{})},body:file.subarray(start,end)});
  });
  // Stored times claim a gap of one second. Both pictures start together.
- await loadTrack(page,timedTrack([['front',10,nested?19:16],['garden',17,nested?23:26]]).map(r=>({...r,
+ const intervals=[['front',10,nested?19:16],['garden',17,nested?23:26]];
+ if(third)intervals.push(['front',20,26]);
+ await loadTrack(page,timedTrack(intervals).map(r=>({...r,
   start:r.start.replace('12:00:','11:11:'),end:r.end.replace('12:00:','11:11:')})));
  await page.locator('.play-track').click();
  return page.locator('video');
@@ -3771,4 +3774,104 @@ test('camera track uses the picture duration with a long audio tail',async({page
  await v.evaluate(v=>{v.currentTime=v.duration-.2;});
  await expect(page.locator('.player-title')).toContainText('Garden');
  await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+});
+
+for(const nested of [false,true])
+test('camera track measures a successful retry after a failed preload'+(nested?' with a covered angle':''),async({page},info)=>{
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  window.attempts=0;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden') && ++window.attempts===1)
+    return Promise.resolve(new Response('{}',{status:503}));
+   return original(path,init);
+  };
+ });
+ const v=await stampTrack(page,info,{nested});
+ await page.waitForFunction(()=>window.attempts===1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ if(nested){
+  await expect(page.locator('.track-replay')).toBeVisible();
+  await expect(page.locator('.player-title')).toContainText('Front');
+ }else{
+  await expect(page.locator('.player-title')).toContainText('Garden');
+  await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+ }
+ expect(await page.evaluate(()=>window.attempts)).toBe(2);
+});
+
+test('camera track guards the play control while waiting for an angle',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect.poll(()=>v.evaluate(v=>v.ended)).toBe(true);
+ await expect(page.locator('.track-transport')).toBeDisabled();
+ await v.click();
+ expect(await v.evaluate(v=>v.ended)).toBe(true);
+ await page.evaluate(()=>window.finishSecond());
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect(page.locator('.track-transport')).toBeEnabled();
+});
+
+test('camera track resumes a drag back into the previous camera during handoff',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ const range=page.locator('.track-seek');
+ await range.evaluate(r=>{r.value='3';r.dispatchEvent(new Event('input'));});
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect.poll(()=>v.evaluate(v=>v.ended)).toBe(true);
+ await range.dispatchEvent('change');
+ await page.evaluate(()=>window.finishSecond());
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>3&&v.currentTime<5)).toBe(true);
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect(page.locator('.track-transport')).toBeEnabled();
+});
+
+test('camera track waits for a covered file to be released before preparing a third clip',async({page},info)=>{
+ await delaySecondAngle(page);
+ await page.evaluate(ids=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='DELETE' && path.includes(ids[1])){
+    await new Promise(resolve=>{window.allowDelete=resolve;});
+    const response=await original(path,init);
+    window.deleted=true;
+    return response;
+   }
+   if(init?.method==='POST' && path.includes(ids[2]))window.preparedAfterDelete=!!window.deleted;
+   return original(path,init);
+  };
+ },rows.slice(0,3).map(r=>r.id));
+ const v=await stampTrack(page,info,{nested:true,third:true});
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect.poll(()=>v.evaluate(v=>v.ended)).toBe(true);
+ await page.evaluate(()=>window.finishSecond());
+ await page.waitForFunction(()=>window.allowDelete!==undefined);
+ await page.evaluate(()=>window.allowDelete());
+ await expect(page.locator('.player-title')).toContainText('3/3');
+ expect(await page.evaluate(()=>window.preparedAfterDelete)).toBe(true);
+});
+
+test('camera track reports a failed retry without more transfers',async({page},info)=>{
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  window.attempts=0;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    ++window.attempts;
+    return Promise.resolve(new Response('{"error":"recording_busy"}',{status:409}));
+   }
+   return original(path,init);
+  };
+ });
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.attempts===1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.player-status')).toContainText('Another recording is being prepared');
+ expect(await page.evaluate(()=>window.attempts)).toBe(2);
 });

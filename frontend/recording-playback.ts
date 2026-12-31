@@ -91,28 +91,32 @@ interface PreparedRecording {
 class NextRecording {
   private controller = new AbortController();
   private result: Promise<PreparedRecording | undefined>;
+  private error?: unknown;
   pending = true;
   constructor(readonly id: string, readonly entity: string, readonly mode: RecordingMode,
               ha: RecordingHA, hevc: boolean, start: string, cancelled: () => void,
-              inspect?: (url:string, signal:AbortSignal)=>Promise<void>) {
+              inspect?: (url:string, signal:AbortSignal)=>Promise<void>, readonly onDemand = false) {
     this.controller.signal.addEventListener('abort', () => { if (this.pending) cancelled(); }, { once: true });
     this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start)
       .then(async file=>{
         this.pending=false; // HomeBase is free while the browser inspects the local file.
         try { await inspect?.(file.url,this.controller.signal); } catch { /* Optional timing. */ }
         return file;
-      }).catch(() => undefined).finally(() => { this.pending = false; });
+      }).catch(error => { this.error=error; return undefined; }).finally(() => { this.pending = false; });
   }
-  async inspected() { await this.result; }
+  async inspected() { return !!(await this.result); }
   discard() {
     this.controller.abort();
-    void this.result.then(file => file?.release());
+    return this.result.then(file => file?.release());
   }
   async take(signal: AbortSignal) {
     const cancel = () => this.controller.abort();
     signal.addEventListener('abort', cancel, { once: true });
     const file = await this.result;
     signal.removeEventListener('abort', cancel);
+    // A speculative failure may be retried once on demand. Surface a failed
+    // foreground request instead of issuing yet another transfer.
+    if (!file && this.onDemand) throw this.error;
     if (!file) return;
     if (!signal.aborted && Date.now() < file.expires) return file;
     await file.release();
