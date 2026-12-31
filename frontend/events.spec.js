@@ -3121,7 +3121,7 @@ test('T8010 single deletion '+outcome+' '+(reason??''),async({page})=>{
 });
 
 test('camera tracks are optional, respect filters and advance only inside the chosen track',async({page})=>{
- const clips=rows.slice(0,4).map((row,i)=>({...row,thumbnail:false,track_next_id:i<2?rows[i+1].id:undefined})).reverse();
+ const clips=rows.slice(0,4).map((row,i)=>({...row,end:rows[i+1].start,thumbnail:false,track_next_id:i<2?rows[i+1].id:undefined})).reverse();
  await page.route('**/api/eufy_viewer/events?**',r=>r.fulfill({json:{complete:true,recordings:clips}}));
  await page.locator('.show').click();
  await expect(page.locator('.event')).toHaveCount(4);
@@ -3490,4 +3490,143 @@ for(const reopen of [false,true])test('a format change during handoff waits for 
  expect(first.delay).toBeGreaterThanOrEqual(700);
  expect(first.path).toContain(reopen?'camera.front':'camera.garden');
  await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+});
+
+// #591: the same HomeBase second has one position, even on a different camera.
+function timedTrack(intervals) {
+ return intervals.map(([camera,start,end],i)=>({...rows[i],entity_id:'camera.'+camera,
+  start:rows[start].start,end:rows[end].start,track_next_id:i+1<intervals.length?rows[i+1].id:undefined}));
+}
+const nestedTrack=timedTrack([['front',0,40],['garden',8,16],['garden',24,32]]);
+async function moveTrack(page,seconds) {
+ await page.locator('.track-seek').evaluate((r,t)=>{
+  r.value=String(t);
+  r.dispatchEvent(new Event('input'));
+  r.dispatchEvent(new Event('change'));
+ },seconds);
+}
+test('nested camera tracks show concurrent lanes and never replay covered time',async({page})=>{
+ await loadTrack(page,[...nestedTrack].reverse());
+ await expect(page.locator('.track-duration')).toHaveText('0:40');
+ await page.locator('.play-track').click();
+ const range=page.locator('.track-seek');
+ await expect(range).toHaveAttribute('max','40');
+ const bars=await page.locator('.lane button').evaluateAll(nodes=>nodes.map(el=>{
+  const bar=el.getBoundingClientRect(), lane=el.parentElement.getBoundingClientRect();
+  return [Math.round(100*(bar.left-lane.left)/lane.width),Math.round(100*bar.width/lane.width)];
+ }));
+ expect(bars).toEqual([[0,100],[20,20],[60,20]]);
+ await expect(page.locator('.track-replay')).toBeVisible({timeout:6000});
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect(page.locator('.track-clock')).toHaveText('12:00:40');
+ expect(await playbacks(page)).toHaveLength(1);
+ await page.locator('.track-replay').click();
+ await expect.poll(()=>page.locator('video').evaluate(v=>!v.paused && v.currentTime>0)).toBe(true);
+ await expect(page.locator('.player-title')).toContainText('Front');
+});
+
+test('overlapping camera tracks keep the paused instant when choosing an angle and seeking',async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page,nestedTrack);
+ await page.locator('.play-track').click();
+ const video=page.locator('video');
+ await expect.poll(()=>video.evaluate(v=>v.currentTime>0)).toBe(true);
+ await video.evaluate(v=>v.pause());
+ await moveTrack(page,12);
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect(page.locator('.track-clock')).toHaveText('12:00:12');
+ await page.locator('.lane button[aria-label^="2/"]').click();
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(.5,1);
+ await expect(page.locator('.track-clock')).toHaveText('12:00:12');
+ await moveTrack(page,14);
+ await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(.75,1);
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await page.locator('.track-transport').click();
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect.poll(()=>video.evaluate(v=>!v.paused && v.currentTime/v.duration>=.39 && v.currentTime/v.duration<.7)).toBe(true);
+ await expect(page.locator('.track-replay')).toBeVisible({timeout:6000});
+ expect((await playbacks(page)).map(p=>p.split('/').at(-2))).toEqual([rows[0].id,rows[1].id,rows[0].id]);
+});
+
+test('camera tracks hand off at the shared time and skip an uncovered gap',async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page,timedTrack([['front',0,10],['garden',5,15],['front',20,24]]));
+ await page.locator('.play-track').click();
+ const video=page.locator('video');
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','24');
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>video.evaluate(v=>!v.paused && v.currentTime/v.duration>=.49 && v.currentTime/v.duration<.85)).toBe(true);
+ await video.evaluate(v=>v.pause());
+ await moveTrack(page,18);
+ await expect(page.locator('.player-title')).toContainText('3/3');
+ await expect(page.locator('.track-clock')).toHaveText('12:00:20');
+ await expect.poll(()=>video.evaluate(v=>v.readyState>=2 && v.paused && v.currentTime<.2)).toBe(true);
+ await page.locator('.track-transport').click();
+ await expect(page.locator('.track-replay')).toBeVisible({timeout:6000});
+});
+
+test('seeking a camera track keeps the selected camera across its separate clips',async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page,nestedTrack);
+ await page.locator('.play-track').click();
+ const video=page.locator('video');
+ await expect.poll(()=>video.evaluate(v=>v.currentTime>0)).toBe(true);
+ await video.evaluate(v=>v.pause());
+ await moveTrack(page,8);
+ await page.locator('.next').click();
+ await expect(page.locator('.player-title')).toContainText('2/3');
+ // The first presented frame in the fragmented MP4 is at 0.133s.
+ await expect.poll(()=>video.evaluate(v=>v.paused && v.readyState>=2 && v.currentTime<.2)).toBe(true);
+ await expect(page.locator('.track-clock')).toHaveText('12:00:08');
+ await moveTrack(page,28);
+ await expect(page.locator('.player-title')).toContainText('3/3');
+ await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(.5,1);
+ await page.locator('.lane button[aria-label^="1/"]').click();
+ await expect(page.locator('.player-title')).toContainText('1/3');
+ await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(.7,1);
+ await expect(page.locator('.track-clock')).toHaveText('12:00:28');
+});
+
+for(const action of ['seeks','switches back','changes format','switches during codec recovery'])
+test('a paused track keeps its time while loading and the user '+action,async({page})=>{
+ const recovery=action==='switches during codec recovery';
+ await rangedPlayback(page);
+ await loadTrack(page,nestedTrack);
+ await page.evaluate(recovery=>{
+  if(recovery)HTMLVideoElement.prototype.canPlayType=()=>'probably';
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes(recovery?'/playback?card_version':'camera.garden') && !window.loadingAngle){
+    window.loadingAngle=true;
+    return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>{
+     window.cancelledAngle=true;
+     reject(new DOMException('Aborted','AbortError'));
+    }));
+   }
+   return original(path,init);
+  };
+ },recovery);
+ await page.locator('.play-track').click();
+ const video=page.locator('video');
+ await expect.poll(()=>video.evaluate(v=>v.currentTime>0)).toBe(true);
+ await video.evaluate(v=>v.pause());
+ await moveTrack(page,12);
+ if(recovery)await video.evaluate(v=>{
+  Object.defineProperty(v,'error',{configurable:true,value:{code:3}});
+  v.dispatchEvent(new Event('error'));
+  delete v.error;
+ });
+ else await page.locator('.lane button[aria-label^="2/"]').click();
+ await page.waitForFunction(()=>window.loadingAngle);
+ await expect(page.locator('.track-clock')).toHaveText('12:00:12');
+ if(action==='seeks')await moveTrack(page,14);
+ else if(action==='changes format'){
+  await page.locator('.track-options').click();
+  await page.locator('.recording-mode').selectOption('h264');
+ } else await page.locator(recovery?'.lane button[aria-label^="2/"]':'.lane button[aria-label^="1/"]').click();
+ await expect.poll(()=>page.evaluate(()=>window.cancelledAngle)).toBe(true);
+ const fraction=action==='seeks' ? .75 : action==='switches back' ? .3 : .5;
+ await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(fraction,1);
+ await expect(page.locator('.track-clock')).toHaveText(action==='seeks'?'12:00:14':'12:00:12');
 });
