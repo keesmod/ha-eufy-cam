@@ -145,6 +145,7 @@ export interface Recording {
   /** Present only for bounded previews. Never send the client's playback ID. */
   playback_id?: string;
   deletion_id?: string;
+  track_next_id?: string;
   /** #400: the HomeBase recorded the clip for a doorbell press, from its own row. */
   ring: boolean;
 }
@@ -177,6 +178,7 @@ export interface BackendRecordings {
     date: string,
     signal: AbortSignal,
     summary?: boolean,
+    tracking?: boolean,
   ): Promise<RecordingPage>;
   calendar(serials: string[], month: string, signal: AbortSignal): Promise<{ days: string[] }>;
   thumbnail(serial: string, id: string, signal: AbortSignal): Promise<Buffer>;
