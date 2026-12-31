@@ -828,3 +828,68 @@ async def test_selected_delete_requires_one_bounded_camera(hass_client, viewer_s
                 {"serial": "CAM123", "id": "c" * 32},
             )
             send.reset_mock()
+
+
+async def test_tracking_stays_within_accessible_station_and_day(
+    hass, hass_client, viewer_setup
+):
+    from dataclasses import replace
+
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.eufy_viewer.const import DOMAIN
+
+    coordinator = viewer_setup.runtime_data
+    cameras = coordinator.data.cameras
+    cameras["CAM123"] = replace(cameras["CAM123"], station_serial="BASE")
+    cameras["OTHER"] = replace(cameras["CAM123"], serial="OTHER")
+    side = er.async_get(hass).async_get_or_create(
+        "camera",
+        DOMAIN,
+        "OTHER_camera",
+        config_entry=viewer_setup,
+        suggested_object_id="side",
+    )
+    client = await hass_client()
+    url = (
+        "/api/eufy_viewer/events?entities=camera.front_door,"
+        + side.entity_id
+        + "&date=2026-09-05"
+    )
+    row = {
+        "serial": "CAM123",
+        "id": CLIP,
+        "start": "2026-09-05T12:00:00",
+        "end": "2026-09-05T12:00:10",
+        "track_next_id": "b" * 32,
+    }
+    other = {
+        **row,
+        "serial": "OTHER",
+        "id": "b" * 32,
+        "start": "2026-09-05T12:00:06",
+        "track_next_id": CLIP,
+    }
+    with patch.object(
+        coordinator.api,
+        "request",
+        AsyncMock(return_value={"recordings": [row, other], "complete": True}),
+    ) as query:
+        ordinary = await (await client.get(url)).json()
+        assert "track_next_id" not in str(ordinary)
+        data = await (await client.get(url + "&tracking=1")).json()
+        assert query.await_args.args[1].endswith("&tracking=1")
+        assert [x.get("track_next_id") for x in data["recordings"]] == [None, "b" * 32]
+        for target in ("c" * 32, "private/path", [CLIP]):
+            row["track_next_id"] = target
+            assert (
+                "track_next_id"
+                not in await (await client.get(url + "&tracking=1")).text()
+            )
+        row["track_next_id"] = other["id"]
+        cameras["OTHER"] = replace(cameras["OTHER"], station_serial="OTHERBASE")
+        assert (
+            "track_next_id" not in await (await client.get(url + "&tracking=1")).text()
+        )
+        await client.get(url + "&tracking=1&summary=types")
+        assert query.await_args.args[1].endswith("&summary=types")

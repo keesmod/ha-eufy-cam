@@ -414,6 +414,23 @@ log, so whether it was read page by page, and with how many pages, was not
 seen. Reported, not independently reproduced. The days of the maintainer's
 HomeBase 3 stay under 100 recordings.
 
+## Dated 0.8.76 HomeBase 3 camera tracks
+
+2026-12-31, [issue #584](https://github.com/keesmod/ha-eufy-cam/issues/584).
+One T8030 on 3.8.9.4 with T8160 on 3.4.3.0 and T8213 on 0.2.1.8 returned
+reciprocal tracking references across cameras. One pair matched the two clips
+in the app's Tracking Details. Multiple associations per clip are ambiguous
+and the client omits those links. This cannot establish an automation trigger.
+The [Events player](USAGE.md#camera-tracks) was tested with synthetic media
+in Chromium. Other installations and the mobile app webview are unverified.
+
+The same history also had per-image detection codes without a push flag.
+On this installation, codes 1 and 2 coincided with a person in the app.
+Two pet notifications matched code 8. Multiple codes can occur on one clip,
+including 1 and 8 together. There was insufficient independent evidence for
+vehicle, package or identity labels. Tracks do not change detection labels,
+notifications or automations.
+
 ## Unlisted model variants
 
 From bridge 0.8.63 a camera on a HomeBase 3 with a model code that is not listed,

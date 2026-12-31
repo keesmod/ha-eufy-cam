@@ -273,7 +273,7 @@ test('timeline, calendar and stored thumbnails require auth and known camera IDs
   const calls:string[]=[];const hub=new StreamHub({start:async()=>{},stop:async()=>{},disposeMedia:()=>{}});
   const fake=Object.assign(new EventEmitter(),{auth:{state:'connected'},inventory:()=>[],accessories:()=>[],hasCamera:(s:string)=>s==='CAM123',hub,recordings:{
     previewPaging:async(serial:string,date:string)=>{assert.equal(serial,'CAM123');assert.equal(date,'2026-09-05');return {pages:1,rows:[0],advances:0,end:'end_reached'};},
-    timeline:async(serials:string[],date:string,_signal:AbortSignal,summary:boolean)=>{calls.push(summary?'summary':'timeline');assert.deepEqual(serials,['CAM123']);assert.equal(date,'2026-09-05');return {recordings:[],complete:true};},
+    timeline:async(serials:string[],date:string,_signal:AbortSignal,summary:boolean,tracking:boolean)=>{calls.push(summary?'summary':tracking?'tracking':'timeline');assert.deepEqual(serials,['CAM123']);assert.equal(date,'2026-09-05');return {recordings:[],complete:true};},
     video:async(_serial:string,_id:string,signal:AbortSignal,consume:any,format:string,hevc:boolean,_started:unknown,context?:string)=>{calls.push('video:'+format);assert.equal(typeof hevc,'boolean');const dir=mkdtempSync(join(tmpdir(),'recording-test-'));const path=join(dir,'mp4');writeFileSync(path,'mp4');try {await consume({path,size:3,media:{source:'h264',output:'h264',processing:'remux',fallback:false}},signal,context);}finally{rmSync(dir,{recursive:true});}},
     calendar:async()=>{calls.push('calendar');return {days:['2026-09-05']};},thumbnail:async()=>{calls.push('thumbnail');return Buffer.from([255,216,255]);}
   }});
@@ -284,6 +284,8 @@ test('timeline, calendar and stored thumbnails require auth and known camera IDs
     assert.deepEqual(await (await fetch(base+path+'&summary=paging',{headers})).json(),{pages:1,rows:[0],advances:0,end:'end_reached'});
     assert.equal((await fetch(base+path,{headers})).status,200);assert.equal((await fetch(base+'/v1/recording-days?cameras=CAM123&month=2026-09',{headers})).status,200);
     const image=await fetch(base+'/v1/recordings/CAM123/'+'a'.repeat(32)+'/thumbnail',{headers});assert.equal(image.headers.get('content-type'),'image/jpeg');assert.equal((await image.arrayBuffer()).byteLength,3);assert.deepEqual(calls,['timeline','calendar','thumbnail']);
+    assert.equal((await fetch(base+path+'&tracking=1',{headers})).status,200);
+    assert.equal(calls.pop(),'tracking');
     const clip=base+'/v1/recordings/CAM123/'+'a'.repeat(32)+'/video';
     assert.equal((await fetch(clip+'?format=native')).status,401);
     assert.equal((await fetch(clip+'?format=bad',{headers})).status,400);

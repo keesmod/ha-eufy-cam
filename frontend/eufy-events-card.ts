@@ -13,7 +13,7 @@ interface EndedList { cameras: string; on: string }
 interface DetectionStyle { icon: string; color: string }
 /** #509: layout grid shows the recordings as tiles, list as rows like the Eufy app. The list also shows the HomeBase guard mode changes, unless mode_changes is false. */
 interface EventsConfig { entities?: string[]; title?: string; show_title?: boolean; show_calendar?: boolean; inline_select?: boolean; auto_load?: boolean; detection?: string | string[]; detection_styles?: Record<string, Partial<DetectionStyle>>; layout?: 'grid' | 'list'; mode_changes?: boolean }
-interface StoredEvent { entity_id: string; id: string; preview?: boolean; playback_id?: string; deletion_id?: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[]; known?: boolean }
+interface StoredEvent { track_next_id?: string; entity_id: string; id: string; preview?: boolean; playback_id?: string; deletion_id?: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[]; known?: boolean }
 /** #353: detection types from the Eufy notifications Home Assistant recorded for a recording, most specific first. */
 const DETECTIONS: readonly string[] = ['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion','unclassified'];
 /** A value of the detection option. The legacy none selects recordings without a known type. */
@@ -88,8 +88,8 @@ const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
   en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion', unclassified:'Unclassified' }
 };
 const EVENTS_TEXT = {
-  nl: { singleBusy:'HomeBase is bezig. Niets verwijderd.',singleExpired:'Selectie verlopen. Kies de opname opnieuw.',singleChanged:'Opname gewijzigd. Controleer de lijst.',singleStation:'De HomeBase heeft de opname niet verwijderd.',singleDisconnected:'Geen verbinding met de HomeBase. Niets verzonden.',singleRejected:'Verwijdering geweigerd.', singleUnknown:'Resultaat onbekend. Controleer de opname in de Eufy-app. Verwijder niet opnieuw.', bounded:'Opnames van deze dag kunnen ontbreken op HomeBase 2.', noMatch:'Geen passende opnames in deze lijst.', previewOnly:'Alleen voorbeeldbeeld', storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', year:'Jaar', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarActivity:'• Activiteit op deze HomeBase', calendarUnlisted:'◦ Activiteit, maar geen opnames in de lijst', calendarMatch:'• Opnames die aan de filters voldoen', calendarChecking:'Opnamedagen controleren…', calendarPartial:'Niet alle dagen zijn gecontroleerd. Open de kalender opnieuw om het nog eens te proberen.', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.', select:'Selecteren', selectAll:'Alles selecteren', selectNone:'Niets selecteren', selected:'{n} geselecteerd', delete:'Verwijderen', deleteTitle:'Deze opname van de HomeBase verwijderen', cancel:'Annuleren', deleteOne:'Deze opname verwijderen?', deleteMany:'{n} opnames verwijderen?', deleteWarning:'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting:'Opnames verwijderen…', deleted:'{n} verwijderd', deleteFailed:'Niet alle opnames konden worden verwijderd.', deleteChanged:'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone:'Er is niets verwijderd. Probeer het opnieuw.', guardMode:'Beveiligingsmodus' },
-  en: { singleBusy:'HomeBase is busy. Nothing deleted.',singleExpired:'Selection expired. Select the recording again.',singleChanged:'Recording changed. Check the list.',singleStation:'The HomeBase did not delete the recording.',singleDisconnected:'HomeBase disconnected. Nothing sent.',singleRejected:'Deletion rejected.', singleUnknown:'Outcome unknown. Check the recording in the Eufy app. Do not retry.', bounded:'Some HomeBase 2 recordings for this day may be missing.', noMatch:'No matching recordings in this list.', previewOnly:'Preview only', storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', year:'Year', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarActivity:'• Activity on this HomeBase', calendarUnlisted:'◦ Activity, but no recordings in the list', calendarMatch:'• Recordings matching the filters', calendarChecking:'Checking recording days…', calendarPartial:'Some days could not be checked. Reopen the calendar to try again.', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.', sound:'Enable sound', muted:'Playing without sound.', select:'Select', selectAll:'Select all', selectNone:'Select none', selected:'{n} selected', delete:'Delete', deleteTitle:'Delete this recording from the HomeBase', cancel:'Cancel', deleteOne:'Delete this recording?', deleteMany:'Delete {n} recordings?', deleteWarning:'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting:'Deleting recordings…', deleted:'{n} deleted', deleteFailed:'Not every recording could be deleted.', deleteChanged:'The list had changed, so nothing was deleted. Check it and try again.', deleteNone:'Nothing was deleted. Try again.', guardMode:'Guard mode' }
+  nl: { tracks:'Camerareeksen', playTrack:'Reeks afspelen', noTracks:'Geen camerareeksen in deze selectie.', singleBusy:'HomeBase is bezig. Niets verwijderd.',singleExpired:'Selectie verlopen. Kies de opname opnieuw.',singleChanged:'Opname gewijzigd. Controleer de lijst.',singleStation:'De HomeBase heeft de opname niet verwijderd.',singleDisconnected:'Geen verbinding met de HomeBase. Niets verzonden.',singleRejected:'Verwijdering geweigerd.', singleUnknown:'Resultaat onbekend. Controleer de opname in de Eufy-app. Verwijder niet opnieuw.', bounded:'Opnames van deze dag kunnen ontbreken op HomeBase 2.', noMatch:'Geen passende opnames in deze lijst.', previewOnly:'Alleen voorbeeldbeeld', storage:'Onvoldoende opslag voor deze opname. Sluit andere opnames of probeer Native.', title:'Gebeurtenissen', all:'Alle camera’s', camera:'Camera', date:'Datum', show:'Opnames tonen', hint:'Kies een dag en toon de bestaande HomeBase-opnames.', loading:'Opnames laden…', preparing:'Opname voorbereiden…', calendar:'Kalender', month:'Maand', year:'Jaar', calendarHint:'• Opnames op deze HomeBase (alle camera’s)', calendarActivity:'• Activiteit op deze HomeBase', calendarUnlisted:'◦ Activiteit, maar geen opnames in de lijst', calendarMatch:'• Opnames die aan de filters voldoen', calendarChecking:'Opnamedagen controleren…', calendarPartial:'Niet alle dagen zijn gecontroleerd. Open de kalender opnieuw om het nog eens te proberen.', calendarError:'Opnamedagen niet beschikbaar voor deze gebruiker of HomeBase.', prev:'Vorige opname', next:'Volgende opname', close:'Sluiten', pagePrev:'Vorige pagina', pageNext:'Volgende pagina', none:'Geen opnames op deze dag voor deze camera.', results:'opnames', time:'HomeBase-tijd', noThumb:'Geen voorbeeldbeeld', expired:'Opnamelink verlopen. Laad de datum opnieuw.', error:'Opnames niet beschikbaar. Probeer de datum opnieuw.', incomplete:'De volledige dag kon niet worden bevestigd. Probeer opnieuw.', live:'Sluit de livebeelden voordat je opnames laadt.', stopping:'De vorige live-sessie wordt nog afgesloten. Probeer het zo opnieuw.', busy:'Een andere opname wordt voorbereid. Probeer het zo opnieuw.', stopped:'Gestopt. Tik op Opnames tonen om verder te kijken.', type:'Type', allTypes:'Alle typen', noneType:'Geen opnames van dit type op deze dag voor deze camera.', noneTypes:'Geen opnames van deze typen op deze dag voor deze camera.', dayPrev:'Vorige dag', dayNext:'Volgende dag', today:'Vandaag', download:'Downloaden', downloadTitle:'Deze opname als MP4-bestand opslaan', downloadExpired:'De downloadlink is verlopen. Open de opname opnieuw om hem te downloaden.', waiting:'Wachten tot de opname klaar is…', notFound:'Geen opname van deze camera op dat moment.', linkTime:'Deze opnamelink heeft geen geldige tijd.', sound:'Geluid aan', muted:'Speelt af zonder geluid.', select:'Selecteren', selectAll:'Alles selecteren', selectNone:'Niets selecteren', selected:'{n} geselecteerd', delete:'Verwijderen', deleteTitle:'Deze opname van de HomeBase verwijderen', cancel:'Annuleren', deleteOne:'Deze opname verwijderen?', deleteMany:'{n} opnames verwijderen?', deleteWarning:'Verwijderde opnames verdwijnen van de HomeBase en zijn niet terug te halen.', deleting:'Opnames verwijderen…', deleted:'{n} verwijderd', deleteFailed:'Niet alle opnames konden worden verwijderd.', deleteChanged:'De lijst was veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw.', deleteNone:'Er is niets verwijderd. Probeer het opnieuw.', guardMode:'Beveiligingsmodus' },
+  en: { tracks:'Camera tracks', playTrack:'Play track', noTracks:'No camera tracks in this selection.', singleBusy:'HomeBase is busy. Nothing deleted.',singleExpired:'Selection expired. Select the recording again.',singleChanged:'Recording changed. Check the list.',singleStation:'The HomeBase did not delete the recording.',singleDisconnected:'HomeBase disconnected. Nothing sent.',singleRejected:'Deletion rejected.', singleUnknown:'Outcome unknown. Check the recording in the Eufy app. Do not retry.', bounded:'Some HomeBase 2 recordings for this day may be missing.', noMatch:'No matching recordings in this list.', previewOnly:'Preview only', storage:'Not enough recording storage. Close other recordings or try Native.', title:'Events', all:'All cameras', camera:'Camera', date:'Date', show:'Show recordings', hint:'Choose a day to view existing HomeBase recordings.', loading:'Loading recordings…', preparing:'Preparing recording…', calendar:'Calendar', month:'Month', year:'Year', calendarHint:'• Recordings on this HomeBase (all cameras)', calendarActivity:'• Activity on this HomeBase', calendarUnlisted:'◦ Activity, but no recordings in the list', calendarMatch:'• Recordings matching the filters', calendarChecking:'Checking recording days…', calendarPartial:'Some days could not be checked. Reopen the calendar to try again.', calendarError:'Recording days unavailable for this user or HomeBase.', prev:'Previous recording', next:'Next recording', close:'Close', pagePrev:'Previous page', pageNext:'Next page', none:'No recordings for this camera and day.', results:'recordings', time:'HomeBase time', noThumb:'No preview available', expired:'Recording link expired. Load the date again.', error:'Recordings unavailable. Load the date again.', incomplete:'The complete day could not be confirmed. Try again.', live:'Close live viewers before loading recordings.', stopping:'The previous live session is still stopping. Try again shortly.', busy:'Another recording is being prepared. Try again shortly.', stopped:'Stopped. Tap Show recordings to continue.', type:'Type', allTypes:'All types', noneType:'No recordings of this type for this camera and day.', noneTypes:'No recordings of these types for this camera and day.', dayPrev:'Previous day', dayNext:'Next day', today:'Today', download:'Download', downloadTitle:'Save this recording as an MP4 file', downloadExpired:'The download link expired. Open the recording again to download it.', waiting:'Waiting for the recording to finish…', notFound:'No recording of this camera at that moment.', linkTime:'This recording link has no valid time.', sound:'Enable sound', muted:'Playing without sound.', select:'Select', selectAll:'Select all', selectNone:'Select none', selected:'{n} selected', delete:'Delete', deleteTitle:'Delete this recording from the HomeBase', cancel:'Cancel', deleteOne:'Delete this recording?', deleteMany:'Delete {n} recordings?', deleteWarning:'Deleted recordings are removed from the HomeBase and cannot be restored.', deleting:'Deleting recordings…', deleted:'{n} deleted', deleteFailed:'Not every recording could be deleted.', deleteChanged:'The list had changed, so nothing was deleted. Check it and try again.', deleteNone:'Nothing was deleted. Try again.', guardMode:'Guard mode' }
 };
 /** #509: the Dutch names of the guard modes that the Guard Mode entity reports (station.py). Another mode shows as Home Assistant has it. */
 const MODE_TEXT_NL: Record<string, string> = { Away:'Afwezig', Home:'Thuis', Schedule:'Schema', 'Custom 1':'Aangepast 1', 'Custom 2':'Aangepast 2', 'Custom 3':'Aangepast 3', Off:'Uit', Geofencing:'Geofencing', Disarmed:'Uitgeschakeld' };
@@ -241,7 +241,12 @@ export class EufyEventsCard extends HTMLElement {
   /** #502: the icon and colour of each detection type on the tiles. */
   private styles = detectionStyles(undefined);
   private ha?: EventsHA;
+  // Home Assistant may update the same object in place. Keep the last identities separately.
+  private sessionConnection?: EventTarget;
+  private sessionUser?: string;
   private records: StoredEvent[] = [];
+  private tracking = false;
+  private track?: StoredEvent[];
   private days = new Set<string>();
   // #532: only the current month's types, per camera. No clips, names or playback handles.
   private dayTypes = new Map<string, Map<string, Set<string>>>();
@@ -367,9 +372,70 @@ export class EufyEventsCard extends HTMLElement {
       row.playback_id!==row.id && /^[a-f0-9]{32}$/.test(row.playback_id) ? row.playback_id : undefined;
   }
   private adjacent(step:number) {
+    if (this.track) {
+      const current = this.track.indexOf(this.showing!);
+      return current < 0 ? -1 : this.filtered().indexOf(this.track[current+step]);
+    }
     const records=this.filtered();
     for(let i=this.selected+step; i>=0 && i<records.length; i+=step) if(this.playbackId(records[i]))return i;
     return -1;
+  }
+  private setTracking(enabled: boolean) {
+    this.tracking = enabled;
+    this.q('.track-toggle').setAttribute('aria-pressed',String(enabled));
+    this.q('.track-hint').hidden = true;
+  }
+  /** Only join visible clips. Never skip over a filtered recording or guess at a fork. */
+  private tracks(records: StoredEvent[]) {
+    const groups = new Map<StoredEvent, StoredEvent[]>();
+    if (!this.tracking) return groups;
+    const rows = new Map(records.map(row => [row.id, row]));
+    if (rows.size !== records.length) return groups;
+    const forward = new Map<StoredEvent, StoredEvent>(), incoming = new Map<StoredEvent, number>();
+    for (const row of records) {
+      const next = row.track_next_id && rows.get(row.track_next_id);
+      if (!next || row.preview || next.preview || !(wall(row.start) < wall(next.start)) ||
+          row.start.slice(0,10) !== next.start.slice(0,10) || !this.playbackId(row) || !this.playbackId(next)) continue;
+      forward.set(row, next);
+      incoming.set(next, (incoming.get(next) ?? 0) + 1);
+    }
+    for (const first of forward.keys()) {
+      if (incoming.has(first)) continue;
+      const clips = [first];
+      let next = forward.get(first);
+      while (next && incoming.get(next) === 1) {
+        clips.push(next);
+        next = forward.get(next);
+      }
+      if (clips.some(row => row.entity_id !== first.entity_id))
+        for (const clip of clips) groups.set(clip,clips);
+    }
+    return groups;
+  }
+  private drawTrack() {
+    const timeline = this.q('.track-line');
+    const hadFocus=timeline.contains(this.shadowRoot!.activeElement);
+    timeline.replaceChildren();
+    timeline.hidden = !this.track;
+    if (!this.track) return;
+    timeline.setAttribute('aria-label', this.text.tracks);
+    const clips = this.track;
+    clips.forEach((clip, index) => {
+      const segment = document.createElement('button');
+      segment.type = 'button';
+      const duration = Math.round((wall(clip.end) - wall(clip.start))/1000);
+      const label = document.createElement('strong');
+      label.textContent = this.name(clip.entity_id);
+      segment.append(label, clip.start.slice(11,19) + (duration > 0 ? ' · ' + duration + ' s' : ''));
+      if (duration > 0) segment.style.flexGrow = String(duration);
+      segment.setAttribute('aria-label', (index+1) + '/' + clips.length + ' ' + label.textContent + ' ' + clip.start.slice(11,19));
+      if (clip === this.showing) segment.setAttribute('aria-current','step');
+      segment.onclick = () => { if (this.track === clips && this.showing !== clip) this.play(this.filtered().indexOf(clip)); };
+      timeline.append(segment);
+    });
+    const active = timeline.querySelector<HTMLElement>('[aria-current]');
+    if(hadFocus)active?.focus({preventScroll:true});
+    active?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   private cameras() {
     const states = this.ha?.states;
@@ -454,7 +520,11 @@ export class EufyEventsCard extends HTMLElement {
       .calendar-period{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,6.5em);gap:8px}.calendar-period select{min-width:0;width:100%;cursor:pointer}
       /* #371: inside the camera card's Recordings dialog, which names the camera, the card has no heading, frame or camera filter. */
       :host([embedded]) ha-card{padding:0 16px 16px;border:0;border-radius:0;box-shadow:none;background:none}:host([embedded]) h2,:host([embedded]) .camera-filter{display:none}
-    </style><ha-card><h2></h2><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><details><summary data-text="calendar"></summary><div class="calendar"><div class="calendar-period"><select class="month"></select><select class="year"></select></div><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="select-bar" hidden><button class="select-toggle" type="button" data-text="select"></button><span class="select-count"></span><button class="select-all" type="button"></button><button class="delete-selected danger" type="button" data-text="delete"></button><button class="select-cancel" type="button" data-text="cancel"></button></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9zm14 1.6 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4z"/></svg><span data-text="sound"></span></button><button class="delete-one" type="button" data-text="delete" hidden></button><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog><dialog class="confirm" aria-labelledby="events-confirm-title" aria-describedby="events-confirm-text"><p class="confirm-title" id="events-confirm-title"></p><p class="confirm-text" id="events-confirm-text" data-text="deleteWarning"></p><div class="confirm-actions"><button class="confirm-cancel" type="button" data-text="cancel"></button><button class="confirm-delete danger" type="button" data-text="delete"></button></div></dialog>`;
+      .events-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.events-heading h2{flex:1;overflow-wrap:anywhere}.track-toggle{margin:0 0 16px auto;min-height:36px;font-size:14px;max-width:100%;overflow-wrap:anywhere}
+      .track-toggle[aria-pressed=true],.track-line button[aria-current]{background:var(--primary-color,#008c96);border-color:transparent;color:var(--text-primary-color,#fff)}
+      .track-line{display:flex;gap:4px;padding:12px 16px 0;overflow-x:auto}.track-line button{flex:1 0 145px;min-width:0;font-size:13px;font-variant-numeric:tabular-nums;text-align:start}
+      .track-line strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}.play-track{font-size:14px;max-width:100%}.track-hint{margin-top:8px;font-size:14px}
+    </style><ha-card><div class="events-heading"><h2></h2><button type="button" class="track-toggle" data-text="tracks" aria-pressed="false" hidden></button></div><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><div class="track-hint" data-text="noTracks" role="status" hidden></div><details><summary data-text="calendar"></summary><div class="calendar"><div class="calendar-period"><select class="month"></select><select class="year"></select></div><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="select-bar" hidden><button class="select-toggle" type="button" data-text="select"></button><span class="select-count"></span><button class="select-all" type="button"></button><button class="delete-selected danger" type="button" data-text="delete"></button><button class="select-cancel" type="button" data-text="cancel"></button></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9zm14 1.6 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4z"/></svg><span data-text="sound"></span></button><button class="delete-one" type="button" data-text="delete" hidden></button><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="track-line" role="group" hidden></div><div class="player-nav"><button class="previous" data-text="prev"></button><button class="next" data-text="next"></button></div></dialog><dialog class="confirm" aria-labelledby="events-confirm-title" aria-describedby="events-confirm-text"><p class="confirm-title" id="events-confirm-title"></p><p class="confirm-text" id="events-confirm-text" data-text="deleteWarning"></p><div class="confirm-actions"><button class="confirm-cancel" type="button" data-text="cancel"></button><button class="confirm-delete danger" type="button" data-text="delete"></button></div></dialog>`;
     // The diagnostics below ask for the ticked camera at once, so the filters come first.
     this.dataTextEls = Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('[data-text]'));
     this.cameraList = new EufyChoiceList(this.q('.camera-filter'), this.q('ha-card'), () => this.filterChanged(), () => this.typeList.show(false));
@@ -469,6 +539,10 @@ export class EufyEventsCard extends HTMLElement {
     this.q<HTMLInputElement>('.date').value = date;
     this.setCalendarMonth(date.slice(0, 7));
     this.q('.show').onclick = () => this.load();
+    this.q('.track-toggle').onclick = () => {
+      this.setTracking(!this.tracking);
+      this.load();
+    };
     this.q('.date').onchange = () => this.setDate(this.q<HTMLInputElement>('.date').value);
     this.q('.day-prev').onclick = () => this.step(-1);
     this.q('.day-next').onclick = () => this.step(1);
@@ -547,11 +621,27 @@ export class EufyEventsCard extends HTMLElement {
   }
   set hass(value: EventsHA) {
     const sameHass = this.ha === value;
-    const sessionChanged = this.ha && (this.ha.connection !== value.connection || this.ha.user?.id !== value.user?.id);
+    const connectionChanged = this.sessionConnection !== value.connection;
+    const sessionChanged = this.ha && (connectionChanged || this.sessionUser !== value.user?.id);
     // History is permission-filtered. Discard both cached rows and outstanding answers when the session changes, even with an identical registry.
     const newSession = this.modes && (this.modes.connection !== value.connection || this.modes.userId !== value.user?.id || this.modes.admin !== value.user?.is_admin);
     if (newSession) this.modes = undefined;
-    if (this.ha?.connection !== value.connection) { this.stop(); this.ha?.connection.removeEventListener('disconnected',this.leave); if(this.isConnected)value.connection.addEventListener('disconnected',this.leave); }
+    // A track belongs to the session that requested it, including on a reused connection.
+    if (sessionChanged && this.tracking) {
+      this.stop();
+      this.setTracking(false);
+      this.records=[];this.recordsVersion++;this.loadedDate='';
+      this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;
+      this.endSelection(false);this.offer(true);this.lastHassKey='';
+      this.q('.status').textContent=this.text.stopped;
+    }
+    if (connectionChanged) {
+      this.stop();
+      this.sessionConnection?.removeEventListener('disconnected',this.leave);
+      if(this.isConnected)value.connection.addEventListener('disconnected',this.leave);
+    }
+    this.sessionConnection=value.connection;
+    this.sessionUser=value.user?.id;
     const previous = this.lastCameras, registry = this.ha?.entities, devices = this.ha?.devices;
     this.ha=value;
     const current = this.cameras();
@@ -559,7 +649,7 @@ export class EufyEventsCard extends HTMLElement {
     const access = current.filter(id=>this.bounded(id)).map(id=>id+String(value.states[id].attributes.capabilities?.recordingPlayback?.available)).join();
     if (access !== this.lastRecordingAccess) {
       this.lastRecordingAccess = access;
-      if (this.showing && !this.playbackId(this.showing)) this.closed();
+      if ((this.showing && !this.playbackId(this.showing)) || this.track?.some(clip=>!this.playbackId(clip))) this.closed();
       if (this.records.length) { this.renderList(); this.offer(true); }
     }
     const currentSet = new Set(current);
@@ -575,7 +665,7 @@ export class EufyEventsCard extends HTMLElement {
     if (removed && !interrupted && this.notice && kept !== undefined) this.notice.stopped = kept;
     // Cameras that all disappear, for example while the bridge restarts, clear the results. auto_load loads again when they return, once per trigger.
     if (previous.length && !current.length && this.isConnected && !this.autoPending && !this.outageArmed) { this.autoPending=true; this.outageArmed=true; }
-    const hassKey = `${value.language ?? ''}|${this.today()}|${current.map(id => `${id}\0${this.name(id)}`).join('\x01')}`;
+    const hassKey = `${access}|${value.language ?? ''}|${this.today()}|${current.map(id => `${id}\0${this.name(id)}`).join('\x01')}`;
     if (sameHass || hassKey !== this.lastHassKey) {
       this.lastHassKey = hassKey;
       this.labels(current);
@@ -601,7 +691,7 @@ export class EufyEventsCard extends HTMLElement {
   }
   connectedCallback() {
     this.controls.connect();
-    document.addEventListener('visibilitychange',this.visibilityChanged);window.addEventListener('pagehide',this.leave);this.ha?.connection.addEventListener('disconnected',this.leave);
+    document.addEventListener('visibilitychange',this.visibilityChanged);window.addEventListener('pagehide',this.leave);this.sessionConnection?.addEventListener('disconnected',this.leave);
     // Attaching the card, for example when the view opens, arms auto_load. The observer's report fires it once the card is in view. Scrolling back into view is not a trigger of its own.
     this.autoPending=true;this.outageArmed=false;this.inView=false;
     // Out of view, the card stops its work, except an open player: the modal stays on screen while the page scrolls under it.
@@ -612,7 +702,7 @@ export class EufyEventsCard extends HTMLElement {
     // #432: a recording link opens the view, or Home Assistant navigates to it while the view is open.
     window.addEventListener('location-changed',this.addressChanged);window.addEventListener('popstate',this.addressChanged);this.followLink();
   }
-  disconnectedCallback() {this.closeLists();this.autoPending=false;this.inView=false;this.controls.disconnect();this.stop();this.observer?.disconnect();this.rendered?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);window.removeEventListener('location-changed',this.addressChanged);window.removeEventListener('popstate',this.addressChanged);this.ha?.connection.removeEventListener('disconnected',this.leave);}
+  disconnectedCallback() {this.closeLists();this.autoPending=false;this.inView=false;this.controls.disconnect();this.stop();this.observer?.disconnect();this.rendered?.disconnect();document.removeEventListener('visibilitychange',this.visibilityChanged);window.removeEventListener('pagehide',this.leave);window.removeEventListener('location-changed',this.addressChanged);window.removeEventListener('popstate',this.addressChanged);this.sessionConnection?.removeEventListener('disconnected',this.leave);}
   private labels(cameras = this.cameras()) {
     this.lastCameras = cameras;
     this.setCalendarMonth(this.calendarMonth);
@@ -628,6 +718,8 @@ export class EufyEventsCard extends HTMLElement {
       for(const [selector,key] of [['.day-prev','dayPrev'],['.day-next','dayNext']] as const){const button=this.q(selector);button.setAttribute('aria-label',this.text[key]);button.title=this.text[key];}
     }
     this.q('h2').textContent=this.config.title||this.text.title;
+    this.q('.track-toggle').hidden=this.hasAttribute('embedded') || cameras.filter(id=>!this.bounded(id)).length<2;
+    if (this.q('.track-toggle').hidden) this.q('.track-hint').hidden=true;
     // A camera that leaves also leaves the camera filter. With no ticked camera left, the filter shows all cameras again.
     this.cameraList.chosen=this.cameraList.chosen.filter(id=>cameras.includes(id));
     this.cameraList.update(cameras.map(id=>[id,this.name(id)] as const),this.text.all);
@@ -659,6 +751,9 @@ export class EufyEventsCard extends HTMLElement {
       const preview = tile.querySelector('.preview');
       if (preview && !preview.querySelector('img') && preview.textContent === before.noThumb) preview.textContent = this.text.noThumb;
     }
+    for (const button of this.shadowRoot!.querySelectorAll<HTMLElement>('.play-track'))
+      button.textContent = this.text.playTrack + ' · ' + button.dataset.count;
+    if (this.track) this.drawTrack();
     const shown = this.filtered(), status = this.q('.status'), record = shown[this.selected], keys = Object.keys(before) as (keyof typeof before)[];
     // A status of the card's own texts, such as the hint, Stopped or a failure, takes the same text in the new language.
     for (const element of [status, this.q('.player-status'), this.q('.legend')]) { const key = keys.find(key => before[key] === element.textContent); if (key) element.textContent = this.text[key]; else if (element.textContent === RECORDING_TEXT[old].codec) element.textContent = this.controls.codecError(); }
@@ -735,7 +830,7 @@ export class EufyEventsCard extends HTMLElement {
   /** A player button that turned off while focused hands the focus to the player status, as the day buttons do with the list status. It stays in the dialog, and a repeated key press does nothing. */
   private keepPlayerFocus(focused:Element|null) {if(focused instanceof HTMLButtonElement&&focused.disabled)this.q('.player-status').focus({preventScroll:true});}
   /** Closing the player while a recording link waits for its recording stops that load, and drops the list of its earlier check, which the card never showed (#432). */
-  private closePlayer() {const waiting=this.waiting;this.waiting=false;this.showing=undefined;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
+  private closePlayer() {this.track=undefined;this.drawTrack();const waiting=this.waiting;this.waiting=false;this.showing=undefined;this.controller?.abort();const dialog=this.q<HTMLDialogElement>('dialog');if(dialog.open)dialog.close();this.clearVideo();if(waiting){this.records=[];this.recordsVersion++;this.types();this.q('.status').textContent=this.text.stopped;this.offer(true);}}
   /** Close or Escape in the player. After a recording link, or a delete that ended while it was open, the previews it skipped load (#432, #499). */
   private closed() {const linked=this.linked&&this.filtered().length>0,owed=this.owed;this.linked=false;this.closePlayer();if(linked||owed)this.run(signal=>this.renderEvents(signal),0,owed&&!linked);}
   /** #432: a recording link still waits, or its day's previews wait for the player to close. */
@@ -776,6 +871,7 @@ export class EufyEventsCard extends HTMLElement {
     if (!this.cameras().length) { this.dayButtons(); return; }
     // A deferred filter refresh belongs to the old list, even if this load fails.
     this.refreshAfterMonth = false;
+    this.q('.track-hint').hidden=true;
     this.linked=false;this.owed=false;this.closePlayer();this.records=[];this.recordsVersion++;this.page=0;this.q('.tiles').replaceChildren();this.q('.pagination').hidden=true;this.listDiagnostics.update(false);this.endSelection(false);
     for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();this.modes=undefined;
     this.loadedDate=this.q<HTMLInputElement>('.date').value;const date=this.loadedDate;
@@ -819,7 +915,7 @@ export class EufyEventsCard extends HTMLElement {
   /** Incomplete history is allowed only for explicitly identified preview cameras. */
   private async dayList(date: string, signal: AbortSignal): Promise<StoredEvent[]> {
     const list={cameras:this.allPreviews(),on:this.today()},asked=this.cameras();
-    const data=await(await this.fetch(`${this.query()}&date=${date}`,signal)).json();signal.throwIfAborted();
+    const data=await(await this.fetch(`${this.query()}&date=${date}${this.tracking && !this.q('.track-toggle').hidden ? '&tracking=1' : ''}`,signal)).json();signal.throwIfAborted();
     const allowed=new Set(this.cameras());
     if(!this.coverage(data,allowed) || !Array.isArray(data.recordings) || data.recordings.length>10000 || data.recordings.some((r:StoredEvent)=>!r||!allowed.has(r.entity_id)||this.bounded(r.entity_id)!==(r.preview===true)||!/^[a-f0-9]{32}$/.test(r.id)||typeof r.start!=='string'||typeof r.end!=='string'))throw new Error('history_incomplete');
     // #578: keep the type line (#412) without implying a motion event.
@@ -845,6 +941,8 @@ export class EufyEventsCard extends HTMLElement {
   private addressChanged = () => { requestAnimationFrame(this.followLink); };
   /** Opens the player for the recording of a link, and shows its day with only its camera ticked and all types. A recording that is not there yet is looked for again until LINK_WAIT after its moment, or after now for a moment still to come. */
   private openLink(entity: string, moment: number) {
+    // A notification opens a single camera and must work without the extra history query.
+    this.setTracking(false);
     // No earlier recording stays selected, so the playback mode select replays nothing while the link waits.
     this.closeLists();this.autoPending=false;this.selected=-1;this.cameraList.chosen=[entity];this.typeList.chosen=[];this.labels();
     const local=wallClock(moment,this.ha?.config?.time_zone), day=local.slice(0,10), [year,month,date]=day.split('-').map(Number), before=new Date(2000,0,1,12);before.setFullYear(year,month-1,date-1);
@@ -1123,10 +1221,25 @@ export class EufyEventsCard extends HTMLElement {
     this.q('.status').textContent=this.deleting?this.text.deleting:this.listStatus(records);
     this.q('.pagination').hidden=records.length<=12;this.q('.page-info').textContent=`${this.page+1} / ${Math.max(1,Math.ceil(records.length/12))}`;
     this.q<HTMLButtonElement>('.page-prev').disabled=this.page===0;this.q<HTMLButtonElement>('.page-next').disabled=(this.page+1)*12>=records.length;
+    const tracks=this.tracks(records);
+    this.q('.track-hint').hidden=!this.tracking || this.q('.track-toggle').hidden || tracks.size>0 || !records.length;
     const pending:{record:StoredEvent;preview:HTMLElement}[]=[];
     for(const record of records.slice(this.page*12,(this.page+1)*12)){
       const button=document.createElement('button');button.className='event';button.dataset.id=record.id;const preview=document.createElement('span');preview.className='preview';if(!record.thumbnail)preview.textContent=this.text.noThumb;
-      const meta=document.createElement('span');meta.className='meta';const name=document.createElement('span');name.className='camera-name';name.textContent=this.name(record.entity_id);const time=document.createElement('span');time.className='event-time';const playable=!!this.playbackId(record);time.textContent=(playable?'▶ ':'')+`${record.start.slice(11)} – ${record.end.slice(11)}`;meta.append(name,time);if(!playable){button.dataset.preview='only';const label=document.createElement('span');label.className='preview-only';label.textContent=this.text.previewOnly;meta.append(label);}if(record.detections?.length)meta.append(this.kindLine(record));button.append(preview,meta);if(record.detections?.includes('ring')){button.classList.add('rung');button.append(ringBadge());}button.onclick=()=>{if(this.selecting){this.choose(record);return;}this.play(this.filtered().indexOf(record));};if (this.selectedDeletion(record)) {
+      const meta=document.createElement('span');meta.className='meta';const name=document.createElement('span');name.className='camera-name';name.textContent=this.name(record.entity_id);const time=document.createElement('span');time.className='event-time';const playable=!!this.playbackId(record);time.textContent=(playable?'▶ ':'')+`${record.start.slice(11)} – ${record.end.slice(11)}`;meta.append(name,time);if(!playable){button.dataset.preview='only';const label=document.createElement('span');label.className='preview-only';label.textContent=this.text.previewOnly;meta.append(label);}if(record.detections?.length)meta.append(this.kindLine(record));button.append(preview,meta);if(record.detections?.includes('ring')){button.classList.add('rung');button.append(ringBadge());}button.onclick=()=>{if(this.selecting){this.choose(record);return;}this.play(this.filtered().indexOf(record));};
+      const clips=tracks.get(record);
+      if (clips) {
+        const group=document.createElement('div'), play=document.createElement('button');
+        group.className='single-event'; group.dataset.id=record.id;
+        play.type='button'; play.className='play-track'; play.dataset.count=String(clips.length);
+        play.textContent=this.text.playTrack+' · '+clips.length;
+        play.onclick=()=>{
+          const visible=this.filtered(), allowed=new Set(visible);
+          if(this.selecting || this.deleting || !clips.every(row=>allowed.has(row) && this.playbackId(row)))return;
+          this.track=clips; this.play(visible.indexOf(clips[0]));
+        };
+        group.append(button,play);root.append(group);
+      } else if (this.selectedDeletion(record)) {
         const group=document.createElement('div'), remove=document.createElement('button');
         group.className='single-event'; group.dataset.id=record.id;
         remove.type='button'; remove.className='danger single-delete'; remove.textContent=this.text.delete;
@@ -1242,7 +1355,8 @@ export class EufyEventsCard extends HTMLElement {
     this.q('.select-count').textContent = this.text.selected.replace('{n}', String(this.chosen.size));
     all.textContent = records.length && records.every(record => this.chosen.has(record.id)) ? this.text.selectNone : this.text.selectAll;
     toggle.disabled = all.disabled = this.deleting; remove.disabled = this.deleting || !this.chosen.size;
-    for (const button of this.shadowRoot!.querySelectorAll<HTMLButtonElement>('.single-delete'))
+    this.q<HTMLButtonElement>('.track-toggle').disabled=this.deleting || this.selecting;
+    for (const button of this.shadowRoot!.querySelectorAll<HTMLButtonElement>('.single-delete,.play-track'))
       button.disabled=this.deleting || this.selecting;
     if (tiles) for (const tile of this.shadowRoot!.querySelectorAll<HTMLButtonElement>('.tiles .event')) {
       const id = tile.dataset.id ?? '', can = this.selecting && allowed.has(id), check = tile.querySelector('.check');
@@ -1375,13 +1489,14 @@ export class EufyEventsCard extends HTMLElement {
     const record = this.showing;
     this.q<HTMLButtonElement>('.previous').disabled = this.adjacent(-1)<0; this.q<HTMLButtonElement>('.next').disabled = this.adjacent(1)<0;
     // #499: Delete removes the shown recording, for an administrator with a bridge that offers it.
-    const remove = this.q<HTMLButtonElement>('.delete-one'); remove.hidden = !record || (!this.selectedDeletion(record) && !this.deletable([record]).length); remove.disabled = this.deleting;
+    const remove = this.q<HTMLButtonElement>('.delete-one'); remove.hidden = !!this.track || !record || (!this.selectedDeletion(record) && !this.deletable([record]).length); remove.disabled = this.deleting;
   }
   private playerTitle(record: StoredEvent) {return [this.name(record.entity_id),record.start.replace('T',' '),this.kinds(record)].filter(Boolean).join(' · ');}
   private play(index:number, restore?:RecordingPosition) {
     const records=this.filtered(),record=records[index];if(!record || !this.cameras().includes(record.entity_id))return;
     const handle=this.playbackId(record);
     if(!handle){this.q('.player-status').textContent=this.text.previewOnly;return;}
+    if (this.track && !this.track.includes(record)) return;
     this.selected=index;this.showing=record;
     // Each recording starts without the diagnostics of an earlier failure, as each day load does.
     this.diagnostics.update(false);
@@ -1390,6 +1505,7 @@ export class EufyEventsCard extends HTMLElement {
     // The status reads the new state before a focus hand-off lands on it.
     const focused=this.shadowRoot!.activeElement;this.q('.player-status').textContent=this.text.preparing;
     this.playerButtons();
+    this.drawTrack();
     this.keepPlayerFocus(focused);
     this.run(async signal=>{
       this.q('.player-status').textContent=this.text.preparing;
@@ -1397,7 +1513,15 @@ export class EufyEventsCard extends HTMLElement {
       let recovering=false;
       signal.addEventListener('abort',()=>{if(recovering)this.active=false;},{once:true});
       try {
-        await this.playback.play(this.ha!,record.entity_id,handle,this.q<HTMLVideoElement>('video'),signal,(state,error)=>{
+        const video=this.q<HTMLVideoElement>('video');
+        if (this.track) video.addEventListener('ended',()=>{
+          if (!signal.aborted && video.ended && !video.hidden && this.track && this.showing===record &&
+              dialog.open && document.visibilityState==='visible') {
+            const next=this.adjacent(1);
+            if(next>=0)this.play(next);
+          }
+        },{signal});
+        await this.playback.play(this.ha!,record.entity_id,handle,video,signal,(state,error)=>{
           if(signal.aborted)return;
           this.active=recovering=state==='preparing';
           if(state==='failed'){this.q('.player-status').textContent=this.failure(error);this.clearVideo();}

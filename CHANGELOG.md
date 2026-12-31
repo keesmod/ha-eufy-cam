@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.76 - Unreleased
+
+- [Play a HomeBase 3 track across cameras](https://github.com/keesmod/ha-eufy-cam/issues/584) in Eufy Events, experimental, links observed on one T8030.
+- Updated the [bridge WebSocket dependency](https://github.com/keesmod/ha-eufy-cam/issues/584) to 8.23.4 for two security fixes.
+
+Upgrade to bridge 0.8.66 and integration 0.8.76, then refresh your dashboard. Roll back to bridge 0.8.65 and integration 0.8.75.
+
 ## 0.8.75 - 2026-12-30
 
 - [Read the latest detection and recording times per camera](https://github.com/keesmod/ha-eufy-cam/issues/578) in Home Assistant, software-verified.
