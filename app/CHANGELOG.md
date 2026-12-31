@@ -3,6 +3,7 @@
 ## 0.8.66 - Unreleased
 
 - [Request HomeBase 3 recording links](https://github.com/keesmod/ha-eufy-cam/issues/584) from the Events card, experimental, links observed on one T8030.
+- Updated the [bridge WebSocket dependency](https://github.com/keesmod/ha-eufy-cam/issues/584) to 8.23.4 for two security fixes.
 
 Upgrade to bridge 0.8.66 with integration 0.8.76. Roll back to bridge 0.8.65.
 
