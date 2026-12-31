@@ -194,6 +194,7 @@ test('split detection crosses read boundaries and requires a complete H.264 keyf
     const prefix = Buffer.concat([hevcStream, Buffer.alloc(65534 - hevcStream.length, 0x55)]);
     const f = fixture({}, 'software');
     const mixed = await observed(f, metadata, Buffer.concat([prefix, baseline]), Buffer.alloc(0), format, true);
+    assert.equal(f.events.find(e => e.event === 'recording_input_adjusted').input.video_switch, 'hevc_to_h264');
     assert.equal(mixed.args[mixed.args.indexOf('-end') + 1], String(prefix.length));
     assert.equal(mixed.args[mixed.args.indexOf('-start') + 1], String(prefix.length));
     assert.ok(mixed.args.includes('libx264'));
@@ -204,6 +205,25 @@ test('split detection crosses read boundaries and requires a complete H.264 keyf
   const same = await observed(f, metadata, Buffer.concat([hevcStream, nal([0x27, 0x64], [0x28, 0xee]), hevcStream]), Buffer.alloc(0), 'native', true);
   assert.equal(same.args.filter(v => v === '-i').length, 1);
   assert.equal((await same.finish()).output, 'hevc');
+});
+
+test('a failed codec scan reports only a fixed input error and never launches FFmpeg (#593)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eufy-test-recording-'));
+  const f = fixture();
+  try {
+    const video = join(dir, 'video');
+    writeFileSync(video, hevcStream);
+    let reads = 0;
+    const files = {
+      get video() { return ++reads === 1 ? video : join(dir, 'gone'); },
+      output: join(dir, 'output'),
+    };
+    await assert.rejects(f.core.muxResult(metadata, files, f.abort.signal), { code: 'recording_storage_unavailable' });
+    assert.equal(f.children.length, 0);
+    assert.deepEqual(failed(f).failure, { reason: 'input_io', ffmpeg: [] });
+    assert.equal(failed(f).input.detected_video, 'hevc');
+    assert.ok(!JSON.stringify(f.events).includes(dir));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('bridge fallback converts one completed transfer while retaining recording ownership', async () => {

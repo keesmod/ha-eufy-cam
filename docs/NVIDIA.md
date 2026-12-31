@@ -211,7 +211,7 @@ fallback events. Each line has an anonymous attempt number and elapsed time:
 | `recording_hardware_timeout` | The hardware attempt reached its deadline |
 | `recording_software_fallback` | One software replacement was selected |
 | `recording_failed` | Preparation failed without a hardware retry, including a storage limit or storage error |
-| `recording_input_adjusted` | The bridge chose the video demuxer from the parameter sets instead of the client's label, or decoded or left out audio that is not ADTS, see below. Always a warning, from bridge 0.8.43 |
+| `recording_input_adjusted` | The bridge corrected the video codec, handled a codec switch or decoded or left out audio without ADTS headers. Always a warning, from bridge 0.8.43 |
 
 From bridge 0.8.43 the bridge reads the first 64 KiB of each downloaded file
 before FFmpeg starts ([#252](https://github.com/keesmod/ha-eufy-cam/issues/252)).
@@ -220,6 +220,10 @@ the first 64 KiB hold H.264 or HEVC parameter sets of one kind, those decide
 whether FFmpeg reads the video as H.264 or HEVC. Otherwise the client's label
 stays. Audio without ADTS frames is left out, so the recording plays without
 sound instead of failing, unless it is AAC-ELD that decodes as described below.
+
+From bridge 0.8.66, HEVC or mixed parameter sets in the first 64 KiB also
+trigger a scan for an H.264 keyframe sequence after an HEVC picture. A read
+failure during this scan reports `input_io` before FFmpeg starts.
 
 From bridge 0.8.43 the bridge also decodes AAC-ELD audio
 ([#264](https://github.com/keesmod/ha-eufy-cam/issues/264)). A Video Doorbell
@@ -247,6 +251,7 @@ fixed values:
 | --- | --- |
 | `reported_video` | The client's label as the bridge names it: `h264`, `hevc` (the client's `h265`) or `unknown` |
 | `detected_video` | `h264` or `hevc`, `none` without parameter sets, `ambiguous` with both kinds, `unread` when the file could not be read |
+| `video_switch` | `hevc_to_h264` when the recording changes codec |
 | `reported_audio` | The client's label: `aac`, `aac-lc`, `aac-eld`, `none` or `unknown` |
 | `audio` | `adts`, `not_adts` (not ADTS, decoded or left out), `absent` (no audio received) or `unread` |
 | `audio_decode` | Only for `aac-eld` audio that is `not_adts`: `decoded`, or why it was left out: `no_frames`, `frames_gap`, `frames_size`, `frames_overflow`, `frames_mismatch`, `io`, `decoder_unavailable`, `decoder_failed`, `decoder_output`, `decode_errors`, `cadence_mismatch` or `timeout`. On a `recording_failed` line, `cleanup_unconfirmed`: the stopped decoder did not exit |

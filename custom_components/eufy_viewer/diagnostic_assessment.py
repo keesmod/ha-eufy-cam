@@ -715,11 +715,12 @@ def assess(report: dict[str, Any]) -> dict[str, Any]:
             failure = event.get("failure", {})
             if failure.get("reason") in {
                 "output_limit",
+                "input_io",
                 "output_io",
             } or "storage" in failure.get("ffmpeg", []):
                 add(
                     "recording_storage",
-                    "The converter reported an output storage failure "
+                    "The converter reported a storage failure "
                     "or size limit. This does not establish a GPU "
                     "fault.",
                     "support.recording.attempts.events.failure",

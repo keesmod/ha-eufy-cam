@@ -9,7 +9,7 @@ export const recordingEvents = ['admission', 'download', 'conversion', 'transfer
   'recording_active_nvidia', 'recording_active_software', 'recording_remuxed',
   'recording_hardware_failed', 'recording_hardware_timeout', 'recording_failed',
   'recording_software_fallback'] as const;
-const failureReasons = ['spawn', 'process', 'output_io', 'timeout', 'cancelled', 'output_limit', 'cleanup_unconfirmed', 'empty_output'];
+const failureReasons = ['spawn', 'process', 'input_io', 'output_io', 'timeout', 'cancelled', 'output_limit', 'cleanup_unconfirmed', 'empty_output'];
 const categories = ['storage', 'memory', 'cuda_device', 'cuda_driver', 'nvenc_session', 'nvenc_open_session', 'nvenc_unavailable', 'unsupported_format', 'decode', 'invalid_input', 'unclassified'];
 const bounded = (n: number, max = 2 ** 31 - 1) => Math.min(max, Math.max(0, Math.round(n)));
 export interface RecordingAttemptReport {

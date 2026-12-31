@@ -26,6 +26,7 @@ export interface RecordingInput {
   reported_video: 'h264' | 'hevc' | 'unknown';
   /** none: no parameter set in the first 64 KiB. ambiguous: both kinds. */
   detected_video: 'h264' | 'hevc' | 'none' | 'ambiguous' | 'unread';
+  video_switch?: 'hevc_to_h264';
   reported_audio: RecordingAudioCodec;
   audio: 'adts' | 'not_adts' | 'absent' | 'unread';
   /** For AAC-ELD without ADTS: whether its units decoded (#264), and fixed counts. */
@@ -179,7 +180,7 @@ export interface RecordingDiagnostic {
   failure?: ConversionFailure;
   input?: RecordingInput;
 }
-type FailureReason = 'spawn' | 'process' | 'output_io' | 'timeout'
+type FailureReason = 'spawn' | 'process' | 'input_io' | 'output_io' | 'timeout'
   | 'cancelled' | 'output_limit' | 'cleanup_unconfirmed' | 'empty_output';
 interface ConversionFailure {
   reason: FailureReason;
@@ -226,7 +227,7 @@ function recordingErrorText(tail: string, truncated: boolean): string {
   return (truncated ? '[earlier output omitted] ' : '') + text.slice(0, 2000);
 }
 class ConversionError extends RecordingError {
-  constructor(readonly retryable: boolean, readonly details: ConversionFailure) { super(['output_limit', 'output_io'].includes(details.reason) ? 'recording_storage_unavailable' : 'recording_unavailable', 503); }
+  constructor(readonly retryable: boolean, readonly details: ConversionFailure) { super(['output_limit', 'input_io', 'output_io'].includes(details.reason) ? 'recording_storage_unavailable' : 'recording_unavailable', 503); }
   get timedOut(): boolean { return this.details.reason === 'timeout'; }
 }
 
@@ -391,9 +392,27 @@ export class RecordingTranscoder {
   async muxResult(reported: RecordingMetadata, reportedFiles: RecordingFiles, signal: AbortSignal, requested: RecordingFormat = 'h264', hevcSupported = false, observation?: RecordingObservationSink): Promise<RecordingResult> {
     signal.throwIfAborted();
     const input = inspectRecordingInput(reported, reportedFiles);
-    const split = input.detected_video === 'hevc' || input.detected_video === 'ambiguous'
-      ? await h264Tail(reportedFiles.video, signal) : undefined;
-    signal.throwIfAborted();
+    // A converter that needs a restart starts no process, the decoder included.
+    if (this.unavailable) throw new Error('Recording converter requires restart');
+    const started = performance.now(), attempt = observation?.attempt ?? ++this.sequence;
+    const mark = (event: Event, failure?: ConversionFailure, log = true) => {
+      const row: RecordingDiagnostic = { diagnostic: 'recording', attempt, elapsed_ms: Math.round(performance.now() - started), event, ...(failure ? { failure } : {}),
+        ...(event === 'recording_failed' || event === 'recording_input_adjusted' ? { input } : {}) };
+      try { observation?.mark(row); } catch { /* Observation cannot affect conversion. */ }
+      try { if (log) this.diagnostic(row); } catch { /* Logging cannot affect playback. */ }
+    };
+    let split: number | undefined;
+    if (input.detected_video === 'hevc' || input.detected_video === 'ambiguous') {
+      try { split = await h264Tail(reportedFiles.video, signal); }
+      catch {
+        signal.throwIfAborted();
+        const failure: ConversionFailure = { reason: 'input_io', ffmpeg: [] };
+        mark('recording_failed', failure);
+        throw new ConversionError(false, failure);
+      }
+      signal.throwIfAborted();
+      if (split !== undefined) input.video_switch = 'hevc_to_h264';
+    }
     const convert = split !== undefined || requested === 'h264'
       || (requested === 'auto' && (this.acceleration === 'nvidia' || !hevcSupported));
     const format = convert ? 'h264' : 'native';
@@ -402,17 +421,8 @@ export class RecordingTranscoder {
     if (source !== 'h264' && source !== 'hevc') throw new Error('Unsupported recording codec');
     const metadata: RecordingMetadata = { ...reported, videoCodec: source };
     let files: RecordingFiles = input.audio === 'not_adts' ? { ...reportedFiles, audio: undefined } : reportedFiles;
-    // A converter that needs a restart starts no process, the decoder included.
-    if (this.unavailable) throw new Error('Recording converter requires restart');
     const transcode = source === 'hevc' && format === 'h264';
-    const started = performance.now(), attempt = observation?.attempt ?? ++this.sequence;
     if (observation) Object.assign(observation.limits, { output_bytes: this.limits.bytes, conversion_ms: transcode ? this.limits.conversionMs : this.limits.remuxMs, hardware_progress_ms: this.limits.hardwareMs, cleanup_ms: this.limits.cleanupMs });
-    const mark = (event: Event, failure?: ConversionFailure, log = true) => {
-      const row: RecordingDiagnostic = { diagnostic: 'recording', attempt, elapsed_ms: Math.round(performance.now() - started), event, ...(failure ? { failure } : {}),
-        ...(event === 'recording_failed' || event === 'recording_input_adjusted' ? { input } : {}) };
-      try { observation?.mark(row); } catch { /* Observation cannot affect conversion. */ }
-      try { if (log) this.diagnostic(row); } catch { /* Logging cannot affect playback. */ }
-    };
     if (input.audio === 'not_adts' && input.reported_audio === 'aac-eld') {
       const frames = reportedFiles.audioFrames;
       const decoded = frames && reportedFiles.audio
