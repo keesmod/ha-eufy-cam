@@ -435,8 +435,6 @@ export class EufyEventsCard extends HTMLElement {
     return groups;
   }
   private discardNext() {
-    // A cancelled HomeBase transfer needs the same settle time as a foreground one.
-    if (this.ahead?.pending) this.settleUntil = Math.max(this.settleUntil, performance.now()+RECORDING_SETTLE_MS);
     this.ahead?.discard();
     this.ahead = undefined;
   }
@@ -450,7 +448,10 @@ export class EufyEventsCard extends HTMLElement {
     const next = this.track[this.track.indexOf(this.showing)+1];
     if (!next || !this.playbackId(next) || !this.filtered().includes(next)) return;
     this.ahead = new NextRecording(next.id, next.entity_id, recordingMode(), this.ha,
-      Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"')), next.start);
+      Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"')), next.start, () => {
+        // Keep the deadline even if the player closes during a handoff.
+        this.settleUntil = Math.max(this.settleUntil, performance.now()+RECORDING_SETTLE_MS);
+      });
   }
 
   private drawTrack() {

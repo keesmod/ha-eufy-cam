@@ -93,7 +93,8 @@ class NextRecording {
   private result: Promise<PreparedRecording | undefined>;
   pending = true;
   constructor(readonly id: string, readonly entity: string, readonly mode: RecordingMode,
-              ha: RecordingHA, hevc: boolean, start: string) {
+              ha: RecordingHA, hevc: boolean, start: string, cancelled: () => void) {
+    this.controller.signal.addEventListener('abort', () => { if (this.pending) cancelled(); }, { once: true });
     this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start)
       .catch(() => undefined).finally(() => { this.pending = false; });
   }

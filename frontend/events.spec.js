@@ -3383,13 +3383,23 @@ test('the same track time lands at the same fraction inside and across clips',as
  await page.locator('.play-track').click();
  const video=page.locator('video');
  await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);
- await video.evaluate(v=>v.pause());
- const seek=t=>page.locator('.track-seek').evaluate((r,t)=>{r.value=String(t);r.dispatchEvent(new Event('change'));},t);
+ // Chromium can revise the fragmented MP4 duration by one frame after a seek.
+ // Compare each position to the duration available when the seek was made.
+ await video.evaluate(v=>{
+  v.pause();
+  v.addEventListener('loadeddata',()=>{window.loadedDuration=v.duration;},{once:true});
+ });
+ const seek=t=>page.locator('.track-seek').evaluate((r,t)=>{
+  const duration=r.getRootNode().querySelector('video').duration;
+  r.value=String(t);
+  r.dispatchEvent(new Event('change'));
+  return duration;
+ },t);
  await seek(15);
  await expect(page.locator('.player-title')).toContainText('Garden');
- await expect.poll(()=>video.evaluate(v=>v.currentTime/v.duration)).toBeCloseTo(.5,2);
- await seek(18);
- await expect.poll(()=>video.evaluate(v=>v.currentTime/v.duration)).toBeCloseTo(.8,2);
+ await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/window.loadedDuration || 0)).toBeCloseTo(.5,2);
+ const duration=await seek(18);
+ await expect.poll(()=>video.evaluate((v,d)=>v.paused && !v.seeking && v.currentTime/d || 0,duration)).toBeCloseTo(.8,2);
 });
 
 test('the last camera can be replayed independently after the track ends',async({page})=>{
@@ -3433,23 +3443,23 @@ test('external Play restarts the full track with the browser controls hidden',as
  await expect.poll(()=>video.evaluate(v=>!v.paused && v.currentTime>.1)).toBe(true);
 });
 
-test('a format change during handoff waits for a pending transfer to stop',async({page})=>{
+for(const reopen of [false,true])test('a format change during handoff waits for a pending transfer to stop'+(reopen?' after reopening':''),async({page})=>{
  await loadTrack(page);
  await page.evaluate(()=>{
   const original=card.ha.fetchWithAuth;
   card.ha.fetchWithAuth=(path,init)=>{
-   if(init?.method==='POST' && path.includes('camera.garden')){
-    if(window.pendingNext){
-     window.replacementDelay=performance.now()-window.stopTime;
-     return original(path,init);
-    }
+   if(init?.method==='POST' && window.stopTime!==undefined && window.replacementDelay===undefined){
+    window.replacementDelay=performance.now()-window.stopTime;
+    return original(path,init);
+   }
+   if(init?.method==='POST' && path.includes('camera.garden') && !window.pendingNext){
     window.pendingNext=true;
     return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>{
      window.stopTime=performance.now();
      reject(new DOMException('Aborted','AbortError'));
     }));
    }
-   if(init?.method==='DELETE')return new Promise(resolve=>{window.allowDelete=()=>resolve(original(path,init));});
+   if(init?.method==='DELETE' && !window.allowDelete)return new Promise(resolve=>{window.allowDelete=()=>resolve(original(path,init));});
    return original(path,init);
   };
  });
@@ -3458,7 +3468,13 @@ test('a format change during handoff waits for a pending transfer to stop',async
  await page.locator('.next').click();
  await page.waitForFunction(()=>window.allowDelete!==undefined);
  await page.evaluate(()=>{localStorage.setItem('eufy-viewer.recording-mode','h264');window.allowDelete();});
- await expect.poll(()=>page.evaluate(()=>window.replacementDelay)).toBeGreaterThanOrEqual(700);
+ await page.waitForFunction(()=>window.stopTime!==undefined);
+ if(reopen){
+  await page.locator('.player-bar .close').click();
+  await page.locator('.play-track').click();
+ }
+ await page.waitForFunction(()=>window.replacementDelay!==undefined);
+ expect(await page.evaluate(()=>window.replacementDelay)).toBeGreaterThanOrEqual(700);
  await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
- expect((await playbacks(page)).at(-1)).toContain('camera.garden');
+ expect((await playbacks(page)).at(-1)).toContain(reopen?'camera.front':'camera.garden');
 });

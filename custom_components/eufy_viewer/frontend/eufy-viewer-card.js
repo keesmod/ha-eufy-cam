@@ -109,10 +109,12 @@ class NextRecording {
     controller = new AbortController();
     result;
     pending = true;
-    constructor(id, entity, mode, ha, hevc, start) {
+    constructor(id, entity, mode, ha, hevc, start, cancelled) {
         this.id = id;
         this.entity = entity;
         this.mode = mode;
+        this.controller.signal.addEventListener('abort', () => { if (this.pending)
+            cancelled(); }, { once: true });
         this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start)
             .catch(() => undefined).finally(() => { this.pending = false; });
     }
@@ -2593,8 +2595,6 @@ export class EufyEventsCard extends HTMLElement {
         return groups;
     }
     discardNext() {
-        if (this.ahead?.pending)
-            this.settleUntil = Math.max(this.settleUntil, performance.now() + RECORDING_SETTLE_MS);
         this.ahead?.discard();
         this.ahead = undefined;
     }
@@ -2607,7 +2607,9 @@ export class EufyEventsCard extends HTMLElement {
         const next = this.track[this.track.indexOf(this.showing) + 1];
         if (!next || !this.playbackId(next) || !this.filtered().includes(next))
             return;
-        this.ahead = new NextRecording(next.id, next.entity_id, recordingMode(), this.ha, Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"')), next.start);
+        this.ahead = new NextRecording(next.id, next.entity_id, recordingMode(), this.ha, Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"')), next.start, () => {
+            this.settleUntil = Math.max(this.settleUntil, performance.now() + RECORDING_SETTLE_MS);
+        });
     }
     drawTrack() {
         const timeline = this.q('.track-line'), dialog = this.q('dialog'), clips = this.track;
