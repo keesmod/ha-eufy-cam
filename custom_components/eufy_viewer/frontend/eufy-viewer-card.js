@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.76-beta.2";
+const EUFY_VIEWER_CARD_VERSION = "0.8.76-beta.3";
 "use strict";
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode = 'auto';
@@ -3937,7 +3937,7 @@ export class EufyEventsCard extends HTMLElement {
                 continue;
             const preview = document.createElement('span');
             preview.className = 'preview';
-            this.preview(row, preview, pending);
+            this.renderThumbnail(row, preview, pending);
             cover.append(preview);
         }
         const duration = document.createElement('span'), title = document.createElement('strong');
@@ -3992,7 +3992,7 @@ export class EufyEventsCard extends HTMLElement {
         group.append(play, expand, list);
         return group;
     }
-    preview(record, preview, pending) {
+    renderThumbnail(record, preview, pending) {
         const url = this.urls.get(record.id);
         if (!url) {
             if (record.thumbnail)
@@ -4073,7 +4073,7 @@ export class EufyEventsCard extends HTMLElement {
             }
             else
                 root.append(button);
-            this.preview(record, preview, pending);
+            this.renderThumbnail(record, preview, pending);
         }
         this.placeModes(records);
         this.renderSelection(true);

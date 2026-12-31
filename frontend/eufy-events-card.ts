@@ -1491,7 +1491,7 @@ export class EufyEventsCard extends HTMLElement {
       if (!row) continue;
       const preview = document.createElement('span');
       preview.className = 'preview';
-      this.preview(row, preview, pending);
+      this.renderThumbnail(row, preview, pending);
       cover.append(preview);
     }
     const duration = document.createElement('span'), title = document.createElement('strong');
@@ -1538,7 +1538,7 @@ export class EufyEventsCard extends HTMLElement {
     return group;
   }
 
-  private preview(record: StoredEvent, preview: HTMLElement, pending: {record:StoredEvent;preview:HTMLElement}[]) {
+  private renderThumbnail(record: StoredEvent, preview: HTMLElement, pending: {record:StoredEvent;preview:HTMLElement}[]) {
     const url = this.urls.get(record.id);
     if (!url) {
       if (record.thumbnail) pending.push({record, preview});
@@ -1571,7 +1571,7 @@ export class EufyEventsCard extends HTMLElement {
         remove.onclick=()=>this.askDelete([record],false);
         group.append(button,remove); root.append(group);
       } else root.append(button);
-      this.preview(record, preview, pending);
+      this.renderThumbnail(record, preview, pending);
     }
     this.placeModes(records);
     this.renderSelection(true);
