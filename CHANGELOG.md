@@ -2,8 +2,7 @@
 
 ## 0.8.76 - Unreleased
 
-- Play [HomeBase 3 camera tracks](https://github.com/keesmod/ha-eufy-cam/issues/584) on [one timeline](https://github.com/keesmod/ha-eufy-cam/issues/588) in Eufy Events, experimental on one T8030.
-- Fixed [missing recordings on dashboards](https://github.com/keesmod/ha-eufy-cam/issues/588) in beta 2.
+- Play [HomeBase 3 camera tracks](https://github.com/keesmod/ha-eufy-cam/issues/584) on [one dashboard timeline](https://github.com/keesmod/ha-eufy-cam/issues/588) in Eufy Events, experimental on one T8030.
 - Updated the [bridge WebSocket dependency](https://github.com/keesmod/ha-eufy-cam/issues/584) to 8.23.4 for two security fixes.
 
 Upgrade to bridge 0.8.66 and integration 0.8.76, then refresh your dashboard. Roll back to bridge 0.8.65 and integration 0.8.75.
