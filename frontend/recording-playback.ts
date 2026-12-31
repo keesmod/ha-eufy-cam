@@ -95,7 +95,7 @@ class NextRecording {
   pending = true;
   constructor(readonly id: string, readonly entity: string, readonly mode: RecordingMode,
               ha: RecordingHA, hevc: boolean, start: string, cancelled: () => void,
-              inspect?: (url:string, signal:AbortSignal)=>Promise<void>, readonly onDemand = false) {
+              inspect?: (url:string, signal:AbortSignal)=>Promise<void>, public onDemand = false) {
     this.controller.signal.addEventListener('abort', () => { if (this.pending) cancelled(); }, { once: true });
     this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start)
       .then(async file=>{
@@ -104,6 +104,7 @@ class NextRecording {
         return file;
       }).catch(error => { this.error=error; return undefined; }).finally(() => { this.pending = false; });
   }
+  get storageFull() { return this.error instanceof Error && this.error.message==='recording_storage_unavailable'; }
   async inspected() { return !!(await this.result); }
   discard() {
     this.controller.abort();

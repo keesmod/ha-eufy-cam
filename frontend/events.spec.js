@@ -3875,3 +3875,82 @@ test('camera track reports a failed retry without more transfers',async({page},i
  await expect(page.locator('.player-status')).toContainText('Another recording is being prepared');
  expect(await page.evaluate(()=>window.attempts)).toBe(2);
 });
+
+test('camera track frees the previous file before retrying a storage failure',async({page},info)=>{
+ await page.evaluate(id=>{
+  const original=card.ha.fetchWithAuth;
+  window.attempts=0;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='DELETE' && path.includes(id)){
+    const result=await original(path,init);
+    window.freed=true;
+    return result;
+   }
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    ++window.attempts;
+    if(!window.freed)return new Response('{"error":"recording_storage_unavailable"}',{status:503});
+   }
+   return original(path,init);
+  };
+ },rows[0].id);
+ const v=await stampTrack(page,info);
+ await page.waitForFunction(()=>window.attempts===1);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+ expect(await page.evaluate(()=>window.attempts)).toBe(2);
+});
+
+test('camera track drops a stale error when seeking back during on-demand preparation',async({page},info)=>{
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  window.attempts=0;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden') && ++window.attempts===1)
+    return new Promise(resolve=>{window.fail=()=>resolve(new Response('{}',{status:503}));});
+   return original(path,init);
+  };
+ });
+ const v=await stampTrack(page,info);
+ // Keep the slider down to suppress speculative preparation.
+ await page.locator('.track-seek').evaluate(r=>{r.value='3';r.dispatchEvent(new Event('input'));});
+ await expect.poll(()=>v.evaluate(v=>v.currentTime>0)).toBe(true);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await page.waitForFunction(()=>window.fail&&card.shadowRoot.querySelector('video').ended);
+ await page.locator('.track-seek').dispatchEvent('change');
+ await expect.poll(()=>v.evaluate(v=>v.currentTime>=3&&!v.paused)).toBe(true);
+ await page.evaluate(()=>window.fail());
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ expect(await page.evaluate(()=>window.attempts)).toBe(2);
+});
+
+for (const action of ['play','seek'])
+test('camera track handles native '+action+' while the next file is loading',async({page},info)=>{
+ await delaySecondAngle(page);
+ const v=await stampTrack(page,info,{frozen:action==='seek'});
+ await page.locator('.track-options').click();
+ await page.waitForFunction(()=>window.finishSecond!==undefined);
+ await v.evaluate(v=>{v.currentTime=v.duration-.2;});
+ await expect.poll(()=>v.evaluate(v=>v.ended)).toBe(true);
+ await expect(page.locator('.track-transport')).toBeDisabled();
+ await v.evaluate((v,action)=>{
+  if(action==='play')void v.play().catch(()=>{});
+  else v.currentTime=3;
+ },action);
+ if(action==='play'){
+  await expect.poll(()=>v.evaluate(v=>v.paused&&v.currentTime>5.9)).toBe(true);
+  await page.evaluate(()=>window.finishSecond());
+  await expect(page.locator('.player-title')).toContainText('Garden');
+  await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+ }else{
+  await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.currentTime)).toBeCloseTo(3,2);
+  await page.evaluate(()=>window.finishSecond());
+  await expect(page.locator('.track-transport')).toBeEnabled();
+  await page.locator('.track-transport').click();
+  await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=3&&v.currentTime<5)).toBe(true);
+  await expect(page.locator('.player-title')).toContainText('Front');
+ }
+});
