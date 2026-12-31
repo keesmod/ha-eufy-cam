@@ -103,6 +103,7 @@ class NextRecording {
         return file;
       }).catch(() => undefined).finally(() => { this.pending = false; });
   }
+  async inspected() { await this.result; }
   discard() {
     this.controller.abort();
     void this.result.then(file => file?.release());

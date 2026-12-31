@@ -104,7 +104,7 @@ async function pictureDuration(url: string, signal: AbortSignal) {
     if (response.status === 206 && size > 0 && size <= 4096) return pictureHeader(await response.arrayBuffer());
     await response.body?.cancel();
   } catch {
-    /* The browser's duration is still usable at normal playback speed. */
+    /* Fall back to the HomeBase interval if the video duration is unknown. */
   }
 }
 
@@ -170,7 +170,9 @@ async function pictureClock(url: string, start: number, owner: AbortSignal): Pro
     const offset = pictureOffset(start, readings);
     if (offset === undefined || !Number.isFinite(offset)) return;
     const seconds = await pictureDuration(url, signal);
-    return { offset, duration: seconds && Math.abs(seconds - duration) < 1 ? seconds : duration };
+    // A longer audio stream does not extend the picture interval.
+    if (seconds === undefined || seconds < 4.8 || seconds > duration + 0.15) return;
+    return { offset, duration: seconds };
   } catch {
     /* No readable time. The ordinary HomeBase timeline stays usable. */
   } finally {

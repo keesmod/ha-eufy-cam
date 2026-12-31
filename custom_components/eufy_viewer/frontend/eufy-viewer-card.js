@@ -158,7 +158,9 @@ async function pictureClock(url, start, owner) {
         if (offset === undefined || !Number.isFinite(offset))
             return;
         const seconds = await pictureDuration(url, signal);
-        return { offset, duration: seconds && Math.abs(seconds - duration) < 1 ? seconds : duration };
+        if (seconds === undefined || seconds < 4.8 || seconds > duration + 0.15)
+            return;
+        return { offset, duration: seconds };
     }
     catch {
     }
@@ -294,6 +296,7 @@ class NextRecording {
             return file;
         }).catch(() => undefined).finally(() => { this.pending = false; });
     }
+    async inspected() { await this.result; }
     discard() {
         this.controller.abort();
         void this.result.then(file => file?.release());
@@ -2650,9 +2653,8 @@ export class EufyEventsCard extends HTMLElement {
     clock;
     loadingPosition;
     pictureTimes = new WeakMap();
-    pendingClock = false;
+    dragClock;
     pausedSeek;
-    scrubbing = false;
     nativeReplay = false;
     days = new Set();
     dayTypes = new Map();
@@ -2818,12 +2820,8 @@ export class EufyEventsCard extends HTMLElement {
         this.pictureTimes.set(clip, valid ? timing : null);
         if (!valid)
             return;
-        if (this.scrubbing)
-            this.pendingClock = true;
-        else {
-            this.drawTrack();
-            this.updatePosition(this.q('video'));
-        }
+        this.drawTrack();
+        this.updatePosition(this.q('video'));
     }
     continuation() {
         const current = this.currentPart();
@@ -2840,7 +2838,7 @@ export class EufyEventsCard extends HTMLElement {
             document.visibilityState !== 'visible')
             return;
         const current = this.currentPart(), position = this.trackPosition(video);
-        if (!current || position === undefined || this.scrubbing)
+        if (!current || position === undefined || this.dragClock)
             return;
         const next = this.continuation()?.clip ?? (current.measured && this.clock?.parts.find(p => p.clip !== current.clip && p.end > position && p.start <= position + 12 &&
             p.seconds >= 5 && !this.pictureTimes.has(p.clip))?.clip);
@@ -2850,14 +2848,48 @@ export class EufyEventsCard extends HTMLElement {
                 return;
             this.discardNext();
         }
-        if (!next || !this.playbackId(next) || !this.filtered().includes(next))
+        if (next)
+            this.prepareAngle(next, video);
+    }
+    prepareAngle(next, video) {
+        if (!this.ha || !this.playbackId(next) || !this.filtered().includes(next))
             return;
         this.ahead = new NextRecording(next.id, next.entity_id, recordingMode(), this.ha, Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"')), next.start, () => {
             this.settleUntil = Math.max(this.settleUntil, performance.now() + RECORDING_SETTLE_MS);
         }, (url, signal) => this.measurePicture(next, url, signal));
     }
+    async finishTrack(video, signal) {
+        while (!signal.aborted && video.ended && !video.hidden && this.track &&
+            this.q('dialog').open && document.visibilityState === 'visible') {
+            const next = this.continuation();
+            if (!this.ahead && next && clipSeconds(next.clip) >= 5 && !this.pictureTimes.has(next.clip))
+                this.prepareAngle(next.clip, video);
+            const ahead = this.ahead;
+            const candidate = ahead && this.track.find(clip => clip.id === ahead.id);
+            if (ahead && candidate && clipSeconds(candidate) >= 5 && !this.pictureTimes.has(candidate)) {
+                await ahead.inspected();
+                if (signal.aborted || this.ahead !== ahead)
+                    return;
+                if (!this.pictureTimes.has(candidate))
+                    this.pictureTimes.set(candidate, null);
+                continue;
+            }
+            if (ahead && next && ahead.id !== next.clip.id) {
+                this.discardNext();
+                continue;
+            }
+            if (next)
+                this.play(this.filtered().indexOf(next.clip), next.offset);
+            else {
+                this.discardNext();
+                this.paintPosition(this.clock.total);
+                this.nativeReplay = true;
+                this.transport(video);
+            }
+            return;
+        }
+    }
     drawTrack() {
-        this.pendingClock = false;
         const timeline = this.q('.track-line'), dialog = this.q('dialog'), clips = this.track;
         dialog.classList.toggle('track-mode', !!clips);
         const video = this.q('video');
@@ -2867,14 +2899,16 @@ export class EufyEventsCard extends HTMLElement {
         const hadFocus = timeline.contains(this.shadowRoot.activeElement);
         timeline.replaceChildren();
         if (!clips) {
-            this.nativeReplay = this.scrubbing = false;
+            this.nativeReplay = false;
+            this.dragClock = undefined;
             this.clock = this.loadingPosition = this.pausedSeek = undefined;
             this.discardNext();
             this.q('.track-options').setAttribute('aria-expanded', 'false');
             dialog.classList.remove('show-options');
             return;
         }
-        const { parts, total } = this.clock = trackParts(clips, this.pictureTimes);
+        this.clock = trackParts(clips, this.pictureTimes);
+        const { parts, total } = this.dragClock ?? this.clock;
         if (this.showing)
             this.q('.player-title').textContent = this.playerTitle(this.showing);
         this.transport(video);
@@ -2929,7 +2963,7 @@ export class EufyEventsCard extends HTMLElement {
             active?.focus({ preventScroll: true });
         if (active)
             timeline.scrollTop = active.getBoundingClientRect().top - timeline.getBoundingClientRect().top - 44;
-        this.paintPosition((this.currentPart()?.start ?? 0) + (this.loadingPosition?.time ?? 0));
+        this.paintPosition(this.trackPosition(video) ?? this.currentPart()?.start ?? 0);
     }
     transport(video) {
         if (!this.track)
@@ -2963,9 +2997,9 @@ export class EufyEventsCard extends HTMLElement {
     paintPosition(seconds) {
         if (!this.clock)
             return;
-        const { origin, total } = this.clock;
+        const { origin, total } = this.dragClock ?? this.clock;
         const range = this.q('.track-seek');
-        if (this.scrubbing)
+        if (this.dragClock)
             seconds = range.valueAsNumber;
         else
             range.value = String(seconds);
@@ -2979,6 +3013,8 @@ export class EufyEventsCard extends HTMLElement {
         const part = this.currentPart();
         if (!part)
             return;
+        if (this.loadingPosition?.instant !== undefined)
+            return (this.loadingPosition.instant - this.clock.origin) / 1000;
         if (this.loadingPosition)
             return part.start + this.loadingPosition.time;
         if (video.hidden || !Number.isFinite(video.duration) || !video.duration)
@@ -3007,7 +3043,7 @@ export class EufyEventsCard extends HTMLElement {
     }
     updatePosition(video) {
         const position = this.trackPosition(video);
-        if (position !== undefined && !this.scrubbing)
+        if (position !== undefined && !this.dragClock)
             this.paintPosition(position);
     }
     chooseRecording(index) {
@@ -3024,13 +3060,20 @@ export class EufyEventsCard extends HTMLElement {
         }
         this.play(index);
     }
+    endDrag() {
+        if (!this.dragClock)
+            return;
+        const changed = this.clock !== this.dragClock;
+        this.dragClock = undefined;
+        if (changed)
+            this.drawTrack();
+    }
     seekTrack(value) {
-        this.nativeReplay = this.scrubbing = false;
+        this.nativeReplay = false;
         if (!this.clock)
             return;
-        const instant = this.clock.origin + value * 1000;
-        if (this.pendingClock)
-            this.drawTrack();
+        const instant = (this.dragClock ?? this.clock).origin + value * 1000;
+        this.endDrag();
         const position = Math.max(0, Math.min((instant - this.clock.origin) / 1000, this.clock.total - .05));
         const current = this.currentPart();
         const { parts } = this.clock;
@@ -3243,12 +3286,10 @@ export class EufyEventsCard extends HTMLElement {
         video.before(stage);
         stage.append(this.q('.player-status'), video);
         const range = this.q('.track-seek');
-        range.oninput = () => { this.scrubbing = true; this.paintPosition(range.valueAsNumber); };
+        range.oninput = () => { this.dragClock ??= this.clock; this.paintPosition(range.valueAsNumber); };
         range.onchange = () => this.seekTrack(range.valueAsNumber);
         range.onblur = range.onpointercancel = () => {
-            this.scrubbing = false;
-            if (this.pendingClock)
-                this.drawTrack();
+            this.endDrag();
             this.updatePosition(video);
         };
         video.addEventListener('timeupdate', () => { this.updatePosition(video); this.prepareNext(video); });
@@ -4830,18 +4871,7 @@ export class EufyEventsCard extends HTMLElement {
             try {
                 const video = this.q('video');
                 if (this.track)
-                    video.addEventListener('ended', () => {
-                        if (!signal.aborted && video.ended && !video.hidden && this.track && this.showing === record &&
-                            dialog.open && document.visibilityState === 'visible') {
-                            const next = this.continuation();
-                            if (next)
-                                this.play(this.filtered().indexOf(next.clip), next.offset);
-                            else {
-                                this.paintPosition(this.clock.total);
-                                this.nativeReplay = true;
-                            }
-                        }
-                    }, { signal });
+                    video.addEventListener('ended', () => void this.finishTrack(video, signal), { signal });
                 const ahead = this.ahead;
                 this.ahead = undefined;
                 await this.playback.play(this.ha, record.entity_id, handle, video, signal, (state, error) => {
