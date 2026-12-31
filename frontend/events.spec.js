@@ -3448,8 +3448,8 @@ for(const reopen of [false,true])test('a format change during handoff waits for 
  await page.evaluate(()=>{
   const original=card.ha.fetchWithAuth;
   card.ha.fetchWithAuth=(path,init)=>{
-   if(init?.method==='POST' && window.stopTime!==undefined && window.replacementDelay===undefined){
-    window.replacementDelay=performance.now()-window.stopTime;
+   if(init?.method==='POST' && window.stopTime!==undefined && window.replacement===undefined){
+    window.replacement={path,delay:performance.now()-window.stopTime};
     return original(path,init);
    }
    if(init?.method==='POST' && path.includes('camera.garden') && !window.pendingNext){
@@ -3473,8 +3473,8 @@ for(const reopen of [false,true])test('a format change during handoff waits for 
   await page.locator('.player-bar .close').click();
   await page.locator('.play-track').click();
  }
- await page.waitForFunction(()=>window.replacementDelay!==undefined);
- expect(await page.evaluate(()=>window.replacementDelay)).toBeGreaterThanOrEqual(700);
+ const first=await (await page.waitForFunction(()=>window.replacement)).jsonValue();
+ expect(first.delay).toBeGreaterThanOrEqual(700);
+ expect(first.path).toContain(reopen?'camera.front':'camera.garden');
  await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
- expect((await playbacks(page)).at(-1)).toContain(reopen?'camera.front':'camera.garden');
 });
