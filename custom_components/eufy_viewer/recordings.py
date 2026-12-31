@@ -101,6 +101,7 @@ class RecordingAccess(NamedTuple):
     bounded: bool
     context: str | None
     playable: bool
+    station: str | None
 
     @classmethod
     def of(cls, camera: CameraInfo) -> RecordingAccess:
@@ -108,6 +109,7 @@ class RecordingAccess(NamedTuple):
             camera.bounded_recordings,
             camera.recording_context,
             camera.can_play_recordings,
+            camera.station_serial,
         )
 
 
@@ -310,6 +312,32 @@ async def serve(
         await asyncio.gather(task, return_exceptions=True)
 
 
+def _track_links(
+    clips: list[dict[str, Any]],
+    values: list[dict[str, Any]],
+    day: str,
+    scope: dict[str, RecordingAccess],
+) -> None:
+    """Keep only forward links within this authorized bridge response."""
+    by_id = {clip["id"]: clip for clip in clips}
+    if len(by_id) != len(clips):
+        return
+    for clip, row in zip(clips, values, strict=True):
+        target = row.get("track_next_id")
+        if not isinstance(target, str) or not (other := by_id.get(target)):
+            continue
+        if (
+            scope[clip["entity_id"]].station
+            and scope[clip["entity_id"]].station == scope[other["entity_id"]].station
+            and not clip.get("preview")
+            and not other.get("preview")
+            and clip["start"].startswith(day + "T")
+            and other["start"].startswith(day + "T")
+            and clip["start"] < other["start"]
+        ):
+            clip["track_next_id"] = target
+
+
 class EventsView(HomeAssistantView):
     """One history query per bridge, with camera permissions before any request."""
 
@@ -338,7 +366,11 @@ class EventsView(HomeAssistantView):
         return await serve(
             request,
             reader.prepare(
-                entities, date=date, month=month, summary="types" if summary else None
+                entities,
+                date=date,
+                month=month,
+                summary="types" if summary else None,
+                tracking=request.query.get("tracking") == "1",
             ),
         )
 
@@ -357,6 +389,7 @@ class RecordingReader:
         date: str | None,
         month: str | None = None,
         summary: Literal["types", "history"] | None = None,
+        tracking: bool = False,
     ) -> Coroutine[Any, Any, dict[str, Any]]:
         """Authorize a day or month query and recheck access after all I/O."""
         groups: dict[EufyCoordinator, dict[str, str]] = {}
@@ -445,7 +478,13 @@ class RecordingReader:
                     if month:
                         return f"/v1/recording-days?cameras={cameras}&month={month}"
                     path = f"/v1/recordings?cameras={cameras}&date={date}"
-                    return path + "&summary=types" if summary else path
+                    if summary:
+                        return path + "&summary=types"
+                    return (
+                        path + "&tracking=1"
+                        if tracking and len(serial_map) > 1
+                        else path
+                    )
 
                 group_items = list(groups.items())
                 if len(group_items) > 1:
@@ -499,6 +538,7 @@ class RecordingReader:
                         values = data.get("recordings")
                         if not isinstance(values, list) or len(values) > 10000:
                             raise BridgeError("Incomplete history")
+                        first = len(recordings)
                         for row in values:
                             if not isinstance(row, dict):
                                 raise BridgeError("Invalid event")
@@ -545,6 +585,8 @@ class RecordingReader:
                                     "ring": row.get("ring") is True,
                                 }
                             )
+                        if tracking and not summary and date and len(serial_map) > 1:
+                            _track_links(recordings[first:], values, date, scope)
                 if len(recordings) > 10000:
                     raise BridgeError("Too many events")
                 if labels:

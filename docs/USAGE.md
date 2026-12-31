@@ -288,6 +288,27 @@ Requests begin with an explicit action, with [`auto_load`](#load-recordings-when
 
 On the tested HB3, increasing the SDK's existing query limit retrieved 105 database rows for 5 September, including events beyond the original first 100. These contained 95 files from the four known cameras and 10 zero-byte rows outside that camera inventory. The day list grows through bounded requests instead of silently stopping at 100. If the HomeBase returns an unchanged full prefix, inconsistent IDs or reaches the safety ceiling, the UI reports that completeness could not be confirmed. Some HomeBase 3 firmware answers at most 100 rows. From bridge 0.8.55 the bridge then reads that day again page by page, 50 rows at a time, and shows it only when it is complete ([issue #380](https://github.com/keesmod/ha-eufy-cam/issues/380)). One owner reported a day above 100 recordings loading with firmware 3.8.8.0, see [compatibility](COMPATIBILITY.md#dated-0864-homebase-3-day-above-100-recordings). Firmware outside the tested device may behave differently. See [0.3 validation](VALIDATION_0.3.md).
 
+### Camera tracks
+
+With integration 0.8.76 and bridge 0.8.66, choose **Camera tracks** at the
+top of Eufy Events to reload the day with HomeBase 3 tracking links. This
+experimental option is off by default. It requires two or more cameras with
+full recording history on the same HomeBase. Turn it off to return to the
+ordinary day query, including if your firmware cannot answer the extra query.
+
+Choose **Play track** beside any linked recording to start with the earliest
+clip. The number is the clip count. The timeline shows the cameras, start times
+and durations. Tap a segment to jump, use **Previous** or **Next**, or let
+playback advance at the end of each clip. Each recording loads on demand,
+so a switch can take a moment. **Download** saves the current clip only.
+Close the player and choose a recording itself to play or delete it individually.
+
+The camera and detection filters limit the visible sequence. A hidden or
+missing clip breaks the link. Tracks stay within one day and need two visible
+cameras. The links describe which recordings the HomeBase associated.
+They cannot identify the automation that started a recording. See the
+[hardware observations](COMPATIBILITY.md#dated-0876-homebase-3-camera-tracks).
+
 ### Load recordings when the view opens
 
 From integration 0.8.61 the card option `auto_load: true` loads the recordings

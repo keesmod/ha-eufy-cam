@@ -3115,3 +3115,105 @@ test('T8010 single deletion '+outcome+' '+(reason??''),async({page})=>{
  expect(requests).toEqual([{entity_id:'camera.front',deletion_id}]);
  expect(reads).toBe(2);
 });
+
+test('camera tracks are optional, respect filters and advance only inside the chosen track',async({page})=>{
+ const clips=rows.slice(0,4).map((row,i)=>({...row,thumbnail:false,track_next_id:i<2?rows[i+1].id:undefined})).reverse();
+ await page.route('**/api/eufy_viewer/events?**',r=>r.fulfill({json:{complete:true,recordings:clips}}));
+ await page.locator('.show').click();
+ await expect(page.locator('.event')).toHaveCount(4);
+ expect((await page.evaluate(()=>urls))[0]).not.toContain('tracking');
+ await expect(page.locator('.play-track')).toHaveCount(0);
+ await page.locator('.track-toggle').click();
+ await expect(page.locator('.play-track')).toHaveCount(3);
+ expect((await page.evaluate(()=>urls))[1]).toContain('&tracking=1');
+ await chooseCameras(page,'camera.front');
+ await expect(page.locator('.play-track')).toHaveCount(0);
+ await expect(page.locator('.track-hint')).toBeVisible();
+ await chooseCameras(page);
+ await page.locator('.play-track').first().click();
+ await expect(page.locator('.track-line button')).toHaveCount(3);
+ await expect(page.locator('.track-line [aria-current]')).toContainText('12:00:00');
+ await expect(page.locator('.previous')).toBeDisabled();
+ await expect(page.locator('.track-line [aria-current]')).toContainText('Garden',{timeout:7500});
+ await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
+ await expect(page.locator('.track-line [aria-current]')).toContainText('12:00:02',{timeout:7500});
+ await expect(page.locator('.next')).toBeDisabled();
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.ended)).toBe(true);
+ expect(await page.evaluate(()=>urls.filter(u=>u.includes('/playback?')))).toHaveLength(3);
+ await page.locator('.track-line button').first().click();
+ await expect(page.locator('.player-title')).toContainText('12:00:00');
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.locator('.event').nth(1).click();
+ await expect(page.locator('.track-line')).toBeHidden();
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.ended)).toBe(true);
+ await expect(page.locator('.player-title')).toContainText('12:00:02');
+});
+test('camera tracks ignore forks, missing targets and backward or same-camera chains',async({page})=>{
+ const clips=[2,2,0,9,6,null,null].map((next,i)=>({...rows[i],thumbnail:false,track_next_id:next===null?undefined:rows[next].id}));
+ await page.route('**/api/eufy_viewer/events?**',r=>r.fulfill({json:{complete:true,recordings:clips}}));
+ await page.locator('.track-toggle').click();
+ await expect(page.locator('.event')).toHaveCount(7);
+ await expect(page.locator('.play-track')).toHaveCount(0);
+ await expect(page.locator('.track-hint')).toBeVisible();
+});
+test('a camera leaving during a track cancels playback and prevents later requests',async({page})=>{
+ const clips=[{...rows[0],thumbnail:false,track_next_id:rows[1].id},{...rows[1],thumbnail:false}];
+ await page.route('**/api/eufy_viewer/events?**',r=>r.fulfill({json:{complete:true,recordings:clips}}));
+ await page.setViewportSize({width:320,height:680});
+ await page.locator('.track-toggle').click();
+ await page.locator('.play-track').last().click();
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ await page.evaluate(()=>{card.hass={...card.ha,language:'nl'};});
+ await expect(page.locator('.track-line')).toHaveAttribute('aria-label','Camerareeksen');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
+ await page.evaluate(()=>{card.hass={...card.ha,states:{'camera.front':card.ha.states['camera.front']}};});
+ await expect(page.locator('dialog[open]')).toHaveCount(0);
+ await expect(page.locator('.play-track')).toHaveCount(0);
+ await page.locator('video').dispatchEvent('ended');
+ await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
+ expect(await page.evaluate(()=>urls.filter(u=>u.includes('/playback?')))).toHaveLength(1);
+});
+for (const swap of ['user','in-place user','in-place connection'])
+test('a camera track stops when HA changes the '+swap,async({page})=>{
+ const clips=[{...rows[0],thumbnail:false,track_next_id:rows[1].id},{...rows[1],thumbnail:false}];
+ await page.route('**/api/eufy_viewer/events?**',r=>r.fulfill({json:{complete:true,recordings:clips}}));
+ await page.evaluate(()=>{card.hass={...card.ha,user:{id:'first'}};});
+ await page.locator('.track-toggle').click();
+ await page.locator('.play-track').first().click();
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ await page.evaluate(swap=>{
+  if(swap==='user')card.hass={...card.ha,user:{id:'second'}};
+  else {
+   const ha=card.ha;
+   if(swap==='in-place user')ha.user.id='second';
+   else ha.connection=new EventTarget();
+   card.hass=ha;
+  }
+ },swap);
+ await expect(page.locator('dialog[open]')).toHaveCount(0);
+ await expect(page.locator('.event')).toHaveCount(0);
+ await expect(page.locator('.track-toggle')).toHaveAttribute('aria-pressed','false');
+ await expect.poll(()=>page.evaluate(()=>released.length)).toBe(1);
+ expect(await playbacks(page)).toHaveLength(1);
+});
+test('a notification link leaves camera tracks even when extended history fails',async({page})=>{
+ await linkHass(page);
+ await page.route('**/api/eufy_viewer/events?**',r=>r.request().url().includes('tracking=1')
+   ?r.fulfill({status:503,json:{error:'history_incomplete'}}):r.fallback());
+ await page.locator('.track-toggle').click();
+ await expect(page.locator('.status')).toContainText('complete day');
+ await openLink(page,'?eufy_play=FRONT1&eufy_at=2026-09-05T10:00:30Z');
+ await expect.poll(()=>playbacks(page)).toEqual([linkedPlayback]);
+ await expect(page.locator('.track-toggle')).toHaveAttribute('aria-pressed','false');
+});
+test('the tracks button follows full recording access with unchanged camera names',async({page})=>{
+ const change=available=>page.evaluate(available=>{
+  const id='camera.garden',cam=card.ha.states[id];
+  const attributes={...cam.attributes,capabilities:{recordingPreviews:{available:true},recordings:{available}}};
+  card.hass={...card.ha,states:{...card.ha.states,[id]:{...cam,attributes}}};
+ },available);
+ await change(false);
+ await expect(page.locator('.track-toggle')).toBeHidden();
+ await change(true);
+ await expect(page.locator('.track-toggle')).toBeVisible();
+});

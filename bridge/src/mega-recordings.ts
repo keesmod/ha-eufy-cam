@@ -349,6 +349,7 @@ export class MegaRecordings implements BackendRecordings {
     date: string,
     signal: AbortSignal,
     summary = false,
+    tracking = false,
   ): Promise<RecordingPage> {
     return this.run(signal, 'list', this.owners(serials), async (client, _abort, options) => {
       if (!serials.length || serials.length > 100)
@@ -393,7 +394,10 @@ export class MegaRecordings implements BackendRecordings {
         };
         const result = bounded
           ? await client.listRecordingPreviews(id, date, stationSerials, previewOptions())
-          : await client.listRecordings(id, date, stationSerials, options(id));
+          : await client.listRecordings(id, date, stationSerials, {
+              ...options(id),
+              ...(tracking && !summary && stationSerials.length > 1 ? { tracking: true } : {}),
+            });
         if (bounded) {
           // Older clients cannot establish coverage even on a short page.
           const paged = Object.hasOwn(result, 'complete');
@@ -428,8 +432,23 @@ export class MegaRecordings implements BackendRecordings {
       for (const [id, ref] of this.references)
         if (ref.expires <= now) this.references.delete(id);
       const expires = now + 15 * 60000;
-      const recordings = rows.map(({ record, scope }) => {
-        const id = randomBytes(16).toString('hex');
+      // References are scoped to this answer and owner. Never forward a client handle.
+      const ids = rows.map(() => randomBytes(16).toString('hex'));
+      const byOwner = new Map<string, Map<string, number | null>>();
+      if (tracking && !summary) rows.forEach(({ record, scope }, i) => {
+        if (scope !== 'full' || (byStation.get(record.stationId)?.length ?? 0) < 2) return;
+        let handles = byOwner.get(record.stationId);
+        if (!handles) byOwner.set(record.stationId, handles = new Map());
+        handles.set(record.id, handles.has(record.id) ? null : i);
+      });
+      const recordings = rows.map(({ record, scope }, index) => {
+        const id = ids[index]!;
+        const handles = byOwner.get(record.stationId);
+        const target = record.trackNextId && handles?.get(record.id) === index
+          ? handles.get(record.trackNextId) : undefined;
+        const next = target != null && record.start.startsWith(date+'T') &&
+          rows[target]!.record.start.startsWith(date+'T') && rows[target]!.record.start > record.start
+          ? ids[target] : undefined;
         // #532: calendar rows have the same wire format but no playback or
         // delete handles. Browsing a busy month must not evict an active list.
         const playbackId = scope === 'playback' && !summary ? randomBytes(16).toString('hex') : undefined;
@@ -446,6 +465,7 @@ export class MegaRecordings implements BackendRecordings {
           bytes: record.bytes,
           thumbnail: record.thumbnail,
           ring: record.ring === true,
+          ...(next && next !== id ? { track_next_id: next } : {}),
           ...(deletionId ? { deletion_id: deletionId } : {}),
           ...(playbackId ? { playback_id: playbackId } : {}),
         };

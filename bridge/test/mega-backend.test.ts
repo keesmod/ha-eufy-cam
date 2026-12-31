@@ -7347,3 +7347,30 @@ test('HA downloads during login report busy before discovery and while devices l
     await bridge.close();
   }
 });
+
+test('tracking remaps forward links per HomeBase, only on explicit non-summary lists', async () => {
+  const calls: (boolean|undefined)[] = [];
+  const row = (id: string, deviceId: string, stationId: string, trackNextId: string) => ({
+    id, deviceId, stationId, trackNextId, start: `2026-12-03T10:00:0${id.slice(-1)}`,
+    end: '2026-12-03T10:00:30', bytes: 1, thumbnail: false, ring: false,
+  });
+  const client = {
+    connected: true,
+    listRecordings: async (station:string, _day:string, _cams:string[], options:RecordingOperationOptions) => {
+      calls.push(options.tracking);
+      const recordings = station === 'BASE'
+        ? [row('raw1','CAM','BASE','raw2'),row('raw2','SIDE','BASE','raw3'),row('raw4','SIDE','BASE','raw2')]
+        : [row('raw3','CAM2','BASE2','raw4')];
+      return { complete:true, recordings, returned:recordings.length };
+    },
+  };
+  const inventory = [...deleteDevices,{...devices[1]!,id:'SIDE'}];
+  const api = new MegaRecordings(() => client as unknown as EufyMegaClient, () => inventory, () => false);
+  const list = (summary:boolean, tracking:boolean) => api.timeline(['CAM','SIDE','CAM2'],'2026-12-03',new AbortController().signal,summary,tracking);
+  for (const result of [await list(false,false),await list(true,true)])
+    assert.ok(result.recordings.every(row=>!row.track_next_id));
+  const result = await list(false,true);
+  assert.deepEqual(calls,[undefined,undefined,undefined,undefined,true,undefined]);
+  assert.deepEqual(result.recordings.map(row=>row.track_next_id),[undefined,undefined,undefined,result.recordings[2]!.id]);
+  assert.ok(!JSON.stringify(result).includes('raw'));
+});

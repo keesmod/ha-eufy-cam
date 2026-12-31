@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.66 - Unreleased
+
+- [Request HomeBase 3 recording links](https://github.com/keesmod/ha-eufy-cam/issues/584) from the Events card, experimental, links observed on one T8030.
+
+Upgrade to bridge 0.8.66 with integration 0.8.76. Roll back to bridge 0.8.65.
+
 ## 0.8.65 - 2026-12-30
 
 - Day lists report whether [every HomeBase 2 query ended normally](https://github.com/keesmod/ha-eufy-cam/pull/577), confirmed on one T8010.
