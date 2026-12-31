@@ -296,15 +296,20 @@ experimental option is off by default. It requires two or more cameras with
 full recording history on the same HomeBase. Turn it off to return to the
 ordinary day query, including if your firmware cannot answer the extra query.
 
-Each track appears once, with previews, camera names and total playback time.
+Each track appears once, with previews, camera names and the time span from
+the first start to the last end.
 Tap the preview to play from the first clip. Expand the clip count to play
 an individual recording. **Select** also reveals the individual clips.
 
-The player keeps the same frame when cameras switch. Each camera has its
-own row. Tap a segment to jump, drag the slider to seek across cameras,
-or use the centre button to pause, resume or replay from the beginning.
-The timeline counts the full clips in sequence, including any overlap, and
-skips gaps. Clip times are the original HomeBase times.
+Each camera has a row on the same HomeBase timeline. Simultaneous clips
+line up under the playhead. The clock shows the recording time. Drag the
+slider to seek, or use the centre button to pause, resume or replay.
+
+The player stays on your chosen camera until its clip ends. Tap a different
+camera's segment during an overlap to see the same moment from that angle,
+even while paused. Outside the overlap, tapping a segment starts it from
+the beginning. When a clip ends, playback continues from that moment on
+an available camera. Gaps stay visible and playback skips to the next clip.
 
 During playback the card prepares at most one following clip. A switch
 can still take a moment if the clip is not ready. Closing the player

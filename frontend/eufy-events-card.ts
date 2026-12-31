@@ -235,19 +235,26 @@ class EufyChoiceList {
   }
 }
 
-// A track follows playback time. Overlaps play in full, gaps between cameras take no time.
+// All cameras share the same HomeBase clock. Gaps occupy space and overlaps count once.
 function clipSeconds(clip: StoredEvent) {
   const seconds = (wall(clip.end) - wall(clip.start)) / 1000;
   return Number.isFinite(seconds) && seconds > 0 ? seconds : 1;
 }
 function trackParts(clips: StoredEvent[]) {
-  let total = 0;
+  const origin = wall(clips[0].start);
   const parts = clips.map(clip => {
-    const start = total, seconds = clipSeconds(clip);
-    total += seconds;
-    return { clip, start, seconds };
+    const start = (wall(clip.start) - origin) / 1000, seconds = clipSeconds(clip);
+    return { clip, start, seconds, end: start + seconds };
   });
-  return { parts, total };
+  return { origin, parts, total: Math.max(...parts.map(p=>p.end)), position: 0 };
+}
+type TrackPart = ReturnType<typeof trackParts>['parts'][number];
+function covers(part: TrackPart, position: number) {
+  return part.start <= position && position < part.end;
+}
+function trackOffset(part: TrackPart, position: number, paused: boolean) {
+  const time = Math.max(0, position - part.start);
+  return { time, fraction: time / part.seconds, paused };
 }
 function trackTime(seconds: number) {
   return Math.floor(seconds/60) + ':' + String(Math.floor(seconds%60)).padStart(2,'0');
@@ -439,13 +446,26 @@ export class EufyEventsCard extends HTMLElement {
     this.ahead = undefined;
   }
 
+  private currentPart() {
+    return this.clock?.parts.find(p=>p.clip===this.showing);
+  }
+
+  // Linked clips are in start order. A shorter angle can end inside an earlier clip.
+  // Choose the first recording that still has footage, skipping any uncovered gap.
+  private continuation() {
+    const current = this.currentPart();
+    if (!current) return;
+    const next = this.clock?.parts.find(p=>p.end>current.end);
+    if (next) return { clip: next.clip, offset: trackOffset(next,current.end,false) };
+  }
+
   /** Wait for real playback. Long clips only need the next file near their end. */
   private prepareNext(video: HTMLVideoElement) {
     if (!this.track || !this.showing || !this.ha || this.ahead || !this.playback.current ||
         video.hidden || video.paused || video.currentTime < .4 || video.ended ||
         video.duration - video.currentTime > 60 || this.controller?.signal.aborted ||
         document.visibilityState !== 'visible') return;
-    const next = this.track[this.track.indexOf(this.showing)+1];
+    const next = this.continuation()?.clip;
     if (!next || !this.playbackId(next) || !this.filtered().includes(next)) return;
     this.ahead = new NextRecording(next.id, next.entity_id, recordingMode(), this.ha,
       Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"')), next.start, () => {
@@ -454,7 +474,7 @@ export class EufyEventsCard extends HTMLElement {
       });
   }
 
-  private drawTrack() {
+  private drawTrack(offset = 0) {
     const timeline = this.q('.track-line'), dialog = this.q('dialog'), clips = this.track;
     dialog.classList.toggle('track-mode', !!clips);
     const video = this.q<HTMLVideoElement>('video');
@@ -471,8 +491,8 @@ export class EufyEventsCard extends HTMLElement {
       dialog.classList.remove('show-options');
       return;
     }
-    this.transport(video);
     const {parts,total} = this.clock = trackParts(clips);
+    this.transport(video);
     const cameras = [...new Set(clips.map(c=>c.entity_id))];
     timeline.setAttribute('aria-label',this.text.tracks);
     const range = this.q<HTMLInputElement>('.track-seek');
@@ -506,7 +526,7 @@ export class EufyEventsCard extends HTMLElement {
           this.nativeReplay = false;
           video.currentTime = 0;
           void video.play().catch(()=>{});
-        } else this.play(this.filtered().indexOf(clip));
+        } else this.chooseRecording(this.filtered().indexOf(clip));
       };
       rows.get(clip.entity_id)!.append(segment);
     }
@@ -514,12 +534,12 @@ export class EufyEventsCard extends HTMLElement {
     const active = timeline.querySelector<HTMLElement>('[aria-current]');
     if (hadFocus) active?.focus({preventScroll:true});
     if (active) timeline.scrollTop = active.getBoundingClientRect().top - timeline.getBoundingClientRect().top - 44;
-    this.paintPosition(parts.find(p=>p.clip===this.showing)?.start ?? 0);
+    this.paintPosition((this.currentPart()?.start ?? 0) + offset);
   }
 
   private transport(video: HTMLVideoElement) {
     if (!this.track) return;
-    const finished = video.ended && this.showing === this.track.at(-1);
+    const finished = video.ended && !this.continuation();
     const toggle = this.q<HTMLButtonElement>('.track-transport');
     toggle.disabled = video.hidden;
     toggle.classList.toggle('track-replay',finished);
@@ -538,40 +558,71 @@ export class EufyEventsCard extends HTMLElement {
 
   private toggleTrack(video: HTMLVideoElement) {
     if (!this.track || video.hidden) return;
-    if (video.ended && this.showing === this.track.at(-1)) this.play(this.filtered().indexOf(this.track[0]));
+    if (video.ended && !this.continuation()) this.play(this.filtered().indexOf(this.track[0]));
     else if (!video.paused) video.pause();
     else void video.play().catch(()=>{});
   }
 
   private paintPosition(seconds: number) {
     if (!this.clock) return;
-    const {total} = this.clock;
+    const {origin,total} = this.clock;
     const range = this.q<HTMLInputElement>('.track-seek');
     if (this.scrubbing) seconds = range.valueAsNumber;
-    else range.value = String(seconds);
+    else { this.clock.position = seconds; range.value = String(seconds); }
+    const time = new Date(origin + Math.round(seconds*1000)).toISOString().slice(11,19);
+    this.q('.track-clock').textContent = time;
     this.q('.elapsed-time').textContent = trackTime(seconds);
-    range.setAttribute('aria-valuetext', trackTime(seconds) + ' / ' + trackTime(total));
+    range.setAttribute('aria-valuetext', time + ' · ' + trackTime(seconds) + ' / ' + trackTime(total));
     this.q('.track-panel').style.setProperty('--position', 100 * seconds/total + '%');
   }
 
-  private updatePosition(video: HTMLVideoElement) {
-    if (!this.clock || video.hidden || this.scrubbing || !Number.isFinite(video.duration) || !video.duration) return;
-    const part = this.clock.parts.find(p=>p.clip===this.showing);
-    if (part) this.paintPosition(part.start + part.seconds * Math.min(1,video.currentTime/video.duration));
+  private trackPosition(video: HTMLVideoElement) {
+    const part = this.currentPart();
+    if (!part || video.hidden || !Number.isFinite(video.duration) || !video.duration) return;
+    // Media seeks can land a few microseconds before an exact segment boundary.
+    const elapsed = part.seconds * Math.min(1,video.currentTime/video.duration);
+    return part.start + Math.round(elapsed*1000)/1000;
   }
 
-  /** Commit a drag once. Moving the slider never starts a series of HomeBase requests. */
+  private updatePosition(video: HTMLVideoElement) {
+    const position = this.trackPosition(video);
+    if (position !== undefined && !this.scrubbing) this.paintPosition(position);
+  }
+
+  /** An explicit change of angle keeps the instant and pause state during overlap. */
+  private chooseRecording(index: number) {
+    const video = this.q<HTMLVideoElement>('video');
+    // A fragmented file can revise its duration after a paused seek. Keep the
+    // displayed instant instead of recalculating it from the revised duration.
+    const position = video.paused && !video.hidden ? this.clock?.position : this.trackPosition(video);
+    if (position !== undefined && !video.ended) {
+      const record = this.filtered()[index];
+      const part = this.clock?.parts.find(p=>p.clip===record);
+      if (part && covers(part,position)) {
+        this.play(index,trackOffset(part,position,video.paused));
+        return;
+      }
+    }
+    this.play(index);
+  }
+
+  /** Commit a drag once. Prefer the selected angle while it covers the target. */
   private seekTrack(value: number) {
     this.nativeReplay = this.scrubbing = false;
     if (!this.clock) return;
-    const part = this.clock.parts.find(p => value < p.start + p.seconds) ?? this.clock.parts.at(-1)!;
+    const position = Math.min(value, this.clock.total - .05);
+    const current = this.currentPart();
+    const {parts} = this.clock;
+    const part = current && covers(current,position) ? current :
+      parts.find(p=>p.clip.entity_id===this.showing?.entity_id && covers(p,position)) ??
+      parts.find(p=>p.end>position);
+    if (!part) return;
     const video = this.q<HTMLVideoElement>('video');
-    const time = Math.max(0, Math.min(value - part.start, part.seconds - .05));
-    if (part.clip === this.showing && !video.hidden && Number.isFinite(video.duration)) {
-      video.currentTime = time / part.seconds * video.duration;
-    } else {
-      this.play(this.filtered().indexOf(part.clip), {time, fraction: time / part.seconds, paused: !video.hidden && video.paused && !video.ended});
-    }
+    const offset = trackOffset(part,position,!video.hidden && video.paused && !video.ended);
+    if (part === current && !video.hidden && Number.isFinite(video.duration)) {
+      video.currentTime = offset.fraction * video.duration;
+      this.paintPosition(position);
+    } else this.play(this.filtered().indexOf(part.clip),offset);
   }
 
   private cameras() {
@@ -708,7 +759,7 @@ export class EufyEventsCard extends HTMLElement {
       .track-ruler,.track-line{display:grid;grid-template-columns:var(--labels) minmax(0,1fr)}
       .track-ruler{align-items:center;position:relative;padding-top:12px}
       .track-seek{margin:0;width:100%;height:32px;cursor:pointer;accent-color:var(--accent);direction:ltr}
-      .elapsed-time{font-weight:600}.total-time{position:absolute;inset-inline-end:0;top:0;color:var(--secondary-text-color,#56656b);font-size:12px}
+      .track-clock{font-weight:600}.track-count{position:absolute;inset-inline-end:0;top:0;color:var(--secondary-text-color,#56656b);font-size:12px}
       .track-line{max-height:176px;overflow-y:auto;overscroll-behavior:contain}
       .lane-names span{display:block;height:44px;line-height:44px;padding-inline-end:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .lanes{position:relative;direction:ltr;overflow:hidden}
@@ -729,7 +780,7 @@ export class EufyEventsCard extends HTMLElement {
       }
       @media(forced-colors:active){.lane button{border:2px solid ButtonText;opacity:1}.lane button[aria-current]{background:Highlight;forced-color-adjust:none}.lanes:after{background:CanvasText}}
     </style><ha-card><div class="events-heading"><h2></h2><button type="button" class="track-toggle" data-text="tracks" aria-pressed="false" hidden></button></div><div class="filters"><div class="choice-filter camera-filter"><span id="camera-label" data-text="camera"></span><button class="choice camera" type="button" aria-expanded="false" aria-controls="cameras" aria-labelledby="camera-label camera-value"><span class="choice-value" id="camera-value"></span></button><div class="choices cameras" id="cameras" role="group" aria-labelledby="camera-label" hidden></div></div><div class="choice-filter type-filter"><span id="type-label" data-text="type"></span><button class="choice type" type="button" aria-expanded="false" aria-controls="types" aria-labelledby="type-label type-value"><span class="choice-value" id="type-value"></span></button><div class="choices types" id="types" role="group" aria-labelledby="type-label" hidden></div></div><div class="day-nav"><button class="day-prev">‹</button><label><span data-text="date"></span><input class="date" type="date"></label><button class="day-next">›</button><button class="day-today" data-text="today"></button></div><button class="show" data-text="show"></button></div><div class="track-hint" data-text="noTracks" role="status" hidden></div><details><summary data-text="calendar"></summary><div class="calendar"><div class="calendar-period"><select class="month"></select><select class="year"></select></div><div class="days"></div><p class="legend"></p></div></details><div class="status" role="status" aria-live="polite" tabindex="-1"></div><div class="list-diagnostics"></div><div class="select-bar" hidden><button class="select-toggle" type="button" data-text="select"></button><span class="select-count"></span><button class="select-all" type="button"></button><button class="delete-selected danger" type="button" data-text="delete"></button><button class="select-cancel" type="button" data-text="cancel"></button></div><div class="tiles"></div><div class="pagination" hidden><button class="page-prev" data-text="pagePrev"></button><span class="page-info"></span><button class="page-next" data-text="pageNext"></button></div></ha-card><dialog aria-labelledby="events-player-title"><div class="player-bar"><span class="player-title" id="events-player-title"></span><span class="player-actions"><button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9zm14 1.6 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4z"/></svg><span data-text="sound"></span></button><button class="delete-one" type="button" data-text="delete" hidden></button><button class="download" data-text="download" disabled></button><button class="close" data-text="close"></button></span></div><div class="player-status" role="status" aria-live="polite" tabindex="-1"></div><video playsinline controls hidden></video><div class="track-panel" hidden>
-      <div class="track-ruler"><span class="elapsed-time"></span><input type="range" class="track-seek" min="0" step="0.1"><span class="total-time"></span></div>
+      <div class="track-ruler"><span class="track-clock"></span><input type="range" class="track-seek" min="0" step="0.1"><span class="track-count"><span class="elapsed-time"></span> / <span class="total-time"></span></span></div>
       <div class="track-line" role="group" hidden></div>
     </div><div class="player-nav"><button type="button" class="track-mute"><svg aria-hidden="true" viewBox="0 0 24 24"><path class="volume-icon" d="M3 9h4l5-5v16l-5-5H3zM15 7a6 6 0 0 1 0 10v-2a4 4 0 0 0 0-6zM18 3a10 10 0 0 1 0 18v-2a8 8 0 0 0 0-14z"/><path class="mute-icon" d="M3 9h4l5-5v16l-5-5H3zM15 10l1-1 2 2 2-2 1 1-2 2 2 2-1 1-2-2-2 2-1-1 2-2z"/></svg></button><button class="previous" data-text="prev"></button><button type="button" class="track-transport"><svg aria-hidden="true" viewBox="0 0 24 24"><path class="play-icon" d="M6 4v16l14-8z"/><path class="pause-icon" d="M6 4h4v16H6zM14 4h4v16h-4z"/><path class="replay-icon" d="M12 5V1L6 6l6 5V7a6.5 6.5 0 1 1-6.5 6.5h-2A8.5 8.5 0 1 0 12 5"/></svg></button><button class="next" data-text="next"></button><button type="button" class="track-full"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zM3 14h2v5h5v2H3zm16 0h2v7h-7v-2h5z"/></svg></button><button type="button" class="track-options" aria-expanded="false">⚙</button></div></dialog><dialog class="confirm" aria-labelledby="events-confirm-title" aria-describedby="events-confirm-text"><p class="confirm-title" id="events-confirm-title"></p><p class="confirm-text" id="events-confirm-text" data-text="deleteWarning"></p><div class="confirm-actions"><button class="confirm-cancel" type="button" data-text="cancel"></button><button class="confirm-delete danger" type="button" data-text="delete"></button></div></dialog>`;
     // The diagnostics below ask for the ticked camera at once, so the filters come first.
@@ -808,8 +859,8 @@ export class EufyEventsCard extends HTMLElement {
     };
     this.q('.page-prev').onclick = () => { this.page--; this.run(signal=>this.renderEvents(signal)); };
     this.q('.page-next').onclick = () => { this.page++; this.run(signal=>this.renderEvents(signal)); };
-    this.q('.previous').onclick = () => this.play(this.adjacent(-1));
-    this.q('.next').onclick = () => this.play(this.adjacent(1));
+    this.q('.previous').onclick = () => this.chooseRecording(this.adjacent(-1));
+    this.q('.next').onclick = () => this.chooseRecording(this.adjacent(1));
     this.q('.player-bar .close').onclick = () => this.closed();
     this.q('.download').onclick = () => {
       if (!this.playback.download()) this.q('.player-status').textContent = this.text.downloadExpired;
@@ -1840,7 +1891,7 @@ export class EufyEventsCard extends HTMLElement {
     // The status reads the new state before a focus hand-off lands on it.
     const focused=this.shadowRoot!.activeElement;this.q('.player-status').textContent=this.text.preparing;
     this.playerButtons();
-    this.drawTrack();
+    this.drawTrack(restore?.time);
     this.keepPlayerFocus(focused);
     this.run(async signal=>{
       this.q('.player-status').textContent=this.text.preparing;
@@ -1852,8 +1903,8 @@ export class EufyEventsCard extends HTMLElement {
         if (this.track) video.addEventListener('ended',()=>{
           if (!signal.aborted && video.ended && !video.hidden && this.track && this.showing===record &&
               dialog.open && document.visibilityState==='visible') {
-            const next=this.adjacent(1);
-            if(next>=0)this.play(next);
+            const next = this.continuation();
+            if (next) this.play(this.filtered().indexOf(next.clip),next.offset);
             else {
               this.paintPosition(this.clock!.total);
               this.nativeReplay = true;
