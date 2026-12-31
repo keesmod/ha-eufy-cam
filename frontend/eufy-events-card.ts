@@ -594,6 +594,22 @@ export class EufyEventsCard extends HTMLElement {
     return part.start + Math.round(elapsed*1000)/1000;
   }
 
+  /** Both a format change and a late codec fallback replace the video source. */
+  private resumePosition(video: HTMLVideoElement): RecordingPosition {
+    if (this.loadingPosition) return this.loadingPosition;
+    const part = this.currentPart(), position = this.trackPosition(video);
+    if (part && position !== undefined) return trackOffset(part,position,video.paused);
+    return { time: video.currentTime, paused: !video.hidden && video.paused };
+  }
+
+  private trackLoaded(video: HTMLVideoElement) {
+    const target = this.loadingPosition;
+    if (target?.paused && target.fraction !== undefined)
+      this.pausedSeek = { media: video.currentTime, offset: target.time };
+    this.loadingPosition = undefined;
+    this.transport(video);
+  }
+
   private updatePosition(video: HTMLVideoElement) {
     const position = this.trackPosition(video);
     if (position !== undefined && !this.scrubbing) this.paintPosition(position);
@@ -801,7 +817,7 @@ export class EufyEventsCard extends HTMLElement {
     this.diagnostics = new EufyDiagnosticControl(this.q('dialog'), () => ({ ha: this.ha, entity: this.selected < 0 ? this.cameraList.chosen[0] : this.filtered()[this.selected]?.entity_id }));
     this.listDiagnostics = new EufyDiagnosticControl(this.q('.list-diagnostics'), () => ({ ha: this.ha, entity: this.cameraList.chosen[0] || this.cameras()[0] }));
     this.controls = new EufyRecordingControls(this.q('dialog'), () => this.ha?.language, () => {
-      if (this.q<HTMLDialogElement>('dialog').open) { const v = this.q<HTMLVideoElement>('video'); this.play(this.selected, { time: v.currentTime, paused: !v.hidden && v.paused }); }
+      if (this.q<HTMLDialogElement>('dialog').open) this.play(this.selected,this.resumePosition(this.q('video')));
     });
     const video = this.q<HTMLVideoElement>('video'), stage = document.createElement('div');
     stage.className = 'stage';
@@ -1928,14 +1944,15 @@ export class EufyEventsCard extends HTMLElement {
         await this.playback.play(this.ha!,record.entity_id,handle,video,signal,(state,error)=>{
           if(signal.aborted)return;
           this.active=recovering=state==='preparing';
-          if(state==='failed'){this.discardNext();this.q('.player-status').textContent=this.failure(error);this.clearVideo();}
+          if (state==='preparing' && this.track) {
+            this.loadingPosition = this.resumePosition(video);
+            this.transport(video);
+          } else if (state==='playing') this.trackLoaded(video);
+          if(state==='failed'){this.loadingPosition=undefined;this.discardNext();this.q('.player-status').textContent=this.failure(error);this.clearVideo();}
           else {this.q('.player-status').textContent=state==='preparing'?this.text.preparing:'';this.soundButton();this.controls.update(this.playback.media,state==='playing');this.saveable(state==='playing');}
         },restore,record.start,ahead);
         if(signal.aborted)return;
-        if (restore?.paused && restore.fraction !== undefined)
-          this.pausedSeek = { media: video.currentTime, offset: restore.time };
-        this.loadingPosition = undefined;
-        this.transport(video);
+        this.trackLoaded(video);
         this.q('.player-status').textContent='';this.soundButton();this.controls.update(this.playback.media,true);this.saveable(true);
       // The status names the failure before clearVideo() can hand it the focus of a hidden Enable sound (#432).
       } catch(error) { if(!signal.aborted){this.loadingPosition=undefined;this.q('.player-status').textContent=this.failure(error);this.clearVideo();} throw error; }

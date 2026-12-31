@@ -3588,13 +3588,16 @@ test('seeking a camera track keeps the selected camera across its separate clips
  await expect(page.locator('.track-clock')).toHaveText('12:00:28');
 });
 
-for(const seek of [false,true])test('a paused track keeps its time while an angle loads and the user '+(seek?'seeks':'switches back'),async({page})=>{
+for(const action of ['seeks','switches back','changes format','switches during codec recovery'])
+test('a paused track keeps its time while loading and the user '+action,async({page})=>{
+ const recovery=action==='switches during codec recovery';
  await rangedPlayback(page);
  await loadTrack(page,nestedTrack);
- await page.evaluate(()=>{
+ await page.evaluate(recovery=>{
+  if(recovery)HTMLVideoElement.prototype.canPlayType=()=>'probably';
   const original=card.ha.fetchWithAuth;
   card.ha.fetchWithAuth=(path,init)=>{
-   if(init?.method==='POST' && path.includes('camera.garden') && !window.loadingAngle){
+   if(init?.method==='POST' && path.includes(recovery?'/playback?card_version':'camera.garden') && !window.loadingAngle){
     window.loadingAngle=true;
     return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>{
      window.cancelledAngle=true;
@@ -3603,18 +3606,27 @@ for(const seek of [false,true])test('a paused track keeps its time while an angl
    }
    return original(path,init);
   };
- });
+ },recovery);
  await page.locator('.play-track').click();
  const video=page.locator('video');
  await expect.poll(()=>video.evaluate(v=>v.currentTime>0)).toBe(true);
  await video.evaluate(v=>v.pause());
  await moveTrack(page,12);
- await page.locator('.lane button[aria-label^="2/"]').click();
+ if(recovery)await video.evaluate(v=>{
+  Object.defineProperty(v,'error',{configurable:true,value:{code:3}});
+  v.dispatchEvent(new Event('error'));
+  delete v.error;
+ });
+ else await page.locator('.lane button[aria-label^="2/"]').click();
  await page.waitForFunction(()=>window.loadingAngle);
  await expect(page.locator('.track-clock')).toHaveText('12:00:12');
- if(seek)await moveTrack(page,14);
- else await page.locator('.lane button[aria-label^="1/"]').click();
+ if(action==='seeks')await moveTrack(page,14);
+ else if(action==='changes format'){
+  await page.locator('.track-options').click();
+  await page.locator('.recording-mode').selectOption('h264');
+ } else await page.locator(recovery?'.lane button[aria-label^="2/"]':'.lane button[aria-label^="1/"]').click();
  await expect.poll(()=>page.evaluate(()=>window.cancelledAngle)).toBe(true);
- await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(seek ? .75 : .3,1);
- await expect(page.locator('.track-clock')).toHaveText(seek?'12:00:14':'12:00:12');
+ const fraction=action==='seeks' ? .75 : action==='switches back' ? .3 : .5;
+ await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(fraction,1);
+ await expect(page.locator('.track-clock')).toHaveText(action==='seeks'?'12:00:14':'12:00:12');
 });

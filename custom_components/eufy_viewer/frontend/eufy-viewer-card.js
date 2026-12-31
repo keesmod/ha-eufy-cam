@@ -2760,6 +2760,21 @@ export class EufyEventsCard extends HTMLElement {
         const elapsed = part.seconds * Math.min(1, video.currentTime / video.duration);
         return part.start + Math.round(elapsed * 1000) / 1000;
     }
+    resumePosition(video) {
+        if (this.loadingPosition)
+            return this.loadingPosition;
+        const part = this.currentPart(), position = this.trackPosition(video);
+        if (part && position !== undefined)
+            return trackOffset(part, position, video.paused);
+        return { time: video.currentTime, paused: !video.hidden && video.paused };
+    }
+    trackLoaded(video) {
+        const target = this.loadingPosition;
+        if (target?.paused && target.fraction !== undefined)
+            this.pausedSeek = { media: video.currentTime, offset: target.time };
+        this.loadingPosition = undefined;
+        this.transport(video);
+    }
     updatePosition(video) {
         const position = this.trackPosition(video);
         if (position !== undefined && !this.scrubbing)
@@ -2986,10 +3001,8 @@ export class EufyEventsCard extends HTMLElement {
         this.diagnostics = new EufyDiagnosticControl(this.q('dialog'), () => ({ ha: this.ha, entity: this.selected < 0 ? this.cameraList.chosen[0] : this.filtered()[this.selected]?.entity_id }));
         this.listDiagnostics = new EufyDiagnosticControl(this.q('.list-diagnostics'), () => ({ ha: this.ha, entity: this.cameraList.chosen[0] || this.cameras()[0] }));
         this.controls = new EufyRecordingControls(this.q('dialog'), () => this.ha?.language, () => {
-            if (this.q('dialog').open) {
-                const v = this.q('video');
-                this.play(this.selected, { time: v.currentTime, paused: !v.hidden && v.paused });
-            }
+            if (this.q('dialog').open)
+                this.play(this.selected, this.resumePosition(this.q('video')));
         });
         const video = this.q('video'), stage = document.createElement('div');
         stage.className = 'stage';
@@ -4594,7 +4607,14 @@ export class EufyEventsCard extends HTMLElement {
                     if (signal.aborted)
                         return;
                     this.active = recovering = state === 'preparing';
+                    if (state === 'preparing' && this.track) {
+                        this.loadingPosition = this.resumePosition(video);
+                        this.transport(video);
+                    }
+                    else if (state === 'playing')
+                        this.trackLoaded(video);
                     if (state === 'failed') {
+                        this.loadingPosition = undefined;
                         this.discardNext();
                         this.q('.player-status').textContent = this.failure(error);
                         this.clearVideo();
@@ -4608,10 +4628,7 @@ export class EufyEventsCard extends HTMLElement {
                 }, restore, record.start, ahead);
                 if (signal.aborted)
                     return;
-                if (restore?.paused && restore.fraction !== undefined)
-                    this.pausedSeek = { media: video.currentTime, offset: restore.time };
-                this.loadingPosition = undefined;
-                this.transport(video);
+                this.trackLoaded(video);
                 this.q('.player-status').textContent = '';
                 this.soundButton();
                 this.controls.update(this.playback.media, true);
