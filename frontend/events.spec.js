@@ -3630,3 +3630,75 @@ test('a paused track keeps its time while loading and the user '+action,async({p
  await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(fraction,1);
  await expect(page.locator('.track-clock')).toHaveText(action==='seeks'?'12:00:14':'12:00:12');
 });
+
+// #596. Encode only synthetic clock digits on an otherwise empty frame. The
+// audio deliberately lasts longer than the picture on the first angle.
+function stampedFile(filename,seconds,tail=0,frozen=false) {
+ const font=[
+  [14,17,17,17,17,17,17,14], [4,12,4,4,4,4,4,31],
+  [14,17,1,3,6,12,24,31], [14,17,1,6,3,1,17,14],
+  [3,7,13,9,17,31,1,1], [31,16,16,30,3,1,17,14],
+  [7,12,16,30,17,17,17,14], [31,1,2,2,4,4,8,8],
+  [14,17,17,14,17,17,17,14], [14,17,17,17,15,1,3,14],
+ ];
+ const input=Buffer.alloc(192*32*seconds);
+ for(let i=0;i<seconds;i++) {
+  for(const [col,digit] of [...('11:11:1'+(frozen?1:i))].entries()) {
+   if(digit===':')continue;
+   for(const [y,bits] of font[Number(digit)].entries())
+    for(let x=0;x<5;x++)if(bits&(16>>x))
+     for(let row=0;row<4;row++) {
+      const first=(i*32+y*4+row)*192+col*24+x*4+(digit==='1'?4:2);
+      input.fill(255,first,first+4);
+     }
+  }
+ }
+ execFileSync('ffmpeg',['-v','error','-f','rawvideo','-pix_fmt','gray','-s','192x32','-r','1','-i','pipe:0',
+  '-f','lavfi','-t',String(seconds+tail),'-i','anullsrc=r=16000:cl=mono','-vf','pad=1920:1080:1680:27,fps=5',
+  '-c:v','libx264','-preset','ultrafast','-threads','1','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',filename],{input});
+ return readFile(filename);
+}
+
+async function stampTrack(page,info,frozen=false) {
+ const files=[await stampedFile(info.outputPath('first.mp4'),6,.5,frozen),await stampedFile(info.outputPath('second.mp4'),9,0,frozen)];
+ await page.route('**/api/eufy_viewer/playback/*?authSig=*',route=>{
+  const file=files[route.request().url().includes(rows[0].id)?0:1];
+  const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range??'');
+  const start=range?Number(range[1]):0, end=range?.[2]?Math.min(Number(range[2])+1,file.length):file.length;
+  return route.fulfill({status:range?206:200,contentType:'video/mp4',headers:{'Accept-Ranges':'bytes',...(range?{'Content-Range':`bytes ${start}-${end-1}/${file.length}`}:{})},body:file.subarray(start,end)});
+ });
+ // Stored times claim a gap of one second. Both pictures start together.
+ await loadTrack(page,timedTrack([['front',10,16],['garden',17,26]]).map(r=>({...r,
+  start:r.start.replace('12:00:','11:11:'),end:r.end.replace('12:00:','11:11:')})));
+ await page.locator('.play-track').click();
+ return page.locator('video');
+}
+
+test('camera track aligns stamped pictures and skips repeated footage on automatic handoff',async({page},info)=>{
+ const v=await stampTrack(page,info);
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','9');
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect.poll(()=>v.evaluate(v=>v.duration)).toBeCloseTo(6.5,1);
+ await v.evaluate(v=>v.pause());
+ await moveTrack(page,3);
+ await expect.poll(()=>v.evaluate(v=>v.currentTime)).toBeCloseTo(3,2);
+ for(const angle of [2,1]){
+  await page.locator(`.lane button[aria-label^="${angle}/"]`).click();
+  await expect.poll(()=>v.evaluate(v=>v.paused&&!v.seeking&&v.readyState>=2&&v.currentTime||0)).toBeCloseTo(3,2);
+  await expect(page.locator('.track-clock')).toHaveText('11:11:13');
+ }
+ await moveTrack(page,5.7);
+ await page.locator('.track-transport').click();
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>v.evaluate(v=>!v.paused&&v.currentTime>=5.95&&v.currentTime<6.45)).toBe(true);
+});
+
+test('camera track keeps HomeBase times for a frozen stamp',async({page},info)=>{
+ const v=await stampTrack(page,info,true);
+ await expect.poll(()=>v.evaluate(v=>v.currentTime>0)).toBe(true);
+ await v.evaluate(v=>v.pause());
+ await moveTrack(page,7);
+ await expect.poll(()=>v.evaluate(v=>v.readyState>=2&&v.paused&&v.currentTime<.2)).toBe(true);
+ await expect(page.locator('.track-seek')).toHaveAttribute('max','16');
+ await expect(page.locator('.track-clock')).toHaveText('11:11:17');
+});
