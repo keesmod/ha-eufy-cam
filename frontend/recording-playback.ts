@@ -76,6 +76,58 @@ function recordingDownload(path: string, value: unknown, seconds: unknown, recei
   return { url: value, expires: received + (seconds - 5) * 1000 };
 }
 
+interface PreparedRecording {
+  url: string;
+  expires: number;
+  media?: RecordingMedia;
+  saved?: RecordingDownload;
+  release: () => Promise<void>;
+}
+
+/** One cancellable preparation. Only the player that claims it takes ownership of the file. */
+class NextRecording {
+  private controller = new AbortController();
+  private result: Promise<PreparedRecording | undefined>;
+  constructor(readonly id: string, readonly entity: string, readonly mode: RecordingMode,
+              ha: RecordingHA, hevc: boolean, start: string) {
+    this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start).catch(() => undefined);
+  }
+  discard() {
+    this.controller.abort();
+    void this.result.then(file => file?.release());
+  }
+  async take(signal: AbortSignal) {
+    const cancel = () => this.controller.abort();
+    signal.addEventListener('abort', cancel, { once: true });
+    const file = await this.result;
+    signal.removeEventListener('abort', cancel);
+    if (!file) return;
+    if (!signal.aborted && Date.now() < file.expires) return file;
+    await file.release();
+  }
+}
+
+/** Both immediate and speculative playback require the same validated, owner-bound URL. */
+async function requestRecording(ha: RecordingHA, entity: string, id: string, signal: AbortSignal,
+    format: RecordingMode, hevcSupported: boolean, start: string): Promise<PreparedRecording> {
+  const requested = Date.now();
+  const query = format === 'auto' ? `?format=auto&hevc_supported=${hevcSupported}` : format === 'native' ? '?format=native' : '';
+  const response = await ha.fetchWithAuth(`/api/eufy_viewer/recordings/${entity}/${id}/playback${query}${query ? "&" : "?"}card_version=${encodeURIComponent(EUFY_VIEWER_CARD_VERSION)}${start ? `&start=${encodeURIComponent(start)}` : ''}`, { method: 'POST', signal });
+  const received = Date.now();
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  if (typeof data.path !== 'string' || !/^\/api\/eufy_viewer\/playback\/[a-f0-9]{32}$/.test(data.path)
+    || typeof data.url !== 'string' || !data.url.startsWith(data.path + '?authSig=')) throw new Error('Invalid playback');
+  const url = new URL(data.url, location.origin);
+  if (url.origin !== location.origin || url.pathname !== data.path || url.hash
+    || [...url.searchParams.keys()].some(key => key !== 'authSig')) throw new Error('Invalid playback');
+  const release = async () => { await ha.fetchWithAuth(data.path, { method: 'DELETE', keepalive: true, signal: AbortSignal.timeout(5000) }).catch(() => {}); };
+  if (signal.aborted) { await release(); signal.throwIfAborted(); }
+  const ttl = typeof data.expires_in === 'number' ? Math.min(300, data.expires_in) : 0;
+  return { url: data.url, release, expires: requested + (ttl - 5) * 1000, media: recordingMedia(data.media),
+    saved: recordingDownload(data.path, data.download_url, data.expires_in, received) };
+}
+
 /** Native players need an HTTP source on macOS; blobs can stall indefinitely. */
 class EufyRecordingPlayback {
   private release?: () => Promise<void>;
@@ -112,10 +164,15 @@ class EufyRecordingPlayback {
 
   async play(ha: RecordingHA, entity: string, id: string, video: HTMLVideoElement, externalSignal: AbortSignal,
     changed: (state: 'preparing' | 'playing' | 'failed', error?: unknown) => void = () => {},
-    restore?: RecordingPosition, start = ''): Promise<void> {
-    await this.clear(); externalSignal.throwIfAborted();
-    const controller = new AbortController(), signal = controller.signal;
+    restore?: RecordingPosition, start = '', next?: NextRecording): Promise<void> {
+    await this.clear();
     const mode = recordingMode();
+    if (next && (next.id !== id || next.entity !== entity || next.mode !== mode || externalSignal.aborted)) {
+      next.discard();
+      next = undefined;
+    }
+    externalSignal.throwIfAborted();
+    const controller = new AbortController(), signal = controller.signal;
     const hevcSupported = Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"'));
     let native = mode === 'auto' && hevcSupported;
     let recovering = false;
@@ -148,7 +205,7 @@ class EufyRecordingPlayback {
       });
     };
     try {
-      const url = await this.prepare(ha, entity, id, signal, mode, hevcSupported, start);
+      const url = await this.prepare(ha, entity, id, signal, mode, hevcSupported, start, next);
       if (this.media?.output === 'h264') native = false;
       try { await this.load(video, url, signal, !restore?.paused); } catch (error) { await recover(error); }
       // Fragmented MP4 duration can still describe only its first fragment here.
@@ -162,26 +219,15 @@ class EufyRecordingPlayback {
   }
 
   /** The HomeBase start time names a download (#387). */
-  async prepare(ha: RecordingHA, entity: string, id: string, signal: AbortSignal, format: RecordingMode = 'h264', hevcSupported = false, start = ''): Promise<string> {
+  async prepare(ha: RecordingHA, entity: string, id: string, signal: AbortSignal, format: RecordingMode = 'h264', hevcSupported = false, start = '', next?: NextRecording): Promise<string> {
     this.media = undefined;
-    const query = format === 'auto' ? `?format=auto&hevc_supported=${hevcSupported}` : format === 'native' ? '?format=native' : '';
-    const response = await ha.fetchWithAuth(`/api/eufy_viewer/recordings/${entity}/${id}/playback${query}${query ? "&" : "?"}card_version=${encodeURIComponent(EUFY_VIEWER_CARD_VERSION)}${start ? `&start=${encodeURIComponent(start)}` : ''}`, { method: 'POST', signal });
-    const received = Date.now();
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    if (typeof data.path !== 'string' || !/^\/api\/eufy_viewer\/playback\/[a-f0-9]{32}$/.test(data.path)
-      || typeof data.url !== 'string' || !data.url.startsWith(data.path + '?authSig=')) throw new Error('Invalid playback');
-    const url = new URL(data.url, location.origin);
-    if (url.origin !== location.origin || url.pathname !== data.path || url.hash
-      || [...url.searchParams.keys()].some(key => key !== 'authSig')) throw new Error('Invalid playback');
-    const release = async () => { await ha.fetchWithAuth(data.path, { method: 'DELETE', keepalive: true, signal: AbortSignal.timeout(5000) }).catch(() => {}); };
-    if (signal.aborted) { await release(); signal.throwIfAborted(); }
+    const prepared = next && await next.take(signal);
+    if (!prepared) signal.throwIfAborted();
+    const file = prepared ?? await requestRecording(ha, entity, id, signal, format, hevcSupported, start);
     await this.releaseMedia();
-    if (signal.aborted) { await release(); signal.throwIfAborted(); }
-    this.release = release; this.media = recordingMedia(data.media);
-    // An invalid or missing download link leaves playback as it is, without Download.
-    this.saved = recordingDownload(data.path, data.download_url, data.expires_in, received);
-    return data.url;
+    if (signal.aborted) { await file.release(); signal.throwIfAborted(); }
+    this.release = file.release; this.media = file.media; this.saved = file.saved;
+    return file.url;
   }
 
   async load(video: HTMLVideoElement, url: string, signal: AbortSignal, autoplay = true): Promise<void> {

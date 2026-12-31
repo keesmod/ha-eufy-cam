@@ -313,12 +313,16 @@ test('unavailable recording cameras cannot trigger history or calendar requests'
 });
 
 
-test('playback mode persists and shows actual processing while retaining position', async ({page}, testInfo) => {
+async function rangedPlayback(page) {
   await page.route('**/api/eufy_viewer/playback/*?authSig=*', route => {
     const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '');
     const start = range ? Number(range[1]) : 0, end = range?.[2] ? Math.min(Number(range[2])+1,mp4.length) : mp4.length;
     return route.fulfill({status:range?206:200,contentType:'video/mp4',headers:{'Accept-Ranges':'bytes',...(range?{'Content-Range':`bytes ${start}-${end-1}/${mp4.length}`}:{})},body:mp4.subarray(start,end)});
   });
+}
+
+test('playback mode persists and shows actual processing while retaining position', async ({page}, testInfo) => {
+  await rangedPlayback(page);
   await page.route('**/recordings/**/playback?**', route => {
     const native = new URL(route.request().url()).searchParams.get('format') === 'native';
     const media = native ? {source:'hevc',output:'hevc',processing:'remux',fallback:false} : {source:'hevc',output:'h264',processing:'nvidia',fallback:false};
@@ -3124,7 +3128,9 @@ test('camera tracks are optional, respect filters and advance only inside the ch
  expect((await page.evaluate(()=>urls))[0]).not.toContain('tracking');
  await expect(page.locator('.play-track')).toHaveCount(0);
  await page.locator('.track-toggle').click();
- await expect(page.locator('.play-track')).toHaveCount(3);
+ await expect(page.locator('.play-track')).toHaveCount(1);
+ await expect(page.locator('.track-expand')).toHaveText('3 clips');
+ await expect(page.locator('.track-clips .event')).toHaveCount(3);
  expect((await page.evaluate(()=>urls))[1]).toContain('&tracking=1');
  await chooseCameras(page,'camera.front');
  await expect(page.locator('.play-track')).toHaveCount(0);
@@ -3143,7 +3149,8 @@ test('camera tracks are optional, respect filters and advance only inside the ch
  await page.locator('.track-line button').first().click();
  await expect(page.locator('.player-title')).toContainText('12:00:00');
  await page.getByRole('button',{name:'Close',exact:true}).click();
- await page.locator('.event').nth(1).click();
+ await page.locator('.track-expand').click();
+ await page.locator('.track-clips .event').last().click();
  await expect(page.locator('.track-line')).toBeHidden();
  await expect.poll(()=>page.locator('video').evaluate(v=>v.ended)).toBe(true);
  await expect(page.locator('.player-title')).toContainText('12:00:02');
@@ -3216,4 +3223,106 @@ test('the tracks button follows full recording access with unchanged camera name
  await expect(page.locator('.track-toggle')).toBeHidden();
  await change(true);
  await expect(page.locator('.track-toggle')).toBeVisible();
+});
+
+const trackPair = rows.slice(0,2).map((r,i)=>({...r, start:rows[i*2].start,end:rows[i*2+2].start,track_next_id:i?undefined:rows[1].id}));
+async function loadTrack(page, recordings=trackPair) {
+ await page.route('**/api/eufy_viewer/events?**',r=>r.fulfill({json:{complete:true,recordings}}));
+ await page.locator('.track-toggle').click();
+ await expect(page.locator('.play-track')).toHaveCount(1);
+}
+test('a camera track spans page boundaries once, selection still addresses each clip',async({page})=>{
+ await page.evaluate(()=>{
+  for(const s of Object.values(card.ha.states))s.attributes.viewer_recording_delete=true;
+  card.hass={...card.ha,user:{is_admin:true}};
+ });
+ await loadTrack(page,[...rows.slice(4,15),...trackPair]);
+ await expect(page.locator('.pagination')).toBeHidden();
+ await expect(page.locator('.track-cover img')).toHaveCount(2);
+ await expect(page.locator('.track-duration')).toHaveText('0:04');
+ await expect(page.locator('.track-info')).toContainText('Front → Garden');
+ await expect(page.locator('.track-clips')).toBeHidden();
+ await page.locator('.select-toggle').click();
+ await expect(page.locator('.play-track')).toBeDisabled();
+ await page.locator('.track-clips .event').first().click();
+ await expect(page.locator('.track-clips [aria-pressed=true]')).toHaveCount(1);
+ await expect(page.locator('.select-count')).toContainText('1');
+ await page.locator('.select-cancel').click();
+ await expect(page.locator('.track-clips')).toBeHidden();
+ expect(await playbacks(page)).toEqual([]);
+});
+test('a camera track prepares only its successor, keeps the stage fixed and restarts from the first camera',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const portrait=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=180x320:rate=15','-t','2','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
+ await page.route('**/playback/'+rows[1].id+'?*',route=>route.fulfill({contentType:'video/mp4',body:portrait}));
+ await loadTrack(page);
+ await page.locator('.play-track').click();
+ const stage=page.locator('.stage'), video=page.locator('video'), box=await stage.boundingBox();
+ await expect(page.locator('.lane')).toHaveCount(2);
+ await expect(page.locator('.recording-controls')).toBeHidden();
+ await expect.poll(()=>playbacks(page)).toHaveLength(2);
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect(page.locator('.pause-icon')).toBeVisible();
+ await expect(page.locator('.volume-icon')).toBeVisible();
+ await page.locator('.track-transport').click();
+ await expect(page.locator('.play-icon')).toBeVisible();
+ await page.locator('.track-transport').click();
+ await expect.poll(()=>video.evaluate(v=>v.videoHeight)).toBe(320);
+ expect(await stage.boundingBox()).toEqual(box);
+ expect(await playbacks(page)).toHaveLength(2);
+ await expect.poll(()=>video.evaluate(v=>v.ended)).toBe(true);
+ await expect(page.locator('.elapsed-time')).toHaveText('0:04');
+ await page.locator('.track-replay').click();
+ await expect(page.locator('.player-title')).toContainText('Front');
+ await expect.poll(()=>video.evaluate(v=>v.videoWidth)).toBe(320);
+ await page.locator('.track-options').click();
+ await expect(page.locator('.recording-mode')).toBeVisible();
+ await page.locator('.player-bar .close').click();
+ await expect.poll(()=>page.evaluate(()=>released.length===urls.filter(x=>x.includes('/playback?')).length)).toBe(true);
+});
+test('a camera track cancels pending preparation on close and releases a late reply',async({page})=>{
+ await loadTrack(page);
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    const response=await original(path,{...init,signal:undefined});
+    init.signal.addEventListener('abort',()=>{window.cancelled=true;});
+    await new Promise(resolve=>{window.finish=resolve;});
+    return response;
+   }
+   return original(path,init);
+  };
+ });
+ await page.locator('.play-track').click();
+ await page.waitForFunction(()=>window.finish!==undefined);
+ await page.locator('.player-bar .close').click();
+ expect(await page.evaluate(()=>window.cancelled)).toBe(true);
+ await page.evaluate(()=>window.finish());
+ await expect.poll(()=>page.evaluate(()=>released.slice().sort())).toEqual(trackPair.map(c=>'/api/eufy_viewer/playback/'+c.id));
+ await expect(page.locator('video')).not.toHaveAttribute('src',/.+/);
+});
+test('a failed camera track preload falls back on demand, a drag only seeks on commit',async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page);
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden')&&!window.failedNext){
+    window.failedNext=true;
+    return Promise.resolve(new Response('{}',{status:503}));
+   }
+   return original(path,init);
+  };
+ });
+ await page.locator('.play-track').click();
+ await page.waitForFunction(()=>window.failedNext);
+ await page.locator('video').evaluate(v=>v.pause());
+ const range=page.locator('.track-seek');
+ await range.evaluate(r=>{for(const t of ['3','1','2.5']){r.value=t;r.dispatchEvent(new Event('input'));}});
+ expect(await playbacks(page)).toHaveLength(1);
+ await range.dispatchEvent('change');
+ await expect.poll(()=>playbacks(page)).toHaveLength(2);
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.paused && v.currentTime)).toBeCloseTo(.5,1);
 });
