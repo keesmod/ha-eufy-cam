@@ -246,7 +246,7 @@ function trackParts(clips: StoredEvent[]) {
     const start = (wall(clip.start) - origin) / 1000, seconds = clipSeconds(clip);
     return { clip, start, seconds, end: start + seconds };
   });
-  return { origin, parts, total: Math.max(...parts.map(p=>p.end)), position: 0 };
+  return { origin, parts, total: Math.max(...parts.map(p=>p.end)) };
 }
 type TrackPart = ReturnType<typeof trackParts>['parts'][number];
 function covers(part: TrackPart, position: number) {
@@ -274,6 +274,9 @@ export class EufyEventsCard extends HTMLElement {
   private track?: StoredEvent[];
   private ahead?: NextRecording;
   private clock?: ReturnType<typeof trackParts>;
+  // The video element has no usable time or pause state during a camera change.
+  private loadingPosition?: RecordingPosition;
+  private pausedSeek?: { media: number; offset: number };
   private scrubbing = false;
   private nativeReplay = false;
   private days = new Set<string>();
@@ -474,7 +477,7 @@ export class EufyEventsCard extends HTMLElement {
       });
   }
 
-  private drawTrack(offset = 0) {
+  private drawTrack() {
     const timeline = this.q('.track-line'), dialog = this.q('dialog'), clips = this.track;
     dialog.classList.toggle('track-mode', !!clips);
     const video = this.q<HTMLVideoElement>('video');
@@ -485,7 +488,7 @@ export class EufyEventsCard extends HTMLElement {
     timeline.replaceChildren();
     if (!clips) {
       this.nativeReplay = this.scrubbing = false;
-      this.clock = undefined;
+      this.clock = this.loadingPosition = this.pausedSeek = undefined;
       this.discardNext();
       this.q('.track-options').setAttribute('aria-expanded','false');
       dialog.classList.remove('show-options');
@@ -522,7 +525,7 @@ export class EufyEventsCard extends HTMLElement {
       segment.onclick = () => {
         if (this.track !== clips) return;
         const video = this.q<HTMLVideoElement>('video');
-        if (this.showing === clip && !video.hidden) {
+        if (this.showing === clip && !this.loadingPosition && !video.hidden) {
           this.nativeReplay = false;
           video.currentTime = 0;
           void video.play().catch(()=>{});
@@ -534,14 +537,14 @@ export class EufyEventsCard extends HTMLElement {
     const active = timeline.querySelector<HTMLElement>('[aria-current]');
     if (hadFocus) active?.focus({preventScroll:true});
     if (active) timeline.scrollTop = active.getBoundingClientRect().top - timeline.getBoundingClientRect().top - 44;
-    this.paintPosition((this.currentPart()?.start ?? 0) + offset);
+    this.paintPosition((this.currentPart()?.start ?? 0) + (this.loadingPosition?.time ?? 0));
   }
 
   private transport(video: HTMLVideoElement) {
     if (!this.track) return;
     const finished = video.ended && !this.continuation();
     const toggle = this.q<HTMLButtonElement>('.track-transport');
-    toggle.disabled = video.hidden;
+    toggle.disabled = !!this.loadingPosition || video.hidden;
     toggle.classList.toggle('track-replay',finished);
     toggle.dataset.icon = finished ? 'replay' : video.paused ? 'play' : 'pause';
     toggle.title = finished ? this.text.replay : video.paused ? this.text.playTrack : this.text.pauseTrack;
@@ -557,7 +560,7 @@ export class EufyEventsCard extends HTMLElement {
   }
 
   private toggleTrack(video: HTMLVideoElement) {
-    if (!this.track || video.hidden) return;
+    if (!this.track || this.loadingPosition || video.hidden) return;
     if (video.ended && !this.continuation()) this.play(this.filtered().indexOf(this.track[0]));
     else if (!video.paused) video.pause();
     else void video.play().catch(()=>{});
@@ -568,7 +571,7 @@ export class EufyEventsCard extends HTMLElement {
     const {origin,total} = this.clock;
     const range = this.q<HTMLInputElement>('.track-seek');
     if (this.scrubbing) seconds = range.valueAsNumber;
-    else { this.clock.position = seconds; range.value = String(seconds); }
+    else range.value = String(seconds);
     const time = new Date(origin + Math.round(seconds*1000)).toISOString().slice(11,19);
     this.q('.track-clock').textContent = time;
     this.q('.elapsed-time').textContent = trackTime(seconds);
@@ -578,7 +581,14 @@ export class EufyEventsCard extends HTMLElement {
 
   private trackPosition(video: HTMLVideoElement) {
     const part = this.currentPart();
-    if (!part || video.hidden || !Number.isFinite(video.duration) || !video.duration) return;
+    if (!part) return;
+    if (this.loadingPosition) return part.start + this.loadingPosition.time;
+    if (video.hidden || !Number.isFinite(video.duration) || !video.duration) return;
+    // Fragmented files can revise their duration even after a seek completes.
+    // Keep the requested instant until the media actually moves.
+    if (video.paused && this.pausedSeek && video.currentTime === this.pausedSeek.media)
+      return part.start + this.pausedSeek.offset;
+    this.pausedSeek = undefined;
     // Media seeks can land a few microseconds before an exact segment boundary.
     const elapsed = part.seconds * Math.min(1,video.currentTime/video.duration);
     return part.start + Math.round(elapsed*1000)/1000;
@@ -592,14 +602,12 @@ export class EufyEventsCard extends HTMLElement {
   /** An explicit change of angle keeps the instant and pause state during overlap. */
   private chooseRecording(index: number) {
     const video = this.q<HTMLVideoElement>('video');
-    // A fragmented file can revise its duration after a paused seek. Keep the
-    // displayed instant instead of recalculating it from the revised duration.
-    const position = video.paused && !video.hidden ? this.clock?.position : this.trackPosition(video);
+    const position = this.trackPosition(video);
     if (position !== undefined && !video.ended) {
       const record = this.filtered()[index];
       const part = this.clock?.parts.find(p=>p.clip===record);
       if (part && covers(part,position)) {
-        this.play(index,trackOffset(part,position,video.paused));
+        this.play(index,trackOffset(part,position,this.loadingPosition?.paused ?? video.paused));
         return;
       }
     }
@@ -618,9 +626,11 @@ export class EufyEventsCard extends HTMLElement {
       parts.find(p=>p.end>position);
     if (!part) return;
     const video = this.q<HTMLVideoElement>('video');
-    const offset = trackOffset(part,position,!video.hidden && video.paused && !video.ended);
-    if (part === current && !video.hidden && Number.isFinite(video.duration)) {
+    const paused = this.loadingPosition?.paused ?? (!video.hidden && video.paused && !video.ended);
+    const offset = trackOffset(part,position,paused);
+    if (part === current && !this.loadingPosition && !video.hidden && Number.isFinite(video.duration)) {
       video.currentTime = offset.fraction * video.duration;
+      if (paused) this.pausedSeek = { media: video.currentTime, offset: offset.time };
       this.paintPosition(position);
     } else this.play(this.filtered().indexOf(part.clip),offset);
   }
@@ -1891,7 +1901,9 @@ export class EufyEventsCard extends HTMLElement {
     // The status reads the new state before a focus hand-off lands on it.
     const focused=this.shadowRoot!.activeElement;this.q('.player-status').textContent=this.text.preparing;
     this.playerButtons();
-    this.drawTrack(restore?.time);
+    this.pausedSeek = undefined;
+    this.loadingPosition = this.track ? restore ?? { time: 0, paused: false } : undefined;
+    this.drawTrack();
     this.keepPlayerFocus(focused);
     this.run(async signal=>{
       this.q('.player-status').textContent=this.text.preparing;
@@ -1920,10 +1932,13 @@ export class EufyEventsCard extends HTMLElement {
           else {this.q('.player-status').textContent=state==='preparing'?this.text.preparing:'';this.soundButton();this.controls.update(this.playback.media,state==='playing');this.saveable(state==='playing');}
         },restore,record.start,ahead);
         if(signal.aborted)return;
+        if (restore?.paused && restore.fraction !== undefined)
+          this.pausedSeek = { media: video.currentTime, offset: restore.time };
+        this.loadingPosition = undefined;
         this.transport(video);
         this.q('.player-status').textContent='';this.soundButton();this.controls.update(this.playback.media,true);this.saveable(true);
       // The status names the failure before clearVideo() can hand it the focus of a hidden Enable sound (#432).
-      } catch(error) { if(!signal.aborted){this.q('.player-status').textContent=this.failure(error);this.clearVideo();} throw error; }
+      } catch(error) { if(!signal.aborted){this.loadingPosition=undefined;this.q('.player-status').textContent=this.failure(error);this.clearVideo();} throw error; }
     });
   }
 }

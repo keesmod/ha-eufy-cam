@@ -3587,3 +3587,34 @@ test('seeking a camera track keeps the selected camera across its separate clips
  await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(.7,1);
  await expect(page.locator('.track-clock')).toHaveText('12:00:28');
 });
+
+for(const seek of [false,true])test('a paused track keeps its time while an angle loads and the user '+(seek?'seeks':'switches back'),async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page,nestedTrack);
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden') && !window.loadingAngle){
+    window.loadingAngle=true;
+    return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>{
+     window.cancelledAngle=true;
+     reject(new DOMException('Aborted','AbortError'));
+    }));
+   }
+   return original(path,init);
+  };
+ });
+ await page.locator('.play-track').click();
+ const video=page.locator('video');
+ await expect.poll(()=>video.evaluate(v=>v.currentTime>0)).toBe(true);
+ await video.evaluate(v=>v.pause());
+ await moveTrack(page,12);
+ await page.locator('.lane button[aria-label^="2/"]').click();
+ await page.waitForFunction(()=>window.loadingAngle);
+ await expect(page.locator('.track-clock')).toHaveText('12:00:12');
+ if(seek)await moveTrack(page,14);
+ else await page.locator('.lane button[aria-label^="1/"]').click();
+ await expect.poll(()=>page.evaluate(()=>window.cancelledAngle)).toBe(true);
+ await expect.poll(()=>video.evaluate(v=>v.paused && !v.seeking && v.currentTime/v.duration || 0)).toBeCloseTo(seek ? .75 : .3,1);
+ await expect(page.locator('.track-clock')).toHaveText(seek?'12:00:14':'12:00:12');
+});
