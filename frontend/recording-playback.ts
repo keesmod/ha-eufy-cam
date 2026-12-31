@@ -3,7 +3,7 @@ interface RecordingHA { fetchWithAuth(path: string, init?: RequestInit): Promise
 
 type RecordingMode = 'auto' | 'native' | 'h264';
 interface RecordingMedia { source: 'h264' | 'hevc'; output: 'h264' | 'hevc'; processing: 'remux' | 'software' | 'nvidia'; fallback: boolean }
-interface RecordingPosition { time: number; paused: boolean }
+interface RecordingPosition { time: number; paused: boolean; fraction?: number }
 const recordingModeKey = 'eufy-viewer.recording-mode';
 let recordingMemoryMode: RecordingMode = 'auto';
 let recordingStorageWritable = true;
@@ -88,9 +88,11 @@ interface PreparedRecording {
 class NextRecording {
   private controller = new AbortController();
   private result: Promise<PreparedRecording | undefined>;
+  pending = true;
   constructor(readonly id: string, readonly entity: string, readonly mode: RecordingMode,
               ha: RecordingHA, hevc: boolean, start: string) {
-    this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start).catch(() => undefined);
+    this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start)
+      .catch(() => undefined).finally(() => { this.pending = false; });
   }
   discard() {
     this.controller.abort();
@@ -165,7 +167,13 @@ class EufyRecordingPlayback {
   async play(ha: RecordingHA, entity: string, id: string, video: HTMLVideoElement, externalSignal: AbortSignal,
     changed: (state: 'preparing' | 'playing' | 'failed', error?: unknown) => void = () => {},
     restore?: RecordingPosition, start = '', next?: NextRecording): Promise<void> {
-    await this.clear();
+    // The previous file can still be releasing. Keep the pending request cancellable
+    // from the instant the card hands it to this player until take() assumes ownership.
+    const abandon = () => { next?.discard(); next = undefined; };
+    if (externalSignal.aborted) abandon();
+    externalSignal.addEventListener('abort', abandon, { once: true });
+    try { await this.clear(); }
+    finally { externalSignal.removeEventListener('abort', abandon); }
     const mode = recordingMode();
     if (next && (next.id !== id || next.entity !== entity || next.mode !== mode || externalSignal.aborted)) {
       next.discard();
@@ -211,7 +219,10 @@ class EufyRecordingPlayback {
       // Fragmented MP4 duration can still describe only its first fragment here.
       // The saved position belongs to this same clip, so do not clamp to it.
       if (restore) {
-        if (Number.isFinite(restore.time) && restore.time > 0) video.currentTime = restore.time;
+        // A track seek uses the same scale on either side of a camera change.
+        const time = restore.fraction !== undefined && Number.isFinite(video.duration) && video.duration > 0
+          ? restore.fraction * video.duration : restore.time;
+        if (Number.isFinite(time) && time > 0) video.currentTime = time;
         if (restore.paused) video.pause();
       }
       signal.throwIfAborted(); video.addEventListener('error', failed);

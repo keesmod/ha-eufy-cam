@@ -268,6 +268,7 @@ export class EufyEventsCard extends HTMLElement {
   private ahead?: NextRecording;
   private clock?: ReturnType<typeof trackParts>;
   private scrubbing = false;
+  private nativeReplay = false;
   private days = new Set<string>();
   // #532: only the current month's types, per camera. No clips, names or playback handles.
   private dayTypes = new Map<string, Map<string, Set<string>>>();
@@ -434,6 +435,8 @@ export class EufyEventsCard extends HTMLElement {
     return groups;
   }
   private discardNext() {
+    // A cancelled HomeBase transfer needs the same settle time as a foreground one.
+    if (this.ahead?.pending) this.settleUntil = Math.max(this.settleUntil, performance.now()+750);
     this.ahead?.discard();
     this.ahead = undefined;
   }
@@ -459,8 +462,8 @@ export class EufyEventsCard extends HTMLElement {
     timeline.hidden = !clips;
     const hadFocus = timeline.contains(this.shadowRoot!.activeElement);
     timeline.replaceChildren();
-    this.scrubbing = false;
     if (!clips) {
+      this.nativeReplay = this.scrubbing = false;
       this.clock = undefined;
       this.discardNext();
       this.q('.track-options').setAttribute('aria-expanded','false');
@@ -473,7 +476,7 @@ export class EufyEventsCard extends HTMLElement {
     timeline.setAttribute('aria-label',this.text.tracks);
     const range = this.q<HTMLInputElement>('.track-seek');
     range.setAttribute('aria-label',this.text.seek);
-    range.max = String(total);
+    if (range.max !== String(total)) range.max = String(total);
     this.q('.total-time').textContent = trackTime(total);
     const names = document.createElement('div'), lanes = document.createElement('div');
     names.className = 'lane-names'; lanes.className = 'lanes';
@@ -499,6 +502,7 @@ export class EufyEventsCard extends HTMLElement {
         if (this.track !== clips) return;
         const video = this.q<HTMLVideoElement>('video');
         if (this.showing === clip && !video.hidden) {
+          this.nativeReplay = false;
           video.currentTime = 0;
           void video.play().catch(()=>{});
         } else this.play(this.filtered().indexOf(clip));
@@ -542,7 +546,8 @@ export class EufyEventsCard extends HTMLElement {
     if (!this.clock) return;
     const {total} = this.clock;
     const range = this.q<HTMLInputElement>('.track-seek');
-    if (!this.scrubbing) range.value = String(seconds);
+    if (this.scrubbing) seconds = range.valueAsNumber;
+    else range.value = String(seconds);
     this.q('.elapsed-time').textContent = trackTime(seconds);
     range.setAttribute('aria-valuetext', trackTime(seconds) + ' / ' + trackTime(total));
     this.q('.track-panel').style.setProperty('--position', 100 * seconds/total + '%');
@@ -556,7 +561,7 @@ export class EufyEventsCard extends HTMLElement {
 
   /** Commit a drag once. Moving the slider never starts a series of HomeBase requests. */
   private seekTrack(value: number) {
-    this.scrubbing = false;
+    this.nativeReplay = this.scrubbing = false;
     if (!this.clock) return;
     const part = this.clock.parts.find(p => value < p.start + p.seconds) ?? this.clock.parts.at(-1)!;
     const video = this.q<HTMLVideoElement>('video');
@@ -564,7 +569,7 @@ export class EufyEventsCard extends HTMLElement {
     if (part.clip === this.showing && !video.hidden && Number.isFinite(video.duration)) {
       video.currentTime = time / part.seconds * video.duration;
     } else {
-      this.play(this.filtered().indexOf(part.clip), {time, paused: !video.hidden && video.paused && !video.ended});
+      this.play(this.filtered().indexOf(part.clip), {time, fraction: time / part.seconds, paused: !video.hidden && video.paused && !video.ended});
     }
   }
 
@@ -747,6 +752,11 @@ export class EufyEventsCard extends HTMLElement {
     video.addEventListener('timeupdate', () => {this.updatePosition(video); this.prepareNext(video);});
     for (const event of ['play','pause','loadeddata','ended','volumechange','emptied'])
       video.addEventListener(event,()=>this.transport(video));
+    video.addEventListener('play',()=>{
+      const restart = this.nativeReplay && video.controls && video.currentTime < .5;
+      this.nativeReplay = false;
+      if (restart && this.track) this.play(this.filtered().indexOf(this.track[0]));
+    });
     video.onclick = () => {if (!video.controls) this.toggleTrack(video);};
     this.q('.track-transport').onclick = () => this.toggleTrack(video);
     this.q('.track-mute').onclick = () => {
@@ -1819,7 +1829,8 @@ export class EufyEventsCard extends HTMLElement {
     const handle=this.playbackId(record);
     if(!handle){this.q('.player-status').textContent=this.text.previewOnly;return;}
     if (this.track && !this.track.includes(record)) return;
-    if (this.ahead && (this.ahead.id !== handle || this.ahead.entity !== record.entity_id || !this.track)) this.discardNext();
+    if (this.ahead && (this.ahead.id !== handle || this.ahead.entity !== record.entity_id || this.ahead.mode !== recordingMode() || !this.track)) this.discardNext();
+    this.nativeReplay = false;
     this.selected=index;this.showing=record;
     // Each recording starts without the diagnostics of an earlier failure, as each day load does.
     this.diagnostics.update(false);
@@ -1844,11 +1855,7 @@ export class EufyEventsCard extends HTMLElement {
             if(next>=0)this.play(next);
             else {
               this.paintPosition(this.clock!.total);
-              // Safari's native Play after the last frame should also replay the whole sequence.
-              video.addEventListener('play',()=>{
-                if (video.currentTime < .5 && this.track && this.showing === record)
-                  this.play(this.filtered().indexOf(this.track[0]));
-              },{once:true,signal});
+              this.nativeReplay = true;
             }
           }
         },{signal});

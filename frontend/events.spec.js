@@ -3326,3 +3326,96 @@ test('a failed camera track preload falls back on demand, a drag only seeks on c
  await expect(page.locator('.player-title')).toContainText('Garden');
  await expect.poll(()=>page.locator('video').evaluate(v=>v.paused && v.currentTime)).toBeCloseTo(.5,1);
 });
+
+const threeClips = rows.slice(0,3).map((r,i)=>({...r,start:rows[i*2].start,end:rows[i*2+2].start,track_next_id:rows[i+1]?.id}));
+test('skipping the pending camera lets the bridge observe cancellation before a new request',async({page})=>{
+ await loadTrack(page,threeClips);
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    window.pendingNext=true;
+    return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>{
+      window.cancelTime=performance.now();
+      reject(new DOMException('Aborted','AbortError'));
+    }));
+   }
+   if(init?.method==='POST' && window.pendingNext && !(performance.now()-window.cancelTime>=500))
+    return Promise.resolve(new Response('{"error":"recording_busy"}',{status:409}));
+   return original(path,init);
+  };
+ });
+ await page.locator('.play-track').click();
+ await page.waitForFunction(()=>window.pendingNext);
+ await page.locator('.lane button[aria-label^="3/"]').click();
+ await expect(page.locator('.player-title')).toContainText('3/3');
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.videoWidth)).toBe(320);
+ expect(await page.evaluate(()=>window.cancelTime)).toBeGreaterThan(0);
+});
+
+test('closing during a handoff aborts the next preparation before the old DELETE returns',async({page})=>{
+ await loadTrack(page);
+ await page.evaluate(()=>{
+  const original=card.ha.fetchWithAuth;
+  card.ha.fetchWithAuth=async(path,init)=>{
+   if(init?.method==='POST' && path.includes('camera.garden')){
+    window.pendingNext=true;
+    return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>{
+     window.abortedNext=true;
+     reject(new DOMException('Aborted','AbortError'));
+    }));
+   }
+   if(init?.method==='DELETE')await new Promise(resolve=>{window.finishDelete=resolve;});
+   return original(path,init);
+  };
+ });
+ await page.locator('.play-track').click();
+ await page.waitForFunction(()=>window.pendingNext);
+ await page.locator('.next').click();
+ await page.waitForFunction(()=>window.finishDelete!==undefined);
+ await page.locator('.player-bar .close').click();
+ expect(await page.evaluate(()=>{const aborted=window.abortedNext;window.finishDelete();return aborted;})).toBe(true);
+});
+
+test('the same track time lands at the same fraction inside and across clips',async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page,trackPair.map((r,i)=>({...r,start:rows[10*i].start,end:rows[10*i+10].start})));
+ await page.locator('.play-track').click();
+ const video=page.locator('video');
+ await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ await video.evaluate(v=>v.pause());
+ const seek=t=>page.locator('.track-seek').evaluate((r,t)=>{r.value=String(t);r.dispatchEvent(new Event('change'));},t);
+ await seek(15);
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ await expect.poll(()=>video.evaluate(v=>v.currentTime/v.duration)).toBeCloseTo(.5,2);
+ await seek(18);
+ await expect.poll(()=>video.evaluate(v=>v.currentTime/v.duration)).toBeCloseTo(.8,2);
+});
+
+test('the last camera can be replayed independently after the track ends',async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page);
+ await page.locator('.play-track').click();
+ await page.locator('.next').click();
+ await expect(page.locator('.track-replay')).toBeVisible({timeout:8000});
+ const previousRequests=await playbacks(page);
+ await page.locator('.track-options').click();
+ await page.locator('.lane button[aria-current]').click();
+ await expect.poll(()=>page.locator('video').evaluate(v=>!v.paused && v.currentTime>.25)).toBe(true);
+ await expect(page.locator('.player-title')).toContainText('Garden');
+ expect(await playbacks(page)).toEqual(previousRequests);
+});
+
+test('a track drag keeps its target through the end of a clip',async({page})=>{
+ await rangedPlayback(page);
+ await loadTrack(page,threeClips);
+ await page.locator('.play-track').click();
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(0);
+ const range=page.locator('.track-seek');
+ await range.evaluate(r=>{r.value='5';r.dispatchEvent(new Event('input'));});
+ await expect.poll(()=>page.locator('video').evaluate(v=>v.ended || v.hidden || v.src.includes('000002?'))).toBe(true);
+ await expect(range).toHaveValue('5');
+ await range.dispatchEvent('change');
+ await expect(page.locator('.player-title')).toContainText('3/3');
+ await expect.poll(()=>page.locator('video').evaluate(v=>!v.paused && v.currentTime>=1)).toBe(true);
+});

@@ -107,11 +107,13 @@ class NextRecording {
     mode;
     controller = new AbortController();
     result;
+    pending = true;
     constructor(id, entity, mode, ha, hevc, start) {
         this.id = id;
         this.entity = entity;
         this.mode = mode;
-        this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start).catch(() => undefined);
+        this.result = requestRecording(ha, entity, id, this.controller.signal, mode, hevc, start)
+            .catch(() => undefined).finally(() => { this.pending = false; });
     }
     discard() {
         this.controller.abort();
@@ -187,7 +189,16 @@ class EufyRecordingPlayback {
     }
     clear() { this.media = undefined; this.cancel?.(); this.cancel = undefined; this.unmute(); return this.releaseMedia(); }
     async play(ha, entity, id, video, externalSignal, changed = () => { }, restore, start = '', next) {
-        await this.clear();
+        const abandon = () => { next?.discard(); next = undefined; };
+        if (externalSignal.aborted)
+            abandon();
+        externalSignal.addEventListener('abort', abandon, { once: true });
+        try {
+            await this.clear();
+        }
+        finally {
+            externalSignal.removeEventListener('abort', abandon);
+        }
         const mode = recordingMode();
         if (next && (next.id !== id || next.entity !== entity || next.mode !== mode || externalSignal.aborted)) {
             next.discard();
@@ -252,8 +263,10 @@ class EufyRecordingPlayback {
                 await recover(error);
             }
             if (restore) {
-                if (Number.isFinite(restore.time) && restore.time > 0)
-                    video.currentTime = restore.time;
+                const time = restore.fraction !== undefined && Number.isFinite(video.duration) && video.duration > 0
+                    ? restore.fraction * video.duration : restore.time;
+                if (Number.isFinite(time) && time > 0)
+                    video.currentTime = time;
                 if (restore.paused)
                     video.pause();
             }
@@ -2423,6 +2436,7 @@ export class EufyEventsCard extends HTMLElement {
     ahead;
     clock;
     scrubbing = false;
+    nativeReplay = false;
     days = new Set();
     dayTypes = new Map();
     calendarReady = false;
@@ -2570,6 +2584,8 @@ export class EufyEventsCard extends HTMLElement {
         return groups;
     }
     discardNext() {
+        if (this.ahead?.pending)
+            this.settleUntil = Math.max(this.settleUntil, performance.now() + 750);
         this.ahead?.discard();
         this.ahead = undefined;
     }
@@ -2593,8 +2609,8 @@ export class EufyEventsCard extends HTMLElement {
         timeline.hidden = !clips;
         const hadFocus = timeline.contains(this.shadowRoot.activeElement);
         timeline.replaceChildren();
-        this.scrubbing = false;
         if (!clips) {
+            this.nativeReplay = this.scrubbing = false;
             this.clock = undefined;
             this.discardNext();
             this.q('.track-options').setAttribute('aria-expanded', 'false');
@@ -2607,7 +2623,8 @@ export class EufyEventsCard extends HTMLElement {
         timeline.setAttribute('aria-label', this.text.tracks);
         const range = this.q('.track-seek');
         range.setAttribute('aria-label', this.text.seek);
-        range.max = String(total);
+        if (range.max !== String(total))
+            range.max = String(total);
         this.q('.total-time').textContent = trackTime(total);
         const names = document.createElement('div'), lanes = document.createElement('div');
         names.className = 'lane-names';
@@ -2638,6 +2655,7 @@ export class EufyEventsCard extends HTMLElement {
                     return;
                 const video = this.q('video');
                 if (this.showing === clip && !video.hidden) {
+                    this.nativeReplay = false;
                     video.currentTime = 0;
                     void video.play().catch(() => { });
                 }
@@ -2688,7 +2706,9 @@ export class EufyEventsCard extends HTMLElement {
             return;
         const { total } = this.clock;
         const range = this.q('.track-seek');
-        if (!this.scrubbing)
+        if (this.scrubbing)
+            seconds = range.valueAsNumber;
+        else
             range.value = String(seconds);
         this.q('.elapsed-time').textContent = trackTime(seconds);
         range.setAttribute('aria-valuetext', trackTime(seconds) + ' / ' + trackTime(total));
@@ -2702,7 +2722,7 @@ export class EufyEventsCard extends HTMLElement {
             this.paintPosition(part.start + part.seconds * Math.min(1, video.currentTime / video.duration));
     }
     seekTrack(value) {
-        this.scrubbing = false;
+        this.nativeReplay = this.scrubbing = false;
         if (!this.clock)
             return;
         const part = this.clock.parts.find(p => value < p.start + p.seconds) ?? this.clock.parts.at(-1);
@@ -2712,7 +2732,7 @@ export class EufyEventsCard extends HTMLElement {
             video.currentTime = time / part.seconds * video.duration;
         }
         else {
-            this.play(this.filtered().indexOf(part.clip), { time, paused: !video.hidden && video.paused && !video.ended });
+            this.play(this.filtered().indexOf(part.clip), { time, fraction: time / part.seconds, paused: !video.hidden && video.paused && !video.ended });
         }
     }
     cameras() {
@@ -2915,6 +2935,12 @@ export class EufyEventsCard extends HTMLElement {
         video.addEventListener('timeupdate', () => { this.updatePosition(video); this.prepareNext(video); });
         for (const event of ['play', 'pause', 'loadeddata', 'ended', 'volumechange', 'emptied'])
             video.addEventListener(event, () => this.transport(video));
+        video.addEventListener('play', () => {
+            const restart = this.nativeReplay && video.controls && video.currentTime < .5;
+            this.nativeReplay = false;
+            if (restart && this.track)
+                this.play(this.filtered().indexOf(this.track[0]));
+        });
         video.onclick = () => { if (!video.controls)
             this.toggleTrack(video); };
         this.q('.track-transport').onclick = () => this.toggleTrack(video);
@@ -4458,8 +4484,9 @@ export class EufyEventsCard extends HTMLElement {
         }
         if (this.track && !this.track.includes(record))
             return;
-        if (this.ahead && (this.ahead.id !== handle || this.ahead.entity !== record.entity_id || !this.track))
+        if (this.ahead && (this.ahead.id !== handle || this.ahead.entity !== record.entity_id || this.ahead.mode !== recordingMode() || !this.track))
             this.discardNext();
+        this.nativeReplay = false;
         this.selected = index;
         this.showing = record;
         this.diagnostics.update(false);
@@ -4488,10 +4515,7 @@ export class EufyEventsCard extends HTMLElement {
                                 this.play(next);
                             else {
                                 this.paintPosition(this.clock.total);
-                                video.addEventListener('play', () => {
-                                    if (video.currentTime < .5 && this.track && this.showing === record)
-                                        this.play(this.filtered().indexOf(this.track[0]));
-                                }, { once: true, signal });
+                                this.nativeReplay = true;
                             }
                         }
                     }, { signal });
