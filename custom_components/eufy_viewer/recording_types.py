@@ -1,11 +1,8 @@
-"""Detection types of listed recordings, from Eufy notifications recorded in HA.
+"""Recording labels from HomeBase markers and Eufy notifications recorded in HA.
 
-A HomeBase 3 does not store the detection type in the recording rows that the
-bridge lists, so the type comes from the camera's event entity history (#353).
-The names of people Eufy recognized come from the same history (#372), and so
-does whether Eufy recognized a person at all, also without a name, or reported a
-stranger (#502). Only a doorbell press is marked in the row itself, which the
-bridge passes on as `ring` (#400).
+The bridge marks doorbell presses (#400) and recordings started by an Eufy
+automation (#583). The camera's event entity history supplies detected types
+(#353), recognized names (#372) and recognition status (#502).
 """
 
 from __future__ import annotations
@@ -240,6 +237,11 @@ def assign(
         duplicate["detections"] = original["detections"].copy()
         duplicate["persons"] = original["persons"].copy()
         duplicate["known"] = original["known"]
+    # #583: an automation explains why this individual clip started. Apply it
+    # after matching so it neither replaces motion nor spreads to equal windows.
+    for recording in recordings:
+        if recording.pop("linked", False) is True:
+            recording["detections"].append("linked")
 
 
 def notification_sources(

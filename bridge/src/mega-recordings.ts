@@ -465,6 +465,7 @@ export class MegaRecordings implements BackendRecordings {
           bytes: record.bytes,
           thumbnail: record.thumbnail,
           ring: record.ring === true,
+          ...(scope === 'full' && record.linked === true ? { linked: true as const } : {}),
           ...(next && next !== id ? { track_next_id: next } : {}),
           ...(deletionId ? { deletion_id: deletionId } : {}),
           ...(playbackId ? { playback_id: playbackId } : {}),

@@ -151,7 +151,7 @@ See [card options](docs/USAGE.md#card-options) for YAML and automatic live start
 <details>
 <summary>Cards missing or resources managed in YAML?</summary>
 
-The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.76`.
+The current card resource is `/eufy_viewer/eufy-viewer-card.js?v=0.8.77`.
 See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 </details>
@@ -160,14 +160,12 @@ See [manual card setup](docs/INSTALLATION.md#3-add-the-dashboard-cards).
 
 <!-- Keep this section to the current release pair. Version history belongs in CHANGELOG.md and the GitHub release notes. -->
 
-The current release is integration **0.8.76** with bridge **0.8.66**, which
+The current release is integration **0.8.77** with bridge **0.8.67**, which
 bundles the [Eufy Mega client](https://github.com/keesmod/eufy-mega-client)
-library **0.31.20**. Update the bridge and integration, then refresh your
-dashboard. In **Eufy Events**, enable [Camera tracks](docs/USAGE.md#camera-tracks)
-to follow linked HomeBase 3 recordings on one timeline. HomeBase times are
-the default. Each user can opt in to
-[video clock sync](docs/USAGE.md#sync-using-the-video-clock). Both features
-are experimental. The
+library **0.31.21**. Update the bridge and integration, then refresh your
+dashboard. In **Eufy Events**, choose **Type → Linked event** to find
+[recordings started by an Eufy automation](docs/USAGE.md#linked-events)
+on HomeBase 3, even without a push notification. The
 [release notes](https://github.com/keesmod/ha-eufy-cam/releases/latest) list
 the changes and any version-specific steps. Earlier versions are described in
 the [GitHub releases](https://github.com/keesmod/ha-eufy-cam/releases) and the

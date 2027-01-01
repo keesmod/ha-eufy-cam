@@ -315,6 +315,40 @@ def test_a_homebase_ring_labels_its_clip_without_a_notification():
     assert not any("ring" in r for r in recordings)
 
 
+def test_linked_is_per_recording_and_keeps_real_detections():
+    """#583: matching windows share detections but never automation marks."""
+    window = clip("2026-12-03T08:00:00", "2026-12-03T08:00:20")
+    recordings = [
+        {**window, "linked": True},
+        window,
+        {**clip("2026-12-03T09:00:00", "2026-12-03T09:00:20"), "linked": True},
+        {
+            **clip("2026-12-03T10:00:00", "2026-12-03T10:00:20"),
+            "ring": True,
+            "linked": True,
+        },
+    ]
+    assign(
+        recordings,
+        {
+            "camera.front_door": [
+                (utc("2026-12-03T07:00:04"), "person", "Sample", True),
+                (utc("2026-12-03T08:00:04"), "motion", None, False),
+            ]
+        },
+        ZONE,
+    )
+    assert [r["detections"] for r in recordings] == [
+        ["person", "linked"],
+        ["person"],
+        ["motion", "linked"],
+        ["ring", "linked"],
+    ]
+    assert recordings[0]["known"] and recordings[0]["persons"] == ["Sample"]
+    assert all("linked" not in r for r in recordings)
+    assert occurrences([state("2026-12-03T07:00:04+00:00", "linked")]) == []
+
+
 def test_a_ring_notification_before_a_homebase_ring_labels_no_earlier_clip():
     """#400: a ring notification 5 s before its clip would label the clip before
     it. A HomeBase ring that follows within 2 to 30 s takes the notification."""

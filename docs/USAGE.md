@@ -241,7 +241,7 @@ auto_load: true
 | `show_calendar` | `true` or `false` | Set to `false` to hide the recording calendar. The date field, day arrows and **Today** stay available. The default is `true`. |
 | `inline_select` | `true` or `false` | Set to `true` to place [**Select**](#delete-recordings) at the end of the filters when you can delete recordings. It wraps on narrow cards. The default is `false`. |
 | `auto_load` | `true` or `false` | Optional. `true` loads the chosen day when the view opens, see [load recordings when the view opens](#load-recordings-when-the-view-opens). The default is `false`, which keeps the tap on **Show recordings**. |
-| `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring` or `motion`, or a list of them | Optional. Opens the card with these types chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
+| `detection` | a detection type such as `person`, `pet`, `vehicle`, `ring`, `linked` or `motion`, or a list of them | Optional. Opens the card with these types chosen in the type filter, see [detection types](#detection-types). The default shows all types. |
 | `detection_styles` | per detection type, or `known_person`, an `icon`, a `color` or both | Optional. Changes the icon and color that each tile shows before a detection type, see [icons and colors of detection types](#icons-and-colors-of-detection-types). |
 | `layout` | `grid` or `list` | Optional. `list` shows one recording per row, see [list layout](#list-layout). The default is `grid`, the tiles. |
 | `mode_changes` | `true` or `false` | Optional, only for `layout: list`. The list shows the HomeBase guard mode changes, such as Away or Home, between the rows, see [guard mode changes in the list](#guard-mode-changes-in-the-list). Set to `false` to hide them. The default is `true` from integration 0.8.75, and `false` before. |
@@ -346,7 +346,7 @@ opens the playback format settings and the native video controls.
 The camera and detection filters limit the visible sequence. A hidden or
 missing clip breaks the link. Tracks stay within one day and need two visible
 cameras. The links describe which recordings the HomeBase associated.
-They cannot identify the automation that started a recording. See the
+The [Linked event label](#linked-events) is independent of these tracks. See the
 [hardware observations](COMPATIBILITY.md#dated-0876-homebase-3-camera-tracks).
 
 ### Load recordings when the view opens
@@ -451,7 +451,7 @@ An empty list shows all types. Add one card per set of cameras and types that
 you want at hand.
 
 The values are `person`, `stranger`, `pet`, `dog`, `dog_lick`, `dog_poop`,
-`vehicle`, `ring`, `package_delivered`, `package_taken`, `package_stranded`,
+`vehicle`, `ring`, `linked`, `package_delivered`, `package_taken`, `package_stranded`,
 `loitering`, `crying`, `sound`, `radar_motion`, `motion` and `unclassified`.
 From integration 0.8.75 the legacy value `none` selects only `unclassified`.
 Use `[motion, unclassified]` to see motion recordings too, as before.
@@ -492,24 +492,22 @@ To keep the combined results of the 0.8.66–0.8.74 Motion filter, set
 `detection: [motion, unclassified]`. For dashboard timestamps, see
 [detection history](NOTIFICATIONS.md#detection-history).
 
-Apart from a doorbell press, the HomeBase list of recordings that the bridge
-reads carries no detection type. On a HomeBase 3 with firmware 3.8.9.4 a person
+Apart from **Doorbell pressed** and [**Linked event**](#linked-events),
+the Viewer cannot determine a type from the recording list alone. On a HomeBase 3 with firmware 3.8.9.4 a person
 and a pet recording had the same record type, and the HomeBase did not answer
 the query that the Eufy app uses for its labels. The other types therefore come
 from the history of the camera's event entity in the Home Assistant recorder,
 with these limits:
 
-- A recording without a notification, or with only an **Other device
-  notification**, shows **Unclassified**, even when Eufy detected something more
+- A recording without a HomeBase marker or a matching detection notification
+  shows **Unclassified**, even when Eufy detected something more
   specific. A HomeBase records more events than it notifies, for example in a mode
   without notifications. On the tested HomeBase 3, 18 of the 57 recordings of
   one day had a notification.
 - A recording from before the recorder's history, 10 days by default, or from a
-  time when Home Assistant or the bridge did not run, shows **Unclassified** or a
-  HomeBase **Doorbell pressed**. So does every recording of a camera whose event
-  entity the recorder excludes.
-- A user who may see a camera but not its event entity sees only **Unclassified** and
-  a HomeBase **Doorbell pressed**.
+  time when Home Assistant or the bridge did not run, shows only HomeBase
+  markers or **Unclassified**. This also applies if the recorder excludes the
+  event entity or the user has permission to see only the camera.
 - Recording times are HomeBase time. Home Assistant reads them in its own time
   zone, so the HomeBase and Home Assistant need the same time zone.
 - A notification labels the newest recording of its camera that began at most
@@ -520,6 +518,24 @@ with these limits:
   A more specific type replaces **Motion** and **Radar
   motion**. On the tested HomeBase 3 each notification came 3 to 10 seconds
   after its recording began.
+
+### Linked events
+
+From integration 0.8.77 with bridge 0.8.67, **Linked event** means that
+an Eufy automation started the recording. For example, a doorbell can trigger
+a garden camera on the same HomeBase 3. The garden clip gets the label even
+without a push notification. Other labels such as **Person** can appear
+alongside it.
+
+In **Eufy Events**, choose **Type → Linked event** to filter the recordings
+and calendar. Set `detection: linked` on the card to start with that filter.
+You can select just the camera that recorded the linked event.
+[Camera tracks](#camera-tracks) can stay off.
+
+The Viewer uses a marker on the saved recording. It does not expose the
+automation name or the device that triggered it, and does not send a live
+event. An older bridge or a recording without the marker keeps the usual
+labels. See [hardware observations](COMPATIBILITY.md#dated-0877-homebase-3-linked-events).
 
 ### Icons and colors of detection types
 
@@ -546,6 +562,7 @@ confirmed.
 | `dog_poop` | `mdi:emoticon-poop` | `brown` |
 | `vehicle` | `mdi:car` | `blue` |
 | `ring` | `mdi:bell-ring` | `cyan` |
+| `linked` | `mdi:link-variant` | `deep-purple` |
 | `package_delivered` | `mdi:package-down` | `green` |
 | `package_taken` | `mdi:package-up` | `amber` |
 | `package_stranded` | `mdi:package-variant-closed` | `brown` |

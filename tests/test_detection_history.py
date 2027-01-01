@@ -133,6 +133,36 @@ async def test_history_separates_recording_starts_from_detections_without_replay
     assert not alerts
 
 
+async def test_linked_history_without_recorder(hass, hass_client, viewer_setup):
+    """#583: only a true bridge marker classifies the target, without an alert."""
+    await hass.config.async_set_time_zone("UTC")
+    data = bridge_rows(
+        (DAY + "T08:00:00", DAY + "T08:00:10"),
+        (DAY + "T08:05:00", DAY + "T08:05:10"),
+        (DAY + "T08:10:00", DAY + "T08:10:10"),
+        (DAY + "T08:15:00", DAY + "T08:15:10"),
+    )
+    for row, marker in zip(data["recordings"], (False, 1, "true", True), strict=True):
+        row.update(linked=marker, automation_id=123)
+    alerts = []
+    hass.bus.async_listen("eufy_viewer_event", alerts.append)
+    client = await hass_client()
+    url = f"/api/eufy_viewer/events?entities={CAMERA}&date={DAY}"
+    with patch.object(viewer_setup.runtime_data.api, "request", return_value=data):
+        rows = (await (await client.get(url)).json())["recordings"]
+        assert [r["detections"] for r in rows] == [["linked"], [], [], []]
+        assert all("linked" not in r and "automation_id" not in r for r in rows)
+        summary = await (await client.get(url + "&summary=types")).json()
+        assert summary["types"] == {CAMERA: ["linked", "unclassified"]}
+        camera = (await get_history(hass))["cameras"][CAMERA]
+        assert not camera["recorder_read"]
+        assert camera["last_recording"] == DAY + "T08:15:00+00:00"
+        assert camera["last_unclassified"] == DAY + "T08:10:00+00:00"
+        assert camera["last_motion"] is None
+    await hass.async_block_till_done()
+    assert not alerts
+
+
 async def test_history_default_day_partial_stays_unclassified(hass, viewer_setup):
     await hass.config.async_set_time_zone("UTC")
     today = dt_util.now().date().isoformat()
@@ -141,6 +171,8 @@ async def test_history_default_day_partial_stays_unclassified(hass, viewer_setup
         recordings={"available": False}, recordingPreviews={"available": True}
     )
     data = bridge_rows((today + "T00:01:00", today + "T00:01:10"))
+    # A HomeBase 2 preview has no confirmed linked-event marker.
+    data["recordings"][0]["linked"] = True
     data.update(complete=False, truncated=True, preview_cameras=["CAM123"])
     with patch.object(
         coordinator.api, "request", AsyncMock(return_value=data)

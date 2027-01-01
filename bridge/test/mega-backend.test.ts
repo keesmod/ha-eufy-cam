@@ -129,6 +129,31 @@ test('a listed recording passes on the doorbell press of its HomeBase row (#400)
       [['2026-12-03T10:00:04', false], ['2026-12-03T10:00:03', false], ['2026-12-03T10:00:02', false], ['2026-12-03T10:00:01', true]],
     );
 });
+test('linked events use only the recording marker, including in calendar summaries (#583)', async () => {
+  const rows = [true, false, undefined, 'true', 1].map((linked, i) => ({
+    id: 'clip' + i, deviceId: 'CAM', stationId: 'BASE', start: `2026-12-03T10:00:0${i}`,
+    end: '2026-12-03T10:00:30', bytes: 100, thumbnail: true, ring: false,
+    ...(linked === undefined ? {} : { linked }), automation_id: 123,
+  }));
+  const client = {
+    connected: true,
+    listRecordings: async () => ({ complete: true, returned: rows.length, recordings: rows }),
+  };
+  const recordings = new MegaRecordings(() => client as unknown as EufyMegaClient, () => devices, () => false);
+  const signal = new AbortController().signal;
+  for (const result of [
+    await recordings.list('CAM', '2026-12-03', signal),
+    await recordings.timeline(['CAM'], '2026-12-03', signal),
+    await recordings.timeline(['CAM'], '2026-12-03', signal, true),
+  ]) {
+    assert.equal(result.recordings.length, rows.length);
+    for (const row of result.recordings) {
+      assert.equal('automation_id' in row, false);
+      if (row.start === rows[0]!.start) assert.equal(row.linked, true);
+      else assert.equal('linked' in row, false);
+    }
+  }
+});
 // #499: deleting listed recordings through the client, one delete per HomeBase.
 const deleteDevices: Device[] = [
   ...devices,
@@ -1622,7 +1647,7 @@ for (const empty of [false,true])
       const summary=rows.find(row=>row.event==='summary');
       assert.equal(summary.outcome,empty?'camera_inventory_empty':'accepted');
       assert.equal(summary.experimental_standalone,false);
-      assert.equal(summary.software.library,'0.31.20');
+      assert.equal(summary.software.library,'0.31.21');
       assert.equal(summary.cameras,empty?0:1);
       assert.equal(rows.filter(row=>row.event==='issue').length,1);
       assert.equal(rows.find(row=>row.event==='issue').device_type,95);

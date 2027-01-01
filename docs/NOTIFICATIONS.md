@@ -228,7 +228,7 @@ keyed by entity ID. Times are UTC. A missing observation returns `null`.
 | Field per camera | Meaning |
 | --- | --- |
 | `last_recording` | Latest start of a listed recording, even with alerts off. |
-| `last_unclassified` | Latest start without a visible matching type or doorbell press marker. |
+| `last_unclassified` | Latest start without a visible matching type, doorbell press or [linked event](USAGE.md#linked-events) marker. |
 | `last_motion`, `last_person`, `last_vehicle` | Latest event of that type in HA Recorder, even without a clip. A stranger counts as a person. Motion means an explicit motion event. |
 | `recorder_read` | The event entity was readable and the history query succeeded. Recorder exclusions and retention still apply. |
 | `recordings_complete` | False for a HomeBase 2 first page or when a start cannot be dated reliably, including an ambiguous clock change. Those ambiguous times are skipped. |

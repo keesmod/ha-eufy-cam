@@ -146,6 +146,8 @@ export interface Recording {
   playback_id?: string;
   deletion_id?: string;
   track_next_id?: string;
+  /** HomeBase 3 marked this recording as started by an automation. */
+  linked?: true;
   /** #400: the HomeBase recorded the clip for a doorbell press, from its own row. */
   ring: boolean;
 }

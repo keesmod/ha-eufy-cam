@@ -423,6 +423,34 @@ test('detection types label the tiles and filter the list together with the came
  expect(await typeOptions(page)).toEqual([['','Alle typen'],['person','Persoon'],['pet','Huisdier'],['unclassified','Type onbekend']]);await expect(page.locator('.type')).toHaveText('Type onbekend');
  await page.locator('.date').fill('2026-09-06');await page.locator('.date').dispatchEvent('change');await expect(page.locator('.status')).toContainText('30 opnames');await expect(page.locator('.type')).toHaveText('Type onbekend');
 });
+test('Linked event is a recording type with or without a matching notification (#583)',async({page})=>{
+ await haIcon(page);
+ const recordings=[
+  {...rows[0],detections:[],track_next_id:rows[1].id},
+  {...rows[1],detections:['person']},
+  {...rows[2],detections:['linked']},
+  {...rows[3],detections:['person','linked']},
+ ];
+ await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings,complete:true}}));
+ await autoCard(page,{auto_load:true,detection:'linked'});
+ await expect(page.locator('.type')).toHaveAccessibleName('Type Linked event');
+ await expect(page.locator('.event-type')).toHaveText(['Linked event','Person · Linked event']);
+ await expect(page.locator('.event').first()).toHaveAccessibleName(/Linked event$/);
+ expect((await kindIcons(page))[0]).toEqual([['mdi:link-variant','rgb(110, 65, 171)','true']]);
+ await chooseTypes(page,'person');
+ await expect(page.locator('.event-type')).toHaveText(['Person','Person · Linked event']);
+ // A cross-camera tracking reference alone says nothing about an automation.
+ await chooseTypes(page,'unclassified');
+ await expect(page.locator('.event-type')).toHaveText(['Unclassified']);
+ await page.setViewportSize({width:320,height:800});
+ await page.evaluate(()=>{card.ha.language='nl';card.hass={...card.ha};});
+ await chooseTypes(page,'linked');
+ await expect(page.locator('.type')).toHaveAccessibleName('Type Gekoppelde gebeurtenis');
+ await expect(page.locator('.event-type')).toHaveText(['Gekoppelde gebeurtenis','Persoon · Gekoppelde gebeurtenis']);
+ expect(await page.locator('.event-type').evaluateAll(lines=>lines.every(line=>line.scrollWidth<=line.clientWidth+1))).toBe(true);
+ await page.locator('.event').last().click();
+ await expect(page.locator('.player-title')).toHaveText(/Persoon · Gekoppelde gebeurtenis$/);
+});
 // #372: the names of people Eufy recognized, from the same notifications.
 test('a recognized person shows the names on the tile and in the player title',async({page})=>{
  const named=[
@@ -860,9 +888,9 @@ test('the open type list lies over the tiles below its button and stays within t
  await page.keyboard.press('Escape');await expect(page.locator('.types')).toBeHidden();expect(await page.locator('ha-card').evaluate(c=>c.getBoundingClientRect().height)).toBeCloseTo(height,0);
  await autoCard(page,{});
  // A day with every type gives the longest list, which scrolls within its own height.
- const types=['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion','unclassified'];
+ const types=['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','linked','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion','unclassified'];
  await page.route('**/api/eufy_viewer/events?**',route=>route.fulfill({json:{recordings:rows.map((row,i)=>({...row,detections:[types[i%types.length]]})),complete:true}}));
- await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);expect(await typeOptions(page)).toHaveLength(18);
+ await page.getByRole('button',{name:'Show recordings',exact:true}).click();await expect(page.locator('.event')).toHaveCount(12);expect(await typeOptions(page)).toHaveLength(types.length+1);
  for(const [width,cardWidth,dir] of [[1280,0,''],[390,0,''],[390,180,''],[1280,240,'rtl'],[390,0,'rtl'],[320,0,'']]){
   await page.setViewportSize({width,height:844});await page.evaluate(([cardWidth,dir])=>{card.style.width=cardWidth?cardWidth+'px':'';card.dir=dir;},[cardWidth,dir]);
   await page.locator('.type').click();await expect(page.locator('.types')).toBeVisible();
@@ -2583,7 +2611,7 @@ test('the open calendar follows all detection and camera choices before a day is
  await autoCard(page,{});
  const types={
   '2026-09-01':{'camera.front':['person','ring','motion']},
-  '2026-09-02':{'camera.garden':['pet']},
+  '2026-09-02':{'camera.garden':['pet','linked']},
   '2026-09-03':{'camera.front':['vehicle'],'camera.garden':['person']},
   '2026-09-04':{'camera.front':['unclassified']},
  };
@@ -2603,6 +2631,7 @@ test('the open calendar follows all detection and camera choices before a day is
  await expect(page.locator('.legend')).toHaveText('• Recordings matching the filters');
  await chooseTypes(page,'pet');await expect(dots).toHaveText(['2']);
  await chooseTypes(page,'vehicle');await expect(dots).toHaveText(['3']);
+ await chooseTypes(page,'linked');await expect(dots).toHaveText(['2']);
  await chooseTypes(page,'ring');await expect(dots).toHaveText(['1']);
  await chooseTypes(page,'motion');await expect(dots).toHaveText(['1']);
  await chooseTypes(page,'unclassified');await expect(dots).toHaveText(['4']);
