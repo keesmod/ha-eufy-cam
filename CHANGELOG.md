@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.76 - Unreleased
+## 0.8.76 - 2027-01-01
 
 - Play [HomeBase 3 camera tracks](https://github.com/keesmod/ha-eufy-cam/issues/584) on [one timeline](https://github.com/keesmod/ha-eufy-cam/issues/588) and [switch angles](https://github.com/keesmod/ha-eufy-cam/issues/591) with [optional](https://github.com/keesmod/ha-eufy-cam/issues/598) [video clock sync](https://github.com/keesmod/ha-eufy-cam/issues/596), experimental on T8030 with T8160 and T8213.
 - Keep the picture when a [recording switches from HEVC to H.264](https://github.com/keesmod/ha-eufy-cam/issues/593), tested with clips from one T8160.
