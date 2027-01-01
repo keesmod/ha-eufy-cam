@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.77 - 2027-01-02
+
+- Find recordings started by an Eufy automation with the [Linked event filter](https://github.com/keesmod/ha-eufy-cam/issues/583), observed on one HomeBase 3 with a T8213 and T8160.
+
+Upgrade to bridge 0.8.67 and integration 0.8.77, then refresh your dashboard. Remove `linked` from `detection` and `detection_styles` before rolling back to bridge 0.8.66 and integration 0.8.76.
+
 ## 0.8.76 - 2027-01-01
 
 - Play [HomeBase 3 camera tracks](https://github.com/keesmod/ha-eufy-cam/issues/584) on [one timeline](https://github.com/keesmod/ha-eufy-cam/issues/588) and [switch angles](https://github.com/keesmod/ha-eufy-cam/issues/591) with [optional](https://github.com/keesmod/ha-eufy-cam/issues/598) [video clock sync](https://github.com/keesmod/ha-eufy-cam/issues/596), experimental on T8030 with T8160 and T8213.

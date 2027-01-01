@@ -414,6 +414,16 @@ log, so whether it was read page by page, and with how many pages, was not
 seen. Reported, not independently reproduced. The days of the maintainer's
 HomeBase 3 stay under 100 recordings.
 
+## Dated 0.8.77 HomeBase 3 linked events
+
+2027-01-01, [issue #583](https://github.com/keesmod/ha-eufy-cam/issues/583).
+On one T8030 (3.8.9.4), an automation from a T8213 (0.2.1.8) to a T8160
+(3.4.3.0) produced a [Linked event](USAGE.md#linked-events) in the Eufy app.
+Both HomeBase lists returned the rule reference and trigger code 1 on the
+target recording, without a push or tracking link. The reference was zero
+on the source recording and on two earlier recordings of the same target.
+Other trigger combinations and HomeBase models are unverified.
+
 ## Dated 0.8.76 HomeBase 3 camera tracks
 
 2026-12-31, [issue #584](https://github.com/keesmod/ha-eufy-cam/issues/584).

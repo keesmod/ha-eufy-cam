@@ -453,9 +453,8 @@ class RecordingReader:
             preview_entities: list[str] = []
             previews_ended = True
             recordings: list[dict[str, Any]] = []
-            # #353: the HomeBase rows carry no detection type. Recorded Eufy
-            # notifications of the same cameras supply it. The recorder is read
-            # while the HomeBase answers, so the labels add no time to the list.
+            # #353: read recorded notifications alongside the HomeBase query
+            # to supplement the markers in the recording rows.
             cameras = {
                 serial: entity_id
                 for serial_map in groups.values()
@@ -573,6 +572,8 @@ class RecordingReader:
                                     and deletion not in (row_id, row.get("playback_id"))
                                 ):
                                     extra["deletion_id"] = deletion
+                            elif row.get("linked") is True:
+                                extra["linked"] = True
                             recordings.append(
                                 {
                                     **extra,

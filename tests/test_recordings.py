@@ -869,6 +869,7 @@ async def test_tracking_stays_within_accessible_station_and_day(
         "id": "b" * 32,
         "start": "2026-09-05T12:00:06",
         "track_next_id": CLIP,
+        "linked": True,
     }
     with patch.object(
         coordinator.api,
@@ -880,6 +881,9 @@ async def test_tracking_stays_within_accessible_station_and_day(
         data = await (await client.get(url + "&tracking=1")).json()
         assert query.await_args.args[1].endswith("&tracking=1")
         assert [x.get("track_next_id") for x in data["recordings"]] == [None, "b" * 32]
+        # A tracking link alone never marks its source as automation-triggered.
+        for result in (ordinary, data):
+            assert [r["detections"] for r in result["recordings"]] == [["linked"], []]
         for target in ("c" * 32, "private/path", [CLIP]):
             row["track_next_id"] = target
             assert (
@@ -891,5 +895,9 @@ async def test_tracking_stays_within_accessible_station_and_day(
         assert (
             "track_next_id" not in await (await client.get(url + "&tracking=1")).text()
         )
-        await client.get(url + "&tracking=1&summary=types")
+        summary = await (await client.get(url + "&tracking=1&summary=types")).json()
         assert query.await_args.args[1].endswith("&summary=types")
+        assert summary["types"] == {
+            "camera.front_door": ["unclassified"],
+            side.entity_id: ["linked"],
+        }

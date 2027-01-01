@@ -14,8 +14,8 @@ interface DetectionStyle { icon: string; color: string }
 /** #509: layout grid shows the recordings as tiles, list as rows like the Eufy app. The list also shows the HomeBase guard mode changes, unless mode_changes is false. */
 interface EventsConfig { entities?: string[]; title?: string; show_title?: boolean; show_calendar?: boolean; inline_select?: boolean; auto_load?: boolean; detection?: string | string[]; detection_styles?: Record<string, Partial<DetectionStyle>>; layout?: 'grid' | 'list'; mode_changes?: boolean }
 interface StoredEvent { track_next_id?: string; entity_id: string; id: string; preview?: boolean; playback_id?: string; deletion_id?: string; start: string; end: string; thumbnail: boolean; detections?: string[]; persons?: string[]; known?: boolean }
-/** #353: detection types from the Eufy notifications Home Assistant recorded for a recording, most specific first. */
-const DETECTIONS: readonly string[] = ['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion','unclassified'];
+/** Recording types from HomeBase markers and notifications in Home Assistant, in filter order. */
+const DETECTIONS: readonly string[] = ['person','stranger','pet','dog','dog_lick','dog_poop','vehicle','ring','linked','package_delivered','package_taken','package_stranded','loitering','crying','sound','radar_motion','motion','unclassified'];
 /** A value of the detection option. The legacy none selects recordings without a known type. */
 const detectionValue = (type: unknown) => typeof type === 'string' && (type === 'none' || DETECTIONS.includes(type));
 /** #463: the chosen types of a detection option, one type or a list, in the order of the type filter. An empty list chooses all types. */
@@ -25,7 +25,7 @@ const STYLE_TYPES: readonly string[] = [...DETECTIONS, 'known_person'];
 /** #502: the icon and colour of each detection type on a tile, unless detection_styles changes them. */
 const DETECTION_STYLES: Readonly<Record<string, DetectionStyle>> = {
   person:{icon:'mdi:walk',color:'red'}, known_person:{icon:'mdi:account-check',color:'green'}, stranger:{icon:'mdi:account-question',color:'deep-orange'}, pet:{icon:'mdi:paw',color:'orange'}, dog:{icon:'mdi:dog',color:'orange'}, dog_lick:{icon:'mdi:dog-side',color:'orange'}, dog_poop:{icon:'mdi:emoticon-poop',color:'brown'},
-  vehicle:{icon:'mdi:car',color:'blue'}, ring:{icon:'mdi:bell-ring',color:'cyan'}, package_delivered:{icon:'mdi:package-down',color:'green'}, package_taken:{icon:'mdi:package-up',color:'amber'}, package_stranded:{icon:'mdi:package-variant-closed',color:'brown'},
+  vehicle:{icon:'mdi:car',color:'blue'}, ring:{icon:'mdi:bell-ring',color:'cyan'}, linked:{icon:'mdi:link-variant',color:'deep-purple'}, package_delivered:{icon:'mdi:package-down',color:'green'}, package_taken:{icon:'mdi:package-up',color:'amber'}, package_stranded:{icon:'mdi:package-variant-closed',color:'brown'},
   loitering:{icon:'mdi:account-clock',color:'purple'}, crying:{icon:'mdi:emoticon-cry-outline',color:'pink'}, sound:{icon:'mdi:volume-high',color:'indigo'}, radar_motion:{icon:'mdi:radar',color:'teal'}, motion:{icon:'mdi:motion-sensor',color:'blue-grey'}, unclassified:{icon:'mdi:help-circle-outline',color:'blue-grey'}
 };
 /** #502: the theme colours that Home Assistant's own cards take by name, each with its value in the default theme for a theme without it. */
@@ -84,8 +84,8 @@ function ringBadge() {
 /** #372: the name of a person Eufy recognized, as the integration admits it: 1 to 128 characters without control characters. */
 const PERSON_NAME = /^[^\x00-\x1f\x7f]{1,128}$/u;
 const DETECTION_TEXT: Record<'nl'|'en', Record<string,string>> = {
-  nl: { person:'Persoon', known_person:'Bekende persoon', stranger:'Onbekende persoon', pet:'Huisdier', dog:'Hond', dog_lick:'Likkende hond', dog_poop:'Poepende hond', vehicle:'Voertuig', ring:'Aangebeld', package_delivered:'Pakket bezorgd', package_taken:'Pakket meegenomen', package_stranded:'Pakket achtergebleven', loitering:'Rondhangen', crying:'Huilen', sound:'Geluid', radar_motion:'Radarbeweging', motion:'Beweging', unclassified:'Type onbekend' },
-  en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion', unclassified:'Unclassified' }
+  nl: { person:'Persoon', known_person:'Bekende persoon', stranger:'Onbekende persoon', pet:'Huisdier', dog:'Hond', dog_lick:'Likkende hond', dog_poop:'Poepende hond', vehicle:'Voertuig', ring:'Aangebeld', linked:'Gekoppelde gebeurtenis', package_delivered:'Pakket bezorgd', package_taken:'Pakket meegenomen', package_stranded:'Pakket achtergebleven', loitering:'Rondhangen', crying:'Huilen', sound:'Geluid', radar_motion:'Radarbeweging', motion:'Beweging', unclassified:'Type onbekend' },
+  en: { person:'Person', known_person:'Known person', stranger:'Unknown person', pet:'Pet', dog:'Dog', dog_lick:'Dog licking', dog_poop:'Dog defecating', vehicle:'Vehicle', ring:'Doorbell pressed', linked:'Linked event', package_delivered:'Package delivered', package_taken:'Package taken', package_stranded:'Package left behind', loitering:'Loitering', crying:'Crying', sound:'Sound', radar_motion:'Radar motion', motion:'Motion', unclassified:'Unclassified' }
 };
 const EVENTS_TEXT = {
   nl: { syncClock:'Synchroniseer met de beeldklok', syncInfo:'Kan extra opnames laden. Bij twijfel gelden de HomeBase-tijden.', syncReadError:'Voorkeur niet geladen. De speler gebruikt de HomeBase-tijden.', syncWriteError:'Opslaan niet bevestigd. Controleer je keuze als je camerareeksen opnieuw opent.',

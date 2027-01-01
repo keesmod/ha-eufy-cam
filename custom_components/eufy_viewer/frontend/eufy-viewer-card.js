@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.76";
+const EUFY_VIEWER_CARD_VERSION = "0.8.77";
 "use strict";
 const clockMasks = [
     '011110 010010 110011 110011 110011 110011 010010 011110',
@@ -2353,13 +2353,13 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some(card => card.type === "eufy-viewer-card"))
     window.customCards.push({ type: "eufy-viewer-card", name: "Eufy Security Viewer", description: "Snapshot first. Tap to watch. Close to stop.", preview: true });
 
-const DETECTIONS = ['person', 'stranger', 'pet', 'dog', 'dog_lick', 'dog_poop', 'vehicle', 'ring', 'package_delivered', 'package_taken', 'package_stranded', 'loitering', 'crying', 'sound', 'radar_motion', 'motion', 'unclassified'];
+const DETECTIONS = ['person', 'stranger', 'pet', 'dog', 'dog_lick', 'dog_poop', 'vehicle', 'ring', 'linked', 'package_delivered', 'package_taken', 'package_stranded', 'loitering', 'crying', 'sound', 'radar_motion', 'motion', 'unclassified'];
 const detectionValue = (type) => typeof type === 'string' && (type === 'none' || DETECTIONS.includes(type));
 const chosenTypes = (detection) => { const chosen = new Set((Array.isArray(detection) ? detection : detection === undefined ? [] : [detection]).map(type => type === 'none' ? 'unclassified' : type)); return DETECTIONS.filter(type => chosen.has(type)); };
 const STYLE_TYPES = [...DETECTIONS, 'known_person'];
 const DETECTION_STYLES = {
     person: { icon: 'mdi:walk', color: 'red' }, known_person: { icon: 'mdi:account-check', color: 'green' }, stranger: { icon: 'mdi:account-question', color: 'deep-orange' }, pet: { icon: 'mdi:paw', color: 'orange' }, dog: { icon: 'mdi:dog', color: 'orange' }, dog_lick: { icon: 'mdi:dog-side', color: 'orange' }, dog_poop: { icon: 'mdi:emoticon-poop', color: 'brown' },
-    vehicle: { icon: 'mdi:car', color: 'blue' }, ring: { icon: 'mdi:bell-ring', color: 'cyan' }, package_delivered: { icon: 'mdi:package-down', color: 'green' }, package_taken: { icon: 'mdi:package-up', color: 'amber' }, package_stranded: { icon: 'mdi:package-variant-closed', color: 'brown' },
+    vehicle: { icon: 'mdi:car', color: 'blue' }, ring: { icon: 'mdi:bell-ring', color: 'cyan' }, linked: { icon: 'mdi:link-variant', color: 'deep-purple' }, package_delivered: { icon: 'mdi:package-down', color: 'green' }, package_taken: { icon: 'mdi:package-up', color: 'amber' }, package_stranded: { icon: 'mdi:package-variant-closed', color: 'brown' },
     loitering: { icon: 'mdi:account-clock', color: 'purple' }, crying: { icon: 'mdi:emoticon-cry-outline', color: 'pink' }, sound: { icon: 'mdi:volume-high', color: 'indigo' }, radar_motion: { icon: 'mdi:radar', color: 'teal' }, motion: { icon: 'mdi:motion-sensor', color: 'blue-grey' }, unclassified: { icon: 'mdi:help-circle-outline', color: 'blue-grey' }
 };
 const THEME_COLORS = new Map(Object.entries({ primary: '#008c96', accent: '#ff9800', red: '#f44336', pink: '#e91e63', purple: '#926bc7', 'deep-purple': '#6e41ab', indigo: '#3f51b5', blue: '#2196f3', 'light-blue': '#03a9f4', cyan: '#00bcd4', teal: '#009688', green: '#4caf50', 'light-green': '#8bc34a', lime: '#cddc39', yellow: '#ffeb3b', amber: '#ffc107', orange: '#ff9800', 'deep-orange': '#ff6f22', brown: '#795548', 'light-grey': '#bdbdbd', grey: '#9e9e9e', 'dark-grey': '#606060', 'blue-grey': '#607d8b', black: '#000000', white: '#ffffff', 'primary-text': '#152028', 'secondary-text': '#56656b', disabled: '#bdbdbd' }));
@@ -2427,8 +2427,8 @@ function ringBadge() {
 }
 const PERSON_NAME = /^[^\x00-\x1f\x7f]{1,128}$/u;
 const DETECTION_TEXT = {
-    nl: { person: 'Persoon', known_person: 'Bekende persoon', stranger: 'Onbekende persoon', pet: 'Huisdier', dog: 'Hond', dog_lick: 'Likkende hond', dog_poop: 'Poepende hond', vehicle: 'Voertuig', ring: 'Aangebeld', package_delivered: 'Pakket bezorgd', package_taken: 'Pakket meegenomen', package_stranded: 'Pakket achtergebleven', loitering: 'Rondhangen', crying: 'Huilen', sound: 'Geluid', radar_motion: 'Radarbeweging', motion: 'Beweging', unclassified: 'Type onbekend' },
-    en: { person: 'Person', known_person: 'Known person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion', unclassified: 'Unclassified' }
+    nl: { person: 'Persoon', known_person: 'Bekende persoon', stranger: 'Onbekende persoon', pet: 'Huisdier', dog: 'Hond', dog_lick: 'Likkende hond', dog_poop: 'Poepende hond', vehicle: 'Voertuig', ring: 'Aangebeld', linked: 'Gekoppelde gebeurtenis', package_delivered: 'Pakket bezorgd', package_taken: 'Pakket meegenomen', package_stranded: 'Pakket achtergebleven', loitering: 'Rondhangen', crying: 'Huilen', sound: 'Geluid', radar_motion: 'Radarbeweging', motion: 'Beweging', unclassified: 'Type onbekend' },
+    en: { person: 'Person', known_person: 'Known person', stranger: 'Unknown person', pet: 'Pet', dog: 'Dog', dog_lick: 'Dog licking', dog_poop: 'Dog defecating', vehicle: 'Vehicle', ring: 'Doorbell pressed', linked: 'Linked event', package_delivered: 'Package delivered', package_taken: 'Package taken', package_stranded: 'Package left behind', loitering: 'Loitering', crying: 'Crying', sound: 'Sound', radar_motion: 'Radar motion', motion: 'Motion', unclassified: 'Unclassified' }
 };
 const EVENTS_TEXT = {
     nl: { syncClock: 'Synchroniseer met de beeldklok', syncInfo: 'Kan extra opnames laden. Bij twijfel gelden de HomeBase-tijden.', syncReadError: 'Voorkeur niet geladen. De speler gebruikt de HomeBase-tijden.', syncWriteError: 'Opslaan niet bevestigd. Controleer je keuze als je camerareeksen opnieuw opent.',
