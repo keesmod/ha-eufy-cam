@@ -1,4 +1,4 @@
-const EUFY_VIEWER_CARD_VERSION = "0.8.76-beta.7";
+const EUFY_VIEWER_CARD_VERSION = "0.8.76";
 "use strict";
 const clockMasks = [
     '011110 010010 110011 110011 110011 110011 010010 011110',

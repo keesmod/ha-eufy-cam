@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.66 - Unreleased
+## 0.8.66 - 2027-01-01
 
 - [Request HomeBase 3 recording links](https://github.com/keesmod/ha-eufy-cam/issues/584) from the Events card, experimental, links observed on one T8030.
 - Keep the picture when a [recording switches from HEVC to H.264](https://github.com/keesmod/ha-eufy-cam/issues/593), tested with clips from one T8160.
